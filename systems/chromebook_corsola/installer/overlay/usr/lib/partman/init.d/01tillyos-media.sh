@@ -26,4 +26,5 @@ for part in /sys/class/block/"${medium##*/}"/*/partition; do
     blockdev --setro "/dev/$(basename "$(dirname "$part")")"
 done
 [ "$(blockdev --getro "$medium")" = 1 ]
+printf '%s\n' "$medium" >/run/tillyos-install-medium
 logger -t tillyos "Installation medium protected read-only: $medium"

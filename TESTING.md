@@ -60,10 +60,11 @@ The separate `make installer-build OUTPUT=<new-directory>` target adapts officia
 d-i using regular files and unprivileged Debian container tools. Every output
 passes `tools/validate-installer.py`: both GPT tables/CRCs, bounds, kernel
 attributes/signature, Magneton DTBs, FIT hashes, module ABI, driver-declared
-firmware and overlay policy/modes. `tests/installer-media-test.py` adds ten
+firmware and overlay policy/modes. `tests/installer-media-test.py` adds eleven
 offline tests, including corrupt GPT/header/backup/overlap cases, invalid cpio,
 firmware cache/network/hash/redirect failures and four mocked boot-medium guard
-paths. Mocked cases never touch devices. `tests/installer-smoke.sh <directory>`
+paths, uppercase UUID normalization and protected-medium exclusion with Debian's
+partman API. Mocked cases never touch devices. `tests/installer-smoke.sh <directory>`
 requires QEMU and observes a diskless/networkless generic ARM64 d-i menu before
 an expected timeout. None of these proves a complete install, update rollback
 or physical Magneton functionality. The manual installer Actions workflow uses

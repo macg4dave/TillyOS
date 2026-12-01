@@ -142,6 +142,7 @@ class InstallerTests(unittest.TestCase):
                     (root / 'sys/block' / name).symlink_to(root / 'devices/block' / name)
                 (root / 'cmdline').write_text('quiet' if case == 'missing' else 'kern_guid=ABCDEF01-2345-6789-ABCD-0123456789AB quiet')
                 script = original.replace('/proc/cmdline', str(root / 'cmdline'))
+                script = script.replace('/run/tillyos-install-medium', str(root / 'medium'))
                 for prefix in ['/sys/class/block', '/sys/block', '/dev/']:
                     script = script.replace(prefix, str(root) + prefix)
                 (root / 'guard.sh').write_text(script)
@@ -167,10 +168,41 @@ source "$GUARD"
                 protected = (root / 'writes').read_text().splitlines() if (root / 'writes').exists() else []
                 expected = ['sda', 'sda1', 'sda2'] if case == 'valid' else []
                 self.assertEqual(protected, [str(root / 'dev' / name) for name in expected])
+                if case == 'valid':
+                    self.assertEqual((root / 'medium').read_text().strip(), str(root / 'dev/sda'))
 
     def test_overlay_preserves_usrmerge(self):
         for name in ['lib', 'bin', 'sbin']:
             self.assertFalse((media.POLICY / 'overlay' / name).exists())
+
+    def test_partman_discards_only_the_readonly_medium(self):
+        original = (media.POLICY / 'overlay/usr/lib/partman/init.d/31tillyos-media-hide.sh').read_text()
+        for case in ['valid', 'wrong-device', 'not-readonly']:
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                devices = root / 'devices'
+                medium = devices / '=dev=sda'
+                target = devices / '=dev=sdb'
+                medium.mkdir(parents=True)
+                target.mkdir()
+                (medium / 'device').write_text('/dev/sdb' if case == 'wrong-device' else '/dev/sda')
+                (target / 'device').write_text('/dev/sdb')
+                (root / 'record').write_text('/dev/sda\n')
+                (root / 'base.sh').write_text(f'''DEVICES={devices}
+open_dialog() {{ printf '%s %s\\n' "$PWD" "$1" >>{root / 'closed'}; }}
+close_dialog() {{ :; }}
+blockdev() {{ echo {0 if case == 'not-readonly' else 1}; }}
+''')
+                script = original.replace('/lib/partman/lib/base.sh', str(root / 'base.sh'))
+                script = script.replace('/run/tillyos-install-medium', str(root / 'record'))
+                result = subprocess.run(['sh', '-c', script], capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0 if case == 'valid' else 1, result.stderr)
+                self.assertTrue(target.exists())
+                self.assertEqual(medium.exists(), case != 'valid')
+                if case == 'valid':
+                    self.assertEqual((root / 'closed').read_text().strip(), str(medium) + ' CLOSE')
+                else:
+                    self.assertFalse((root / 'closed').exists())
 
 
 if __name__ == '__main__':

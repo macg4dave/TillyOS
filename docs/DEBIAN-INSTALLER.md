@@ -53,7 +53,13 @@ A partman initialization hook identifies the firmware's `kern_guid` PARTUUID,
 requires one matching partition, resolves its parent through sysfs and sets the
 medium and its partitions read-only. Missing/ambiguous identity or a failed
 protection command aborts partman initialization (the partman-base 237 caller
-was inspected). Rebooting clears this kernel read-only state. Do not override it
+was inspected). UUIDs are normalized for blkid's case-sensitive token lookup.
+A second hook runs after Debian's 30parted, uses its existing CLOSE protocol to
+discard the protected medium's in-memory object without committing it, and removes
+only that medium's partman state directory. This prevents partman-cros from
+changing its flags: libparted still lists BLKROSET-protected disks in this kernel.
+The kernel read-only protection remains in place as a second safeguard.
+Rebooting clears this kernel read-only state. Do not override it
 to install onto the medium currently running d-i.
 
 The independent validator checks primary/backup GPT CRCs and partition bounds,

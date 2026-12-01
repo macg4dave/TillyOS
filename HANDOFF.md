@@ -372,3 +372,20 @@ SOF driver, in signed installer parameters and target modprobe configuration.
 Validation checks the signed parameters and rejects protected built-in drivers.
 All audio stays unavailable pending physical safety validation. Host tool package
 versions are now included with the d-i udeb and source manifests.
+
+### Excluding the protected medium from partman
+
+Corrected source 2ab3d3721f8833e55799b50b81047705d48d85e1 passed native
+[construction/smoke](https://github.com/macg4dave/TillyOS/actions/runs/46759148973)
+and [safe checks](https://github.com/macg4dave/TillyOS/actions/runs/46759148948).
+The diagnostic QEMU install then exposed partman-cros marking the original
+medium changed and commit.d/30parted attempting COMMIT on vda, although vdb was
+the selected destination. The kernel refused the write (`Operation not permitted
+during write on /dev/vda`); protection was not disabled. Running parted_devices
+still listed vda while blockdev --getro reported 1. Inspecting partman-base 237
+showed commit iterates its device-state directories and CLOSE discards a device
+object without writing it. Added a hook immediately after 30parted to CLOSE and
+remove only the positively identified medium's state, before 50cros modifies it.
+Eleven offline tests cover its exact target, readonly and mismatch paths as well
+as earlier regressions. A fresh image/full-install test remains required; manually
+cancelling that old image's commit error is not an unattended-install pass.
