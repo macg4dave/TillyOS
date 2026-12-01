@@ -20,6 +20,7 @@ MOCK
 chmod +x "$temp/bin/mock"
 for tool in mount umount losetup; do ln -s mock "$temp/bin/$tool"; done
 export PATH="$temp/bin:$PATH" LOG="$temp/log" RUNTIME="$repo/scripts/build-runtime.sh" IB_BASE="$temp"
+unset BUILD_ROOT DOWNLOAD_DIR OFFLINE_DIR IMAGE_DIR MOUNT_POINT
 run() {
   local expected=$1 status=0
   shift
@@ -45,4 +46,7 @@ grep -Fxq 'umount -- /owned/a' "$LOG"
 run 0 'ib_attach /virtual/image; mount src /owned/a; umount /owned/a; ib_detach'
 [[ $(grep -c '^umount ' "$LOG") == 1 ]]
 [[ $(grep -c '^losetup -d ' "$LOG") == 1 ]]
-echo 'PASS: lifecycle success, failure, attach/mount/unmount failure, TERM and no double cleanup (7 cases).'
+BUILD_ROOT=/ run 1 ':'
+ln -s / "$temp/outside"
+IMAGE_DIR="$temp/outside/output" run 1 ':'
+echo 'PASS: lifecycle success/failure, attach/mount/unmount failure, TERM, no double cleanup and path escapes (9 cases).'

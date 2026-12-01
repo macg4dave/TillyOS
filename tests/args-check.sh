@@ -46,4 +46,10 @@ check 1 aarch64 chromebook_corsola 'aarch64 x86_64' trixie
 check 1 x86_64 chromebook_x86_mbr i686 jammy
 check 1 x86_64 chromebook_x86_mbr i686 noble
 check 1 unavailable chromebook_corsola aarch64 trixie
+check 1 aarch64 unknown aarch64 trixie
+check 1 aarch64 ../chromebook_corsola aarch64 trixie
+check 1 aarch64 chromebook_snow aarch64 trixie
+check 1 aarch64 chromebook_corsola aarch64 unsupported
+check 1 aarch64 chromebook_corsola aarch64 ../trixie
+check 1 riscv64 starfive_visionfive2 riscv64 bookworm
 printf 'PASS: %s argument guard cases (no build stages executed).\n' "$count"

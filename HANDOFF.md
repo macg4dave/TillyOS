@@ -17,6 +17,13 @@ development image builds on Windows Docker Desktop amd64 and passes make test.
 The native ARM64 build workflow and shared lifecycle are being implemented, with
 Tier 2 execution pending. Do not claim an installable image before validation.
 
+Native run 46692977604 on f8e5499 passed ARM64 container build, safe tests,
+loop/mount preflight, bootstrap and root construction. It failed before mkfs:
+kernel partitions existed but the container /dev had no loop partition nodes.
+The next candidate creates and verifies nodes from sysfs after partprobe; no
+sleep/retry workaround. Both amd64/ARM64 development-container CI jobs passed.
+Package caches now save on failure too. Full image validation is still pending.
+
 1. Follow [the build audit and regression queue](docs/MAGNETON-BUILD-AUDIT.md): full pipeline source map and upstream investigation are recorded; do not repeat them without changed evidence.
 2. Obtain an isolated native ARM64 Debian VM; address loop ownership/locking, errors and cleanup, cache/download integrity, and audit installed velvet-tools device selection before a build. Tier 2 does not need physical Magneton hardware.
 3. Resolve the audio default mismatch, then produce an isolated baseline build and image inspection tooling; capture provenance and package manifest.

@@ -3,6 +3,7 @@
 set -Ee -o pipefail
 IB_MOUNTS=()
 IB_LOOP=
+IB_NODES=()
 ib_require_vm() {
   [[ $EUID == 0 && ${IMAGEBUILDER_ISOLATED_VM:-} == 1 ]] || {
     echo 'Disk construction requires root inside a verified disposable VM (IMAGEBUILDER_ISOLATED_VM=1).' >&2
@@ -18,6 +19,7 @@ ib_cleanup() {
   if [[ -n "$IB_LOOP" && "$failed" == 0 ]]; then
     command losetup -d "$IB_LOOP" || failed=1
   fi
+  if (( failed == 0 )) && (( ${#IB_NODES[@]} )); then rm -f -- "${IB_NODES[@]}"; fi
   if (( failed )); then
     echo 'Cleanup incomplete: inspect mounts and loop devices; do not delete build trees.' >&2
     [[ "$status" != 0 ]] || status=1
@@ -46,6 +48,24 @@ ib_attach() {
   IB_LOOP=$(command losetup --find --show --partscan -- "$1")
   [[ "$IB_LOOP" =~ ^/dev/loop[0-9]+$ ]] || return 1
   export LOOP_DEVICE=$IB_LOOP
+  ib_partition_nodes "$LOOP_DEVICE"
+}
+ib_partition_nodes() {
+  local disk=${1##*/} entry node major minor expected
+  [[ "$1" =~ ^/dev/loop[0-9]+$ ]] || return 1
+  for entry in /sys/class/block/"$disk"p[0-9]*; do
+    [[ -r "$entry/dev" ]] || continue
+    IFS=: read -r major minor <"$entry/dev"
+    [[ "$major" =~ ^[0-9]+$ && "$minor" =~ ^[0-9]+$ ]] || return 1
+    node=/dev/${entry##*/}
+    if [[ ! -e "$node" ]]; then
+      # Container /dev does not receive the VM's udev-created nodes.
+      mknod "$node" b "$major" "$minor"
+      IB_NODES+=("$node")
+    fi
+    printf -v expected '%x:%x' "$major" "$minor"
+    [[ -b "$node" && "$(stat -c '%t:%T' "$node")" == "$expected" ]] || return 1
+  done
 }
 ib_detach() {
   command losetup -d "$IB_LOOP"
@@ -67,3 +87,12 @@ export DOWNLOAD_DIR=${DOWNLOAD_DIR:-$IB_BASE/imagebuilder-download}
 export OFFLINE_DIR=${OFFLINE_DIR:-$IB_BASE/imagebuilder-offline}
 export IMAGE_DIR=${IMAGE_DIR:-$IB_BASE/imagebuilder-diskimage}
 export MOUNT_POINT=${MOUNT_POINT:-$IB_BASE/imagebuilder-mnt}
+ib_check_path() {
+  [[ "$1" == "$IB_BASE/"* && "$(realpath -m "$1")" == "$1" ]] || {
+    echo "Build path must be canonical, without symlink ancestors, below IB_BASE: $1" >&2
+    exit 1
+  }
+}
+for ib_path in "$BUILD_ROOT" "$DOWNLOAD_DIR" "$OFFLINE_DIR" "$IMAGE_DIR" "$MOUNT_POINT"; do
+  ib_check_path "$ib_path"
+done

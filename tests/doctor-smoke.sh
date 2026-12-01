@@ -11,14 +11,16 @@ else
     [[ "$status" == 2 ]]
 fi
 report=$(bash "$doctor")
-grep -Fxq 'report_version=1' <<<"$report"
+grep -Fxq 'report_version=2' <<<"$report"
+grep -Eq '^package_mesa=[A-Za-z0-9.+:~_-]+$' <<<"$report"
+grep -Eq '^session_type=(x11|wayland|tty|unknown)$' <<<"$report"
 grep -Eq '^architecture=.+$' <<<"$report"
 grep -Eq '^board=(magneton|mt8186-unconfirmed|unknown)$' <<<"$report"
 grep -Eq '^drm_render_node_count=[0-9]+$' <<<"$report"
 grep -Fxq 'physical_graphics_test=not-run' <<<"$report"
 grep -Fxq 'physical_boot_test=not-run' <<<"$report"
 # No raw logs, addresses, identifiers or unexpected fields in a report.
-if grep -Ev '^(report_version|architecture|kernel|board|memory_kib|module_(panfrost|panthor|mt7921e|snd_sof)|drm_render_node_count|storage_mmcblk[0-9]+_(sectors|removable)|physical_(graphics|boot)_test)=[A-Za-z0-9._+~-]+$' <<<"$report"; then
+if grep -Ev '^(report_version|architecture|kernel|board|memory_kib|session_type|package_(mesa|mediatek_firmware|velvet_tools|alsa_ucm)|module_(panfrost|panthor|mt7921e|snd_sof)|drm_render_node_count|storage_mmcblk[0-9]+_(sectors|removable)|physical_(graphics|boot)_test)=[A-Za-z0-9:._+~-]+$' <<<"$report"; then
     echo 'Unexpected report output' >&2
     exit 1
 fi

@@ -7,7 +7,21 @@ case "${1-}" in
     *) printf '%s\n' 'Unknown argument; use --help.' >&2; exit 2 ;;
 esac
 if (( $# > 0 )); then exit 2; fi
-printf 'report_version=1\narchitecture=%s\nkernel=%s\n' "$(uname -m)" "$(uname -r)"
+printf 'report_version=2\narchitecture=%s\nkernel=%s\n' "$(uname -m)" "$(uname -r)"
+for spec in mesa:libgl1-mesa-dri mediatek_firmware:firmware-mediatek velvet_tools:velvet-tools alsa_ucm:alsa-ucm-conf; do
+    name=${spec%%:*}
+    package=${spec#*:}
+    version=not-installed
+    if command -v dpkg-query >/dev/null; then
+        if installed=$(dpkg-query -W -f='${Version}' "$package" 2>/dev/null); then
+            [[ "$installed" =~ ^[A-Za-z0-9.+:~_-]+$ ]] && version=$installed
+        fi
+    fi
+    printf 'package_%s=%s\n' "$name" "$version"
+done
+session=${XDG_SESSION_TYPE:-unknown}
+case "$session" in x11|wayland|tty) ;; *) session=unknown ;; esac
+printf 'session_type=%s\n' "$session"
 board=unknown
 if [[ -r /proc/device-tree/compatible ]]; then
     if tr '\000' '\n' </proc/device-tree/compatible | grep -Fxq 'google,magneton'; then

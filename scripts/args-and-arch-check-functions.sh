@@ -35,32 +35,12 @@ if [ "$#" != "3" ]; then
   exit 1
 fi
 
-# Always initialise this value: an inherited value must not admit unknown targets.
-case "${2}" in
-  armv7l|aarch64) POSSIBLE_TARGET_HOST="aarch64" ;;
-  i686|x86_64) POSSIBLE_TARGET_HOST="x86_64" ;;
-  riscv64) POSSIBLE_TARGET_HOST="riscv64" ;;
-  *)
-    echo "unsupported target arch: ${2}" >&2
-    exit 1
-    ;;
-esac
-
-HOST_ARCH=$(uname -m) || exit 1
-if [ "$HOST_ARCH" = "${2}" ] || [ "$HOST_ARCH" = "$POSSIBLE_TARGET_HOST" ]; then
-  echo ""
-  echo "the target arch ${2} is supported by the arch this system is running on: $HOST_ARCH - moving on"
-  echo ""
-else
-  echo ""
-  echo "the target arch ${2} is not supported by the arch this system is running on: $HOST_ARCH - giving up"
-  echo ""
-  exit 1
-fi
-
-if [ "${2}" = "i686" ] && { [ "${3}" = "jammy" ] || [ "${3}" = "noble" ]; }; then
-  echo ""
-  echo "the target arch i686 is only supported for debian as there is no i686 build of ubuntu - giving up"
-  echo ""
-  exit 1
-fi
+. scripts/target-functions.sh
+ib_check_arch_release "$2" "$3" || exit 1
+[[ "$1" =~ ^[a-z0-9_]+$ && -f "systems/$1/arch.txt" ]] || {
+  echo "Unsupported system: $1" >&2; exit 1;
+}
+board_arch=$(cat "systems/$1/arch.txt")
+[[ "$board_arch" == "$2" || "$board_arch" == "$POSSIBLE_TARGET_HOST" ]] || {
+  echo "System $1 does not support $2" >&2; exit 1;
+}

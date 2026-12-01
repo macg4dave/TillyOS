@@ -211,6 +211,7 @@ fi
 
 # this is to make sure we really use the new partition table and have all partitions around
 partprobe ${LOOP_DEVICE}
+ib_partition_nodes "$LOOP_DEVICE"
 
 # for chromebooks write the kernel to the first kernel partition
 # replaced by a velvet-tools based approach further down below for aarch64 chromebooks

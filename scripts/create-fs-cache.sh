@@ -29,32 +29,8 @@ if [ "$#" != "2" ]; then
   exit 1
 fi
 
-if [ "${1}" = "i686" ] && { [ "${2}" = "jammy" ] || [ "${2}" = "noble" ]; }; then
-  echo ""
-  echo "the target arch i686 is only supported for debian as there is no i686 build of ubuntu - giving up"
-  echo ""
-  exit 1
-fi
-
-if [ "${1}" = "armv7l" ] || [ "${1}" = "aarch64" ]; then
-  POSSIBLE_TARGET_HOST="aarch64"
-fi
-
-if [ "${1}" = "i686" ] || [ "${1}" = "x86_64" ]; then
-  POSSIBLE_TARGET_HOST="x86_64"
-fi
-
-# check if the given arch matches the supported arch for the selected system
-if [ "$(uname -m)" = "${1}" ] || [ "$(uname -m)" = "${POSSIBLE_TARGET_HOST:-}" ]; then
-  echo ""
-  echo "the target arch ${1} is supported for the selected system - moving on"
-  echo ""
-else
-  echo ""
-  echo "the target arch ${1} is not supported for the selected system - giving up"
-  echo ""
-  exit 1
-fi
+. scripts/target-functions.sh
+ib_check_arch_release "$1" "$2" || exit 1
 
 . "$WORKDIR/scripts/build-runtime.sh"
 ib_require_vm
