@@ -1,7 +1,7 @@
 #!/bin/sh
 # Fail closed before parted scans disks. Firmware substitutes the boot PARTUUID.
 set -eu
-guid=$(tr ' ' '\n' </proc/cmdline | sed -n 's/^kern_guid=//p')
+guid=$(tr ' ' '\n' </proc/cmdline | sed -n 's/^kern_guid=//p' | tr A-F a-f)
 udevadm settle
 medium=
 if [ -n "$guid" ]; then

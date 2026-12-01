@@ -119,6 +119,9 @@ class InstallerTests(unittest.TestCase):
             self.assertNotIn(forbidden, preseed)
         self.assertEqual(preseed.count('method{ cros }'), 2)
         json.loads((media.POLICY / 'firmware.lock.json').read_text())
+        audio = (media.POLICY / 'overlay/etc/modprobe.d/magneton-audio-disabled.conf').read_text()
+        self.assertIn('install snd /bin/false', audio)
+        self.assertIn('install snd_sof_mt8186 /bin/false', audio)
 
     def test_medium_guard_and_fail_closed_paths_without_devices(self):
         original = (media.POLICY / 'overlay/usr/lib/partman/init.d/01tillyos-media.sh').read_text()
@@ -137,7 +140,7 @@ class InstallerTests(unittest.TestCase):
                     (root / 'sys/class/block' / name).symlink_to(target)
                 for name in ['sda', 'sdb']:
                     (root / 'sys/block' / name).symlink_to(root / 'devices/block' / name)
-                (root / 'cmdline').write_text('quiet' if case == 'missing' else 'kern_guid=fixture quiet')
+                (root / 'cmdline').write_text('quiet' if case == 'missing' else 'kern_guid=ABCDEF01-2345-6789-ABCD-0123456789AB quiet')
                 script = original.replace('/proc/cmdline', str(root / 'cmdline'))
                 for prefix in ['/sys/class/block', '/sys/block', '/dev/']:
                     script = script.replace(prefix, str(root) + prefix)
@@ -150,7 +153,10 @@ class InstallerTests(unittest.TestCase):
 function [ { if [[ $1 == -b ]]; then test -f "$2"; else builtin [ "$@"; fi; }
 udevadm() { :; }
 logger() { :; }
-blkid() { if [[ $CASE == probe-failed ]]; then return 2; fi; printf '%s\\n' "$MATCHES"; }
+blkid() {
+    if [[ $CASE == probe-failed || $2 != PARTUUID=abcdef01-2345-6789-abcd-0123456789ab ]]; then return 2; fi
+    printf '%s\\n' "$MATCHES"
+}
 blockdev() { if [[ $1 == --getro ]]; then echo 1; else printf '%s\\n' "$2" >>"$LOG"; fi; }
 source "$GUARD"
 '''

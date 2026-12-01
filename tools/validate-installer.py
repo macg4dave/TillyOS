@@ -100,6 +100,11 @@ def validate(image, output):
             stream.seek(parts[0][0] * 512)
             packed.write_bytes(stream.read((parts[0][1] - parts[0][0] + 1) * 512))
         subprocess.run(['bash', str(ROOT / 'tools/inspect-kernel.sh'), str(packed), str(output)], check=True)
+        verified = (output / 'kernel-verification.txt').read_text()
+        for parameter in ['kern_guid=%U', 'module_blacklist=snd,snd_sof_mt8186',
+                          'modprobe.blacklist=snd,snd_sof_mt8186']:
+            if parameter not in verified:
+                raise ValueError('Signed boot parameter missing: ' + parameter)
         subprocess.run(['vbutil_kernel', '--get-vmlinuz', str(packed), '--vmlinuz-out', str(fit)], check=True)
         tree = libfdt.Fdt(bytearray(fit.read_bytes()))
         node = tree.first_subnode(tree.path_offset('/images'))
@@ -143,7 +148,7 @@ def validate(image, output):
             raise ValueError('No installer modules')
         firmware = [n for n in entries if '/firmware/' in n]
         for name, (_, content) in entries.items():
-            if name.endswith('/modules.builtin') and b'snd-sof-mt8186' in content:
+            if name.endswith('/modules.builtin') and (b'snd-sof-mt8186' in content or b'/snd.ko' in content):
                 raise ValueError('Audio driver is built in; module blacklist cannot protect speakers')
         if not required_firmware:
             raise ValueError('MT7921 driver firmware declarations missing')

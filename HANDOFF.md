@@ -343,3 +343,32 @@ file-only adapter. No physical test or firmware/storage operation was performed.
 AI assistance: Codex; exact runtime model unavailable; implementation, source
 research, review, test execution and evidence recording. Readiness: experimental;
 no physical Magneton installation or update/rollback acceptance claimed.
+
+### First construction and diagnosed partitioner stop
+
+Native source 19b3ee370711b77d5c325224479f896897ec8f84 passed
+[development checks](https://github.com/macg4dave/TillyOS/actions/runs/46757341146)
+and [installer construction/smoke](https://github.com/macg4dave/TillyOS/actions/runs/46757341255).
+Structural checks counted 1,282 matched modules, 126 FIT hashes and all three
+Magneton DTBs. Local construction and the 90-second diskless QEMU smoke also
+passed. These establish packaging and generic userspace startup, not installation.
+This first artifact is superseded by the safety corrections below; do not use it
+as the physical-test candidate.
+
+The disposable full-install attempt returned to main-menu at partman. The guard
+correctly refused an unidentified medium, but its lookup failed on uppercase
+kern_guid values. Reproduced independently on an owned loop disk in the existing
+ARM64 build VM: cgpt's uppercase UUID returned blkid status 2; the same lowercase
+UUID matched the partition. The new offline uppercase fixture FAILED before the
+fix and passed after normalization. In QEMU d-i, tracing the original hook failed
+the same lookup; applying the exact corrected hook in installer RAM resolved
+/dev/vda1, protected vda and both partitions, and verified read-only=1. That live
+diagnostic is not a fresh final-image installation test. No physical disk was
+exposed; both virtual media/destination are regular files in the VM volume.
+
+The new standard Debian target does not inherit the legacy disabled UCM tree.
+Strengthened its restriction to block the modular snd core as well as the legacy
+SOF driver, in signed installer parameters and target modprobe configuration.
+Validation checks the signed parameters and rejects protected built-in drivers.
+All audio stays unavailable pending physical safety validation. Host tool package
+versions are now included with the d-i udeb and source manifests.

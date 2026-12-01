@@ -34,7 +34,11 @@ The overlay adds Debian firmware-mediatek 20250410-2 with a SHA256 pin and
 copyright notice, makes it available before networking, and requests its standard
 package in the target. Audio retains the existing snd_sof_mt8186 restriction via
 installer kernel parameters and modprobe configuration, copied to the target
-before its kernel is installed. No speaker test is authorised by this change.
+before its kernel is installed. Because standard Debian UCM replaces the legacy
+disabled UCM tree, the new path also blocks the modular `snd` core, disabling
+all audio until safe physical validation. It does not alter PAM or PipeWire.
+The validator rejects an installer with either protected driver built in.
+No speaker test is authorised by this change.
 
 Standard d-i reads `/preseed.cfg`. Only the firmware component, ChromeOS udebs,
 GPT preference and an offered `tillyos` recipe are supplied. No disk, account,
@@ -196,8 +200,9 @@ missing pin must fail, not silently fall back to current.
    display/keyboard nor eMMC/Wi-Fi functionality.
 2. Establish installer **and target** audio safety. The unmodified Debian image
    has not been shown to preserve our UCM restrictions. Do not assume a text
-   installer cannot load audio. Add only a justified, tested safety override if
-   needed, without bypassing speaker protection.
+   installer cannot load audio. The TillyOS overlay now carries the existing
+   driver restriction and target copy hook; verify those in the actual installed
+   target and retain the physical speaker-test gate without bypassing protection.
 3. Inspect/load the official partition and boot udebs, including guided recipe,
    kernel-slot sizing/attributes and eligible-target detection. Test full installs
    and failure paths on disposable virtual disks; confirm personal account,

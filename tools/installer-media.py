@@ -113,7 +113,7 @@ def build(destination):
         if bytes(check.getprop(check.path_offset('/images/kernel-1'), 'data')) != original_kernel:
             raise ValueError('Kernel unexpectedly changed')
         config = work / 'cmdline'
-        config.write_text('kern_guid=%U --- quiet module_blacklist=snd_sof_mt8186 modprobe.blacklist=snd_sof_mt8186\n')
+        config.write_text('kern_guid=%U --- quiet module_blacklist=snd,snd_sof_mt8186 modprobe.blacklist=snd,snd_sof_mt8186\n')
         bootloader = work / 'bootloader'
         # Same unused 512-byte stub as Debian's mkdepthcharge FIT packer.
         bootloader.write_bytes(bytes(512))
@@ -159,6 +159,7 @@ def build(destination):
         run('cgpt', 'show', str(image), stdout=(reports / 'gpt.txt').open('w'))
         (reports / 'installer-initrd.xz').write_bytes(modified)
         (reports / 'linux').write_bytes(original_kernel)
+        run('dpkg-query', '-W', stdout=(reports / 'host-packages.tsv').open('w'))
         run('zstd', '-T0', '-10', str(image), '-o', str(work / (NAME + '.zst')))
         (reports / 'source.json').write_text(json.dumps({'commit': source_commit, 'dirty': dirty,
             'debian': json.loads((ROOT / 'systems/chromebook_corsola/installer.lock.json').read_text()),
