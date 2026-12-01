@@ -60,6 +60,7 @@ mkdir -p "/compile/local/runs/$id"
 export IMAGEBUILDER_ISOLATED_VM=1 IB_BASE=/compile/local
 export BUILD_ROOT="$IB_BASE/runs/$id/root" MOUNT_POINT="$IB_BASE/runs/$id/mnt"
 export IMAGE_DIR="$IB_BASE/runs/$id/images"
+make test
 make build
 printf '%s\n' "$IMAGE_DIR" >/compile/local/latest-success
 GUEST
