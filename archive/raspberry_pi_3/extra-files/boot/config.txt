@@ -1,7 +1,0 @@
-enable_uart=1
-arm_64bit=1
-upstream_kernel=1
-# choose the proper one
-#kernel=u-boot.bin-rpi4b
-kernel=u-boot.bin-rpi3bplus
-#kernel=u-boot.bin-rpi3b

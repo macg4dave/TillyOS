@@ -4,7 +4,7 @@ Applies to Codex, Claude Code, Copilot and other coding agents working on the do
 
 ## Project and navigation
 
-This is a downstream fork of [Velvet OS](https://github.com/velvet-os/imagebuilder), targeting native Debian 13 ARM64 on Lenovo IdeaPad Slim 3 Chromebook 14M868 (Magneton, MT8186/Corsola), using the original Depthcharge firmware. Confirm the actual board before assuming device-specific properties. Only Lenovo IdeaPad Slim 3 Chromebook 14M868 (82XJ), Magneton, is supported downstream. Remove unrelated targets after tracing shared dependencies; retain main as the historical upstream reference.
+This is a downstream fork of [Velvet OS](https://github.com/velvet-os/imagebuilder), targeting native Debian 13 ARM64 on Lenovo IdeaPad Slim 3 Chromebook 14M868 (Magneton, MT8186/Corsola), using the original Depthcharge firmware. Confirm the actual board before assuming device-specific properties. Only Lenovo IdeaPad Slim 3 Chromebook 14M868 (82XJ), Magneton, is supported downstream. Do not reintroduce archived/tiny or unrelated hardware targets after their removal; trace shared dependencies before further cleanup; retain main as the historical upstream reference.
 
 Read only the documentation relevant to the task, plus these rules:
 

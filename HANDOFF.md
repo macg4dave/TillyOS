@@ -192,3 +192,24 @@ Next independent work: remove archived/tiny-only paths; inspect Debian's version
 board database and partman guided recipes; reproduce full installs on throwaway
 virtual disks. Keep the working internal installation and IHAVEABACKUP legacy
 path. No physical operation is authorised by this software migration request.
+
+## Archived and tiny-only cleanup ? 2026-12-01
+
+Removed archive/ hardware trees and the seven tiny-only shell entry points.
+Dependency search found no retained Make/Actions/tools/test callers; tiny scripts
+called only their own tiny guard/cache/chroot stages. No Corsola input or shared
+runtime/helper was removed. The unsupported archived targets and their embedded
+notices remain recoverable in main/upstream and Git history; root licence and
+retained component notices remain unchanged. The large deletion contains complete
+unrelated legacy trees, not a rewrite of active installation code.
+
+This supersedes the archived/tiny cleanup TODO above. Still pending: simplify
+unreachable distro/architecture branches and overlays in the legacy full builder
+once its replacement and safety/rollback gates are established. Do not delete
+shared files/extra-files indiscriminately: legacy image tests and kernel packaging
+still depend on them. No legacy rootfs policy is applied to the official d-i image.
+
+Cleanup validation: `docker compose run --rm dev make test` and focused ShellCheck
+passed; 36 shell scripts parsed, 36 argument/cache cases, 10 lifecycle cases,
+seven artifact-report and nine image-manager tests plus retained policy/doctor/board
+fixtures. Tier 1 only; no full image rebuild or completed d-i install.
