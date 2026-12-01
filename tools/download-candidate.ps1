@@ -3,7 +3,8 @@ param(
     [string]$Repository = 'macg4dave/TillyOS',
     [string]$Destination = '',
     [switch]$MetadataOnly,
-    [switch]$ReportsOnly
+    [switch]$ReportsOnly,
+    [string]$ArtifactName = 'magneton-trixie-*'
 )
 $ErrorActionPreference = 'Stop'
 function Expand-VerifiedCandidate {
@@ -31,7 +32,7 @@ function Test-CandidateImage {
 $sums = Get-Content -LiteralPath (Join-Path $directory 'SHA256SUMS')
 $verified = 0
 foreach ($line in $sums) {
-    if ($line -match '^([0-9a-f]{64})\s+\./([^/\\]+\.img\.zst)$') {
+    if ($line -match '^([0-9a-f]{64})\s+(?:\./)?([^/\\]+\.img\.zst)$') {
         $expected = $Matches[1]; $file = Join-Path $directory $Matches[2]
         if ((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant() -ne $expected) { throw 'Compressed image SHA256 mismatch.' }
         Write-Host "Verified image SHA256: $expected"
@@ -41,6 +42,9 @@ foreach ($line in $sums) {
 if ($verified -ne 1) { throw 'Expected exactly one compressed-image checksum.' }
 }
 if ($MyInvocation.InvocationName -eq '.') { return }
+if ($ArtifactName -ne 'magneton-trixie-*' -and ($RunId -le 0 -or $ReportsOnly)) {
+    throw 'Named installer artifacts require an explicit RunId and full verified download.'
+}
 if ($RunId -le 0) {
     $runs = & gh api "repos/$Repository/actions/workflows/magneton-image.yml/runs?branch=magneton-testing&status=success&per_page=30"
     if ($LASTEXITCODE -ne 0) { throw 'Cannot discover successful candidate runs.' }
@@ -55,7 +59,7 @@ if (-not $Destination) { $Destination = "build/images/github-$RunId" }
 
 $raw = & gh api "repos/$Repository/actions/runs/$RunId/artifacts"
 if ($LASTEXITCODE -ne 0) { throw 'Cannot read workflow artifacts; check gh auth status.' }
-$artifacts = @((($raw -join "`n") | ConvertFrom-Json).artifacts | Where-Object { $_.name -like 'magneton-trixie-*' -and -not $_.expired })
+$artifacts = @((($raw -join "`n") | ConvertFrom-Json).artifacts | Where-Object { $_.name -like $ArtifactName -and -not $_.expired })
 if ($artifacts.Count -ne 1) { throw 'Expected exactly one unexpired candidate artifact.' }
 $artifact = $artifacts[0]
 if ($MetadataOnly) { $artifact | Select-Object id,name,size_in_bytes,digest,expires_at; exit 0 }

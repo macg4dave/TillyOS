@@ -80,6 +80,21 @@ workflow with an explicit `.github/installer-build-request` commit, matching the
 existing legacy workflow's request-file convention. Do not change `main` to make
 workflow_dispatch available.
 
+For a completed installer run, the existing Windows range downloader accepts an
+explicit artifact name and validates both GitHub's full ZIP SHA256 and the
+compressed-image checksum (default discovery still selects legacy candidates):
+
+```text
+powershell -NoProfile -File tools/download-candidate.ps1 -RunId 46759969498 -ArtifactName tillyos-magneton-debian13-installer-arm64 -Destination build/images/installer-github-46759969498
+python tools/images.py decompress build/images/installer-github-46759969498
+```
+
+The second command verifies the raw SHA256 after decompression. Download helpers
+do not establish installation readiness; consult the run's actual test record.
+Firmware binaries retain Debian's package-specific redistribution terms and
+notices; the project's GPL does not relicense them. MediaTek notices and the
+unchanged Debian firmware package accompany the overlay; no firmware is modified.
+
 For a future approved external boot test: verify SHA256SUMS, decompress `.zst`
 with `python tools/images.py decompress <artifact-directory>`, then select the
 raw `.img` in Rufus and verify the exact removable target before writing. Use the

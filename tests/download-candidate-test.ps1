@@ -4,14 +4,15 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 $testRoot = Join-Path ([IO.Path]::GetTempPath()) ('magneton-download-test-' + [Guid]::NewGuid().ToString('N'))
 [IO.Directory]::CreateDirectory($testRoot) | Out-Null
 function New-TestArchive {
-    param($Name, [switch]$Unsafe, [switch]$MissingChecksum, [switch]$BadImageChecksum)
+    param($Name, [switch]$Unsafe, [switch]$MissingChecksum, [switch]$BadImageChecksum, [switch]$PlainChecksum)
     $source = Join-Path $testRoot "$Name-source"
     [IO.Directory]::CreateDirectory($source) | Out-Null
     $image = Join-Path $source 'fixture.img.zst'
     [IO.File]::WriteAllText($image, 'checksum fixture, not a disk image')
     $hash = (Get-FileHash $image -Algorithm SHA256).Hash.ToLowerInvariant()
     if ($BadImageChecksum) { $hash = '0' * 64 }
-    [IO.File]::WriteAllText((Join-Path $source 'SHA256SUMS'), $(if ($MissingChecksum) { 'no image entry' } else { "$hash  ./fixture.img.zst`n" }))
+    $prefix = if ($PlainChecksum) { '' } else { './' }
+    [IO.File]::WriteAllText((Join-Path $source 'SHA256SUMS'), $(if ($MissingChecksum) { 'no image entry' } else { "$hash  ${prefix}fixture.img.zst`n" }))
     $zip = Join-Path $testRoot "$Name.zip"
     [IO.Compression.ZipFile]::CreateFromDirectory($source, $zip)
     if ($Unsafe) {
@@ -49,7 +50,19 @@ try {
     # Re-extraction overwrites the tampered local copy only after ZIP verification.
     Expand-VerifiedCandidate $zip $hash $output *> $null
     if ([IO.File]::ReadAllText((Join-Path $output 'fixture.img.zst')) -ne 'checksum fixture, not a disk image') { throw 'Verified re-extraction failed' }
-    Write-Host 'PASS: ZIP/image digests, both digest failures, unsafe path, missing checksum and verified re-extraction (6 cases).'
+    $installer = New-TestArchive installer -PlainChecksum
+    $installerHash = (Get-FileHash $installer -Algorithm SHA256).Hash.ToLowerInvariant()
+    Expand-VerifiedCandidate $installer $installerHash (Join-Path $testRoot installer-output) *> $null
+    $script = Join-Path $PSScriptRoot '../tools/download-candidate.ps1'
+    Assert-Failure { & $script -ArtifactName tillyos-installer } 'explicit RunId'
+    Assert-Failure { & $script -RunId 123 -ArtifactName tillyos-installer -ReportsOnly } 'full verified download'
+    function gh {
+        $global:LASTEXITCODE = 0
+        '{"artifacts":[{"id":1,"name":"magneton-trixie-old","expired":false},{"id":2,"name":"tillyos-installer","expired":false}]}'
+    }
+    $selected = & $script -RunId 123 -ArtifactName tillyos-installer -MetadataOnly
+    if ($selected.id -ne 2) { throw 'Named installer artifact selection failed' }
+    Write-Host 'PASS: ZIP/image verification and failures, unsafe path, re-extraction, installer checksum format, named selection and invalid requests (10 cases).'
 } finally {
     $resolved = [IO.Path]::GetFullPath($testRoot)
     $tempBase = [IO.Path]::GetFullPath([IO.Path]::GetTempPath())

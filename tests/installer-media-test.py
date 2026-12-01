@@ -189,6 +189,8 @@ source "$GUARD"
                 (target / 'device').write_text('/dev/sdb')
                 (root / 'record').write_text('/dev/sda\n')
                 (root / 'base.sh').write_text(f'''DEVICES={devices}
+# Real partman-base treats this optional, unset variable as an empty string.
+if [ "$PARTMAN_TEST" ]; then exit 22; fi
 open_dialog() {{ printf '%s %s\\n' "$PWD" "$1" >>{root / 'closed'}; }}
 close_dialog() {{ :; }}
 blockdev() {{ echo {0 if case == 'not-readonly' else 1}; }}
@@ -203,6 +205,36 @@ blockdev() {{ echo {0 if case == 'not-readonly' else 1}; }}
                     self.assertEqual((root / 'closed').read_text().strip(), str(medium) + ' CLOSE')
                 else:
                     self.assertFalse((root / 'closed').exists())
+
+    def test_target_policy_uses_pinned_local_firmware_before_kernel_install(self):
+        original = (media.POLICY / 'overlay/usr/lib/post-base-installer.d/05tillyos-audio.sh').read_text()
+        for fail in [False, True]:
+            with self.subTest(fail=fail), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                for name in ['target/tmp', 'installer/etc/modprobe.d', 'firmware', 'bin']:
+                    (root / name).mkdir(parents=True, exist_ok=True)
+                policy = 'install snd /bin/false\n'
+                (root / 'installer/etc/modprobe.d/magneton-audio-disabled.conf').write_text(policy)
+                (root / 'firmware/firmware-mediatek_fixture_all.deb').write_bytes(b'pinned package fixture')
+                apt = root / 'bin/apt-install'
+                apt.write_text('''#!/bin/sh
+case "$1" in /tmp/*/firmware-mediatek.deb) ;; *) exit 100 ;; esac
+test "$(cat "$TEST_ROOT/target$1")" = 'pinned package fixture' || exit 101
+printf '%s\\n' "$1" >"$TEST_ROOT/apt-called"
+exit "$TEST_APT_STATUS"
+''')
+                apt.chmod(0o755)
+                script = original.replace('/target', str(root / 'target'))
+                script = script.replace('/etc/modprobe.d/magneton-audio-disabled.conf',
+                                        str(root / 'installer/etc/modprobe.d/magneton-audio-disabled.conf'))
+                script = script.replace('/firmware/', str(root / 'firmware') + '/')
+                import os
+                env = dict(os.environ, PATH=str(root / 'bin') + os.pathsep + os.environ['PATH'],
+                           TEST_ROOT=str(root), TEST_APT_STATUS='9' if fail else '0')
+                result = subprocess.run(['sh', '-c', script], env=env, capture_output=True, text=True)
+                self.assertEqual(result.returncode, 9 if fail else 0, result.stderr)
+                self.assertEqual((root / 'target/etc/modprobe.d/magneton-audio-disabled.conf').read_text(), policy)
+                self.assertEqual(list((root / 'target/tmp').iterdir()), [])
 
 
 if __name__ == '__main__':

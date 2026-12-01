@@ -2,10 +2,12 @@
 # After Debian's 30parted, discard its in-memory entry for the protected medium.
 # libparted's read_only flag does not reflect BLKROSET on this installer kernel.
 # Without exclusion, partman-cros changes its flags and later tries to commit it.
-set -eu
+# Debian's library uses optional unset variables; its callers use errexit only.
+set -e
 # Supplied by Debian's partman-base udeb at runtime.
 # shellcheck source=/dev/null
 . /lib/partman/lib/base.sh
+: "${DEVICES:?partman device-state directory is required}"
 medium=$(cat /run/tillyos-install-medium)
 case "$medium" in /dev/*) ;; *) exit 1 ;; esac
 [ "$(blockdev --getro "$medium")" = 1 ]

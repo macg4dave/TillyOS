@@ -7,7 +7,7 @@ Read AGENTS.md for the binding tier definitions. Run from a clean checkout and r
 - Docker: `docker compose build dev`, then `docker compose run --rm dev make test`. Focused lint: `shellcheck -x tools/*.sh tests/*.sh scripts/build-runtime.sh scripts/args-and-arch-check-functions.sh`.
 - `make test` also runs seven Python artifact-report tests without network access. Five image-manager tests cover corruption, path escape,
 missing images, incomplete exports and preservation of earlier successful images on failed export.
-`powershell -File tests/download-candidate-test.ps1` (or pwsh) runs six offline Windows ZIP/digest/extraction cases; CI uses a free standard Windows runner for those.
+`powershell -File tests/download-candidate-test.ps1` (or pwsh) runs ten offline Windows ZIP/digest/extraction and argument-selection cases, including the installer checksum format; CI uses a free standard Windows runner for those.
 - Native build and virtual-installer results, exact hashes and not-run physical gates are in [the candidate record](docs/CANDIDATE-2026-12-01.md).
 - `make check`: parse shared build scripts, Corsola scripts and local tools; confirm required documents exist.
 - `make test`: all checks plus diagnostic smoke assertions and 36 Magneton build/cache argument guard cases. CI uses the same command. Argument tests source only the guard with a mocked host architecture; they never execute build stages.
