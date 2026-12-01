@@ -62,8 +62,8 @@ removable-media testing, not a physical boot/install or daily-driver verdict.
 
 The owner has physical hardware; the agent has no connected physical session.
 Consult HANDOFF.md and the candidate record for exact passed/not-run evidence.
-A full local Windows image download was not verified after a network abort;
-producer checksums and small artifact reports were retrieved successfully.
+The complete candidate is now preserved under build/images/github-46697595596/;
+ZIP, compressed and raw image hashes passed locally. Physical tests remain pending.
 
 ## Next work
 
@@ -77,7 +77,7 @@ Keep roadmap items actionable with a measurable exit gate. Record evidence in HA
 
 ### Local artefact and construction workflow
 
-- [ ] Preserve compressed/raw candidate locally and verify both original hashes.
+- [x] Preserve compressed/raw candidate locally and verify both original hashes.
 - [ ] Execute the shared image pipeline in the full local ARM64 system VM.
 - [ ] Export versioned successful images with manifests/reports; preserve failures.
 - [x] Provide shared Windows/Make image catalogue and checksum commands.

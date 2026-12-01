@@ -80,18 +80,20 @@ repositories remain live; this is not a reproducibility claim.
 | Virtual installation | Copied to a new 6 GiB throwaway disk, assigned distinct filesystem identities, packed target root reference, verified both slots, independently revalidated resulting image |
 | Published upstream comparison | Passed in a second fresh ARM64 VM; candidate downloaded, decompressed and raw SHA256 independently confirmed; identical partition boundaries and valid signed FITs/filesystems |
 | Native kernel identity follow-up | MIDR sysfs check passed on ARM64 CI at 0bbdcd7; emulated x86-hosted ARM64 preflight rejected locally |
-| Windows artifact reports | Ten reports fetched through HTTPS byte ranges with ZIP member CRC validation; producer checksums retrieved |
+| Windows complete artifact | Full ZIP digest, compressed SHA256 and decompressed raw SHA256 passed; both image forms and all reports retained locally |
 
 The virtual installation used a different target root PARTUUID from the source
 and passed the same kernel/filesystem/package/audio assertions. It is evidence
 for the installer logic on virtual disks, not evidence that eMMC cold boot works.
 
-The first monolithic local GitHub CLI artifact download was aborted by Windows'
-network stack. The resumable downloader successfully retained 176 MiB of complete
-ranges before the optional full local copy was stopped. Its offline ZIP/image
-digest and extraction tests pass; **the full image/ZIP has not been independently
-downloaded and hashed on Windows**. The hashes above come from the successful
-native producer and GitHub artifact metadata, not a claimed local full-copy pass.
+The Windows download completed using the maintained resumable range utility.
+GitHub's complete ZIP digest and both original image hashes above passed locally.
+The compressed file is 2,044,108,288 bytes; the raw image is 4,081,057,792 bytes.
+Both are retained under ignored `build/images/github-46697595596/`, together
+with artifact metadata, manifests, source/build report and all validation logs.
+The `.img` is ready for the owner's Rufus/removable-media testing. No physical
+storage write or boot was performed. A repeated download verifies/reuses the
+existing compressed file rather than fetching it again.
 
 ## Published upstream comparison
 

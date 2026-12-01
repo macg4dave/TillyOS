@@ -76,20 +76,20 @@ than repeated here.
 - Safe local suite includes shell syntax, diagnostic schema, 24 argument cases,
   10 lifecycle/path/mount cases, audio/corruption/invalid-installer fixtures,
   six positive/four negative board cases and non-Corsola hook mocks.
-- Windows full GitHub CLI download was aborted by the host network. HTTPS range
-  retrieval obtained ten small reports with ZIP CRC checks. The full image/ZIP
-  was not independently downloaded/hashed locally; native producer hashes and
-  GitHub ZIP digest are in the candidate record. An optional 176 MiB partial
-  copy is retained under ignored build/ for resumption.
-- tools/download-candidate.ps1 supports metadata, reports-only and resumable full
-  downloads. Offline Windows digest/extraction tests cover six cases; Python
-  range-reader tests cover skipped image data, missing reports and read limits.
-  Full transport completion remains untested on this host; do not count it as a
-  pass. No automatic retry or TLS bypass was added.
+- Complete Windows candidate download now passed: GitHub ZIP digest, compressed
+  SHA256 and raw SHA256 match the original publication. Both files and all
+  manifests/reports are in ignored build/images/github-46697595596/. Raw file
+  is 4,081,057,792 bytes; compressed file 2,044,108,288 bytes. Candidate record
+  contains exact hashes and source identity. No physical write was performed.
+- The maintained downloader resumes the original partial with ordered parallel
+  ranges, verifies/reuses an existing matching candidate and discovers latest
+  successful unexpired candidates. Seven range tests and six offline Windows
+  extraction/digest tests passed. One resumed transport failed at 1,312 MiB;
+  completed bytes were retained and an explicit fresh-URL invocation completed.
 
 ## Next work
 
-1. Download candidate before expiry and follow the removable-media/recovery
+1. Preserve the verified local candidate and follow the removable-media/recovery
    guide. Owner has hardware; this environment has no connected hardware session.
 2. Obtain actual board/SKU, firmware/security-chip, recovery/persistent boot and
    eMMC diagnostics. Establish the exact Magneton WP procedure before any
@@ -111,5 +111,5 @@ research, implementation, tests, workflow operation and documentation.
 
 Full QEMU ARM64 guest boot passed on Windows/Docker Desktop (aarch64, MIDR
 0x00000000000f0510). No architecture/isolation check was weakened. The local
-build and candidate download are being exercised; do not count them complete
-until final hashes and validation evidence are recorded. See DEVELOPMENT.md.
+candidate download and decompression passed; the local construction remains in
+progress until final hashes and validation evidence are recorded. See DEVELOPMENT.md.

@@ -24,6 +24,10 @@ try {
         [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $target, $true)
     }
 } finally { $archive.Dispose() }
+Test-CandidateImage -Directory $directory
+}
+function Test-CandidateImage {
+    param([string]$Directory)
 $sums = Get-Content -LiteralPath (Join-Path $directory 'SHA256SUMS')
 $verified = 0
 foreach ($line in $sums) {
@@ -58,7 +62,16 @@ if ($MetadataOnly) { $artifact | Select-Object id,name,size_in_bytes,digest,expi
 if ($artifact.digest -notmatch '^sha256:[0-9a-f]{64}$') { throw 'Artifact has no SHA256 digest.' }
 $directory = [IO.Path]::GetFullPath((Join-Path (Get-Location) $Destination))
 [IO.Directory]::CreateDirectory($directory) | Out-Null
-$artifact | Select-Object id,name,size_in_bytes,digest,expires_at | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $directory 'artifact.json')
+$metadataPath = Join-Path $directory 'artifact.json'
+if (-not $ReportsOnly -and (Test-Path -LiteralPath $metadataPath) -and (Test-Path -LiteralPath (Join-Path $directory 'SHA256SUMS'))) {
+    $cached = Get-Content -Raw -LiteralPath $metadataPath | ConvertFrom-Json
+    if ($cached.id -eq $artifact.id -and $cached.digest -eq $artifact.digest -and @(Get-ChildItem -LiteralPath $directory -Filter '*.img.zst').Count -eq 1) {
+        Test-CandidateImage -Directory $directory
+        Write-Host "Reused verified local candidate in $directory"
+        exit 0
+    }
+}
+$artifact | Select-Object id,name,size_in_bytes,digest,expires_at | ConvertTo-Json | Set-Content -LiteralPath $metadataPath
 $partial = Join-Path $directory 'candidate.zip.partial'
 $chunk = Join-Path $directory 'candidate.chunk'
 $headers = Join-Path $directory 'candidate.headers'
