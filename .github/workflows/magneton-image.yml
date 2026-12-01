@@ -1,4 +1,4 @@
-name: Magneton candidate image
+name: TillyOS candidate image
 on:
   workflow_dispatch:
   # Branch-only workflows cannot be dispatched until present on the default
@@ -16,7 +16,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   image:
-    if: github.repository == 'macg4dave/imagebuilder' && github.event.repository.private == false
+    if: github.repository == 'macg4dave/TillyOS' && github.event.repository.private == false
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 180
     steps:

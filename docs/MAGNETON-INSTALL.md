@@ -150,7 +150,7 @@ No OS reinstall is needed to start development. On native Debian, as your normal
 user (installing packages uses sudo):
 
 ```bash
-git clone --branch magneton-testing https://github.com/macg4dave/imagebuilder.git magneton-imagebuilder
+git clone --branch magneton-testing https://github.com/macg4dave/TillyOS.git magneton-imagebuilder
 cd magneton-imagebuilder
 sudo apt-get update
 xargs -a tools/device-packages.txt sudo apt-get install -y --no-install-recommends

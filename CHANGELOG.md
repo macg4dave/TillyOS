@@ -1,6 +1,9 @@
-# Downstream changelog
+# TillyOS changelog
 
 ## Unreleased
+- Rename the project and GitHub repository to TillyOS; retain the upstream reference and attribution.
+- Remove unsupported release/architecture overlays, unused package helpers, unrelated display samples and obsolete boot paths; keep the working Magneton baseline and safety tooling.
+- Replace the multi-device issue template and obsolete upstream TODO lists with the Magneton-only project direction.
 - Record user-reported physical external/internal Debian boot and eMMC installation; initial installer permissions and partition handling were defective.
 - Rework Corsola partition synchronisation, busy-target checks, command packaging and IHAVEABACKUP confirmation; updated-image verification is in progress.
 - Add a persistent local ARM64 system VM workflow and image catalogue, sharing the native build/validation pipeline; local execution verification is in progress.

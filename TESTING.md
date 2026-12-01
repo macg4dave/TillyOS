@@ -62,3 +62,11 @@ metadata/archive/raw size/hash failures, network failure and insecure redirects.
 `python3 tests/images-test.py` now runs nine tests. Real official-image inspection
 and generic QEMU smoke evidence are in [the prototype record](docs/DEBIAN-INSTALLER.md);
 these do not count as a completed installer or hardware gate.
+
+## TillyOS cleanup verification
+
+Unsupported release and architecture rejection remains covered by the existing
+36 argument/cache cases. The retained Debian 13 ARM64 chroot stages were compared
+to 927dea2 with all package, service and account mutations mocked; command traces
+matched. See HANDOFF.md for results. Removal of unreachable paths is not evidence
+of a full rebuilt image; the Tier 2 and physical gates still apply.

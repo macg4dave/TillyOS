@@ -1,5 +1,4 @@
 .git
-archive
 *.img
 *.img.*
 *.tar.gz

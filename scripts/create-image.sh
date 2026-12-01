@@ -14,7 +14,6 @@ if [ -f scripts/imagebuilder.conf ]; then
   . scripts/imagebuilder.conf
 fi
 
-
 if [ ! -d ${BUILD_ROOT} ]; then
   echo ""
   echo "build root dir ${BUILD_ROOT} does not exists - please run create-fs.sh first ..."
@@ -98,28 +97,6 @@ else
     echo "INFO: SWAPPART is not set in systems/${1}/partition-mapping.txt - this is ok"
     echo ""
   fi
-  # from partition-mapping it is clear if this is a chromebook or not via CROSPARTS
-  if [ "$CROSPARTS" != "" ]; then
-    echo "CROSPARTS=$CROSPARTS"
-  fi
-  if [ "$CROSPARTS_LEGACY" != "" ]; then
-    echo "CROSPARTS_LEGACY=$CROSPARTS_LEGACY"
-  fi
-  if [ "$PMOSKERNEL" != "" ]; then
-    echo "PMOSKERNEL=$PMOSKERNEL"
-  fi
-  if [ "$UEFI32" != "" ]; then
-    echo "UEFI32=$UEFI32"
-  fi
-  if [ "$UEFI64" != "" ]; then
-    echo "UEFI64=$UEFI64"
-  fi
-  if [ "$MBR" != "" ]; then
-    echo "MBR=$MBR"
-  fi
-  if [ "$UEFI64ARM" != "" ]; then
-    echo "UEFI64ARM=$UEFI64ARM"
-  fi
   if [ "$IMAGESIZE" != "" ]; then
     echo "IMAGESIZE=$IMAGESIZE"
   fi
@@ -156,53 +133,12 @@ fi
 
 ib_attach "${IMAGE_DIR}/${1}-${2}-${3}.img"
 
-# the arm chromebooks have some special boot partition setup
-if [ "${CROSPARTS}" = "true" ] || [ "$CROSPARTS_LEGACY" = "true" ]; then
-
-  if [[ "$1" == chromebook_corsola ]]; then
-    exec 8<>"$LOOP_DEVICE"
-    flock -n 8
-    ib_corsola_layout "$LOOP_DEVICE"
-  else
-    ib_chromebook_slots "$LOOP_DEVICE" "${CROSPARTS_LEGACY:-false}"
-  fi
-
-# for all others the boot block is simply written to the beginning of the disk image
-else
-  if [ -f ${DOWNLOAD_DIR}/boot-${1}-${2}.dd ]; then
-    dd if=${DOWNLOAD_DIR}/boot-${1}-${2}.dd of=${LOOP_DEVICE}
-  fi
-fi
-
-# in case of a postmarketos kernel other labels for boot and root partitions are used
-if [ "$PMOSKERNEL" = "true" ]; then
-  BOOTPARTLABEL="pmOS_boot"
-  ROOTPARTLABEL="pmOS_root"
-else
-  BOOTPARTLABEL="bootpart"
-  ROOTPARTLABEL="rootpart"
-fi
-
-# inspired by https://github.com/jeromebrunet/libretech-image-builder/blob/libretech-cc-xenial-4.13/linux-image.sh
-if [[ "$1" == chromebook_corsola ]]; then
-  : # Complete layout and kernel geometry already verified under the device lock.
-elif [ -f systems/${1}/mbr-partitions.txt ]; then
-  fdisk ${LOOP_DEVICE} < systems/${1}/mbr-partitions.txt
-elif [ -f systems/${1}/gpt-partitions.txt ]; then
-  fdisk ${LOOP_DEVICE} < systems/${1}/gpt-partitions.txt
-fi
-
-# this is to make sure we really use the new partition table and have all partitions around
-if [[ "$1" != chromebook_corsola ]]; then
-  partprobe "$LOOP_DEVICE"
-  ib_partition_nodes "$LOOP_DEVICE"
-fi
-
-# for chromebooks write the kernel to the first kernel partition
-# replaced by a velvet-tools based approach further down below for aarch64 chromebooks
-if ([ "${CROSPARTS_LEGACY}" = "true" ] || [ "${CROSPARTS}" = "true" ]) && [ "$(cat ${DOWNLOAD_DIR}/arch.txt)" = "armv7l" ]; then
-  dd if=${DOWNLOAD_DIR}/boot-${1}-${2}.dd of=${LOOP_DEVICE}p1 status=progress
-fi
+# Magneton's complete layout is verified under the whole-device lock.
+exec 8<>"$LOOP_DEVICE"
+flock -n 8
+ib_corsola_layout "$LOOP_DEVICE"
+BOOTPARTLABEL="bootpart"
+ROOTPARTLABEL="rootpart"
 
 if [ "$BOOTFS" = "fat" ]; then
   mkfs.vfat -F32 -n BOOTPART ${LOOP_DEVICE}p$BOOTPART
@@ -221,11 +157,6 @@ else
 fi
 mkdir ${MOUNT_POINT}/boot
 mount ${LOOP_DEVICE}p$BOOTPART ${MOUNT_POINT}/boot
-if [ "${UEFI32}" = "true" ] || [ "${UEFI64}" = "true" ] || [ "${UEFI64ARM}" = "true" ]; then
-  mkfs -t vfat -F 32 -n EFI ${LOOP_DEVICE}p1
-  mkdir -p ${MOUNT_POINT}/boot/efi
-  mount ${LOOP_DEVICE}p1 ${MOUNT_POINT}/boot/efi
-fi
 
 echo "copying over the root fs to the target image - this may take a while ..."
 date
@@ -266,10 +197,6 @@ FSTAB_BTRFS_ROOT="LABEL=$ROOTPARTLABEL / btrfs defaults,ssd,compress-force=zstd,
 FSTAB_EXT4_ROOT="LABEL=$ROOTPARTLABEL / ext4 defaults,noatime,nodiratime,errors=remount-ro 0 1"
 FSTAB_SWAP_FILE="/swap/file.0 none swap sw 0 0"
 FSTAB_SWAP_PART="LABEL=swappart none swap sw 0 0"
-if [ "${UEFI32}" = "true" ] || [ "${UEFI64}" = "true" ] || [ "${UEFI64ARM}" = "true" ]; then
-  FSTAB_VFAT_EFI="LABEL=EFI /boot/efi vfat umask=0077 0 1"
-  echo $FSTAB_VFAT_EFI >> ${MOUNT_POINT}/etc/fstab
-fi
 
 if [ "$BOOTFS" = "ext4" ]; then
   echo $FSTAB_EXT4_BOOT >> ${MOUNT_POINT}/etc/fstab
@@ -287,95 +214,6 @@ if [ "$SWAPPART" = "" ]; then
   echo $FSTAB_SWAP_FILE >> ${MOUNT_POINT}/etc/fstab
 else
   echo $FSTAB_SWAP_PART >> ${MOUNT_POINT}/etc/fstab
-fi
-
-# TODO: the r89 and uEnv.ini sections are special to orbsmart_s92_beelink_r89 and amlogic_m8
-#       only and should thus be converted to finalize-chroot.sh scripts now that those exist
-if [ "$PMOSKERNEL" != "true" ]; then
-  if [ "${2}" = "armv7l" ] || [ "${2}" = "aarch64" ]; then
-    export KERNEL_VERSION=`ls ${BUILD_ROOT}/boot/*Image-* | sed 's,.*Image-,,g' | sort -u`
-    if [ "$PARTUUID_ROOT" = "YES" ]; then
-      ROOT_PARTUUID=$(blkid | grep "${LOOP_DEVICE}p$ROOTPART" | awk '{print $5}' | sed 's,",,g')
-      if [ -f ${MOUNT_POINT}/boot/extlinux/extlinux.conf ]; then
-        sed -i "s,ROOT_PARTUUID,$ROOT_PARTUUID,g" ${MOUNT_POINT}/boot/extlinux/extlinux.conf
-        sed -i "s,KERNEL_VERSION,$KERNEL_VERSION,g" ${MOUNT_POINT}/boot/extlinux/extlinux.conf
-      fi
-      if [ -f ${MOUNT_POINT}/boot/menu/extlinux.conf ]; then
-        sed -i "s,ROOT_PARTUUID,$ROOT_PARTUUID,g" ${MOUNT_POINT}/boot/menu/extlinux.conf
-        sed -i "s,KERNEL_VERSION,$KERNEL_VERSION,g" ${MOUNT_POINT}/boot/menu/extlinux.conf
-      fi
-      if [ -f ${MOUNT_POINT}/boot/r89-boot/parameter-linux ]; then
-        sed -i "s,ROOT_PARTUUID,$ROOT_PARTUUID,g" ${MOUNT_POINT}/boot/r89-boot/parameter-linux
-        sed -i "s,KERNEL_VERSION,$KERNEL_VERSION,g" ${MOUNT_POINT}/boot/r89-boot/parameter-linux
-      fi
-      if [ -f ${MOUNT_POINT}/boot/uEnv.ini ]; then
-        sed -i "s,ROOT_PARTUUID,$ROOT_PARTUUID,g" ${MOUNT_POINT}/boot/uEnv.ini
-        sed -i "s,KERNEL_VERSION,$KERNEL_VERSION,g" ${MOUNT_POINT}/boot/uEnv.ini
-      fi
-    else
-      if [ -f ${MOUNT_POINT}/boot/extlinux/extlinux.conf ]; then
-        sed -i "s,ROOT_PARTUUID,LABEL=$ROOTPARTLABEL,g" ${MOUNT_POINT}/boot/extlinux/extlinux.conf
-        sed -i "s,KERNEL_VERSION,$KERNEL_VERSION,g" ${MOUNT_POINT}/boot/extlinux/extlinux.conf
-      fi
-      if [ -f ${MOUNT_POINT}/boot/menu/extlinux.conf ]; then
-        sed -i "s,ROOT_PARTUUID,LABEL=$ROOTPARTLABEL,g" ${MOUNT_POINT}/boot/menu/extlinux.conf
-        sed -i "s,KERNEL_VERSION,$KERNEL_VERSION,g" ${MOUNT_POINT}/boot/menu/extlinux.conf
-      fi
-      if [ -f ${MOUNT_POINT}/boot/r89-boot/parameter-linux ]; then
-        sed -i "s,ROOT_PARTUUID,LABEL=$ROOTPARTLABEL,g" ${MOUNT_POINT}/boot/r89-boot/parameter-linux
-        sed -i "s,KERNEL_VERSION,$KERNEL_VERSION,g" ${MOUNT_POINT}/boot/r89-boot/parameter-linux
-      fi
-      if [ -f ${MOUNT_POINT}/boot/uEnv.ini ]; then
-        sed -i "s,ROOT_PARTUUID,LABEL=$ROOTPARTLABEL,g" ${MOUNT_POINT}/boot/uEnv.ini
-        sed -i "s,KERNEL_VERSION,$KERNEL_VERSION,g" ${MOUNT_POINT}/boot/uEnv.ini
-      fi
-    fi
-  elif [ "${2}" = "riscv64" ]; then
-    export KERNEL_VERSION=`ls ${BUILD_ROOT}/boot/*Image-* | sed 's,.*Image-,,g' | sort -u`
-    # in case we did not get a kernel version, try it again with the vmlinuz
-    if [ "$KERNEL_VERSION" = "" ]; then
-      echo "trying vmlinuz as kernel name instead of *Image:"
-      export KERNEL_VERSION=`ls ${BUILD_ROOT}/boot/vmlinuz-* | sed 's,.*vmlinuz-,,g' | sort -u`
-    fi
-    if [ "$KERNEL_VERSION" = "" ]; then
-      echo ""
-      echo "no KERNEL_VERSION detected - this is most probably a problem and should be fixed"
-      echo ""
-    fi
-    if [ "$PARTUUID_ROOT" = "YES" ]; then
-      ROOT_PARTUUID=$(blkid | grep "${LOOP_DEVICE}p$ROOTPART" | awk '{print $5}' | sed 's,",,g')
-      if [ -f ${MOUNT_POINT}/boot/extlinux/extlinux.conf ]; then
-        sed -i "s,ROOT_PARTUUID,$ROOT_PARTUUID,g" ${MOUNT_POINT}/boot/extlinux/extlinux.conf
-        sed -i "s,KERNEL_VERSION,$KERNEL_VERSION,g" ${MOUNT_POINT}/boot/extlinux/extlinux.conf
-      fi
-      if [ -f ${MOUNT_POINT}/boot/uEnv.ini ]; then
-        sed -i "s,ROOT_PARTUUID,$ROOT_PARTUUID,g" ${MOUNT_POINT}/boot/uEnv.ini
-        sed -i "s,KERNEL_VERSION,$KERNEL_VERSION,g" ${MOUNT_POINT}/boot/uEnv.ini
-      fi
-    else
-      if [ -f ${MOUNT_POINT}/boot/extlinux/extlinux.conf ]; then
-        sed -i "s,ROOT_PARTUUID,LABEL=$ROOTPARTLABEL,g" ${MOUNT_POINT}/boot/extlinux/extlinux.conf
-        sed -i "s,KERNEL_VERSION,$KERNEL_VERSION,g" ${MOUNT_POINT}/boot/extlinux/extlinux.conf
-      fi
-      if [ -f ${MOUNT_POINT}/boot/uEnv.ini ]; then
-        sed -i "s,ROOT_PARTUUID,LABEL=$ROOTPARTLABEL,g" ${MOUNT_POINT}/boot/uEnv.ini
-        sed -i "s,KERNEL_VERSION,$KERNEL_VERSION,g" ${MOUNT_POINT}/boot/uEnv.ini
-      fi
-    fi
-  fi
-fi
-
-# TODO: this should move to the system postinstall
-# for the orbsmart s92 / beelink r89 the boot loader has to be written in a special way to the disk
-if [ "$1" = "orbsmart_s92_beelink_r89" ]; then
-  ${WORKDIR}/scripts/orbsmart_s92_beelink_r89-prepare-boot.sh ${KERNEL_VERSION}
-  ${WORKDIR}/scripts/orbsmart_s92_beelink_r89-create-boot.sh
-fi
-
-# TODO: this should move to the system postinstall
-# for the amlogic m8x we will have to shorten the kernel and initrd filenames due to a 23 char limit
-if [ "$1" = "amlogic_m8" ]; then
-  ${MOUNT_POINT}/boot/shorten-filenames.sh
 fi
 
 # prepare for a complete chroot env partially needed by the following steps
@@ -406,61 +244,6 @@ if ([ "${CROSPARTS_LEGACY}" = "true" ] || [ "${CROSPARTS}" = "true" ]) && [ "$(c
   sed -i "s/LABEL=$BOOTPARTLABEL/UUID=$boot_uuid/; s/LABEL=$ROOTPARTLABEL/UUID=$fs_uuid/" "${MOUNT_POINT}/etc/fstab"
 fi
 
-if [ "${UEFI32}" = "true" ]; then
-  chroot ${MOUNT_POINT} apt-get -yq install grub2-common grub-efi-ia32 grub-efi-ia32-bin
-  chroot ${MOUNT_POINT} grub-install --target=i386-efi ${LOOP_DEVICE}p1 --efi-directory=/boot/efi/ --boot-directory=/boot/
-  # debian needs some extra steps to enable fallback boot sometimes required to boot from external media
-  if [ "$3" = "bookworm" ] || [ "${3}" = "trixie" ] || [ "$3" = "forky" ]; then
-    chroot ${MOUNT_POINT} mkdir -p /boot/efi/EFI/BOOT
-    chroot ${MOUNT_POINT} cp /boot/efi/EFI/debian/grubia32.efi /boot/efi/EFI/BOOT/BOOTIA32.EFI
-    chroot ${MOUNT_POINT} cp /usr/share/images/desktop-base/desktop-grub.png /boot/grub
-  fi
-fi
-
-if [ "${UEFI64}" = "true" ]; then
-  chroot ${MOUNT_POINT} apt-get -yq install grub2-common grub-efi-amd64 grub-efi-amd64-bin
-  chroot ${MOUNT_POINT} grub-install --target=x86_64-efi ${LOOP_DEVICE}p1 --efi-directory=/boot/efi/ --boot-directory=/boot/
-  # debian needs some extra steps to enable fallback boot sometimes required to boot from external media
-  if [ "$3" = "bookworm" ] || [ "${3}" = "trixie" ] || [ "$3" = "forky" ]; then
-    chroot ${MOUNT_POINT} mkdir -p /boot/efi/EFI/BOOT
-    chroot ${MOUNT_POINT} cp /boot/efi/EFI/debian/grubx64.efi /boot/efi/EFI/BOOT/BOOTX64.EFI
-    chroot ${MOUNT_POINT} cp /usr/share/images/desktop-base/desktop-grub.png /boot/grub
-  fi
-fi
-
-if [ "${UEFI64ARM}" = "true" ]; then
-  chroot ${MOUNT_POINT} apt-get -yq install grub2-common grub-efi-arm64 grub-efi-arm64-bin
-  chroot ${MOUNT_POINT} grub-install --target=arm64-efi ${LOOP_DEVICE}p1 --efi-directory=/boot/efi/ --boot-directory=/boot/
-  # debian needs some extra steps to enable fallback boot sometimes required to boot from external media
-  if [ "$3" = "bookworm" ] || [ "${3}" = "trixie" ] || [ "$3" = "forky" ]; then
-    chroot ${MOUNT_POINT} mkdir -p /boot/efi/EFI/BOOT
-    chroot ${MOUNT_POINT} cp /boot/efi/EFI/debian/grubaa64.efi /boot/efi/EFI/BOOT/BOOTAA64.EFI
-    # not sure if the below two or even the one above are stricly required, but maybe they help in the
-    # case of broken bios implementations - the old grub used here until now at least had them all around
-    chroot ${MOUNT_POINT} cp /boot/efi/EFI/debian/grubaa64.efi /boot/efi/EFI/BOOT/grubaa64.efi
-    chroot ${MOUNT_POINT} cp /boot/efi/EFI/debian/fbaa64.efi /boot/efi/EFI/BOOT/fbaa64.efi
-    chroot ${MOUNT_POINT} cp /usr/share/images/desktop-base/desktop-grub.png /boot/grub
-  fi
-fi
-
-if [ "${MBR}" = "true" ]; then
-  chroot ${MOUNT_POINT} apt-get -yq install grub2-common grub-pc grub-pc-bin
-  chroot ${MOUNT_POINT} grub-install ${LOOP_DEVICE} --target i386-pc
-fi
-
-# TODO: maybe move the update-initramfs from create-fs here ...
-
-if [ "${UEFI32}" = "true" ] || [ "${UEFI64}" = "true" ] || [ "${MBR}" = "true" ] || [ "${UEFI64ARM}" = "true" ]; then
-  # grub config script per system
-  if [ -f ${WORKDIR}/systems/${1}/grubconfig.sh ]; then
-    cp ${WORKDIR}/systems/${1}/grubconfig.sh ${MOUNT_POINT}/grubconfig.sh
-    chmod a+x ${MOUNT_POINT}/grubconfig.sh
-    chroot ${MOUNT_POINT} /grubconfig.sh
-    rm -f ${MOUNT_POINT}/grubconfig.sh
-  fi
-  chroot ${MOUNT_POINT} update-grub
-fi
-
 # finalize script which is run chrooted per system
 if [ -f ${WORKDIR}/systems/${1}/finalize-chroot.sh ]; then
   cp ${WORKDIR}/systems/${1}/finalize-chroot.sh ${MOUNT_POINT}/finalize-chroot.sh
@@ -477,12 +260,7 @@ echo "nameserver 1.1.1.1" > ${MOUNT_POINT}/etc/resolv.conf
 if [ -n "${IB_APT_CACHE:-}" ]; then umount "${MOUNT_POINT}/var/cache/apt/archives"; fi
 umount ${MOUNT_POINT}/proc ${MOUNT_POINT}/sys ${MOUNT_POINT}/run ${MOUNT_POINT}/dev/pts ${MOUNT_POINT}/dev
 
-if [ "${UEFI32}" = "true" ] || [ "${UEFI64}" = "true" ] || [ "${UEFI64ARM}" = "true" ]; then
-  df -h ${MOUNT_POINT} ${MOUNT_POINT}/boot ${MOUNT_POINT}/boot/efi
-  umount ${MOUNT_POINT}/boot/efi
-else
-  df -h ${MOUNT_POINT} ${MOUNT_POINT}/boot
-fi
+df -h ${MOUNT_POINT} ${MOUNT_POINT}/boot
 umount ${MOUNT_POINT}/boot
 umount ${MOUNT_POINT}
 

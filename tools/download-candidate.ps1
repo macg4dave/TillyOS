@@ -1,6 +1,6 @@
 param(
     [long]$RunId = 0,
-    [string]$Repository = 'macg4dave/imagebuilder',
+    [string]$Repository = 'macg4dave/TillyOS',
     [string]$Destination = '',
     [switch]$MetadataOnly,
     [switch]$ReportsOnly
@@ -86,7 +86,7 @@ $client = [Net.Http.HttpClient]::new($handler)
 $token = (& gh auth token) -join ''
 if ($LASTEXITCODE -ne 0) { throw 'Cannot obtain GitHub CLI credentials.' }
 try {
-    $client.DefaultRequestHeaders.UserAgent.ParseAdd('magneton-imagebuilder')
+    $client.DefaultRequestHeaders.UserAgent.ParseAdd('TillyOS')
     $client.DefaultRequestHeaders.Authorization = [Net.Http.Headers.AuthenticationHeaderValue]::new('Bearer', $token)
     $response = $client.GetAsync("https://api.github.com/repos/$Repository/actions/artifacts/$($artifact.id)/zip").GetAwaiter().GetResult()
     if ([int]$response.StatusCode -ne 302) { throw "Artifact redirect failed: $($response.StatusCode)" }

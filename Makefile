@@ -3,7 +3,7 @@
 PYTHON ?= python3
 
 help:
-	@printf '%s\n' 'make check / test    Safe static and regression checks' 'make preflight       Native ARM64 disposable VM checks, including virtual disk probe' 'make docker-build    Build unprivileged Debian development container' 'make build           Construct and validate Corsola image in disposable VM' 'make validate-image IMAGE=/absolute/path/image.img' 'make clean           Remove empty transient directories only' 'make hardware-report Read-only hardware summary (review before sharing)'
+	@printf '%s\n' 'make check / test    Safe static and regression checks' 'make preflight       Native ARM64 disposable VM checks, including virtual disk probe' 'make docker-build    Build unprivileged Debian development container' 'make build           Construct and validate legacy Magneton image in disposable VM' 'make validate-image IMAGE=/absolute/path/image.img' 'make clean           Remove empty transient directories only' 'make hardware-report Read-only hardware summary (review before sharing)'
 	@printf '%s\n' 'make local-build     Build through the isolated local ARM64 system VM' 'make candidate-download / images / local-clean' 'make image-verify / image-decompress DIRECTORY=build/images/<candidate>' 'Windows: python tools/images.py --help'
 
 check:

@@ -1,14 +1,14 @@
 # Instructions for AI agents
 
-Applies to Codex, Claude Code, Copilot and other coding agents working on the downstream Magneton branches.
+TillyOS is the project name. Applies to Codex, Claude Code, Copilot and other coding agents working on the downstream Magneton branches.
 
 ## Project and navigation
 
-This is a downstream fork of [Velvet OS](https://github.com/velvet-os/imagebuilder), targeting native Debian 13 ARM64 on Lenovo IdeaPad Slim 3 Chromebook 14M868 (Magneton, MT8186/Corsola), using the original Depthcharge firmware. Confirm the actual board before assuming device-specific properties. Only Lenovo IdeaPad Slim 3 Chromebook 14M868 (82XJ), Magneton, is supported downstream. Do not reintroduce archived/tiny or unrelated hardware targets after their removal; trace shared dependencies before further cleanup; retain main as the historical upstream reference.
+TillyOS provides standard Debian installation and Magneton hardware integration. It is derived from [Velvet OS](https://github.com/velvet-os/imagebuilder), targeting native Debian 13 ARM64 on Lenovo IdeaPad Slim 3 Chromebook 14M868 (Magneton, MT8186/Corsola), using the original Depthcharge firmware. Confirm the actual board before assuming device-specific properties. Only Lenovo IdeaPad Slim 3 Chromebook 14M868 (82XJ), Magneton, is supported downstream. Do not reintroduce archived/tiny or unrelated hardware targets after their removal; trace shared dependencies before further cleanup; retain main as the historical upstream reference.
 
 Read only the documentation relevant to the task, plus these rules:
 
-- [Upstream README](readme.md) and [Corsola README](systems/chromebook_corsola/readme.md): existing support and known limitations.
+- [TillyOS README](readme.md) and [Corsola README](systems/chromebook_corsola/readme.md): existing support and known limitations.
 - [Roadmap](ROADMAP.md): priorities and acceptance criteria.
 - [Testing](TESTING.md) and [Handoff](HANDOFF.md): required checks and durable findings.
 - [Hardware matrix](HARDWARE.md): diagnostics and physical test evidence.

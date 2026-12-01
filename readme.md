@@ -1,6 +1,6 @@
-# Native Debian for Lenovo Magneton
+# TillyOS
 
-Debian 13 ARM64 installation support for the Lenovo IdeaPad Slim 3 Chromebook
+TillyOS provides Debian 13 ARM64 installation support for the Lenovo IdeaPad Slim 3 Chromebook
 14M868 (82XJ), Magneton / Corsola / MediaTek MT8186, with original Depthcharge
 firmware. This is the only supported downstream device.
 
@@ -28,7 +28,20 @@ Run `make test` for safe local checks. Privileged image construction belongs onl
 in a disposable VM with no physical host disks exposed. No generic ARM64 ISO,
 GRUB or UEFI boot compatibility is implied.
 
+## Repository layout
+
+- `scripts/` and `files/`: retained Debian 13 Magneton baseline builder and rootfs layers.
+- `systems/chromebook_corsola/`: Magneton kernel/installer pins, boot configuration and audio safety policy.
+- `tools/`, `tests/`, `docker/`: shared development, validation and isolated VM infrastructure.
+- `docs/`: installer migration, recovery procedures and historical build evidence.
+
+Internal `magneton-*` command names, artifact names and container tags remain
+stable for the existing device and local caches. The new project name does not
+change Debian's identity or replace its package ecosystem.
+
 ## Origin and licensing
+
+Repository: [macg4dave/TillyOS](https://github.com/macg4dave/TillyOS).
 
 Derived from [Velvet OS imagebuilder](https://github.com/velvet-os/imagebuilder).
 Retain [licensing and attribution](LICENSE.md). The unchanged `main` branch and

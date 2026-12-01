@@ -1,4 +1,4 @@
-# Magneton Debian installation roadmap
+# TillyOS roadmap
 
 Success: boot installation media on Lenovo IdeaPad Slim 3 Chromebook 14M868
 (82XJ, Magneton, Corsola/MT8186), install ordinary Debian 13 ARM64 through a familiar
@@ -26,6 +26,11 @@ Exact historical build evidence remains in [HANDOFF.md](HANDOFF.md),
 | 10 | Maintainable installation images | Repeatable local/native CI builds, published test status, manifests/hashes and recovery instructions; release only when authorised |
 
 ## Current migration state
+
+- Project and repository are named TillyOS. Repository cleanup removes unrelated
+  release/architecture layers, orphaned helpers and obsolete boot paths. The
+  retained Debian 13 chroot command traces match the previous baseline; a full
+  rebuilt image and hardware validation are separate gates.
 
 - Existing infrastructure and image remain the recovery/build baseline.
 - Debian supplies partman-cros and depthcharge-tools-installer; investigate their

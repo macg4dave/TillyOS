@@ -1,4 +1,4 @@
-# Development and candidate builds
+# TillyOS development and candidate builds
 
 The [2026-12-01 candidate](CANDIDATE-2026-12-01.md) passed native build, structural
 validation and virtual installation. Physical boot/install and the exact persistent

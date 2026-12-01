@@ -4,28 +4,7 @@ cd `dirname $0`/..
 export WORKDIR=`pwd`
 
 if [ "$#" != "2" ]; then
-  echo ""
-  echo "usage: $0 arch release"
-  echo ""
-  echo "possible arch options:"
-  echo "- armv7l - 32bit"
-  echo "- aarch64 - 64bit"
-  echo "- i686 - 32bit"
-  echo "- x86_64 - 64bit"
-  echo "- riscv64 - 64bit (only supported with trixie and forky)"
-  echo ""
-  echo "possible release options:"
-  echo "- bookworm - debian bookworm (deprecated)"
-  echo "- trixie - debian trixie (recommended)"
-  echo "- forky - debian forky (experimental)"
-  # no longer mention ubuntu support as its not properly maintained anymore
-  # the ubuntu related code still remains in the tree for now in case someone
-  # wants to work on it to bring it back
-  #echo "- jammy - ubuntu jammy (deprecated)"
-  #echo "- noble - ubuntu noble (wip)"
-  echo ""
-  echo "example: $0 aarch64 trixie"
-  echo ""
+  echo "Usage: $0 aarch64 trixie" >&2
   exit 1
 fi
 
@@ -48,100 +27,20 @@ if [ ! -d ${BUILD_ROOT_CACHE} ]; then
   mkdir -p ${BUILD_ROOT_CACHE}
   cd ${BUILD_ROOT_CACHE}
 
-  if [ "${1}" = "armv7l" ]; then
-    BOOTSTRAP_ARCH="armhf"
-    SERVER_PREFIX="ports."
-    SERVER_POSTFIX=""
-  elif [ "${1}" = "aarch64" ]; then
-    BOOTSTRAP_ARCH="arm64"
-    SERVER_PREFIX="ports."
-    SERVER_POSTFIX=""
-  elif [ "${1}" = "i686" ]; then
-    BOOTSTRAP_ARCH="i386"
-    SERVER_PREFIX="archive."
-    SERVER_POSTFIX="ubuntu/"
-  elif [ "${1}" = "x86_64" ]; then
-    BOOTSTRAP_ARCH="amd64"
-    SERVER_PREFIX="archive."
-    SERVER_POSTFIX="ubuntu/"
-  elif [ "${1}" = "riscv64" ]; then
-    BOOTSTRAP_ARCH="riscv64"
-    SERVER_PREFIX="ports."
-    SERVER_POSTFIX=""
-  fi
+  BOOTSTRAP_ARCH=arm64
   mkdir -p ${BUILD_ROOT_CACHE}/etc/apt
-  if [ "${2}" = "jammy" ]; then
-    LANG=C debootstrap --variant=minbase --arch=${BOOTSTRAP_ARCH} ${2} ${BUILD_ROOT_CACHE} http://${SERVER_PREFIX}ubuntu.com/${SERVER_POSTFIX}
-    # exit if debootstrap failed for some reason
-    if [ "$?" != "0" ]; then
-      echo ""
-      echo "error while running debootstrap - giving up"
-      echo ""
-      rm -rf ${BUILD_ROOT_CACHE}
-      exit 1
-    fi
-    cp ${WORKDIR}/files/jammy-${BOOTSTRAP_ARCH}-sources.list ${BUILD_ROOT_CACHE}/etc/apt/sources.list
-    # parse in the proper ubuntu version
-    sed -i "s,UBUNTUVERSION,jammy,g" ${BUILD_ROOT_CACHE}/etc/apt/sources.list
-  elif [ "${2}" = "noble" ]; then
-    LANG=C debootstrap --variant=minbase --arch=${BOOTSTRAP_ARCH} ${2} ${BUILD_ROOT_CACHE} http://${SERVER_PREFIX}ubuntu.com/${SERVER_POSTFIX}
-    # exit if debootstrap failed for some reason
-    if [ "$?" != "0" ]; then
-      echo ""
-      echo "error while running debootstrap - giving up"
-      echo ""
-      rm -rf ${BUILD_ROOT_CACHE}
-      exit 1
-    fi
-    cp ${WORKDIR}/files/noble-${BOOTSTRAP_ARCH}-sources.list ${BUILD_ROOT_CACHE}/etc/apt/sources.list
-    # parse in the proper ubuntu version
-    sed -i "s,UBUNTUVERSION,noble,g" ${BUILD_ROOT_CACHE}/etc/apt/sources.list
-  elif [ "${2}" = "bookworm" ]; then
-    wget https://ftp-master.debian.org/keys/release-12.asc -qO- | gpg --import --no-default-keyring --keyring ${DOWNLOAD_DIR}/debian-release-12.gpg
-    LANG=C debootstrap --keyring=${DOWNLOAD_DIR}/debian-release-12.gpg --variant=minbase --arch=${BOOTSTRAP_ARCH} ${2} ${BUILD_ROOT_CACHE} http://deb.debian.org/debian/
-    # exit if debootstrap failed for some reason
-    if [ "$?" != "0" ]; then
-      echo ""
-      echo "error while running debootstrap - giving up"
-      echo ""
-      rm -rf ${BUILD_ROOT_CACHE}
-      exit 1
-    fi
-    cp ${WORKDIR}/files/bookworm-${BOOTSTRAP_ARCH}-sources.list ${BUILD_ROOT_CACHE}/etc/apt/sources.list
-    # parse in the proper debian version
-    sed -i "s,DEBIANVERSION,bookworm,g" ${BUILD_ROOT_CACHE}/etc/apt/sources.list
-  elif [ "${2}" = "trixie" ]; then
-    LANG=C debootstrap --variant=minbase --arch=${BOOTSTRAP_ARCH} ${2} ${BUILD_ROOT_CACHE} http://deb.debian.org/debian/
-    # exit if debootstrap failed for some reason
-    if [ "$?" != "0" ]; then
-      echo ""
-      echo "error while running debootstrap - giving up"
-      echo ""
-      rm -rf ${BUILD_ROOT_CACHE}
-      exit 1
-    fi
-    cp ${WORKDIR}/files/trixie-${BOOTSTRAP_ARCH}-sources.list ${BUILD_ROOT_CACHE}/etc/apt/sources.list
-    # parse in the proper debian version
-    sed -i "s,DEBIANVERSION,trixie,g" ${BUILD_ROOT_CACHE}/etc/apt/sources.list
-  elif [ "${2}" = "forky" ]; then
-    LANG=C debootstrap --variant=minbase --arch=${BOOTSTRAP_ARCH} ${2} ${BUILD_ROOT_CACHE} http://deb.debian.org/debian/
-    # exit if debootstrap failed for some reason
-    if [ "$?" != "0" ]; then
-      echo ""
-      echo "error while running debootstrap - giving up"
-      echo ""
-      rm -rf ${BUILD_ROOT_CACHE}
-      exit 1
-    fi
-    cp ${WORKDIR}/files/forky-${BOOTSTRAP_ARCH}-sources.list ${BUILD_ROOT_CACHE}/etc/apt/sources.list
-    # parse in the proper debian version
-    sed -i "s,DEBIANVERSION,forky,g" ${BUILD_ROOT_CACHE}/etc/apt/sources.list
-  else
+  LANG=C debootstrap --variant=minbase --arch=${BOOTSTRAP_ARCH} ${2} ${BUILD_ROOT_CACHE} http://deb.debian.org/debian/
+  # exit if debootstrap failed for some reason
+  if [ "$?" != "0" ]; then
     echo ""
-    echo "${2} is not supported as release - giving up!"
+    echo "error while running debootstrap - giving up"
     echo ""
+    rm -rf ${BUILD_ROOT_CACHE}
     exit 1
   fi
+  cp ${WORKDIR}/files/trixie-${BOOTSTRAP_ARCH}-sources.list ${BUILD_ROOT_CACHE}/etc/apt/sources.list
+  # parse in the proper debian version
+  sed -i "s,DEBIANVERSION,trixie,g" ${BUILD_ROOT_CACHE}/etc/apt/sources.list
 
   cp ${WORKDIR}/scripts/create-chroot-stage-01.sh ${BUILD_ROOT_CACHE}
 

@@ -1,4 +1,4 @@
-name: Magneton development checks
+name: TillyOS development checks
 on:
   push:
     branches: [magneton, magneton-testing]

@@ -223,3 +223,46 @@ and pushed; Actions run 46749136031 had passed static and Windows checks, with
 container jobs still running at inspection. No native image build was triggered.
 Debian's exact depthcharge-tools 0.6.2-2 board database includes Magneton; see the
 prototype record for the remaining distinction between detection and validation.
+
+## TillyOS repository cleanup ? 2026-12-01
+
+Owner requested cleanup first and named the project TillyOS, then explicitly
+selected rename of the existing GitHub repository. GitHub is now
+macg4dave/TillyOS; origin was updated and upstream remains velvet-os/imagebuilder.
+main remains the original upstream reference. Active workflow repository guards,
+candidate-download defaults, README, roadmap and development instructions use the
+new name; historical source/run links retain their original identity.
+
+Removed unsupported distro/architecture rootfs layers and source lists, the
+unused aarch64 Mali helper, optional app/third-party repository installers,
+unrelated Xorg sample configurations, orphaned offline/setup/Orbsmart helpers,
+unused version pins, misleading sample config, multi-device issue template and
+superseded upstream TODO lists. Reduced cache/chroot scripts to their supported
+Debian 13 ARM64 branches; removed unused GRUB/UEFI/legacy-board image paths and
+the uncalled legacy slot helper. Existing shared target validation remains
+authoritative. No new account frontend or build pipeline was introduced.
+
+Retained by dependency: the Debian 13 source list and active shared/trixie layers,
+four Corsola-selected Xorg samples, pinned kernel and boot-tools/APT provenance,
+Depthcharge layout/packing, audio restrictions, installer/diagnostics, Docker/VM,
+Actions, checksums/manifests, regression tests, historical evidence and licence.
+Legacy active account/desktop/package policy remains until d-i can replace it;
+this cleanup does not claim standard-account/keyring/IPv6 migration is complete.
+Internal command, artifact, container and data-directory names are preserved for
+compatibility with installed systems and existing caches.
+
+Validation baseline: 927dea2. On Windows/Docker Desktop Linux amd64, safe
+`docker compose run --rm dev make test` passed (32 shell parses, 36 argument/cache
+cases, 10 lifecycle cases, doctor/audio/installer/board fixtures, seven artifact
+and nine image-manager tests). Focused ShellCheck and six offline PowerShell
+artifact cases passed. Both retained chroot stages were run with every mutating
+command mocked; their exact command/argument traces matched 927dea2. Comparison
+script is retained under ignored build/cleanup/compare-chroot.sh. No physical
+device operation occurred. Full rebuilt-image verification is recorded separately;
+these local checks establish Tier 1 only.
+
+Open downstream/upstream PRs and relevant upstream cleanup issues were checked;
+no applicable cleanup patch was found. The downstream issue tracker remains
+disabled. Deletion review is scoped to unused inputs/helpers; historical audit
+references describe their old source identity and are not instructions to use
+removed setup commands.

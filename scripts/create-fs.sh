@@ -107,21 +107,9 @@ if [ -f ${DOWNLOAD_DIR}/kernel-${1}-${2}.tar.gz ]; then
   fi
 fi
 
-# if there is no own kernel, then install the dist kernel
-if [ "$3" = "jammy" ] || [ "$3" = "noble" ]; then
-  if [ "$2" = "x86_64" ] && [ "${OWN_KERNEL}" != "true" ]; then
-    chroot ${BUILD_ROOT} apt-get -yq install linux-image-generic
-  fi
-elif [ "$3" = "bookworm" ] || [ "$3" = "trixie" ] || [ "$3" = "forky" ]; then
-  if [ "$2" = "i686" ] && [ "${OWN_KERNEL}" != "true" ]; then
-    chroot ${BUILD_ROOT} apt-get -yq install linux-image-686
-  elif [ "$2" = "x86_64" ] && [ "${OWN_KERNEL}" != "true" ]; then
-    chroot ${BUILD_ROOT} apt-get -yq install linux-image-amd64
-  elif [ "$2" = "armhf" ] && [ "${OWN_KERNEL}" != "true" ]; then
-    chroot ${BUILD_ROOT} apt-get -yq install linux-image-armmp
-  elif [ "$2" = "aarch64" ] && [ "${OWN_KERNEL}" != "true" ]; then
-    chroot ${BUILD_ROOT} apt-get -yq install linux-image-arm64
-  fi
+# The pinned Magneton kernel normally supplies this legacy rootfs.
+if [ "${OWN_KERNEL}" != "true" ]; then
+  chroot ${BUILD_ROOT} apt-get -yq install linux-image-arm64
 fi
 
 if [ -d ${DOWNLOAD_DIR}/boot-extra-${1} ]; then
@@ -236,32 +224,10 @@ sed -i "s,DEFAULT_USERNAME=linux,DEFAULT_USERNAME=${DEFAULT_USERNAME},g" scripts
 mkdir -p ${BUILD_ROOT}/etc/X11/xorg.conf.d
 
 # add support for self built fresher mesa
-if [ "${2}" = "armv7l" ]; then
-  echo "LD_LIBRARY_PATH=/opt/mesa/lib/arm-linux-gnueabihf/dri:/usr/lib/arm-linux-gnueabihf/dri" > etc/environment.d/50opt-mesa.conf
-  echo "LIBGL_DRIVERS_PATH=/opt/mesa/lib/arm-linux-gnueabihf/dri:/usr/lib/arm-linux-gnueabihf/dri" >> etc/environment.d/50opt-mesa.conf
-  echo "GBM_DRIVERS_PATH=/opt/mesa/lib/arm-linux-gnueabihf/dri:/usr/lib/arm-linux-gnueabihf/dri" >> etc/environment.d/50opt-mesa.conf
-  echo "/opt/mesa/lib/arm-linux-gnueabihf" > etc/ld.so.conf.d/aaa-mesa.conf
-elif [ "${2}" = "aarch64" ]; then
-  echo "LD_LIBRARY_PATH=/opt/mesa/lib/aarch64-linux-gnu/dri:/usr/lib/aarch64-linux-gnu/dri" > etc/environment.d/50opt-mesa.conf
-  echo "LIBGL_DRIVERS_PATH=/opt/mesa/lib/aarch64-linux-gnu/dri:/usr/lib/aarch64-linux-gnu/dri" >> etc/environment.d/50opt-mesa.conf
-  echo "GBM_DRIVERS_PATH=/opt/mesa/lib/aarch64-linux-gnu/dri:/usr/lib/aarch64-linux-gnu/dri" >> etc/environment.d/50opt-mesa.conf
-  echo "/opt/mesa/lib/aarch64-linux-gnu" > etc/ld.so.conf.d/aaa-mesa.conf
-elif [ "${2}" = "i686" ]; then
-  echo "LD_LIBRARY_PATH=/opt/mesa/lib/i386-linux-gnu/dri:/usr/lib/i386-linux-gnu/dri" > etc/environment.d/50opt-mesa.conf
-  echo "LIBGL_DRIVERS_PATH=/opt/mesa/lib/i386-linux-gnu/dri:/usr/lib/i386-linux-gnu/dri" >> etc/environment.d/50opt-mesa.conf
-  echo "GBM_DRIVERS_PATH=/opt/mesa/lib/i386-linux-gnu/dri:/usr/lib/i386-linux-gnu/dri" >> etc/environment.d/50opt-mesa.conf
-  echo "/opt/mesa/lib/i386-linux-gnu" > etc/ld.so.conf.d/aaa-mesa.conf
-elif [ "${2}" = "x86_64" ]; then
-  echo "LD_LIBRARY_PATH=/opt/mesa/lib/x86_64-linux-gnu/dri:/usr/lib/x86_64-linux-gnu/dri" > etc/environment.d/50opt-mesa.conf
-  echo "LIBGL_DRIVERS_PATH=/opt/mesa/lib/x86_64-linux-gnu/dri:/usr/lib/x86_64-linux-gnu/dri" >> etc/environment.d/50opt-mesa.conf
-  echo "GBM_DRIVERS_PATH=/opt/mesa/lib/x86_64-linux-gnu/dri:/usr/lib/x86_64-linux-gnu/dri" >> etc/environment.d/50opt-mesa.conf
-  echo "/opt/mesa/lib/x86_64-linux-gnu" > etc/ld.so.conf.d/aaa-mesa.conf
-elif [ "${2}" = "riscv64" ]; then
-  echo "LD_LIBRARY_PATH=/opt/mesa/lib/riscv64-linux-gnu/dri:/usr/lib/x86_64-linux-gnu/dri" > etc/environment.d/50opt-mesa.conf
-  echo "LIBGL_DRIVERS_PATH=/opt/mesa/lib/riscv64-linux-gnu/dri:/usr/lib/x86_64-linux-gnu/dri" >> etc/environment.d/50opt-mesa.conf
-  echo "GBM_DRIVERS_PATH=/opt/mesa/lib/riscv64-linux-gnu/dri:/usr/lib/x86_64-linux-gnu/dri" >> etc/environment.d/50opt-mesa.conf
-  echo "/opt/mesa/lib/riscv64-linux-gnu" > etc/ld.so.conf.d/aaa-mesa.conf
-fi
+echo "LD_LIBRARY_PATH=/opt/mesa/lib/aarch64-linux-gnu/dri:/usr/lib/aarch64-linux-gnu/dri" > etc/environment.d/50opt-mesa.conf
+echo "LIBGL_DRIVERS_PATH=/opt/mesa/lib/aarch64-linux-gnu/dri:/usr/lib/aarch64-linux-gnu/dri" >> etc/environment.d/50opt-mesa.conf
+echo "GBM_DRIVERS_PATH=/opt/mesa/lib/aarch64-linux-gnu/dri:/usr/lib/aarch64-linux-gnu/dri" >> etc/environment.d/50opt-mesa.conf
+echo "/opt/mesa/lib/aarch64-linux-gnu" > etc/ld.so.conf.d/aaa-mesa.conf
 cp etc/environment.d/50opt-mesa.conf etc/X11/Xsession.d/50opt-mesa.conf
 echo "export LD_LIBRARY_PATH LIBGL_DRIVERS_PATH GBM_DRIVERS_PATH" >> etc/X11/Xsession.d/50opt-mesa.conf
 
