@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Fetch small candidate reports with HTTP ranges; never download the image.
+"""Shared HTTPS range transport for reports and resumable complete artifacts.
 
 The caller supplies a temporary HTTPS artifact URL on stdin, not the command
-line. ZIP member CRCs and HTTP Content-Range are checked. This does not verify
-the full archive digest or claim that an image has been downloaded/verified.
+line. ZIP member CRCs and HTTP Content-Range are checked. Full archive/image
+digests are verified by the PowerShell caller after complete transfer.
 """
 import io
 import json

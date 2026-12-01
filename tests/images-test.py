@@ -60,6 +60,26 @@ class ImagesTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 images.validate(path)
 
+    def test_incomplete_export_is_not_published(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary)
+            image = output / 'source.img'
+            image.write_bytes(b'valid bytes')
+            sums = images.digest(image) + '  ./candidate.img\n'
+            data = io.BytesIO()
+            with tarfile.open(fileobj=data, mode='w') as archive:
+                for name, content in [('candidate.img', image.read_bytes()),
+                                      ('SHA256SUMS', sums.encode())]:
+                    member = tarfile.TarInfo(name)
+                    member.size = len(content)
+                    archive.addfile(member, io.BytesIO(content))
+            def export(*args, **kwargs):
+                kwargs['stdout'].write(data.getvalue())
+            with patch.object(images, 'OUTPUT', output), patch.object(images, 'run', export):
+                with self.assertRaisesRegex(ValueError, 'both raw and compressed'):
+                    images.export_completed('incomplete')
+            self.assertFalse((output / 'local-incomplete').exists())
+
 
 if __name__ == '__main__':
     unittest.main()

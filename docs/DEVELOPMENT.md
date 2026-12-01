@@ -237,7 +237,7 @@ All generated files belong under ignored build/ (including partial downloads,
 private SSH material, logs and reports); never add disk images or Git LFS.
 The legacy downloader Destination option can resume a pre-existing partial.
 
-Upstream investigation for local construction: open upstream PR #170 only adds
+Upstream investigation for local construction: open [upstream PR #170](https://github.com/velvet-os/imagebuilder/pull/170) only adds
 fdisk for WSL; it does not establish an ARM64 kernel or disposable disk boundary.
 No downstream open issue/PR provided this workflow. QEMU's
 [ARM virt platform](https://www.qemu.org/docs/master/system/arm/virt.html) supports

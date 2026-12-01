@@ -137,7 +137,14 @@ def export_completed(identity=None):
     with tarfile.open(archive) as source:
         source.extractall(pending, filter='data')
     archive.unlink()
-    validate(pending)
+    sums = validate(pending)
+    raw = [name for name in sums if name.endswith('.img')]
+    if len(raw) != 1 or raw[0] + '.zst' not in sums:
+        raise ValueError('Completed build needs checksums for both raw and compressed images')
+    required = {raw[0], raw[0] + '.zst', 'build-report.txt', 'packages.tsv',
+                'host-packages.tsv', 'kernel-verification.txt', 'installer-validation.txt'}
+    if any(not (pending / name).is_file() for name in required):
+        raise ValueError('Completed build export is missing images or validation/provenance reports')
     pending.rename(OUTPUT / ('local-' + identity))
     print(f'Completed: {OUTPUT / ("local-" + identity)}', flush=True)
 
