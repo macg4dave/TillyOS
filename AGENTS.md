@@ -14,7 +14,6 @@ TillyOS is a Debian-based distribution for selected Chromebooks, not a general-p
 
 - Users must choose their own username, password, locale, keyboard and installation target. Never ship a universal login or a hard-coded password.
 - Use the standard Debian installation flow wherever practical. Do not bypass boot or storage checks.
-- For custom destructive installation tools, show the selected target, explain what will be erased and require explicit confirmation (`IHAVEABACKUP`) before writing. Do not add unnecessary prompts to Debian Installer itself.
 - Never run disk-writing scripts on the development host to test them. Use a disposable VM or a dedicated test device with a backup.
 - Do not silently disable IPv6, security features, signature checks or normal package verification to work around bugs.
 - Keep credentials, private logs, keys and machine-specific state out of the repository.
