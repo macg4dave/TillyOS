@@ -127,6 +127,12 @@ After booting removable media, clone this fork, select magneton-testing, run
 make, ShellCheck, Python, Mesa tools and video/network diagnostics. Keep disk-image
 construction in a disposable VM even when developing on the Chromebook.
 
+Board identification uses the exact
+[Linux v6.18 Magneton SKU compatibility strings](https://github.com/torvalds/linux/blob/v6.18/arch/arm64/boot/dts/mediatek/mt8186-corsola-magneton-sku393216.dts),
+which are named google,steelix-sku393216 through 393221. Generic Steelix alone
+does not identify Magneton. Kernel inspection verifies all three embedded DTB
+variants rather than relying on their filenames alone.
+
 ## Internal installer verification
 
 The upstream vtinstall source was reviewed at velvet-tools revision

@@ -58,6 +58,15 @@ were verified unprivileged. The full validator uses this inspector and requires
 the audio block policy in both rootfs and initramfs. Local amd64 and emulated
 ARM64 development-container make test passed; native install is still pending.
 
+Compatibility review found non-Corsola GRUB, BPI and Orbsmart hooks still used
+loop0 after the shared allocator changed. They now receive LOOP_DEVICE; mocked
+GRUB/header tests verify loop17 and failure before writes when unset. Tiny retains
+its legacy fixed allocation and explicitly supplies that value to its shared
+hooks; it is not the supported Magneton build path. Other boards were not built
+or boot-tested. Preflight now checks ARM64 MIDR sysfs, since Docker's emulation
+can present ARM64 uname/cpuinfo on x86; this was reproduced locally and the new
+check rejects it without disk access. Native ARM64 CI tests that sysfs interface.
+
 1. Follow [the build audit and regression queue](docs/MAGNETON-BUILD-AUDIT.md): full pipeline source map and upstream investigation are recorded; do not repeat them without changed evidence.
 2. Obtain an isolated native ARM64 Debian VM; address loop ownership/locking, errors and cleanup, cache/download integrity, and audit installed velvet-tools device selection before a build. Tier 2 does not need physical Magneton hardware.
 3. Resolve the audio default mismatch, then produce an isolated baseline build and image inspection tooling; capture provenance and package manifest.

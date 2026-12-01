@@ -26,7 +26,7 @@ if [ ! -f ${MYTMPDIR}/resource-linux.img ]; then
   exit 1
 fi
 
-SDCARD="/dev/loop0"
+SDCARD="${LOOP_DEVICE:?imagebuilder must supply its allocated loop device}"
 
 WORKING_DIR=`pwd`
 TOOLS_DIR=${MOUNT_POINT}/boot/r89-boot

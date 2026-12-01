@@ -1,4 +1,5 @@
 #!/bin/bash
+: "${LOOP_DEVICE:?imagebuilder must supply its allocated loop device}"
 
 # add some extra options to the kernel cmdline - not used yet
 sed -i 's/GRUB_CMDLINE_LINUX=""/GRUB_CMDLINE_LINUX="console=tty0 rootwait ro fsck.fix=yes fsck.repair=yes net.ifnames=0 noresume apparmor=0 module_blacklist=evbug efi=novamap clk_ignore_unused pd_ignore_unused deferred_probe_timeout=30"/g' /etc/default/grub
@@ -10,8 +11,8 @@ sed -i 's/GRUB_TIMEOUT=.*/GRUB_TIMEOUT=-1/g' /etc/default/grub
 # the velvet custom config is initially named differently and here renamed to its
 # regular name to not result in a conflict during the initial grub installation
 mv -vf /etc/grub.d/40_custom.velvet /etc/grub.d/40_custom
-BOOT_UUID=`blkid | grep /dev/loop0p2 | sed 's,.* UUID=",,g;s," .*,,g'`
-ROOT_UUID=`blkid | grep /dev/loop0p3 | sed 's,.* UUID=",,g;s," .*,,g'`
+BOOT_UUID=$(blkid -s UUID -o value "${LOOP_DEVICE}p2")
+ROOT_UUID=$(blkid -s UUID -o value "${LOOP_DEVICE}p3")
 KERNEL_VERSION=`ls /boot/*Image-* | sed 's,.*Image-,,g' | sort -u`
 sed -i "s,BOOT_UUID,${BOOT_UUID},g" /etc/grub.d/40_custom
 sed -i "s,ROOT_UUID,${ROOT_UUID},g" /etc/grub.d/40_custom

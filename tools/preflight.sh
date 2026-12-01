@@ -11,7 +11,7 @@ for tool in bash make git python3 shellcheck; do
 done
 if (( native )); then
   [[ $(uname -m) == aarch64 ]] || { echo 'Image construction requires native aarch64 VM' >&2; exit 1; }
-  grep -Eq '^CPU architecture[[:space:]]*:[[:space:]]*8$' /proc/cpuinfo || {
+  [[ -r /sys/devices/system/cpu/cpu0/regs/identification/midr_el1 ]] || {
     echo 'AArch64 user emulation is insufficient: use an ARM64 kernel/VM.' >&2; exit 1;
   }
   [[ ${IMAGEBUILDER_ISOLATED_VM:-} == 1 && $EUID == 0 ]] || {

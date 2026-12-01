@@ -122,6 +122,7 @@ else
   fi
 fi
 
+export LOOP_DEVICE=/dev/loop0
 losetup /dev/loop0 ${IMAGE_DIR}/${1}-${2}-${3}.img
 
 # the boot block is simply written to the beginning of the disk image

@@ -13,6 +13,7 @@ test: check
 	bash tests/build-runtime.sh
 	bash tests/corsola-policy.sh
 	bash tests/board-check.sh
+	bash tests/hook-loop-check.sh
 
 preflight:
 	bash tools/preflight.sh
