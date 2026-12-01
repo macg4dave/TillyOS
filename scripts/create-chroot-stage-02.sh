@@ -1,4 +1,5 @@
 #!/bin/bash
+set -e -o pipefail
 
 # do not ask anything
 export DEBIAN_FRONTEND=noninteractive
@@ -58,7 +59,7 @@ if [ "${1}" = "jammy" ] || [ "${1}" = "noble" ]; then
 fi
 
 apt-get -yq auto-remove
-apt-get clean
+if [ "${IB_KEEP_APT_CACHE:-}" != 1 ]; then apt-get clean; fi
 
 # hack to detect m8x via /boot/uEnv.ini to disable lightdm for it
 # as it does not yet have a working hdmi output and lighdm would fail

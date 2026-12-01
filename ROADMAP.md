@@ -18,6 +18,12 @@ Development work may proceed on magneton-testing before hardware is available. D
 | 9 — Upstream contributions | P3 | Submit small independent fixes only after maintainer policy review and user approval, with evidence and AI disclosure. |
 
 ## Current state
+Build infrastructure implementation is in progress: shared lifecycle/paths,
+verified kernel download, source-keyed caches, native ARM64 workflow and Debian
+development container. Local unprivileged gates pass; native image construction
+and validation must pass before any image is offered for physical testing.
+See [development instructions](docs/DEVELOPMENT.md).
+
 Phase 1 source audit and initial argument-guard regression fix are recorded in
 [the build audit](docs/MAGNETON-BUILD-AUDIT.md). Local safe gate passes; remote CI
 for these uncommitted changes is not run. No image or hardware phase is verified.

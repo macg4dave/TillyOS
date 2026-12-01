@@ -3,6 +3,8 @@
 Read AGENTS.md for the binding tier definitions. Run from a clean checkout and record the commit, host architecture and exact output.
 
 ## Available now (no root)
+- `make test` also exercises 7 lifecycle failure/interruption cases with mocked commands, both Corsola audio codec defaults in a fixture, and corrupt-kernel rejection. These tests never access real disks.
+- Docker: `docker compose build dev`, then `docker compose run --rm dev make test`. Focused lint: `shellcheck -x tools/*.sh tests/*.sh scripts/build-runtime.sh scripts/args-and-arch-check-functions.sh`.
 - `make check`: parse shared build scripts, Corsola scripts and local tools; confirm required documents exist.
 - `make test`: all checks plus diagnostic smoke assertions and 18 shared build-argument guard cases. CI uses the same command. Argument tests source only the guard with a mocked host architecture; they never execute build stages.
 - `make hardware-report`: passive inventory only; does not establish hardware functionality. Review output before sharing. Run natively, not Crostini, for useful device evidence.

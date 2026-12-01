@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+repo=$PWD
+temp=$(mktemp -d)
+trap 'rm -r -- "$temp"' EXIT
+mkdir -p "$temp/root/etc/X11/xorg.conf.d.samples" "$temp/root/etc/X11/xorg.conf.d"
+for sample in 11-modesetting 13-panfrost-swapped-dri-nodes 31-monitor 51-touchpad; do
+  touch "$temp/root/etc/X11/xorg.conf.d.samples/$sample.conf"
+done
+mkdir -p "$temp/root/usr/share/alsa/ucm2/conf.d"
+for codec in sof-mt8186_rt10 sof-mt8186_rt56; do
+  mkdir "$temp/root/usr/share/alsa/ucm2/$codec"
+  ln -s "/usr/share/alsa/ucm2/$codec" "$temp/root/usr/share/alsa/ucm2/conf.d/$codec"
+done
+(cd "$temp/root"; bash "$repo/systems/chromebook_corsola/postinstall.sh")
+for codec in sof-mt8186_rt10 sof-mt8186_rt56; do
+  [[ -d "$temp/root/usr/share/alsa/ucm2/$codec.off" ]]
+  [[ ! -L "$temp/root/usr/share/alsa/ucm2/conf.d/$codec" ]]
+done
+mkdir "$temp/download"
+printf 'corrupt archive\n' >"$temp/download/kernel-chromebook_corsola-aarch64.tar.gz"
+if (export DOWNLOAD_DIR="$temp/download"; set -- chromebook_corsola aarch64 trixie; set -e; . systems/chromebook_corsola/get-files.sh) >"$temp/result" 2>&1; then
+  echo 'Corrupt archive was accepted' >&2; exit 1
+fi
+grep -q FAILED "$temp/result"
+[[ ! -e "$temp/download/boot-chromebook_corsola-aarch64.dd" ]]
+echo 'PASS: both audio codec defaults disabled; corrupt kernel rejected before extraction.'

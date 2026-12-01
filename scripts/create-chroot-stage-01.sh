@@ -1,4 +1,5 @@
 #!/bin/bash
+set -e -o pipefail
 #
 # IMPORTANT: as this script is being run as part of the rootfs cache
 #            creation the rootfs cache has to be deleted after each

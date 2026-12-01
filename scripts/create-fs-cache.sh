@@ -29,7 +29,7 @@ if [ "$#" != "2" ]; then
   exit 1
 fi
 
-if [ "${1}" = "i686" ] && [ "${2}" = "jammy" ] || [ "${1}" = "i686" ] && [ "${2}" = "noble" ]; then
+if [ "${1}" = "i686" ] && { [ "${2}" = "jammy" ] || [ "${2}" = "noble" ]; }; then
   echo ""
   echo "the target arch i686 is only supported for debian as there is no i686 build of ubuntu - giving up"
   echo ""
@@ -45,7 +45,7 @@ if [ "${1}" = "i686" ] || [ "${1}" = "x86_64" ]; then
 fi
 
 # check if the given arch matches the supported arch for the selected system
-if [ $(uname -m) = ${1} ] || [ $(uname -m) = ${POSSIBLE_TARGET_HOST} ]; then
+if [ "$(uname -m)" = "${1}" ] || [ "$(uname -m)" = "${POSSIBLE_TARGET_HOST:-}" ]; then
   echo ""
   echo "the target arch ${1} is supported for the selected system - moving on"
   echo ""
@@ -56,7 +56,9 @@ else
   exit 1
 fi
 
-export BUILD_ROOT_CACHE=/compile/local/imagebuilder-${1}-${2}-cache
+. "$WORKDIR/scripts/build-runtime.sh"
+ib_require_vm
+export BUILD_ROOT_CACHE=${BUILD_ROOT_CACHE:-$IB_BASE/imagebuilder-${1}-${2}-cache}
 
 if [ -f ${WORKDIR}/scripts/imagebuilder.conf ]; then
   . ${WORKDIR}/scripts/imagebuilder.conf
@@ -182,10 +184,16 @@ if [ ! -d ${BUILD_ROOT_CACHE} ]; then
   # this is to have some useable resolver values during image build - it will be overwritten later
   cp /etc/resolv.conf ${BUILD_ROOT_CACHE}/etc/resolv.conf
 
+  printf "#!/bin/sh\nexit 101\n" > "${BUILD_ROOT_CACHE}/usr/sbin/policy-rc.d"
+  chmod +x "${BUILD_ROOT_CACHE}/usr/sbin/policy-rc.d"
+  ib_package_cache "$BUILD_ROOT_CACHE"
   chroot ${BUILD_ROOT_CACHE} /create-chroot-stage-01.sh ${2} ${1}
+  rm "${BUILD_ROOT_CACHE}/usr/sbin/policy-rc.d"
 
   umount ${BUILD_ROOT_CACHE}/proc ${BUILD_ROOT_CACHE}/sys ${BUILD_ROOT_CACHE}/dev/pts ${BUILD_ROOT_CACHE}/dev
+  touch "${BUILD_ROOT_CACHE}/.imagebuilder-complete"
 else
+  test -f "${BUILD_ROOT_CACHE}/.imagebuilder-complete"
   echo ""
   echo "root fs cache for ${1} ${2} exists - please delete ${BUILD_ROOT_CACHE} to create a fresh one"
   echo ""

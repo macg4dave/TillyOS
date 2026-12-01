@@ -1,0 +1,19 @@
+services:
+  dev:
+    image: magneton-dev:trixie
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    platform: ${DEV_PLATFORM:-linux/amd64}
+    init: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    volumes:
+      - ${WORKSPACE_DIR:-.}:/workspace
+      - dev-cache:/home/developer/.cache/imagebuilder
+    environment:
+      IB_BASE: /home/developer/.cache/imagebuilder
+      IMAGE_DIR: ${OUTPUT_DIR:-/home/developer/.cache/imagebuilder/output}
+volumes:
+  dev-cache:

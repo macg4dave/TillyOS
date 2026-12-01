@@ -1,5 +1,10 @@
 # Corsola build audit and isolated VM procedure
 
+Historical baseline audit. Subsequent implementation and execution status lives
+in [development instructions](DEVELOPMENT.md) and HANDOFF.md. Findings below
+describe the starting source unless explicitly marked implemented; do not use the
+old stop list as a claim about a newer tested candidate.
+
 Source audit: 2026-12-01, branch `magneton-testing`, starting commit
 `ed4971414552a3ba96c0abe456f3b3b4bdbed0e7`. Local upstream reference:
 `9c5ef93d468de17dc4207126b75871bbfe9d51fc`. This is source evidence,

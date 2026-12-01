@@ -5,6 +5,7 @@
 This fork targets native Debian 13 ARM64 on the Lenovo IdeaPad Slim 3 Chromebook (MT8186/Magneton). It retains upstream Velvet OS support and attribution. No custom image or physical test result is available yet.
 
 - [Development rules](AGENTS.md)
+- [Docker development and native ARM64 builds](docs/DEVELOPMENT.md)
 - [Roadmap](ROADMAP.md)
 - [Testing](TESTING.md) and [Handoff](HANDOFF.md)
 - Local checks: `make test`; passive diagnostic: `make hardware-report`

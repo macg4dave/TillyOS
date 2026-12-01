@@ -12,6 +12,11 @@ Durable findings, not a session transcript. Update when evidence changes; link t
 - Prior downstream static CI passed; no physical test, custom image, installation or kernel update is verified.
 
 ## Next work
+Current continuation: Phase 1 baseline is committed as 83200ba and pushed. Docker
+development image builds on Windows Docker Desktop amd64 and passes make test.
+The native ARM64 build workflow and shared lifecycle are being implemented, with
+Tier 2 execution pending. Do not claim an installable image before validation.
+
 1. Follow [the build audit and regression queue](docs/MAGNETON-BUILD-AUDIT.md): full pipeline source map and upstream investigation are recorded; do not repeat them without changed evidence.
 2. Obtain an isolated native ARM64 Debian VM; address loop ownership/locking, errors and cleanup, cache/download integrity, and audit installed velvet-tools device selection before a build. Tier 2 does not need physical Magneton hardware.
 3. Resolve the audio default mismatch, then produce an isolated baseline build and image inspection tooling; capture provenance and package manifest.

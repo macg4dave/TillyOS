@@ -1,0 +1,71 @@
+name: Magneton candidate image
+on:
+  workflow_dispatch:
+  # Branch-only workflows cannot be dispatched until present on the default
+  # branch. An explicit request-file commit provides manual activation meanwhile.
+  push:
+    branches: [magneton-testing]
+    paths: [.github/image-build-request]
+permissions:
+  contents: read
+concurrency:
+  group: magneton-image-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  image:
+    if: github.repository == 'macg4dave/imagebuilder' && github.event.repository.private == false
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Record actual runner capabilities
+        run: |
+          uname -a
+          df -h
+          lsblk
+          sudo losetup --list
+          test "$(uname -m)" = aarch64
+          docker info
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            build/imagebuilder-download
+            build/package-cache
+          key: magneton-downloads-${{ runner.arch }}-${{ hashFiles('systems/chromebook_corsola/kernel.lock', 'scripts/create-chroot-stage-01.sh') }}
+      - name: Build Debian tools container (native ARM64)
+        run: docker build -f docker/Dockerfile -t magneton-dev:trixie .
+      - name: Safe regression gate
+        run: docker run --rm -v "$PWD:/workspace" magneton-dev:trixie make test
+      - name: Construct and inspect only virtual disks in disposable runner VM
+        run: |
+          mkdir -p build
+          # This privileged container is permitted ONLY in this fresh hosted VM.
+          # No physical disks or personal shares are attached to this runner.
+          docker run --rm --privileged --user 0 \
+            -e IMAGEBUILDER_ISOLATED_VM=1 -e IB_BASE=/work \
+            -v "$PWD:/workspace" -v "$PWD/build:/work" \
+            magneton-dev:trixie make build
+      - name: Upload validated candidate (no public release)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: magneton-trixie-${{ github.sha }}
+          path: |
+            build/imagebuilder-diskimage/*.img.zst
+            build/imagebuilder-diskimage/*.sha256
+            build/imagebuilder-diskimage/SHA256SUMS
+            build/imagebuilder-diskimage/*.tsv
+            build/imagebuilder-diskimage/*.txt
+            build/imagebuilder-diskimage/*.log
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+      - name: Preserve diagnostic logs on failure
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: magneton-failure-${{ github.run_id }}
+          path: |
+            build/imagebuilder-diskimage/*.log
+            build/imagebuilder-diskimage/*.txt
+          if-no-files-found: ignore
+          retention-days: 3

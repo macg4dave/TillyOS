@@ -1,0 +1,69 @@
+# shellcheck shell=bash
+# Shared lifecycle for full imagebuilder stages. Only for disposable build VMs.
+set -Ee -o pipefail
+IB_MOUNTS=()
+IB_LOOP=
+ib_require_vm() {
+  [[ $EUID == 0 && ${IMAGEBUILDER_ISOLATED_VM:-} == 1 ]] || {
+    echo 'Disk construction requires root inside a verified disposable VM (IMAGEBUILDER_ISOLATED_VM=1).' >&2
+    exit 1
+  }
+}
+ib_cleanup() {
+  local status=$? i failed=0
+  trap - EXIT INT TERM
+  for ((i=${#IB_MOUNTS[@]}-1; i>=0; i--)); do
+    if ! command umount -- "${IB_MOUNTS[i]}"; then failed=1; fi
+  done
+  if [[ -n "$IB_LOOP" && "$failed" == 0 ]]; then
+    command losetup -d "$IB_LOOP" || failed=1
+  fi
+  if (( failed )); then
+    echo 'Cleanup incomplete: inspect mounts and loop devices; do not delete build trees.' >&2
+    [[ "$status" != 0 ]] || status=1
+  fi
+  exit "$status"
+}
+trap ib_cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+mount() {
+  command mount "$@"
+  IB_MOUNTS+=("${@: -1}")
+}
+umount() {
+  local target i
+  for target in "$@"; do
+    command umount -- "$target"
+    for i in "${!IB_MOUNTS[@]}"; do
+      if [[ "${IB_MOUNTS[i]}" == "$target" ]]; then unset 'IB_MOUNTS[i]'; fi
+    done
+    IB_MOUNTS=("${IB_MOUNTS[@]}")
+  done
+}
+ib_attach() {
+  [[ -z "$IB_LOOP" ]] || return 1
+  IB_LOOP=$(command losetup --find --show --partscan -- "$1")
+  [[ "$IB_LOOP" =~ ^/dev/loop[0-9]+$ ]] || return 1
+  export LOOP_DEVICE=$IB_LOOP
+}
+ib_detach() {
+  command losetup -d "$IB_LOOP"
+  IB_LOOP=
+}
+ib_package_cache() {
+  if [[ -n ${IB_APT_CACHE:-} ]]; then
+    mkdir -p "$IB_APT_CACHE/partial" "$1/var/cache/apt/archives"
+    mount --bind "$IB_APT_CACHE" "$1/var/cache/apt/archives"
+    export IB_KEEP_APT_CACHE=1
+  fi
+}
+export IB_BASE=${IB_BASE:-/compile/local}
+[[ "$IB_BASE" = /* && "$IB_BASE" != / && "$IB_BASE" != *[[:space:]]* ]] || {
+  echo 'IB_BASE must be an absolute path without whitespace, other than /' >&2; exit 1;
+}
+export BUILD_ROOT=${BUILD_ROOT:-$IB_BASE/imagebuilder-root}
+export DOWNLOAD_DIR=${DOWNLOAD_DIR:-$IB_BASE/imagebuilder-download}
+export OFFLINE_DIR=${OFFLINE_DIR:-$IB_BASE/imagebuilder-offline}
+export IMAGE_DIR=${IMAGE_DIR:-$IB_BASE/imagebuilder-diskimage}
+export MOUNT_POINT=${MOUNT_POINT:-$IB_BASE/imagebuilder-mnt}

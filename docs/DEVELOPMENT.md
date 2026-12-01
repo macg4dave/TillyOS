@@ -1,0 +1,125 @@
+# Development and candidate builds
+
+## Safe development on Windows, WSL2 or Linux
+
+Use Docker Desktop's Linux engine on Windows/WSL2, or Docker Engine + Compose
+on Linux. From the repository root:
+
+```
+docker compose build dev
+docker compose run --rm dev make test
+docker compose run --rm dev bash tools/preflight.sh --dev
+docker compose run --rm dev bash
+```
+
+The Debian 13 base is pinned by multi-architecture digest in docker/Dockerfile;
+installed versions are recorded in `/usr/local/share/imagebuilder/host-packages.tsv`.
+BuildKit caches apt lists/packages; Compose keeps a separate named download/cache
+volume. Set DEV_PLATFORM=linux/arm64 on an ARM64 host (default linux/amd64), or
+explicitly select another platform for emulation. WORKSPACE_DIR changes the
+workspace bind mount. OUTPUT_DIR changes the path *inside* the development
+container; it should be under its persistent cache directory. Native VM image
+output is configured separately through IMAGE_DIR.
+
+Docker Desktop already supplies multi-platform emulation. On native Linux inspect
+`docker buildx inspect --bootstrap` and the
+[Docker multi-platform documentation](https://docs.docker.com/build/building/multi-platform/)
+before installing binfmt handlers. Buildx/QEMU can run unprivileged development
+and package tests; they do not supply a separate ARM64 kernel or safe disk-device
+boundary. Do not register privileged binfmt helpers on a working host casually.
+
+The development container runs as UID 1000, drops capabilities, disallows gaining
+privileges and mounts no devices or Docker socket. It cannot construct disk images.
+If Linux workspace permissions prevent writes, match ownership deliberately;
+do not make the entire workspace world-writable. Use a Linux clone for real
+builds, preserving tracked symlinks and executable permissions. `.gitattributes`
+keeps shell files LF on Windows. If Docker cannot connect, start Docker Desktop
+and select the Linux engine; do not bypass the daemon with privileged WSL builds.
+
+## Disposable native ARM64 build VM
+
+Never run image construction on the installed Chromebook OS or a normal host.
+Provision a fresh Debian 13 ARM64 VM with virtual disks only, no physical disk,
+USB storage or private directory passthrough. Allocate disk space for tool image,
+expanded cache/root, raw image and compressed output; preflight requires at least
+12 GB free at the workspace before root construction, not a guarantee of total
+space sufficiency. Avoid simultaneous builds. Inspect VM configuration yourself:
+IMAGEBUILDER_ISOLATED_VM is an operator assertion, not a sandbox.
+
+Install the shared host dependency inventory inside that VM:
+
+```
+sudo apt-get update
+xargs sudo apt-get install -y --no-install-recommends <tools/build-packages.txt
+sudo mkdir -p /compile/local
+sudo env IMAGEBUILDER_ISOLATED_VM=1 make preflight
+sudo env IMAGEBUILDER_ISOLATED_VM=1 make build
+```
+
+IB_BASE defaults to /compile/local. IMAGE_DIR must be below IB_BASE and defaults
+to its imagebuilder-diskimage directory. Pass overrides through `sudo env`.
+The shared driver locks the workspace, selects a source-keyed completed rootfs
+cache, preserves verified downloads and apt archives, and executes the original
+full stages with shared lifecycle handling. A failed stage stops the build.
+Failed roots/images are retained for diagnosis; never recursively delete mounted
+trees. Inspect ownership, mounts and loop devices or revert the VM snapshot.
+`make clean` removes only empty transient directories, never roots/caches/images.
+
+The kernel archive is content-pinned in systems/chromebook_corsola/kernel.lock,
+using the digest supplied by GitHub's release asset API on 2026-12-01. Debian and
+Velvet package repositories remain live: manifests record exact resolved versions;
+this is not a reproducible snapshot build. No kernel patches or proprietary
+graphics replacements are introduced; upstream GPL notices remain in place.
+
+The builder allocates an unused loop device and tracks successful mounts. Cleanup
+on EXIT/INT/TERM unwinds only tracked mounts in reverse order. Failed unmounts
+prevent loop detach and report failure. SIGKILL/power loss cannot run shell traps;
+discard the disposable VM. Kernel packing uses upstream velvet-tools with
+NO_FLASH=1 and an explicit root PARTUUID; the host writes and validates both slots
+on its owned virtual image. This avoids vtflash's inferred target. Slots are not
+proof of a working update/rollback mechanism.
+
+## GitHub Actions
+
+The public fork uses free standard ubuntu-24.04-arm for full builds and standard
+amd64/arm64 runners for unprivileged container checks. No larger/paid runner,
+service or release publication is configured. GitHub documents the standard VM
+[limits](https://docs.github.com/en/actions/reference/runners/github-hosted-runners);
+the workflow records actual disk/loop capabilities and preflight probes a private
+virtual file. Storage availability is checked rather than assumed.
+
+The full build uses the same Debian tools container, running as root with disk
+capabilities **only inside the fresh disposable hosted VM**. All its exposed disks
+belong to that virtual runner, with no user physical disks attached. Do not copy
+that privileged Docker invocation to your normal Docker Desktop/Linux host.
+
+Full builds are manual. Once the workflow is on the default branch, use Actions
+→ Magneton candidate image → Run workflow → magneton-testing. This task does not
+change main. While the workflow exists only on the development branch, manually
+change `.github/image-build-request`, commit and push that file to request a build;
+ordinary code pushes do not build full images. The request commit is the candidate
+source identity. Concurrency serializes full builds. Only successful builds upload
+candidate .img.zst, checksums, package manifests, validation results and reports
+(7 days). Failure logs last 3 days. Download before expiry; artefact access requires
+a GitHub login. No release is published. Download/package caches persist separately;
+partial rootfs trees are not cached by Actions.
+
+## Validation and first boot
+
+`make build` runs `make validate-image` logic before compression and upload. The
+validator attaches an image read-only, checks GPT/kernel types and priorities,
+filesystem checks, both kernel slot bytes, packed kernel verification and explicit
+root reference, Magneton DTB presence, fstab UUIDs, essential packages and disabled
+Corsola UCM paths. It produces packages.tsv and kernel-verification.txt. Structural
+validation is not a physical boot or proof of accelerated rendering.
+
+Use [the installation guide](MAGNETON-INSTALL.md) for recovery/external boot.
+Default account is linux, password changeme; the candidate forces a password
+change on first login. Use a local console for the first login. XFCE is retained;
+GNOME/Wayland, experimental PanVK, audio and power tweaks are not enabled.
+No automatic internal install or firmware modification runs during image build.
+
+After booting removable media, clone this fork, select magneton-testing, run
+`make test` and `make hardware-report`. The image includes Git, build-essential,
+make, ShellCheck, Python, Mesa tools and video/network diagnostics. Keep disk-image
+construction in a disposable VM even when developing on the Chromebook.

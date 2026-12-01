@@ -4,16 +4,15 @@ cd `dirname $0`/..
 export WORKDIR=`pwd`
 
 . scripts/args-and-arch-check-functions.sh
+. scripts/build-runtime.sh
+ib_require_vm
+test "$(cat "$BUILD_ROOT/.imagebuilder-target")" = "$1 $2 $3"
 
 # get the imagebuilder config
 if [ -f scripts/imagebuilder.conf ]; then
   . scripts/imagebuilder.conf
 fi
 
-export BUILD_ROOT=/compile/local/imagebuilder-root
-export DOWNLOAD_DIR=/compile/local/imagebuilder-download
-export IMAGE_DIR=/compile/local/imagebuilder-diskimage
-export MOUNT_POINT=/tmp/imagebuilder-mnt
 
 if [ ! -d ${BUILD_ROOT} ]; then
   echo ""
@@ -57,7 +56,7 @@ else
     echo ""
     echo "BOOTFS is not set in systems/${1}/partition-mapping.txt - giving up"
     echo ""
-    exit
+    exit 1
   fi
   if [ "$ROOTFS" != "" ]; then
     echo "ROOTFS=$ROOTFS"
@@ -65,7 +64,7 @@ else
     echo ""
     echo "ROOTFS is not set in systems/${1}/partition-mapping.txt - giving up"
     echo ""
-    exit
+    exit 1
   fi
   if [ "$ROOTFS" = "btrfs" ]; then
     if [ ! -x /bin/mkfs.btrfs ] && [ ! -x /usr/sbin/mkfs.btrfs ] && [ ! -x /sbin/mkfs.btrfs ] ; then
@@ -81,7 +80,7 @@ else
     echo ""
     echo "BOOTPART is not set in systems/${1}/partition-mapping.txt - giving up"
     echo ""
-    exit
+    exit 1
   fi
   if [ "$ROOTPART" != "" ]; then
     echo "ROOTPART=$ROOTPART"
@@ -89,7 +88,7 @@ else
     echo ""
     echo "ROOTPART is not set in systems/${1}/partition-mapping.txt - giving up"
     echo ""
-    exit
+    exit 1
   fi
   if [ "$SWAPPART" != "" ]; then
     echo "SWAPPART=$SWAPPART"
@@ -154,7 +153,7 @@ else
   fi
 fi
 
-losetup /dev/loop0 ${IMAGE_DIR}/${1}-${2}-${3}.img
+ib_attach "${IMAGE_DIR}/${1}-${2}-${3}.img"
 
 # the arm chromebooks have some special boot partition setup
 if [ "${CROSPARTS}" = "true" ] || [ "$CROSPARTS_LEGACY" = "true" ]; then
@@ -164,33 +163,33 @@ if [ "${CROSPARTS}" = "true" ] || [ "$CROSPARTS_LEGACY" = "true" ]; then
   # https://github.com/Maccraft123/Cadmium/blob/master/fs/install-to-emmc-begin
 
   # clear the partition table and reread it via partprobe
-  sgdisk -Z /dev/loop0
-  partprobe /dev/loop0
+  sgdisk -Z ${LOOP_DEVICE}
+  partprobe ${LOOP_DEVICE}
 
   # create a fresh partition table and reread it via partprobe
-  sgdisk -C -e -G /dev/loop0
-  partprobe /dev/loop0
+  sgdisk -C -e -G ${LOOP_DEVICE}
+  partprobe ${LOOP_DEVICE}
 
   # create the chomeos partition structure and reread it via partprobe
-  cgpt create /dev/loop0
-  partprobe /dev/loop0
+  cgpt create ${LOOP_DEVICE}
+  partprobe ${LOOP_DEVICE}
 
   # create two boot partitions and set them as bootable
   # two to have a second one to play around just in case
   # old chromebooks were limited to 32mb for them (32bit arm, gru, oak)
   # newer ones are limited to 512mb (kukui, trogdor and anything newer), but 128mb should be plenty for now
   if [ "${CROSPARTS_LEGACY}" = "true" ]; then
-    cgpt add -i 1 -t kernel -b 8192 -s 65536 -l KernelA -S 1 -T 2 -P 10 /dev/loop0
-    cgpt add -i 2 -t kernel -b 73728 -s 65536 -l KernelB -S 0 -T 2 -P 5 /dev/loop0
+    cgpt add -i 1 -t kernel -b 8192 -s 65536 -l KernelA -S 1 -T 2 -P 10 ${LOOP_DEVICE}
+    cgpt add -i 2 -t kernel -b 73728 -s 65536 -l KernelB -S 0 -T 2 -P 5 ${LOOP_DEVICE}
   else
-    cgpt add -i 1 -t kernel -b 8192 -s 262144 -l KernelA -S 1 -T 2 -P 10 /dev/loop0
-    cgpt add -i 2 -t kernel -b 270336 -s 262144 -l KernelB -S 0 -T 2 -P 5 /dev/loop0
+    cgpt add -i 1 -t kernel -b 8192 -s 262144 -l KernelA -S 1 -T 2 -P 10 ${LOOP_DEVICE}
+    cgpt add -i 2 -t kernel -b 270336 -s 262144 -l KernelB -S 0 -T 2 -P 5 ${LOOP_DEVICE}
   fi
 
 # for all others the boot block is simply written to the beginning of the disk image
 else
   if [ -f ${DOWNLOAD_DIR}/boot-${1}-${2}.dd ]; then
-    dd if=${DOWNLOAD_DIR}/boot-${1}-${2}.dd of=/dev/loop0
+    dd if=${DOWNLOAD_DIR}/boot-${1}-${2}.dd of=${LOOP_DEVICE}
   fi
 fi
 
@@ -205,41 +204,41 @@ fi
 
 # inspired by https://github.com/jeromebrunet/libretech-image-builder/blob/libretech-cc-xenial-4.13/linux-image.sh
 if [ -f systems/${1}/mbr-partitions.txt ]; then
-  fdisk /dev/loop0 < systems/${1}/mbr-partitions.txt
+  fdisk ${LOOP_DEVICE} < systems/${1}/mbr-partitions.txt
 elif [ -f systems/${1}/gpt-partitions.txt ]; then
-  fdisk /dev/loop0 < systems/${1}/gpt-partitions.txt
+  fdisk ${LOOP_DEVICE} < systems/${1}/gpt-partitions.txt
 fi
 
 # this is to make sure we really use the new partition table and have all partitions around
-partprobe /dev/loop0
+partprobe ${LOOP_DEVICE}
 
 # for chromebooks write the kernel to the first kernel partition
 # replaced by a velvet-tools based approach further down below for aarch64 chromebooks
 if ([ "${CROSPARTS_LEGACY}" = "true" ] || [ "${CROSPARTS}" = "true" ]) && [ "$(cat ${DOWNLOAD_DIR}/arch.txt)" = "armv7l" ]; then
-  dd if=${DOWNLOAD_DIR}/boot-${1}-${2}.dd of=/dev/loop0p1 status=progress
+  dd if=${DOWNLOAD_DIR}/boot-${1}-${2}.dd of=${LOOP_DEVICE}p1 status=progress
 fi
 
 if [ "$BOOTFS" = "fat" ]; then
-  mkfs.vfat -F32 -n BOOTPART /dev/loop0p$BOOTPART
+  mkfs.vfat -F32 -n BOOTPART ${LOOP_DEVICE}p$BOOTPART
 elif [ "$BOOTFS" = "ext2" ]; then
-  mkfs -t ext2 -m 0 -L $BOOTPARTLABEL /dev/loop0p$BOOTPART
+  mkfs -t ext2 -m 0 -L $BOOTPARTLABEL ${LOOP_DEVICE}p$BOOTPART
 elif [ "$BOOTFS" = "ext4" ]; then
-  mkfs -t ext4 -O ^has_journal -m 0 -L $BOOTPARTLABEL /dev/loop0p$BOOTPART
+  mkfs -t ext4 -O ^has_journal -m 0 -L $BOOTPARTLABEL ${LOOP_DEVICE}p$BOOTPART
 fi
 
 if [ "$ROOTFS" = "btrfs" ]; then
-  mkfs -t btrfs -m single -L $ROOTPARTLABEL /dev/loop0p$ROOTPART
-  mount -o ssd,compress-force=zstd,noatime,nodiratime /dev/loop0p$ROOTPART ${MOUNT_POINT}
+  mkfs -t btrfs -m single -L $ROOTPARTLABEL ${LOOP_DEVICE}p$ROOTPART
+  mount -o ssd,compress-force=zstd,noatime,nodiratime ${LOOP_DEVICE}p$ROOTPART ${MOUNT_POINT}
 else
-  mkfs -t ext4 -O ^has_journal -m 2 -L $ROOTPARTLABEL /dev/loop0p$ROOTPART
-  mount /dev/loop0p$ROOTPART ${MOUNT_POINT}
+  mkfs -t ext4 -O ^has_journal -m 2 -L $ROOTPARTLABEL ${LOOP_DEVICE}p$ROOTPART
+  mount ${LOOP_DEVICE}p$ROOTPART ${MOUNT_POINT}
 fi
 mkdir ${MOUNT_POINT}/boot
-mount /dev/loop0p$BOOTPART ${MOUNT_POINT}/boot
+mount ${LOOP_DEVICE}p$BOOTPART ${MOUNT_POINT}/boot
 if [ "${UEFI32}" = "true" ] || [ "${UEFI64}" = "true" ] || [ "${UEFI64ARM}" = "true" ]; then
-  mkfs -t vfat -F 32 -n EFI /dev/loop0p1
+  mkfs -t vfat -F 32 -n EFI ${LOOP_DEVICE}p1
   mkdir -p ${MOUNT_POINT}/boot/efi
-  mount /dev/loop0p1 ${MOUNT_POINT}/boot/efi
+  mount ${LOOP_DEVICE}p1 ${MOUNT_POINT}/boot/efi
 fi
 
 echo "copying over the root fs to the target image - this may take a while ..."
@@ -249,7 +248,7 @@ date
 echo "done"
 
 if [ "$SWAPPART" != "" ]; then
-  mkswap -L swappart /dev/loop0p$SWAPPART
+  mkswap -L swappart ${LOOP_DEVICE}p$SWAPPART
 else
   if [ "$ROOTFS" = "btrfs" ]; then
     btrfs subvolume create ${MOUNT_POINT}/swap
@@ -310,7 +309,7 @@ if [ "$PMOSKERNEL" != "true" ]; then
   if [ "${2}" = "armv7l" ] || [ "${2}" = "aarch64" ]; then
     export KERNEL_VERSION=`ls ${BUILD_ROOT}/boot/*Image-* | sed 's,.*Image-,,g' | sort -u`
     if [ "$PARTUUID_ROOT" = "YES" ]; then
-      ROOT_PARTUUID=$(blkid | grep "/dev/loop0p$ROOTPART" | awk '{print $5}' | sed 's,",,g')
+      ROOT_PARTUUID=$(blkid | grep "${LOOP_DEVICE}p$ROOTPART" | awk '{print $5}' | sed 's,",,g')
       if [ -f ${MOUNT_POINT}/boot/extlinux/extlinux.conf ]; then
         sed -i "s,ROOT_PARTUUID,$ROOT_PARTUUID,g" ${MOUNT_POINT}/boot/extlinux/extlinux.conf
         sed -i "s,KERNEL_VERSION,$KERNEL_VERSION,g" ${MOUNT_POINT}/boot/extlinux/extlinux.conf
@@ -358,7 +357,7 @@ if [ "$PMOSKERNEL" != "true" ]; then
       echo ""
     fi
     if [ "$PARTUUID_ROOT" = "YES" ]; then
-      ROOT_PARTUUID=$(blkid | grep "/dev/loop0p$ROOTPART" | awk '{print $5}' | sed 's,",,g')
+      ROOT_PARTUUID=$(blkid | grep "${LOOP_DEVICE}p$ROOTPART" | awk '{print $5}' | sed 's,",,g')
       if [ -f ${MOUNT_POINT}/boot/extlinux/extlinux.conf ]; then
         sed -i "s,ROOT_PARTUUID,$ROOT_PARTUUID,g" ${MOUNT_POINT}/boot/extlinux/extlinux.conf
         sed -i "s,KERNEL_VERSION,$KERNEL_VERSION,g" ${MOUNT_POINT}/boot/extlinux/extlinux.conf
@@ -401,19 +400,37 @@ mount -t sysfs /sys ${MOUNT_POINT}/sys
 mount -t proc /proc ${MOUNT_POINT}/proc
 
 # do this to avoid failing apt installs due to a too old fs-cache
+ib_package_cache "$MOUNT_POINT"
 chroot ${MOUNT_POINT} apt-get update
 
 # preparation and installation of the kernel + initrd via velvet-tools on aarch64 chromebooks
 if ([ "${CROSPARTS_LEGACY}" = "true" ] || [ "${CROSPARTS}" = "true" ]) && [ "$(cat ${DOWNLOAD_DIR}/arch.txt)" = "aarch64" ]; then
+  export NO_FLASH=1
   chroot ${MOUNT_POINT} apt-get -y install velvet-tools
-  export KERNEL_VERSION=$( ls ${MOUNT_POINT}/boot/*Image-* | sed 's,.*Image-,,g' | sort -u )
-  chroot ${MOUNT_POINT} vtbuild ${KERNEL_VERSION}
-  chroot ${MOUNT_POINT} vtflash ${KERNEL_VERSION} yes
+  kernels=("${MOUNT_POINT}"/boot/Image-*)
+  test "${#kernels[@]}" = 1
+  test -f "${kernels[0]}"
+  export KERNEL_VERSION=${kernels[0]##*/Image-}
+  root_uuid=$(blkid -s PARTUUID -o value "${LOOP_DEVICE}p${ROOTPART}")
+  test -n "$root_uuid"
+  # Never let upstream auto-flash infer a device through chroot mount discovery.
+  chroot "${MOUNT_POINT}" env NO_FLASH=1 CUSTOM_ROOT_PARAMETER="root=PARTUUID=$root_uuid" vtbuild "$KERNEL_VERSION"
+  packed="${MOUNT_POINT}/boot/vmlinux.kpart-initrd-${KERNEL_VERSION}"
+  test -s "$packed"
+  vbutil_kernel --verify "$packed" --verbose
+  test "$(stat -c %s "$packed")" -le "$(blockdev --getsize64 "${LOOP_DEVICE}p1")"
+  test "$(losetup -n -O BACK-FILE "$LOOP_DEVICE")" = "${IMAGE_DIR}/${1}-${2}-${3}.img"
+  dd if="$packed" of="${LOOP_DEVICE}p1" conv=fsync status=progress
+  dd if="$packed" of="${LOOP_DEVICE}p2" conv=fsync status=progress
+  # Unique identifiers avoid collisions when recovery media is also attached.
+  boot_uuid=$(blkid -s UUID -o value "${LOOP_DEVICE}p${BOOTPART}")
+  fs_uuid=$(blkid -s UUID -o value "${LOOP_DEVICE}p${ROOTPART}")
+  sed -i "s/LABEL=$BOOTPARTLABEL/UUID=$boot_uuid/; s/LABEL=$ROOTPARTLABEL/UUID=$fs_uuid/" "${MOUNT_POINT}/etc/fstab"
 fi
 
 if [ "${UEFI32}" = "true" ]; then
   chroot ${MOUNT_POINT} apt-get -yq install grub2-common grub-efi-ia32 grub-efi-ia32-bin
-  chroot ${MOUNT_POINT} grub-install --target=i386-efi /dev/loop0p1 --efi-directory=/boot/efi/ --boot-directory=/boot/
+  chroot ${MOUNT_POINT} grub-install --target=i386-efi ${LOOP_DEVICE}p1 --efi-directory=/boot/efi/ --boot-directory=/boot/
   # debian needs some extra steps to enable fallback boot sometimes required to boot from external media
   if [ "$3" = "bookworm" ] || [ "${3}" = "trixie" ] || [ "$3" = "forky" ]; then
     chroot ${MOUNT_POINT} mkdir -p /boot/efi/EFI/BOOT
@@ -424,7 +441,7 @@ fi
 
 if [ "${UEFI64}" = "true" ]; then
   chroot ${MOUNT_POINT} apt-get -yq install grub2-common grub-efi-amd64 grub-efi-amd64-bin
-  chroot ${MOUNT_POINT} grub-install --target=x86_64-efi /dev/loop0p1 --efi-directory=/boot/efi/ --boot-directory=/boot/
+  chroot ${MOUNT_POINT} grub-install --target=x86_64-efi ${LOOP_DEVICE}p1 --efi-directory=/boot/efi/ --boot-directory=/boot/
   # debian needs some extra steps to enable fallback boot sometimes required to boot from external media
   if [ "$3" = "bookworm" ] || [ "${3}" = "trixie" ] || [ "$3" = "forky" ]; then
     chroot ${MOUNT_POINT} mkdir -p /boot/efi/EFI/BOOT
@@ -435,7 +452,7 @@ fi
 
 if [ "${UEFI64ARM}" = "true" ]; then
   chroot ${MOUNT_POINT} apt-get -yq install grub2-common grub-efi-arm64 grub-efi-arm64-bin
-  chroot ${MOUNT_POINT} grub-install --target=arm64-efi /dev/loop0p1 --efi-directory=/boot/efi/ --boot-directory=/boot/
+  chroot ${MOUNT_POINT} grub-install --target=arm64-efi ${LOOP_DEVICE}p1 --efi-directory=/boot/efi/ --boot-directory=/boot/
   # debian needs some extra steps to enable fallback boot sometimes required to boot from external media
   if [ "$3" = "bookworm" ] || [ "${3}" = "trixie" ] || [ "$3" = "forky" ]; then
     chroot ${MOUNT_POINT} mkdir -p /boot/efi/EFI/BOOT
@@ -450,7 +467,7 @@ fi
 
 if [ "${MBR}" = "true" ]; then
   chroot ${MOUNT_POINT} apt-get -yq install grub2-common grub-pc grub-pc-bin
-  chroot ${MOUNT_POINT} grub-install /dev/loop0 --target i386-pc
+  chroot ${MOUNT_POINT} grub-install ${LOOP_DEVICE} --target i386-pc
 fi
 
 # TODO: maybe move the update-initramfs from create-fs here ...
@@ -479,6 +496,7 @@ fi
 echo "nameserver 1.1.1.1" > ${MOUNT_POINT}/etc/resolv.conf
 
 # umount all the extra stuff mounted for chroot usage as we are done with chroots now
+if [ -n "${IB_APT_CACHE:-}" ]; then umount "${MOUNT_POINT}/var/cache/apt/archives"; fi
 umount ${MOUNT_POINT}/proc ${MOUNT_POINT}/sys ${MOUNT_POINT}/run ${MOUNT_POINT}/dev/pts ${MOUNT_POINT}/dev
 
 if [ "${UEFI32}" = "true" ] || [ "${UEFI64}" = "true" ] || [ "${UEFI64ARM}" = "true" ]; then
@@ -490,7 +508,7 @@ fi
 umount ${MOUNT_POINT}/boot
 umount ${MOUNT_POINT}
 
-losetup -d /dev/loop0
+ib_detach
 
 rmdir ${MOUNT_POINT}
 

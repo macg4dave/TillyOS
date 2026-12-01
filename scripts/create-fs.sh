@@ -4,10 +4,10 @@ cd `dirname $0`/..
 export WORKDIR=`pwd`
 
 . scripts/args-and-arch-check-functions.sh
+. scripts/build-runtime.sh
+ib_require_vm
 
-export BUILD_ROOT=/compile/local/imagebuilder-root
-export BUILD_ROOT_CACHE=/compile/local/imagebuilder-${2}-${3}-cache
-export DOWNLOAD_DIR=/compile/local/imagebuilder-download
+export BUILD_ROOT_CACHE=${BUILD_ROOT_CACHE:-$IB_BASE/imagebuilder-${2}-${3}-cache}
 
 if [ -d ${BUILD_ROOT} ]; then
   echo ""
@@ -59,6 +59,7 @@ fi
 if [ ! -d ${BUILD_ROOT_CACHE} ]; then
   ${WORKDIR}/scripts/create-fs-cache.sh ${2} ${3}
 else
+  test -f "${BUILD_ROOT_CACHE}/.imagebuilder-complete"
   echo ""
   echo "root fs cache for ${2} ${3} exists, so using it"
   echo ""
@@ -83,10 +84,13 @@ mount -t sysfs /sys ${BUILD_ROOT}/sys
 mount -t proc /proc ${BUILD_ROOT}/proc
 
 # do this to avoid failing apt installs due to a too old fs-cache
+ib_package_cache "$BUILD_ROOT"
 chroot ${BUILD_ROOT} apt-get update
 
 cp ${WORKDIR}/scripts/create-chroot-stage-02.sh ${BUILD_ROOT}
 
+printf "#!/bin/sh\nexit 101\n" > "${BUILD_ROOT}/usr/sbin/policy-rc.d"
+chmod +x "${BUILD_ROOT}/usr/sbin/policy-rc.d"
 chroot ${BUILD_ROOT} /create-chroot-stage-02.sh ${3} ${DEFAULT_USERNAME}
 
 cd ${BUILD_ROOT}/
@@ -293,7 +297,7 @@ chroot ${BUILD_ROOT} glib-compile-schemas /usr/share/glib-2.0/schemas/
 # remove libreoffice and do a final cleanup to get the size of the image down a bit
 chroot ${BUILD_ROOT} apt-get -y remove --purge libreoffice*
 chroot ${BUILD_ROOT} apt-get -y auto-remove
-chroot ${BUILD_ROOT} apt-get -y clean
+if [ "${IB_KEEP_APT_CACHE:-}" != 1 ]; then chroot ${BUILD_ROOT} apt-get -y clean; fi
 
 chroot ${BUILD_ROOT} ldconfig
 
@@ -322,6 +326,8 @@ else
   fi
 fi
 
+rm "${BUILD_ROOT}/usr/sbin/policy-rc.d"
+printf "%s %s %s\n" "$1" "$2" "$3" > "${BUILD_ROOT}/.imagebuilder-target"
 cd ${WORKDIR}
 
 umount ${BUILD_ROOT}/proc ${BUILD_ROOT}/sys ${BUILD_ROOT}/dev/pts ${BUILD_ROOT}/dev

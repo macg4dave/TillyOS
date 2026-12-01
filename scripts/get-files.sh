@@ -4,9 +4,8 @@ cd `dirname $0`/..
 export WORKDIR=`pwd`
 
 . scripts/args-and-arch-check-functions.sh
+. scripts/build-runtime.sh
 
-export DOWNLOAD_DIR=/compile/local/imagebuilder-download
-export OFFLINE_DIR=/compile/local/imagebuilder-offline
 
 if [ "${2}" = "armv7l" ] || [ "${2}" = "aarch64" ]; then
   POSSIBLE_TARGET_HOST="aarch64"
@@ -43,6 +42,9 @@ if [ -d ${DOWNLOAD_DIR} ]; then
     echo "both are matching!"
     echo "reusing the existing DOWNLOAD_DIR ${DOWNLOAD_DIR}"
     echo ""
+    if [ "$1" = chromebook_corsola ]; then
+      . systems/chromebook_corsola/get-files.sh
+    fi
     exit 0
   else
     echo "both are not matching!"
@@ -67,6 +69,10 @@ echo ${2} > ${DOWNLOAD_DIR}/arch.txt
 echo ${3} > ${DOWNLOAD_DIR}/release.txt
 
 if [ -d ${OFFLINE_DIR} ]; then
+  if [ "$1" = chromebook_corsola ]; then
+    echo 'Corsola offline copying has no verified provenance; use the verified download cache.' >&2
+    exit 1
+  fi
   # if an offline dir exists just copy the files for the selected system from there instead of downloading them
   echo ""
   echo "offline dir detected - just taking the files from there"

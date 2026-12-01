@@ -1,6 +1,7 @@
 # Downstream changelog
 
 ## Unreleased
+- Add Debian development container, native ARM64 candidate workflow, shared build/preflight/validation tools, dynamic loop lifecycle and verified Corsola downloads. Candidate execution and physical validation remain separate gates.
 - Audit the Corsola build path, upstream solutions and isolated VM safety gates; record build and audio-default blockers.
 - Reject empty/unknown architecture and unsupported i686 Ubuntu in the shared build guard; add 18 safe regression cases to make test.
 - Add Magneton development rules, roadmap, hardware matrix and installation planning.

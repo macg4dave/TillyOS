@@ -15,3 +15,18 @@ jobs:
       - uses: actions/checkout@v4
       - name: Run safe local test gate
         run: make test
+      - name: Focused shell lint
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y shellcheck
+          shellcheck -x tools/*.sh tests/*.sh scripts/build-runtime.sh scripts/args-and-arch-check-functions.sh
+  development-container:
+    strategy:
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - run: docker build -f docker/Dockerfile -t magneton-dev:trixie .
+      - run: docker run --rm -v "$PWD:/workspace" magneton-dev:trixie make test
