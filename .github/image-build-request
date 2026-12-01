@@ -1,3 +1,4 @@
-Request 6: [compare-upstream] inspect the pinned published release and existing candidate.
-Requested by the repository owner in the build-infrastructure task, 2026-12-01.
-Physical boot and installation remain unverified.
+Request 7: validate TillyOS cleanup from e20157f on a fresh native ARM64 VM.
+Run the shared image, structural and throwaway virtual-disk installer gates.
+Owner authorised the cleanup and continuing tested magneton-testing development.
+No physical storage or firmware operation is requested.
