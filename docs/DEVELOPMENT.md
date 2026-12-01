@@ -15,7 +15,8 @@ docker compose run --rm dev bash
 The Debian 13 base is pinned by multi-architecture digest in docker/Dockerfile;
 installed versions are recorded in `/usr/local/share/imagebuilder/host-packages.tsv`.
 BuildKit caches apt lists/packages; Compose keeps a separate named download/cache
-volume. Set DEV_PLATFORM=linux/arm64 on an ARM64 host (default linux/amd64), or
+volume. Actions additionally preserves BuildKit layers per architecture. Set
+DEV_PLATFORM=linux/arm64 on an ARM64 host (default linux/amd64), or
 explicitly select another platform for emulation. WORKSPACE_DIR changes the
 workspace bind mount. OUTPUT_DIR changes the path *inside* the development
 container; it should be under its persistent cache directory. Native VM image
@@ -68,7 +69,9 @@ trees. Inspect ownership, mounts and loop devices or revert the VM snapshot.
 The kernel archive is content-pinned in systems/chromebook_corsola/kernel.lock,
 using the digest supplied by GitHub's release asset API on 2026-12-01. Debian and
 Velvet package repositories remain live: manifests record exact resolved versions;
-this is not a reproducible snapshot build. No kernel patches or proprietary
+this is not a reproducible snapshot build. Velvet tools is pinned to 0.9.6 in
+systems/chromebook_corsola/packages.lock; its cached Debian archive digest is
+included in candidate provenance. No kernel patches or proprietary
 graphics replacements are introduced; upstream GPL notices remain in place.
 
 The builder allocates an unused loop device and tracks successful mounts. Cleanup

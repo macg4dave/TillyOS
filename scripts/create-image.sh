@@ -382,7 +382,12 @@ chroot ${MOUNT_POINT} apt-get update
 # preparation and installation of the kernel + initrd via velvet-tools on aarch64 chromebooks
 if ([ "${CROSPARTS_LEGACY}" = "true" ] || [ "${CROSPARTS}" = "true" ]) && [ "$(cat ${DOWNLOAD_DIR}/arch.txt)" = "aarch64" ]; then
   export NO_FLASH=1
-  chroot ${MOUNT_POINT} apt-get -y install velvet-tools
+  if [ "$1" = chromebook_corsola ]; then
+    . systems/chromebook_corsola/packages.lock
+    chroot "$MOUNT_POINT" apt-get -y install "velvet-tools=$VELVET_TOOLS_VERSION"
+  else
+    chroot "$MOUNT_POINT" apt-get -y install velvet-tools
+  fi
   test "$(losetup -n -O BACK-FILE "$LOOP_DEVICE")" = "${IMAGE_DIR}/${1}-${2}-${3}.img"
   ib_chromebook_kernel "$MOUNT_POINT" "$LOOP_DEVICE" "$ROOTPART"
   # Unique identifiers avoid collisions when recovery media is also attached.

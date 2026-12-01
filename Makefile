@@ -12,6 +12,7 @@ test: check
 	bash tests/args-check.sh
 	bash tests/build-runtime.sh
 	bash tests/corsola-policy.sh
+	bash tests/board-check.sh
 
 preflight:
 	bash tools/preflight.sh

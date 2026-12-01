@@ -35,6 +35,7 @@ ib_check_arch_release "$1" "$2" || exit 1
 . "$WORKDIR/scripts/build-runtime.sh"
 ib_require_vm
 export BUILD_ROOT_CACHE=${BUILD_ROOT_CACHE:-$IB_BASE/imagebuilder-${1}-${2}-cache}
+ib_check_path "$BUILD_ROOT_CACHE"
 
 if [ -f ${WORKDIR}/scripts/imagebuilder.conf ]; then
   . ${WORKDIR}/scripts/imagebuilder.conf

@@ -1,3 +1,3 @@
-Request 4: validate GPT GUIDs case-insensitively and test the shared installer.
+Request 5: use current Btrfs no-replay option, verify embedded DTBs and SKU identity.
 Requested by the repository owner in the build-infrastructure task, 2026-12-01.
 Physical boot and installation remain unverified.

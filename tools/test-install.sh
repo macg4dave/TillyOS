@@ -14,7 +14,7 @@ truncate -s 6G "$target_image"
   ib_attach "$source_image"
   blockdev --setro "$LOOP_DEVICE"
   mkdir "$test_dir/source" "$test_dir/source/boot"
-  mount -o ro,nologreplay "${LOOP_DEVICE}p4" "$test_dir/source"
+  ib_mount_readonly_btrfs "${LOOP_DEVICE}p4" "$test_dir/source"
   mkdir -p "$test_dir/source/boot"
   mount -o ro,noload "${LOOP_DEVICE}p3" "$test_dir/source/boot"
   source_uuid=$(blkid -s UUID -o value "${LOOP_DEVICE}p4")
@@ -36,5 +36,5 @@ cp "$test_dir/kernel-verification.txt" "$(dirname "$source_image")/installer-ker
 echo 'PASS: installer on throwaway 6 GiB image, distinct filesystem UUID, image validation and both kernel slots.' | tee "$(dirname "$source_image")/installer-validation.txt"
 # All loops/mounts have been detached successfully. Retain reports, remove only
 # the explicitly created image file and empty private directories.
-rm -- "$target_image" "$test_dir/source-uuid" "$test_dir/kernel-verification.txt" "$test_dir/packages.tsv" "$test_dir/image.sha256"
+rm -- "$target_image" "$test_dir/source-uuid" "$test_dir/kernel-verification.txt" "$test_dir/packages.tsv" "$test_dir/image.sha256" "$test_dir/packed-kernel.sha256" "$test_dir/fit-description.txt" "$test_dir/initramfs-files.txt"
 rmdir "$test_dir/source/boot" "$test_dir/source" "$test_dir"

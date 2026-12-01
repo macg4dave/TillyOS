@@ -27,7 +27,7 @@ e2fsck -fn "${LOOP_DEVICE}p3"
 btrfs check --readonly "${LOOP_DEVICE}p4"
 inspect=$(mktemp -d "${IB_BASE}/inspect.XXXXXX")
 mkdir "$inspect/root" "$inspect/boot"
-mount -o ro,nologreplay "${LOOP_DEVICE}p4" "$inspect/root"
+ib_mount_readonly_btrfs "${LOOP_DEVICE}p4" "$inspect/root"
 mount -o ro,noload "${LOOP_DEVICE}p3" "$inspect/boot"
 root=$inspect/root
 boot=$inspect/boot
@@ -37,7 +37,7 @@ test -s "$boot"/initrd.img-*
 find "$boot" -name '*mt8186*magneton*.dtb' | grep -q .
 packed=("$boot"/vmlinux.kpart-initrd-*)
 [[ ${#packed[@]} == 1 && -s ${packed[0]} ]]
-vbutil_kernel --verify "${packed[0]}" --signpubkey /usr/share/vboot/devkeys/kernel_subkey.vbpubk --verbose >"$output/kernel-verification.txt"
+bash tools/inspect-kernel.sh "${packed[0]}" "$output"
 root_uuid=$(blkid -s PARTUUID -o value "${LOOP_DEVICE}p4")
 grep -F "root=PARTUUID=$root_uuid" "$output/kernel-verification.txt"
 for part in 1 2; do
@@ -51,6 +51,9 @@ for codec in sof-mt8186_rt10 sof-mt8186_rt56; do
   [[ ! -e "$root/usr/share/alsa/ucm2/conf.d/$codec" && ! -L "$root/usr/share/alsa/ucm2/conf.d/$codec" ]]
   [[ -d "$root/usr/share/alsa/ucm2/$codec.off" ]]
 done
+grep -Fxq 'install snd_sof_mt8186 /bin/false' "$root/etc/modprobe.d/magneton-audio-disabled.conf"
+lsinitramfs "$boot"/initrd.img-* >"$output/initramfs-files.txt"
+grep -Fxq 'etc/modprobe.d/magneton-audio-disabled.conf' "$output/initramfs-files.txt"
 dpkg-query --admindir="$root/var/lib/dpkg" -W -f='${binary:Package}\t${Version}\t${db:Status-Abbrev}\n' >"$output/packages.tsv"
 for package in git task-xfce-desktop libgl1-mesa-dri firmware-mediatek velvet-tools; do
   grep -E "^${package}(:arm64)?[[:space:]].*[[:space:]]ii " "$output/packages.tsv"

@@ -20,6 +20,6 @@ printf '%s\n' 'blacklist snd_sof_mt8186' 'install snd_sof_mt8186 /bin/false' > e
 # Ship the same reviewed installer source used by VM regression tests.
 install_dir=usr/local/lib/magneton-imagebuilder
 mkdir -p "$install_dir/scripts" "$install_dir/tools" "$install_dir/systems/chromebook_corsola"
-cp "$WORKDIR/scripts/build-runtime.sh" "$WORKDIR/scripts/chromebook-functions.sh" "$install_dir/scripts/"
+cp "$WORKDIR/scripts/build-runtime.sh" "$WORKDIR/scripts/chromebook-functions.sh" "$WORKDIR/scripts/board-functions.sh" "$install_dir/scripts/"
 cp "$WORKDIR/tools/install-to-emmc.sh" "$install_dir/tools/"
 cp "$WORKDIR/systems/chromebook_corsola/gpt-partitions.txt" "$install_dir/systems/chromebook_corsola/"

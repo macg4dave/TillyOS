@@ -1,0 +1,2 @@
+# Boot packaging tool version exercised by native ARM64 image builds.
+VELVET_TOOLS_VERSION=0.9.6

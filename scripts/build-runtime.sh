@@ -73,10 +73,14 @@ ib_detach() {
 }
 ib_package_cache() {
   if [[ -n ${IB_APT_CACHE:-} ]]; then
+    ib_check_path "$IB_APT_CACHE"
     mkdir -p "$IB_APT_CACHE/partial" "$1/var/cache/apt/archives"
     mount --bind "$IB_APT_CACHE" "$1/var/cache/apt/archives"
     export IB_KEEP_APT_CACHE=1
   fi
+}
+ib_mount_readonly_btrfs() {
+  mount -o ro,rescue=nologreplay "$1" "$2"
 }
 export IB_BASE=${IB_BASE:-/compile/local}
 [[ "$IB_BASE" = /* && "$IB_BASE" != / && "$IB_BASE" != *[[:space:]]* ]] || {

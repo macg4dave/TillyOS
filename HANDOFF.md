@@ -43,6 +43,21 @@ layout; validation now compares canonical casing without changing its type check
 Run 46695489334 was cancelled before repeating that known failure. No successful
 candidate artefact yet; source image occupied 2.5/3.1 GiB root and 104/504 MiB boot.
 
+Run 46695789052 on e684c76 passed GPT and both filesystem checks, then correctly
+stopped at read-only mounting: the runner's new kernel removed standalone
+nologreplay. Btrfs documents its replacement as rescue=nologreplay (since 5.9,
+standalone removed in 6.16); the shared read-only mount helper now uses that form,
+with a command regression. Do not remove no-replay protection to make it mount.
+
+Embedded-DTB inspection of the verified upstream archive revealed Magneton uses
+google,steelix-sku393216 through 393221, confirmed against torvalds/linux v6.18
+Magneton DTS files. Generic Steelix is not sufficient. A shared board helper now
+drives doctor/installer/FIT inspection, with six positive and four negative cases.
+All three actual embedded Magneton DTBs and the upstream developer-key signature
+were verified unprivileged. The full validator uses this inspector and requires
+the audio block policy in both rootfs and initramfs. Local amd64 and emulated
+ARM64 development-container make test passed; native install is still pending.
+
 1. Follow [the build audit and regression queue](docs/MAGNETON-BUILD-AUDIT.md): full pipeline source map and upstream investigation are recorded; do not repeat them without changed evidence.
 2. Obtain an isolated native ARM64 Debian VM; address loop ownership/locking, errors and cleanup, cache/download integrity, and audit installed velvet-tools device selection before a build. Tier 2 does not need physical Magneton hardware.
 3. Resolve the audio default mismatch, then produce an isolated baseline build and image inspection tooling; capture provenance and package manifest.

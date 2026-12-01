@@ -3,6 +3,8 @@
 # No firmware changes. --check is read-only; physical --install prompts exactly.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
+# shellcheck source=scripts/board-functions.sh
+. scripts/board-functions.sh
 usage() { echo 'Usage: install-to-emmc.sh --check|--install /dev/mmcblkN'; }
 mode=${1:-}
 target=${2:-}
@@ -11,7 +13,7 @@ case "$mode" in
   --check|--install)
     [[ $# == 2 && "$target" =~ ^/dev/mmcblk[0-9]+$ && -b $target && ! -L $target ]] || { usage >&2; exit 2; }
     [[ -r /proc/device-tree/compatible ]]
-    tr '\0' '\n' </proc/device-tree/compatible | grep -Fxq google,magneton
+    tr '\0' '\n' </proc/device-tree/compatible | ib_is_magneton_compatible
     [[ $(cat "/sys/class/block/${target##*/}/device/type") == MMC ]]
     ;;
   --test-image)

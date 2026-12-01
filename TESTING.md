@@ -3,7 +3,7 @@
 Read AGENTS.md for the binding tier definitions. Run from a clean checkout and record the commit, host architecture and exact output.
 
 ## Available now (no root)
-- `make test` also exercises 9 lifecycle/path cases with mocked commands, both Corsola audio codec defaults in a fixture, corrupt-kernel rejection and invalid installer inputs. These tests never access real disks.
+- `make test` also exercises 10 lifecycle/path/mount-option cases with mocked commands, six positive/four negative board cases, both Corsola audio codec defaults in a fixture, corrupt-kernel rejection and invalid installer inputs. These tests never access real disks.
 - Docker: `docker compose build dev`, then `docker compose run --rm dev make test`. Focused lint: `shellcheck -x tools/*.sh tests/*.sh scripts/build-runtime.sh scripts/args-and-arch-check-functions.sh`.
 - `make check`: parse shared build scripts, Corsola scripts and local tools; confirm required documents exist.
 - `make test`: all checks plus diagnostic smoke assertions and 24 shared build-argument guard cases. CI uses the same command. Argument tests source only the guard with a mocked host architecture; they never execute build stages.

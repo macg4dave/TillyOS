@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Passive baseline only. No package installation, root access, network or device writes.
 set -euo pipefail
+# shellcheck source=scripts/board-functions.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../scripts/board-functions.sh"
 case "${1-}" in
     --help|-h) printf '%s\n' 'Usage: bash tools/magneton-doctor.sh' 'Read-only hardware summary. Review before sharing.'; exit 0 ;;
     '') ;;
@@ -24,7 +26,7 @@ case "$session" in x11|wayland|tty) ;; *) session=unknown ;; esac
 printf 'session_type=%s\n' "$session"
 board=unknown
 if [[ -r /proc/device-tree/compatible ]]; then
-    if tr '\000' '\n' </proc/device-tree/compatible | grep -Fxq 'google,magneton'; then
+    if tr '\000' '\n' </proc/device-tree/compatible | ib_is_magneton_compatible; then
         board=magneton
     elif tr '\000' '\n' </proc/device-tree/compatible | grep -Fxq 'mediatek,mt8186'; then
         board=mt8186-unconfirmed

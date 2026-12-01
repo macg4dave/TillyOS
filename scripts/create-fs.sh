@@ -8,6 +8,7 @@ export WORKDIR=`pwd`
 ib_require_vm
 
 export BUILD_ROOT_CACHE=${BUILD_ROOT_CACHE:-$IB_BASE/imagebuilder-${2}-${3}-cache}
+ib_check_path "$BUILD_ROOT_CACHE"
 
 if [ -d ${BUILD_ROOT} ]; then
   echo ""

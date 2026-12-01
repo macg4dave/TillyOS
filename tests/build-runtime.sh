@@ -49,4 +49,6 @@ run 0 'ib_attach /virtual/image; mount src /owned/a; umount /owned/a; ib_detach'
 BUILD_ROOT=/ run 1 ':'
 ln -s / "$temp/outside"
 IMAGE_DIR="$temp/outside/output" run 1 ':'
-echo 'PASS: lifecycle success/failure, attach/mount/unmount failure, TERM, no double cleanup and path escapes (9 cases).'
+run 0 'ib_mount_readonly_btrfs /virtual/root /owned/root'
+grep -Fxq 'mount -o ro,rescue=nologreplay /virtual/root /owned/root' "$LOG"
+echo 'PASS: lifecycle success/failure, attach/mount/unmount failure, TERM, no double cleanup, paths and no log replay (10 cases).'
