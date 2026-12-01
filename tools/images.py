@@ -106,6 +106,11 @@ def build():
         if status.returncode == 0:
             print(status.stdout.decode(), flush=True)
             break
+        running = run('docker', 'compose', 'ps', '--status', 'running', '--quiet',
+                      'vm', capture_output=True, text=True).stdout.strip()
+        if not running:
+            run('docker', 'compose', 'logs', '--tail', '80', 'vm')
+            raise RuntimeError('ARM64 VM exited before readiness; inspect the logs above')
         if time.monotonic() >= deadline:
             run('docker', 'compose', 'logs', '--tail', '80', 'vm')
             raise TimeoutError('ARM64 guest readiness failed; inspect docker compose logs vm')

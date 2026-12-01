@@ -110,8 +110,10 @@ if __name__ == "__main__":
     if args.get('download'):
         try:
             download_archive(reader, args['destination'])
-        except Exception:
-            sys.exit('Artifact range download failed; completed ranges retained. Rerun to refresh URL and resume.')
+        except Exception as error:
+            # HTTPError text can contain the signed URL; expose status/type only.
+            reason = f'HTTP {error.code}' if isinstance(error, urllib.error.HTTPError) else type(error).__name__
+            sys.exit(f'Artifact range download failed ({reason}); completed ranges retained. Rerun to refresh URL and resume.')
     else:
         files = extract_reports(reader, args['destination'])
         print(f"Downloaded {len(files)} reports via HTTPS ranges; full archive/image NOT verified locally.")
