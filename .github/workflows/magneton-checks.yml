@@ -8,6 +8,14 @@ on:
 permissions:
   contents: read
 jobs:
+  windows-download-tool:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Verify offline artifact handling without network or devices
+        shell: pwsh
+        run: ./tests/download-candidate-test.ps1
   checks:
     runs-on: ubuntu-latest
     timeout-minutes: 5

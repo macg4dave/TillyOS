@@ -2,3 +2,5 @@
 *.img
 *.img.gz
 *.img.zst
+__pycache__/
+*.pyc
