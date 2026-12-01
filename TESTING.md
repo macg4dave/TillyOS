@@ -3,10 +3,10 @@
 Read AGENTS.md for the binding tier definitions. Run from a clean checkout and record the commit, host architecture and exact output.
 
 ## Available now (no root)
-- `make test` also exercises 7 lifecycle failure/interruption cases with mocked commands, both Corsola audio codec defaults in a fixture, and corrupt-kernel rejection. These tests never access real disks.
+- `make test` also exercises 9 lifecycle/path cases with mocked commands, both Corsola audio codec defaults in a fixture, corrupt-kernel rejection and invalid installer inputs. These tests never access real disks.
 - Docker: `docker compose build dev`, then `docker compose run --rm dev make test`. Focused lint: `shellcheck -x tools/*.sh tests/*.sh scripts/build-runtime.sh scripts/args-and-arch-check-functions.sh`.
 - `make check`: parse shared build scripts, Corsola scripts and local tools; confirm required documents exist.
-- `make test`: all checks plus diagnostic smoke assertions and 18 shared build-argument guard cases. CI uses the same command. Argument tests source only the guard with a mocked host architecture; they never execute build stages.
+- `make test`: all checks plus diagnostic smoke assertions and 24 shared build-argument guard cases. CI uses the same command. Argument tests source only the guard with a mocked host architecture; they never execute build stages.
 - `make hardware-report`: passive inventory only; does not establish hardware functionality. Review output before sharing. Run natively, not Crostini, for useful device evidence.
 
 ## Tier 2: image and installer (planned)
@@ -14,7 +14,12 @@ See [the build audit](docs/MAGNETON-BUILD-AUDIT.md) for the dependency map,
 native ARM64 VM procedure, known stop gates and failure-injection regression queue.
 The procedure has not been rehearsed. WSL x86_64 local checks are Tier 1 only.
 
-Use a fresh disposable ARM64 Debian VM without host disks, shared directories containing private data or privileged host access. Confirm the fixed build paths and loop-device requirements. Validate image size, GPT types and priorities, kernel packaging, DTBs, root identifier, filesystem integrity, installed package manifest and checksums. Compare baseline and candidate; test negative inputs and interrupted operations on virtual disks. No automated full image build or image validator exists yet.
+Use a fresh disposable ARM64 VM without physical host disks or private shares.
+The full workflow uses the shared Debian tools container only within that VM.
+`make build` runs image validation and a throwaway virtual installation before
+compression. It validates GPT, kernel slots/packing, DTB presence, root identifiers,
+filesystem integrity, packages and checksums. Execution status lives in HANDOFF.md;
+implementation alone is not a passing Tier 2 result.
 
 ## Tier 3: real device (planned)
 Use removable media first. Confirm recovery path, exact board and image hash. Record hardware test results in HARDWARE.md. Test cold boot, reboot, accelerated renderer, desktop use, networking, battery and suspend; audio remains disabled pending safe investigation. Internal installation and firmware changes require explicit approval and verified recovery. Verify update and rollback before declaring a daily-driver image.

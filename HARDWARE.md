@@ -16,7 +16,7 @@ Upstream lists the Lenovo MT8186 model as working and notes that most hardware w
 | Video decoding | Pending | Determine actual V4L2/VA-API capabilities and test playback |
 | Wi-Fi, Bluetooth | Pending | Connect and reconnect |
 | Keyboard, touchpad, USB-C | Pending | Manual functional tests |
-| Audio | Disabled upstream | Investigate noise warning before enabling |
+| Audio | Disabled in candidate policy; not physically tested | UCM paths removed and MT8186 SOF module blocked; investigate noise before enabling |
 | Webcam | Pending | Capture test |
 | Battery, suspend and thermals | Pending | Baseline power, wake, temperature and charge checks |
 | Kernel update / rollback | Pending | Boot new and known-good kernel |
@@ -24,6 +24,10 @@ Upstream lists the Lenovo MT8186 model as working and notes that most hardware w
 ## Read-only baseline commands (native Debian)
 
 Run `make hardware-report` from the development checkout for a passive, minimal inventory. Review before sharing; it does not perform graphics or boot tests.
+Report schema v2 includes installed Mesa, MediaTek firmware, Velvet tools and UCM
+package versions plus session type. It still excludes serials, MAC addresses,
+raw kernel logs and filesystem identifiers. Package presence is not driver or
+firmware functionality.
 Run as a normal user except where permissions require sudo. Some tools are optional; record missing tools rather than interpreting them as hardware failures.
 
 ```bash

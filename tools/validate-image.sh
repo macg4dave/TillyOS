@@ -35,7 +35,7 @@ test -s "$boot"/initrd.img-*
 find "$boot" -name '*mt8186*magneton*.dtb' | grep -q .
 packed=("$boot"/vmlinux.kpart-initrd-*)
 [[ ${#packed[@]} == 1 && -s ${packed[0]} ]]
-vbutil_kernel --verify "${packed[0]}" --verbose >"$output/kernel-verification.txt"
+vbutil_kernel --verify "${packed[0]}" --signpubkey /usr/share/vboot/devkeys/kernel_subkey.vbpubk --verbose >"$output/kernel-verification.txt"
 root_uuid=$(blkid -s PARTUUID -o value "${LOOP_DEVICE}p4")
 grep -F "root=PARTUUID=$root_uuid" "$output/kernel-verification.txt"
 for part in 1 2; do

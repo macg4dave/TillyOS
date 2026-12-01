@@ -24,6 +24,18 @@ The next candidate creates and verifies nodes from sysfs after partprobe; no
 sleep/retry workaround. Both amd64/ARM64 development-container CI jobs passed.
 Package caches now save on failure too. Full image validation is still pending.
 
+Installer preparation: upstream vtinstall at 8517b06 was audited. It matches
+devices by regex, ignores rsync failures, and substitutes labels rather than UUID
+fstab entries. The downstream installer follows its copy flow but reuses shared
+Depthcharge layout/kernel functions, verifies a whole unmounted MMC target on
+Magneton, requires an exact erase phrase, assigns fresh identities, and writes
+both verified kernels. It is included in the rootfs. Candidate gate now includes
+a throwaway 6 GiB installation and independent validation. Implementation is
+Tier 1 tested; native installer execution and all physical operations pending.
+Hardware report v2 adds allowlisted package versions/session without raw logs or
+identifiers. Current safe gate has 24 argument and 9 lifecycle/path cases, audio
+policy/corruption/invalid-installer fixtures. Physical WP method still unconfirmed.
+
 1. Follow [the build audit and regression queue](docs/MAGNETON-BUILD-AUDIT.md): full pipeline source map and upstream investigation are recorded; do not repeat them without changed evidence.
 2. Obtain an isolated native ARM64 Debian VM; address loop ownership/locking, errors and cleanup, cache/download integrity, and audit installed velvet-tools device selection before a build. Tier 2 does not need physical Magneton hardware.
 3. Resolve the audio default mismatch, then produce an isolated baseline build and image inspection tooling; capture provenance and package manifest.

@@ -13,7 +13,7 @@ for codec in sof-mt8186_rt10 sof-mt8186_rt56; do
   mkdir "$temp/root/usr/share/alsa/ucm2/$codec"
   ln -s "/usr/share/alsa/ucm2/$codec" "$temp/root/usr/share/alsa/ucm2/conf.d/$codec"
 done
-(cd "$temp/root"; bash "$repo/systems/chromebook_corsola/postinstall.sh")
+(cd "$temp/root"; WORKDIR="$repo" bash "$repo/systems/chromebook_corsola/postinstall.sh")
 for codec in sof-mt8186_rt10 sof-mt8186_rt56; do
   [[ -d "$temp/root/usr/share/alsa/ucm2/$codec.off" ]]
   [[ ! -L "$temp/root/usr/share/alsa/ucm2/conf.d/$codec" ]]
@@ -25,4 +25,10 @@ if (export DOWNLOAD_DIR="$temp/download"; set -- chromebook_corsola aarch64 trix
 fi
 grep -q FAILED "$temp/result"
 [[ ! -e "$temp/download/boot-chromebook_corsola-aarch64.dd" ]]
+if bash tools/install-to-emmc.sh --install /dev/nonexistent >"$temp/invalid-target" 2>&1; then
+  echo 'Invalid install target accepted' >&2; exit 1
+fi
+if bash tools/install-to-emmc.sh --test-image "$temp/nonexistent.img" "$temp/root" >"$temp/invalid-test" 2>&1; then
+  echo 'Unisolated installer test accepted' >&2; exit 1
+fi
 echo 'PASS: both audio codec defaults disabled; corrupt kernel rejected before extraction.'

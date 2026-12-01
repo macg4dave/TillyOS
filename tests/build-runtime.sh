@@ -25,7 +25,7 @@ run() {
   local expected=$1 status=0
   shift
   : >"$LOG"
-  bash -c '. "$RUNTIME"; eval "$1"' runtime "$*" || status=$?
+  bash -c '. "$RUNTIME"; ib_partition_nodes() { :; }; eval "$1"' runtime "$*" || status=$?
   [[ $status == "$expected" ]] || { echo "Expected $expected, got $status" >&2; exit 1; }
 }
 run 0 'ib_attach /virtual/image; mount src /owned/a; mount src /owned/b'

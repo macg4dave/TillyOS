@@ -5,6 +5,7 @@ export WORKDIR=`pwd`
 
 . scripts/args-and-arch-check-functions.sh
 . scripts/build-runtime.sh
+. scripts/chromebook-functions.sh
 ib_require_vm
 test "$(cat "$BUILD_ROOT/.imagebuilder-target")" = "$1 $2 $3"
 
@@ -158,33 +159,7 @@ ib_attach "${IMAGE_DIR}/${1}-${2}-${3}.img"
 # the arm chromebooks have some special boot partition setup
 if [ "${CROSPARTS}" = "true" ] || [ "$CROSPARTS_LEGACY" = "true" ]; then
 
-  # the fllowing part is based on
-  # https://github.com/eballetbo/chromebooks/blob/master/chromebook-setup.sh
-  # https://github.com/Maccraft123/Cadmium/blob/master/fs/install-to-emmc-begin
-
-  # clear the partition table and reread it via partprobe
-  sgdisk -Z ${LOOP_DEVICE}
-  partprobe ${LOOP_DEVICE}
-
-  # create a fresh partition table and reread it via partprobe
-  sgdisk -C -e -G ${LOOP_DEVICE}
-  partprobe ${LOOP_DEVICE}
-
-  # create the chomeos partition structure and reread it via partprobe
-  cgpt create ${LOOP_DEVICE}
-  partprobe ${LOOP_DEVICE}
-
-  # create two boot partitions and set them as bootable
-  # two to have a second one to play around just in case
-  # old chromebooks were limited to 32mb for them (32bit arm, gru, oak)
-  # newer ones are limited to 512mb (kukui, trogdor and anything newer), but 128mb should be plenty for now
-  if [ "${CROSPARTS_LEGACY}" = "true" ]; then
-    cgpt add -i 1 -t kernel -b 8192 -s 65536 -l KernelA -S 1 -T 2 -P 10 ${LOOP_DEVICE}
-    cgpt add -i 2 -t kernel -b 73728 -s 65536 -l KernelB -S 0 -T 2 -P 5 ${LOOP_DEVICE}
-  else
-    cgpt add -i 1 -t kernel -b 8192 -s 262144 -l KernelA -S 1 -T 2 -P 10 ${LOOP_DEVICE}
-    cgpt add -i 2 -t kernel -b 270336 -s 262144 -l KernelB -S 0 -T 2 -P 5 ${LOOP_DEVICE}
-  fi
+  ib_chromebook_slots "$LOOP_DEVICE" "${CROSPARTS_LEGACY:-false}"
 
 # for all others the boot block is simply written to the beginning of the disk image
 else
@@ -408,21 +383,8 @@ chroot ${MOUNT_POINT} apt-get update
 if ([ "${CROSPARTS_LEGACY}" = "true" ] || [ "${CROSPARTS}" = "true" ]) && [ "$(cat ${DOWNLOAD_DIR}/arch.txt)" = "aarch64" ]; then
   export NO_FLASH=1
   chroot ${MOUNT_POINT} apt-get -y install velvet-tools
-  kernels=("${MOUNT_POINT}"/boot/Image-*)
-  test "${#kernels[@]}" = 1
-  test -f "${kernels[0]}"
-  export KERNEL_VERSION=${kernels[0]##*/Image-}
-  root_uuid=$(blkid -s PARTUUID -o value "${LOOP_DEVICE}p${ROOTPART}")
-  test -n "$root_uuid"
-  # Never let upstream auto-flash infer a device through chroot mount discovery.
-  chroot "${MOUNT_POINT}" env NO_FLASH=1 CUSTOM_ROOT_PARAMETER="root=PARTUUID=$root_uuid" vtbuild "$KERNEL_VERSION"
-  packed="${MOUNT_POINT}/boot/vmlinux.kpart-initrd-${KERNEL_VERSION}"
-  test -s "$packed"
-  vbutil_kernel --verify "$packed" --verbose
-  test "$(stat -c %s "$packed")" -le "$(blockdev --getsize64 "${LOOP_DEVICE}p1")"
   test "$(losetup -n -O BACK-FILE "$LOOP_DEVICE")" = "${IMAGE_DIR}/${1}-${2}-${3}.img"
-  dd if="$packed" of="${LOOP_DEVICE}p1" conv=fsync status=progress
-  dd if="$packed" of="${LOOP_DEVICE}p2" conv=fsync status=progress
+  ib_chromebook_kernel "$MOUNT_POINT" "$LOOP_DEVICE" "$ROOTPART"
   # Unique identifiers avoid collisions when recovery media is also attached.
   boot_uuid=$(blkid -s UUID -o value "${LOOP_DEVICE}p${BOOTPART}")
   fs_uuid=$(blkid -s UUID -o value "${LOOP_DEVICE}p${ROOTPART}")

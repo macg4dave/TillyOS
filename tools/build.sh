@@ -30,6 +30,7 @@ for stage in get-files create-fs create-image; do
 done
 image="$IMAGE_DIR/chromebook_corsola-aarch64-trixie.img"
 bash tools/validate-image.sh "$image" 2>&1 | tee "$IMAGE_DIR/validation.log"
+bash tools/test-install.sh "$image" 2>&1 | tee "$IMAGE_DIR/installer-test.log"
 zstd -T2 -6 --keep "$image" -o "$image.zst"
 (cd "$IMAGE_DIR"; sha256sum ./*.img ./*.img.zst >SHA256SUMS)
 echo 'Image structural validation passed; physical boot/install NOT TESTED.' >>"$report"

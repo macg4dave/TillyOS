@@ -123,3 +123,22 @@ After booting removable media, clone this fork, select magneton-testing, run
 `make test` and `make hardware-report`. The image includes Git, build-essential,
 make, ShellCheck, Python, Mesa tools and video/network diagnostics. Keep disk-image
 construction in a disposable VM even when developing on the Chromebook.
+
+## Internal installer verification
+
+The upstream vtinstall source was reviewed at velvet-tools revision
+8517b06dbb7104ef90887066e656d31eabb30d83. Its regex target matching, ignored
+rsync failures and label-only fstab substitutions are not sufficient for this
+candidate's UUID fstab. The downstream tools/install-to-emmc.sh follows that
+filesystem-copy approach using the same layout and kernel helper as image
+construction. It creates fresh filesystem identities, rewrites fstab, packs an
+explicit target PARTUUID and checks both written kernel slots. It does not
+change firmware or offer silent physical installation.
+
+The candidate gate runs tools/test-install.sh on a throwaway virtual image and
+validates it independently; this is not physical install/boot evidence. The
+physical entry point accepts only a confirmed Magneton and an unmounted whole
+MMC device distinct from root/boot, then requires typing its exact erase phrase.
+It ships in /usr/local/lib/magneton-imagebuilder in the image. See the installation
+guide for the physical approval/recovery gate. Do not use the unreviewed GUI
+installer or upstream vtinstall for this candidate.

@@ -1,3 +1,3 @@
-Request 2: verify loop partition node creation in the disposable ARM64 container.
+Request 3: build and independently validate the shared virtual-disk installer.
 Requested by the repository owner in the build-infrastructure task, 2026-12-01.
 Physical boot and installation remain unverified.
