@@ -45,13 +45,15 @@ PY
     ssh_guest 'mkdir -p /compile/local /compile/source'
     scp -q -i /vm/id_ed25519 -P 2222 -o UserKnownHostsFile=/vm/known_hosts \
       /workspace/build/source.bundle root@127.0.0.1:/compile/source.bundle
+    scp -q -i /vm/id_ed25519 -P 2222 -o UserKnownHostsFile=/vm/known_hosts \
+      /workspace/tools/build-packages.txt root@127.0.0.1:/compile/build-packages.txt
     ssh_guest 'bash -s' <<'GUEST'
 set -euo pipefail
 id=$(date -u +%Y%m%dT%H%M%SZ)
+apt-get update
+xargs apt-get -o APT::Keep-Downloaded-Packages=true install -y --no-install-recommends </compile/build-packages.txt
 git clone -b magneton-testing /compile/source.bundle "/compile/source/$id"
 cd "/compile/source/$id"
-apt-get update
-xargs apt-get install -y --no-install-recommends <tools/build-packages.txt
 mkdir -p "/compile/local/runs/$id"
 export IMAGEBUILDER_ISOLATED_VM=1 IB_BASE=/compile/local
 export BUILD_ROOT="$IB_BASE/runs/$id/root" MOUNT_POINT="$IB_BASE/runs/$id/mnt"
