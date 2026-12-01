@@ -1,6 +1,8 @@
 # Downstream changelog
 
 ## Unreleased
+- Audit the Corsola build path, upstream solutions and isolated VM safety gates; record build and audio-default blockers.
+- Reject empty/unknown architecture and unsupported i686 Ubuntu in the shared build guard; add 18 safe regression cases to make test.
 - Add Magneton development rules, roadmap, hardware matrix and installation planning.
 - Add a safe local check/test interface, passive hardware report and diagnostic smoke checks.
 - Align GitHub Actions with the local test gate; document test tiers and handoff.

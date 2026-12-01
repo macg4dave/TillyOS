@@ -8,14 +8,24 @@ Durable findings, not a session transcript. Update when evidence changes; link t
 - Upstream build uses fixed /compile/local paths, bind mounts, chroot and /dev/loop0. Audit cleanup, target checking and error propagation before running.
 - Corsola partition mapping: ext4 boot (3), Btrfs root (4); create-image.sh creates two ChromeOS kernel slots before those partitions. This is not proof of working A/B updates.
 - Corsola get-files.sh references kernel 6.18.34-stb-cbm+ at the inspected baseline. Verify release availability, integrity and dependencies.
-- Upstream Corsola README explicitly disables sound after reports of abnormal noises. Do not enable speakers automatically.
+- Upstream Corsola README says sound is disabled after reports of abnormal noises, but the source audit found active UCM paths and no disabling step. Disabled audio in newly built images is unverified; resolve before boot. Do not enable speakers automatically.
 - Prior downstream static CI passed; no physical test, custom image, installation or kernel update is verified.
 
 ## Next work
-1. Run the new safe test gate; fix any actual failures.
-2. Trace the upstream build and its dependencies, including cache reuse, source pinning and cleanup. Audit upstream fixes and duplicate work.
-3. Produce an isolated baseline build and image inspection tooling; capture provenance and package manifest.
-4. Boot upstream removable media on the actual device and collect a reviewed hardware report; only then customise and test.
+1. Follow [the build audit and regression queue](docs/MAGNETON-BUILD-AUDIT.md): full pipeline source map and upstream investigation are recorded; do not repeat them without changed evidence.
+2. Obtain an isolated native ARM64 Debian VM; address loop ownership/locking, errors and cleanup, cache/download integrity, and audit installed velvet-tools device selection before a build. Tier 2 does not need physical Magneton hardware.
+3. Resolve the audio default mismatch, then produce an isolated baseline build and image inspection tooling; capture provenance and package manifest.
+4. Boot upstream removable media on the actual device and collect a reviewed hardware report; only then customise and test. Physical gates remain pending.
+
+## Phase 1 verification (2026-12-01)
+
+- Starting source: `ed4971414552a3ba96c0abe456f3b3b4bdbed0e7`; candidate is the uncommitted worktree on magneton-testing. No commit/push performed.
+- Environment: Windows host, Debian 13.5 x86_64 WSL for safe checks only. Native ARM64 disposable build VM unavailable; no privileged build stages run.
+- Baseline: `make test` passed (23 parsed shell scripts and diagnostic smoke assertions). WSL lacked make; Debian make 4.4.1-2 was downloaded with apt and extracted unprivileged to `/home/dave/.cache/imagebuilder-tools`; no system package installation needed. Invoke `/home/dave/.cache/imagebuilder-tools/usr/bin/make` or add its directory to PATH.
+- Regression before fix: `bash tests/args-check.sh` failed because empty target architecture with inherited POSSIBLE_TARGET_HOST returned 0 instead of 1. Extended cases also exposed incorrect &&/|| grouping admitting i686/jammy.
+- Candidate: `make test` passed (24 parsed shell scripts, diagnostic assertions, 18 argument cases). `shellcheck -x tools/check.sh tools/magneton-doctor.sh tests/doctor-smoke.sh tests/args-check.sh scripts/args-and-arch-check-functions.sh` passed. Shared guard preserves supported native and 32-on-64 combinations; rejects unknown/empty architecture and unsupported i686 Ubuntu.
+- Highest verification: Tier 1 argument logic only. No image, image SHA256, installed kernel/Mesa versions, baseline image comparison, physical test or candidate remote CI result exists. No readiness claim for build/boot/install.
+- AI assistance: Codex; exact runtime model identity not supplied. Role: upstream research, source audit, narrow guard fix, tests and documentation.
 
 ## Open questions
 Exact firmware write protection and persistence procedure, eMMC identity, baseline Mesa renderer, video decoding, suspend, audio safety, and the installer version/rollback contract remain unverified. Record answers in the relevant docs or hardware matrix, not as assumptions.

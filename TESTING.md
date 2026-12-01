@@ -4,10 +4,14 @@ Read AGENTS.md for the binding tier definitions. Run from a clean checkout and r
 
 ## Available now (no root)
 - `make check`: parse shared build scripts, Corsola scripts and local tools; confirm required documents exist.
-- `make test`: all checks plus diagnostic smoke assertions. CI uses the same command.
+- `make test`: all checks plus diagnostic smoke assertions and 18 shared build-argument guard cases. CI uses the same command. Argument tests source only the guard with a mocked host architecture; they never execute build stages.
 - `make hardware-report`: passive inventory only; does not establish hardware functionality. Review output before sharing. Run natively, not Crostini, for useful device evidence.
 
 ## Tier 2: image and installer (planned)
+See [the build audit](docs/MAGNETON-BUILD-AUDIT.md) for the dependency map,
+native ARM64 VM procedure, known stop gates and failure-injection regression queue.
+The procedure has not been rehearsed. WSL x86_64 local checks are Tier 1 only.
+
 Use a fresh disposable ARM64 Debian VM without host disks, shared directories containing private data or privileged host access. Confirm the fixed build paths and loop-device requirements. Validate image size, GPT types and priorities, kernel packaging, DTBs, root identifier, filesystem integrity, installed package manifest and checksums. Compare baseline and candidate; test negative inputs and interrupted operations on virtual disks. No automated full image build or image validator exists yet.
 
 ## Tier 3: real device (planned)

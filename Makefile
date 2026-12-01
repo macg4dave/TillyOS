@@ -9,6 +9,7 @@ check:
 
 test: check
 	bash tests/doctor-smoke.sh
+	bash tests/args-check.sh
 
 hardware-report:
 	@bash tools/magneton-doctor.sh

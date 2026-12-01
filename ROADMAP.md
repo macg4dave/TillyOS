@@ -18,10 +18,30 @@ Development work may proceed on magneton-testing before hardware is available. D
 | 9 — Upstream contributions | P3 | Submit small independent fixes only after maintainer policy review and user approval, with evidence and AI disclosure. |
 
 ## Current state
-Foundation tools are present on the development branch; CI result for the new gate must be checked. All image and hardware phases are pending. Consult HANDOFF.md for verified source observations and TESTING.md for gates.
+Phase 1 source audit and initial argument-guard regression fix are recorded in
+[the build audit](docs/MAGNETON-BUILD-AUDIT.md). Local safe gate passes; remote CI
+for these uncommitted changes is not run. No image or hardware phase is verified.
 
-## First Codex task
-Audit build stages on magneton-testing. Produce a dependency and side-effect map, check upstream open issues, identify unsafe assumptions and propose small reviewable fixes with regression tests. Do not run privileged scripts yet. Update HANDOFF.md and this roadmap with actual findings.
+## Phase 1 acceptance tracking
+
+- [x] Trace full Corsola inputs, host/target dependencies and side effects.
+- [x] Audit caches, mounts, fixed loop device, cleanup, errors and download integrity.
+- [x] Investigate upstream documentation and open upstream/downstream issues/PRs.
+- [x] Document the native ARM64 disposable VM procedure with explicit stop gates.
+- [x] Identify regression cases and ordered, reviewable fixes.
+- [x] Fix and locally test the shared architecture guard (18 cases).
+- [ ] Rehearse the VM procedure after safety fixes; native ARM64 VM unavailable.
+
+The source-audit deliverables are complete; safe execution is not established.
+Before Phase 2, test loop ownership/locking, failure propagation and cleanup,
+cache/download completion and integrity, and vtflash targeting in an isolated VM.
+Resolve the active-UCM versus disabled-audio documentation mismatch before boot.
+
+## Next work without physical hardware
+Use the audit's regression queue for small shared-pipeline fixes and reusable
+fixtures. Preserve other targets. Build and validate an upstream-compatible
+baseline only after the isolated ARM64 environment and safety gates are ready.
+Do not run privileged scripts on the development host.
 
 ## Maintenance
 Keep roadmap items actionable with a measurable exit gate. Record evidence in HANDOFF.md or HARDWARE.md and remove superseded tasks. Avoid calendar estimates until build and physical test constraints are known.
