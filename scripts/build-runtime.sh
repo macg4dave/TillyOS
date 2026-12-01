@@ -20,6 +20,7 @@ ib_cleanup() {
     command losetup -d "$IB_LOOP" || failed=1
   fi
   if (( failed == 0 )) && (( ${#IB_NODES[@]} )); then rm -f -- "${IB_NODES[@]}"; fi
+  if declare -F ib_cleanup_extra >/dev/null; then ib_cleanup_extra || failed=1; fi
   if (( failed )); then
     echo 'Cleanup incomplete: inspect mounts and loop devices; do not delete build trees.' >&2
     [[ "$status" != 0 ]] || status=1
@@ -48,6 +49,7 @@ ib_attach() {
   IB_LOOP=$(command losetup --find --show --partscan -- "$1")
   [[ "$IB_LOOP" =~ ^/dev/loop[0-9]+$ ]] || return 1
   export LOOP_DEVICE=$IB_LOOP
+  if [[ -S /run/udev/control ]]; then udevadm settle --timeout=30; fi
   ib_partition_nodes "$LOOP_DEVICE"
 }
 ib_partition_nodes() {
@@ -55,7 +57,7 @@ ib_partition_nodes() {
   [[ "$1" =~ ^/dev/loop[0-9]+$ ]] || return 1
   for entry in /sys/class/block/"$disk"p[0-9]*; do
     [[ -r "$entry/dev" ]] || continue
-    IFS=: read -r major minor <"$entry/dev"
+    IFS=: read -r major minor <"$entry/dev" || { echo "Partition disappeared during discovery: $entry" >&2; return 1; }
     [[ "$major" =~ ^[0-9]+$ && "$minor" =~ ^[0-9]+$ ]] || return 1
     node=/dev/${entry##*/}
     if [[ ! -e "$node" ]]; then

@@ -11,8 +11,7 @@ truncate -s 2G "$temp/disk.img"
 partprobe() { test -f "$1"; }
 # shellcheck source=scripts/chromebook-functions.sh
 . scripts/chromebook-functions.sh
-ib_chromebook_slots "$temp/disk.img" >"$temp/layout.log"
-fdisk "$temp/disk.img" <systems/chromebook_corsola/gpt-partitions.txt >>"$temp/layout.log"
+ib_corsola_gpt "$temp/disk.img" "$(( $(stat -c %s "$temp/disk.img") / 512 ))" >"$temp/layout.log"
 sgdisk -v "$temp/disk.img"
 for slot in 1 2; do
   type=$(cgpt show -i "$slot" -t "$temp/disk.img")

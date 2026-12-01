@@ -40,3 +40,10 @@ Use removable media first. Confirm recovery path, exact board and image hash. Re
 - Remaining risk / recovery:
 - Verdict: ready for next tier / not ready (reason)
 - AI tool and model:
+
+Installer regressions additionally check packaged executable modes/symlink help,
+Git command modes, exact confirmation (wrong case/whitespace rejected), and
+invalid-target rejection even with the confirmation token. Full `make build`
+also runs tests/installer-disks.sh on an owned virtual disk: complete geometry,
+mounted/holder rejection without GPT writes, failed reload and planned reinstall.
+Execution results are recorded in HANDOFF.md, not inferred from implementation.

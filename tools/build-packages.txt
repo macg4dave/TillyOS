@@ -33,3 +33,6 @@ vboot-kernel-utils
 wget
 xz-utils
 zstd
+udev
+psmisc
+dmsetup

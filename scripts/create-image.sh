@@ -159,7 +159,13 @@ ib_attach "${IMAGE_DIR}/${1}-${2}-${3}.img"
 # the arm chromebooks have some special boot partition setup
 if [ "${CROSPARTS}" = "true" ] || [ "$CROSPARTS_LEGACY" = "true" ]; then
 
-  ib_chromebook_slots "$LOOP_DEVICE" "${CROSPARTS_LEGACY:-false}"
+  if [[ "$1" == chromebook_corsola ]]; then
+    exec 8<>"$LOOP_DEVICE"
+    flock -n 8
+    ib_corsola_layout "$LOOP_DEVICE"
+  else
+    ib_chromebook_slots "$LOOP_DEVICE" "${CROSPARTS_LEGACY:-false}"
+  fi
 
 # for all others the boot block is simply written to the beginning of the disk image
 else
@@ -178,15 +184,19 @@ else
 fi
 
 # inspired by https://github.com/jeromebrunet/libretech-image-builder/blob/libretech-cc-xenial-4.13/linux-image.sh
-if [ -f systems/${1}/mbr-partitions.txt ]; then
+if [[ "$1" == chromebook_corsola ]]; then
+  : # Complete layout and kernel geometry already verified under the device lock.
+elif [ -f systems/${1}/mbr-partitions.txt ]; then
   fdisk ${LOOP_DEVICE} < systems/${1}/mbr-partitions.txt
 elif [ -f systems/${1}/gpt-partitions.txt ]; then
   fdisk ${LOOP_DEVICE} < systems/${1}/gpt-partitions.txt
 fi
 
 # this is to make sure we really use the new partition table and have all partitions around
-partprobe ${LOOP_DEVICE}
-ib_partition_nodes "$LOOP_DEVICE"
+if [[ "$1" != chromebook_corsola ]]; then
+  partprobe "$LOOP_DEVICE"
+  ib_partition_nodes "$LOOP_DEVICE"
+fi
 
 # for chromebooks write the kernel to the first kernel partition
 # replaced by a velvet-tools based approach further down below for aarch64 chromebooks

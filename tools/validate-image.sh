@@ -32,6 +32,13 @@ mount -o ro,noload "${LOOP_DEVICE}p3" "$inspect/boot"
 root=$inspect/root
 boot=$inspect/boot
 test "$(cat "$root/.imagebuilder-target")" = 'chromebook_corsola aarch64 trixie'
+for tool in install-to-emmc magneton-doctor; do
+  test -x "$root/usr/local/lib/magneton-imagebuilder/tools/$tool.sh"
+done
+test "$(readlink "$root/usr/local/bin/magneton-install")" = ../lib/magneton-imagebuilder/tools/install-to-emmc.sh
+test "$(readlink "$root/usr/local/bin/magneton-doctor")" = ../lib/magneton-imagebuilder/tools/magneton-doctor.sh
+chroot "$root" /usr/local/bin/magneton-install --help >"$output/installer-help.txt"
+chroot "$root" /usr/local/bin/magneton-doctor --help >"$output/doctor-help.txt"
 test -s "$boot"/Image-*
 test -s "$boot"/initrd.img-*
 find "$boot" -name '*mt8186*magneton*.dtb' | grep -q .

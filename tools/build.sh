@@ -9,6 +9,7 @@ bash tools/preflight.sh
 git config --global --add safe.directory "$PWD"
 exec 9>"$IB_BASE/.imagebuilder.lock"
 flock -n 9 || { echo 'Another build owns this workspace' >&2; exit 1; }
+bash tests/installer-disks.sh
 export IMAGE_DIR=${IMAGE_DIR:-$IB_BASE/imagebuilder-diskimage}
 ib_check_path "$IMAGE_DIR"
 source_hash=$({ git ls-files -s scripts systems/chromebook_corsola files; git diff --binary HEAD -- scripts systems/chromebook_corsola files; } | sha256sum | cut -d' ' -f1)

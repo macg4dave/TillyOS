@@ -67,10 +67,11 @@ ZIP, compressed and raw image hashes passed locally. Physical tests remain pendi
 
 ## Next work
 
-Follow [the installation guide](docs/MAGNETON-INSTALL.md) through recovery and
-removable-media tests. Resolve the exact firmware/security-chip and persistent
-boot requirements before erasing ChromeOS. Record actual hardware observations;
-keep privileged construction isolated even when developing on the Chromebook.
+Fix and validate the installer, then follow the on-device development procedure
+in [the installation guide](docs/MAGNETON-INSTALL.md). The owner already has
+internal Debian running; do not reinstall or alter firmware automatically.
+Preserve rescue/recovery options and capture actual device diagnostics. Keep
+privileged image construction isolated from this working Chromebook.
 
 ## Maintenance
 Keep roadmap items actionable with a measurable exit gate. Record evidence in HANDOFF.md or HARDWARE.md and remove superseded tasks. Avoid calendar estimates until build and physical test constraints are known.
@@ -81,3 +82,15 @@ Keep roadmap items actionable with a measurable exit gate. Record evidence in HA
 - [ ] Execute the shared image pipeline in the full local ARM64 system VM.
 - [ ] Export versioned successful images with manifests/reports; preserve failures.
 - [x] Provide shared Windows/Make image catalogue and checksum commands.
+
+### Physical milestone and installer reliability
+
+- [x] Owner reports candidate boot from external USB SSD and native internal eMMC.
+- [x] Record problematic initial partition handling and non-executable installer.
+- [ ] Validate revised full GPT/kernel synchronisation and busy-target rejection on virtual disks.
+- [ ] Build updated candidate with executable magneton-install/magneton-doctor commands.
+- [ ] Physically retest revised installer only after owner approval; no automatic reinstall.
+- [ ] Capture on-device diagnostics and test GPU/video/audio/suspend separately.
+
+Reported installation succeeded after retries/reboot; installer reliability is
+not established. Recovery, repeated cold boots and update/rollback remain gates.

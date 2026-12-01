@@ -1,7 +1,9 @@
 # Native installation: Magneton
 
-Status: [candidate build/virtual installation tests passed](CANDIDATE-2026-12-01.md); no
-physical installation has been verified. This procedure retains Depthcharge and
+Status: the owner reports successful external USB SSD boot, eMMC installation
+and internal Debian boot. Initial installation required retries/reboot and had
+permission defects; installer reliability is not established. Updated installer
+software/image checks and physical retesting are tracked separately. This procedure retains Depthcharge and
 replaces ChromeOS completely only after recovery, external boot, device identity
 and explicit erasure approval gates. Do not assume a generic ARM64 Debian ISO,
 GRUB or PC UEFI works. See [development instructions](DEVELOPMENT.md) for build
@@ -11,7 +13,8 @@ status and [HARDWARE.md](../HARDWARE.md) for physical results.
 
 The build workflow must have a successful validation report before downloading a
 candidate. Keep a separate known-good upstream rescue image as well as ChromeOS
-recovery media. Physical tests have not yet been recorded for this fork.
+recovery media. The user-reported boot/install milestone is recorded in HARDWARE.md; remaining
+hardware features, recovery and repeatability still need evidence.
 
 1. Back up ChromeOS files. On another computer use Google's
    [Chromebook Recovery Utility](https://support.google.com/chromebook/answer/1080595?hl=en)
@@ -73,8 +76,9 @@ approval. Keep ChromeOS until this persistent-recovery prerequisite is resolved.
 
 ## Internal installation gate and procedure
 
-The downstream installer is included at
-`/usr/local/lib/magneton-imagebuilder/tools/install-to-emmc.sh`. Its virtual-disk
+Updated candidates provide `magneton-install` in /usr/local/bin, a symlink to the
+single implementation in /usr/local/lib/magneton-imagebuilder/tools. Run
+`magneton-install --help` for prerequisites, safety and recovery information. Its virtual-disk
 test status must be present in the candidate report before proceeding. The
 upstream GUI and vtinstall are not the reviewed installation path for this fork;
 they do not safely handle all this candidate's identifiers and errors.
@@ -85,21 +89,22 @@ they do not safely handle all this candidate's identifiers and errors.
    boot0/boot1 siblings; microSD is normally type SD. Capacity is a cross-check,
    not sufficient proof. Never use boot0/boot1, rpmb, a partition, or the current
    root disk. Do not assume mmcblk0 versus mmcblk1.
-2. Run the included installer with `--check /dev/mmcblkN` (substitute the positively
+2. Run `sudo magneton-install --check /dev/mmcblkN` (substitute the positively
    identified whole eMMC, using sudo for device reads). This mode is read-only and
    checks board, MMC type, active root/boot, mounts, holders and capacity.
 3. Stop here for explicit approval of erasing that exact verified device. Once
    approved, use a local text console with desktop/apps stopped, AC connected and
-   suspend prevented. Invoke the same script with `--install /dev/mmcblkN`; it
-   requires typing `ERASE /dev/mmcblkN`. It creates fresh filesystems, copies the
+   suspend prevented. Run `sudo magneton-install --install /dev/mmcblkN`; it
+   displays capacity, layout, use state and root/boot separation, then requires
+   the exact case-sensitive text `IHAVEABACKUP`. This text bypasses no checks. It creates fresh filesystems, copies the
    running system without ignoring rsync failures, writes fstab UUIDs, packs the
    target root PARTUUID and verifies both kernel-slot writes. Any failure means
    the target is not ready to boot; retain removable media and inspect diagnostics.
 4. After success, shut down, remove Debian removable media and cold boot internal
    storage. Verify findmnt/lsblk, password, graphics and networking. Test reboot,
    a further cold boot and independently bootable rescue media before normal use.
-   No claim of successful physical installation or kernel-update rollback is made
-   until these observations are recorded.
+   The owner reports initial internal boot, but repeatability, the revised
+   installer and kernel-update rollback still require physical evidence.
 
 If the candidate fails to boot, keep the internal disk untouched and return to
 ChromeOS or independently verified rescue media. If an internal install fails,
@@ -107,3 +112,65 @@ boot rescue media for diagnosis, or use Esc+Refresh+Power and the verified Chrom
 recovery medium to restore ChromeOS (erasing Debian). Recovery is not a backup of
 your files. Kernel update/fallback still needs its separate physical test; two
 populated slots alone do not establish it.
+
+## Partition failures and interrupted installation
+
+The previous flow rewrote/reloaded several intermediate layouts and did not
+synchronise udev or prove that kernel geometry matched GPT. It checked holders
+only on the disk. The local full ARM64 VM independently reproduced a disappearing
+partition sysfs entry. The owner's exact old-partition warning is unavailable;
+desktop automount, partition holders or open devices are plausible contributors,
+not proven physical causes.
+
+The revised Corsola helper writes the complete layout, explicitly requires a
+successful kernel reread, drains available udev events and compares every kernel
+partition start/size and device number with GPT/sysfs before any mkfs. Physical
+installation requires udev, checks holders/open users across partitions, holds
+the whole-disk advisory lock and temporarily excludes only the selected target
+from desktop automount. It never unmounts your devices or disables swap for you.
+Filesystem creation deliberately replaces previous signatures only after the
+same target checks and confirmation; this supports a planned reinstall without
+mistaking a partially completed target for a bootable system.
+
+If it stops, preserve the external boot and the full terminal output. Inspect
+`lsblk`, `findmnt`, `swapon --show`, `sudo fuser -v /dev/mmcblkN*` and partition
+holders under /sys/class/block. Close target users deliberately. Do not continue
+formatting with stale nodes or keep rerunning the installer. A failed kernel
+reload leaves the target incomplete; diagnose from rescue media. A reboot may
+clear kernel state but is not a substitute for identifying the blocker. Never
+try this installer against the internal disk while running from it.
+
+After success, shut down fully, remove external Debian storage and boot internal
+Debian. Retain separately verified rescue/recovery media. Confirm `findmnt /`,
+`findmnt /boot`, cold boot and reboot. No firmware update is part of installation.
+
+## Development on the already installed Chromebook
+
+No OS reinstall is needed to start development. On native Debian, as your normal
+user (installing packages uses sudo):
+
+```bash
+git clone --branch magneton-testing https://github.com/macg4dave/imagebuilder.git magneton-imagebuilder
+cd magneton-imagebuilder
+sudo apt-get update
+xargs -a tools/device-packages.txt sudo apt-get install -y --no-install-recommends
+make test
+mkdir -p build/hardware
+make hardware-report | tee build/hardware/report.txt
+git rev-parse HEAD
+```
+
+The dependency inventory is also used when assembling future images. It supplies
+build tools and passive graphics/video/network diagnostic programs; installing
+them does not verify acceleration or enable audio/experimental Vulkan. Keep
+speaker protection and audio-disabled policy intact. Review reports before
+sharing; build/ remains ignored. Use `bash tools/magneton-doctor.sh` from the clone
+on the older installed image; future images also provide `magneton-doctor`.
+Do not run privileged image construction on this working OS: `make build` remains
+reserved for disposable VMs. Use the Windows local VM workflow or native Actions.
+The next physical work is read-only identity/renderer and hardware testing, with
+results recorded separately. No automatic reinstall or firmware operation occurs.
+
+Upstream references: [systemd block-device locking](https://systemd.io/BLOCK_DEVICE_LOCKING/),
+[udevadm](https://www.freedesktop.org/software/systemd/man/latest/udevadm.html),
+[Debian Trixie UDisks properties](https://manpages.debian.org/trixie/udisks2/udisks.8.en.html).

@@ -21,5 +21,9 @@ printf '%s\n' 'blacklist snd_sof_mt8186' 'install snd_sof_mt8186 /bin/false' > e
 install_dir=usr/local/lib/magneton-imagebuilder
 mkdir -p "$install_dir/scripts" "$install_dir/tools" "$install_dir/systems/chromebook_corsola"
 cp "$WORKDIR/scripts/build-runtime.sh" "$WORKDIR/scripts/chromebook-functions.sh" "$WORKDIR/scripts/board-functions.sh" "$install_dir/scripts/"
-cp "$WORKDIR/tools/install-to-emmc.sh" "$install_dir/tools/"
+install -m 0755 "$WORKDIR/tools/install-to-emmc.sh" "$WORKDIR/tools/magneton-doctor.sh" "$install_dir/tools/"
+mkdir -p usr/local/bin
+ln -sfn ../lib/magneton-imagebuilder/tools/install-to-emmc.sh usr/local/bin/magneton-install
+ln -sfn ../lib/magneton-imagebuilder/tools/magneton-doctor.sh usr/local/bin/magneton-doctor
+install -Dm 0644 "$WORKDIR/tools/device-packages.txt" usr/local/share/magneton-imagebuilder/device-packages.txt
 cp "$WORKDIR/systems/chromebook_corsola/gpt-partitions.txt" "$install_dir/systems/chromebook_corsola/"

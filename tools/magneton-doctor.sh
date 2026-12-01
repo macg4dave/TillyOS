@@ -2,7 +2,7 @@
 # Passive baseline only. No package installation, root access, network or device writes.
 set -euo pipefail
 # shellcheck source=scripts/board-functions.sh
-. "$(dirname "${BASH_SOURCE[0]}")/../scripts/board-functions.sh"
+. "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../scripts/board-functions.sh"
 case "${1-}" in
     --help|-h) printf '%s\n' 'Usage: bash tools/magneton-doctor.sh' 'Read-only hardware summary. Review before sharing.'; exit 0 ;;
     '') ;;

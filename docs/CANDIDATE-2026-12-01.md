@@ -1,7 +1,9 @@
 # Magneton candidate: 2026-12-01
 
-Verdict: a downloadable candidate for controlled removable-media testing, not a
-physically verified installation or daily-driver release. Internal installation
+Verdict: the owner reports successful external USB SSD boot, eMMC installation
+and internal Debian boot. Initial installation required repeated attempts/reboot
+and had an executable-permission defect; this is not a reliable-installer or
+daily-driver verdict. Internal installation
 still requires the recovery/persistent-boot/device-identification gates in
 [the installation guide](MAGNETON-INSTALL.md).
 
@@ -80,6 +82,7 @@ repositories remain live; this is not a reproducibility claim.
 | Virtual installation | Copied to a new 6 GiB throwaway disk, assigned distinct filesystem identities, packed target root reference, verified both slots, independently revalidated resulting image |
 | Published upstream comparison | Passed in a second fresh ARM64 VM; candidate downloaded, decompressed and raw SHA256 independently confirmed; identical partition boundaries and valid signed FITs/filesystems |
 | Native kernel identity follow-up | MIDR sysfs check passed on ARM64 CI at 0bbdcd7; emulated x86-hosted ARM64 preflight rejected locally |
+| Physical boot/install | User reports external/internal boot and eMMC installation; initial installer handling/permissions defective, revised installer not yet physically retested |
 | Windows complete artifact | Full ZIP digest, compressed SHA256 and decompressed raw SHA256 passed; both image forms and all reports retained locally |
 
 The virtual installation used a different target root PARTUUID from the source

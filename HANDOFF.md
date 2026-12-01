@@ -9,9 +9,9 @@ than repeated here.
   `6baefea27d8dabce7dbff153df9f6f8658fdd327`, successful native ARM64 run
   [46697595596](https://github.com/macg4dave/imagebuilder/actions/runs/46697595596).
   Artifact expires 2026-12-08 at 17:04 UTC; no public release published.
-- Actual automated candidate/virtual-installation checks passed. Real Magneton
-  boot, acceleration, internal installation, recovery and update/rollback remain
-  unverified. Do not declare a daily-driver image or approve internal wiping yet.
+- Actual automated candidate/virtual-installation checks passed. The owner now reports external USB SSD and internal eMMC Debian boots,
+  with installation requiring retries and a reboot. Installer reliability,
+  acceleration, recovery and update/rollback remain unverified. Do not declare a daily-driver image or approve internal wiping yet.
 - Debian 13 Trixie ARM64, upstream kernel 6.18.34-stb-cbm+, Mesa
   25.0.7-2+deb13u1, MediaTek firmware 20250410-2, Velvet tools 0.9.6; 1470
   installed packages recorded. XFCE retained; audio/PanVK/power workarounds off.
@@ -113,3 +113,19 @@ Full QEMU ARM64 guest boot passed on Windows/Docker Desktop (aarch64, MIDR
 0x00000000000f0510). No architecture/isolation check was weakened. The local
 candidate download and decompression passed; the local construction remains in
 progress until final hashes and validation evidence are recorded. See DEVELOPMENT.md.
+
+## Physical feedback and installer fixes in progress
+
+Owner reports external USB M.2 SSD boot, eMMC installation (after repeated attempts
+and a reboot) and native internal Debian boot. HARDWARE.md records this as
+user-reported evidence; no untested hardware feature is marked working. The old
+installer was mode 100644 in Git and packaging used cp without chmod. Disk-holder
+checks missed individual partitions; multiple intermediate table edits had no
+udev synchronisation or kernel-versus-GPT geometry assertion.
+
+The first local QEMU image build on b1f6af1 populated the cache and assembled the
+root but failed after fdisk: a partition sysfs dev entry disappeared during node
+discovery. The failure/root/logs are retained in the VM, not published as a good
+image. This independently reproduces a table/event race, not the owner's exact
+warning. Revised shared Corsola layout, checks, command packaging and virtual-disk
+regressions are under test. Do not reinstall the owner's working device.

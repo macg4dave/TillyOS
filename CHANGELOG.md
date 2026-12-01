@@ -1,6 +1,8 @@
 # Downstream changelog
 
 ## Unreleased
+- Record user-reported physical external/internal Debian boot and eMMC installation; initial installer permissions and partition handling were defective.
+- Rework Corsola partition synchronisation, busy-target checks, command packaging and IHAVEABACKUP confirmation; updated-image verification is in progress.
 - Add a persistent local ARM64 system VM workflow and image catalogue, sharing the native build/validation pipeline; local execution verification is in progress.
 - Extend the resumable candidate downloader with ordered parallel ranges and latest-success discovery.
 - Produce a native ARM64 Corsola/Trixie candidate with signed-kernel/DTB/filesystem checks and an independently validated virtual installation; publish only a temporary workflow artifact with checksums and manifests.

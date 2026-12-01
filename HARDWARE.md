@@ -4,13 +4,15 @@ Target: Lenovo IdeaPad Slim 3 Chromebook 14M868 (Magneton, Corsola, MediaTek MT8
 
 References: [upstream Corsola README](https://github.com/velvet-os/imagebuilder/blob/main/systems/chromebook_corsola/readme.md), [Magneton documentation](https://velvet-os.github.io/chromebooks/systems/corsola/magneton.html), [upstream issue 228](https://github.com/velvet-os/imagebuilder/issues/228).
 
-Upstream lists the Lenovo MT8186 model as working and notes that most hardware works to some extent. No physical tests have yet been recorded in this fork.
+Upstream lists the Lenovo MT8186 model as working and notes that most hardware works to some extent. The owner reports successful external USB SSD boot, internal eMMC installation
+and native internal Debian boot on 2026-12-01. These are user-reported
+observations, not independently collected diagnostic results.
 
 | Component | Fork status | Test |
 |---|---|---|
 | Board and memory | Pending | Device tree model, lscpu, free -h |
-| External and internal boot | Pending | Cold boot/reboot, identify boot device |
-| eMMC | Pending | lsblk, findmnt; non-destructive checks |
+| External and internal boot | User-reported successful USB M.2 SSD and internal eMMC boots | Repeated cold boots/reboots and boot-device diagnostics still pending |
+| eMMC | User-reported installation success after repeated attempts and a reboot; installer unreliable | Retest corrected installer from external rescue media only with exact-target approval |
 | Panfrost GPU | Pending | DRM nodes, kernel log, glxinfo -B; confirm non-software renderer |
 | Wayland / Vulkan | Pending | Session type; vulkaninfo --summary; verify real renderer |
 | Video decoding | Pending | Determine actual V4L2/VA-API capabilities and test playback |
@@ -45,3 +47,17 @@ sudo dmesg | grep -Ei 'panfrost|drm|mt8186'
 ```
 
 Record date, image SHA256, kernel, Mesa, firmware, result and relevant redacted logs for every test. Do not publish serial numbers, MAC addresses or other personal identifiers.
+
+## User-reported installation milestone ? 2026-12-01
+
+The owner booted the existing candidate from an external USB M.2 SSD, installed
+Debian onto internal eMMC and booted native internal Debian on the physical Lenovo
+Magneton. Installation warned that old partitions were in use; it took repeated
+attempts and a reboot. The installer lacked executable permission. Exact warning
+text and command history are unavailable, so the physical warning's precise cause
+is not proven. Do not treat retries or a reboot as an accepted installation method.
+
+The executable defect and initial partition handling are tracked for correction.
+The revised installer still requires physical retesting; this milestone does not
+verify GPU acceleration, audio, suspend, video decoding, networking, recovery,
+firmware persistence or kernel update/rollback. No agent performed physical writes.
