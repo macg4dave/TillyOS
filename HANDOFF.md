@@ -106,3 +106,10 @@ than repeated here.
 
 AI assistance: Codex; exact runtime model identity unavailable. Role: source
 research, implementation, tests, workflow operation and documentation.
+
+## Local workflow work in progress
+
+Full QEMU ARM64 guest boot passed on Windows/Docker Desktop (aarch64, MIDR
+0x00000000000f0510). No architecture/isolation check was weakened. The local
+build and candidate download are being exercised; do not count them complete
+until final hashes and validation evidence are recorded. See DEVELOPMENT.md.

@@ -181,3 +181,49 @@ MMC device distinct from root/boot, then requires typing its exact erase phrase.
 It ships in /usr/local/lib/magneton-imagebuilder in the image. See the installation
 guide for the physical approval/recovery gate. Do not use the unreviewed GUI
 installer or upstream vtinstall for this candidate.
+
+## Local Windows ARM64 system VM and image catalogue
+
+Run `python tools/images.py build` from PowerShell with Docker Desktop running
+and a clean, committed magneton-testing checkout. This boots a full ARM64 QEMU
+TCG guest inside an unprivileged, capability-free container. It exposes only a
+64 GiB virtual disk, a cloud-init seed and user-mode networking; no host disks,
+USB devices or Docker socket are passed through. Its own ARM64 kernel must pass
+the unchanged architecture/MIDR and loop/mount preflight. TCG is substantially
+slower than GitHub's native ARM64 runner; native Actions remains independent.
+
+The Debian generic ARM64 cloud base is SHA512-pinned in tools/local-vm.sh.
+A changed upstream `latest` object fails verification and needs a reviewed pin
+update. VM disks, SSH credentials, package caches and guest workspaces persist
+in Docker volume `imagebuilder_vm-data`; `docker compose stop vm` stops CPU use
+without deleting it. Do not use `docker compose down --volumes` unless intentionally
+discarding caches and failed-build evidence. The development container remains
+the default Dockerfile target used by GitHub Actions.
+
+Each guest build uses a fresh root/output under /compile/local/runs, sharing the
+existing verified downloads, source-keyed root cache and apt archives. The same
+`make build` performs construction, filesystem/kernel validation and virtual
+installation. Only successful output is exported into a new `build/images/local-*`
+directory; failed runs and previous successful images are retained.
+
+Commands (Make equivalents: local-build, candidate-download, image-verify,
+image-decompress, images, local-clean):
+
+```
+python tools/images.py build
+python tools/images.py download
+python tools/images.py download --run-id 46697595596
+python tools/images.py validate build/images/github-46697595596
+python tools/images.py decompress build/images/github-46697595596
+python tools/images.py list
+python tools/images.py clean
+```
+
+Validation here checks downloaded/exported content against SHA256SUMS. Full
+filesystem, kernel and installer validation runs inside the isolated build VM;
+retain its reports rather than treating a checksum as a new filesystem check.
+Decompression retains the compressed archive and publishes the raw .img only
+after its original raw checksum passes. The raw file is the Rufus input.
+All generated files belong under ignored build/ (including partial downloads,
+private SSH material, logs and reports); never add disk images or Git LFS.
+The legacy downloader Destination option can resume a pre-existing partial.

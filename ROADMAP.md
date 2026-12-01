@@ -74,3 +74,10 @@ keep privileged construction isolated even when developing on the Chromebook.
 
 ## Maintenance
 Keep roadmap items actionable with a measurable exit gate. Record evidence in HANDOFF.md or HARDWARE.md and remove superseded tasks. Avoid calendar estimates until build and physical test constraints are known.
+
+### Local artefact and construction workflow
+
+- [ ] Preserve compressed/raw candidate locally and verify both original hashes.
+- [ ] Execute the shared image pipeline in the full local ARM64 system VM.
+- [ ] Export versioned successful images with manifests/reports; preserve failures.
+- [x] Provide shared Windows/Make image catalogue and checksum commands.

@@ -1,3 +1,4 @@
+# Local images, downloads, reports, credentials and temporary files live here.
 /build/
 *.img
 *.img.gz

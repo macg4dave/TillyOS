@@ -11,6 +11,7 @@ from pathlib import Path
 import sys
 import urllib.request
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 
 
 class RangeReader(io.RawIOBase):
@@ -85,7 +86,32 @@ def extract_reports(reader, destination):
     return seen
 
 
+def download_archive(reader, destination, workers=8, chunk_size=8 * 1024 * 1024):
+    """Append verified, ordered batches; any failure preserves completed batches."""
+    path = Path(destination) / 'candidate.zip.partial'
+    position = path.stat().st_size if path.exists() else 0
+    if position > reader.size:
+        raise ValueError('Partial artifact exceeds expected size')
+    with ThreadPoolExecutor(max_workers=workers) as pool, path.open('ab') as output:
+        while position < reader.size:
+            ranges = [(start, min(start + chunk_size - 1, reader.size - 1))
+                      for start in range(position, min(position + workers * chunk_size, reader.size), chunk_size)]
+            # fetch() checks exact HTTP range and length; map yields in input order.
+            for data in pool.map(lambda bounds: reader.fetch(*bounds), ranges):
+                output.write(data)
+                output.flush()
+                position += len(data)
+                print(f'Downloaded {position / 1048576:,.0f} / {reader.size / 1048576:,.0f} MiB', flush=True)
+
+
 if __name__ == "__main__":
     args = json.load(sys.stdin)
-    files = extract_reports(RangeReader(args["url"], args["size"]), args["destination"])
-    print(f"Downloaded {len(files)} reports via HTTPS ranges; full archive/image NOT verified locally.")
+    reader = RangeReader(args['url'], args['size'])
+    if args.get('download'):
+        try:
+            download_archive(reader, args['destination'])
+        except Exception:
+            sys.exit('Artifact range download failed; completed ranges retained. Rerun to refresh URL and resume.')
+    else:
+        files = extract_reports(reader, args['destination'])
+        print(f"Downloaded {len(files)} reports via HTTPS ranges; full archive/image NOT verified locally.")

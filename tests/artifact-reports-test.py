@@ -35,6 +35,28 @@ class ReportsTest(unittest.TestCase):
             self.assertLess(sum(transferred), 131072)
             self.assertFalse((Path(directory) / "candidate.img.zst").exists())
 
+    def test_parallel_download_resume(self):
+        blob = b'complete ordered artifact bytes'
+        reader = module.RangeReader('https://example.invalid', len(blob))
+        reader.fetch = lambda start, end: blob[start:end + 1]
+        with tempfile.TemporaryDirectory() as directory:
+            partial = Path(directory) / 'candidate.zip.partial'
+            partial.write_bytes(blob[:5])
+            module.download_archive(reader, directory, workers=3, chunk_size=4)
+            self.assertEqual(partial.read_bytes(), blob)
+
+    def test_download_failure_preserves_completed_bytes(self):
+        reader = module.RangeReader('https://example.invalid', 12)
+        def fetch(start, end):
+            if start >= 4:
+                raise ValueError('transport failed')
+            return b'abcd'
+        reader.fetch = fetch
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaises(ValueError):
+                module.download_archive(reader, directory, workers=2, chunk_size=4)
+            self.assertEqual((Path(directory) / 'candidate.zip.partial').read_bytes(), b'abcd')
+
     def test_missing_reports_fail(self):
         data = io.BytesIO()
         with zipfile.ZipFile(data, "w") as archive:

@@ -1,7 +1,7 @@
 param(
     [long]$RunId = 0,
     [string]$Repository = 'macg4dave/imagebuilder',
-    [string]$Destination = "build/candidate-$RunId",
+    [string]$Destination = '',
     [switch]$MetadataOnly,
     [switch]$ReportsOnly
 )
@@ -37,7 +37,17 @@ foreach ($line in $sums) {
 if ($verified -ne 1) { throw 'Expected exactly one compressed-image checksum.' }
 }
 if ($MyInvocation.InvocationName -eq '.') { return }
-if ($RunId -le 0) { throw 'A positive RunId is required.' }
+if ($RunId -le 0) {
+    $runs = & gh api "repos/$Repository/actions/workflows/magneton-image.yml/runs?branch=magneton-testing&status=success&per_page=30"
+    if ($LASTEXITCODE -ne 0) { throw 'Cannot discover successful candidate runs.' }
+    foreach ($run in ((($runs -join "`n") | ConvertFrom-Json).workflow_runs)) {
+        $items = & gh api "repos/$Repository/actions/runs/$($run.id)/artifacts"
+        if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect candidate artifacts.' }
+        if (@((($items -join "`n") | ConvertFrom-Json).artifacts | Where-Object { $_.name -like 'magneton-trixie-*' -and -not $_.expired }).Count -eq 1) { $RunId = $run.id; break }
+    }
+    if ($RunId -le 0) { throw 'No successful unexpired candidate found.' }
+}
+if (-not $Destination) { $Destination = "build/images/github-$RunId" }
 
 $raw = & gh api "repos/$Repository/actions/runs/$RunId/artifacts"
 if ($LASTEXITCODE -ne 0) { throw 'Cannot read workflow artifacts; check gh auth status.' }
@@ -48,6 +58,7 @@ if ($MetadataOnly) { $artifact | Select-Object id,name,size_in_bytes,digest,expi
 if ($artifact.digest -notmatch '^sha256:[0-9a-f]{64}$') { throw 'Artifact has no SHA256 digest.' }
 $directory = [IO.Path]::GetFullPath((Join-Path (Get-Location) $Destination))
 [IO.Directory]::CreateDirectory($directory) | Out-Null
+$artifact | Select-Object id,name,size_in_bytes,digest,expires_at | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $directory 'artifact.json')
 $partial = Join-Path $directory 'candidate.zip.partial'
 $chunk = Join-Path $directory 'candidate.chunk'
 $headers = Join-Path $directory 'candidate.headers'
@@ -76,23 +87,9 @@ if ($ReportsOnly) {
     Get-Content -LiteralPath (Join-Path $directory 'SHA256SUMS')
     exit 0
 }
-$position = 0L
-if (Test-Path -LiteralPath $partial) { $position = (Get-Item -LiteralPath $partial).Length }
-$size = [long]$artifact.size_in_bytes
-if ($position -gt $size) { throw 'Partial file exceeds artifact size; preserve it and inspect before restarting.' }
-while ($position -lt $size) {
-    $end = [Math]::Min($position + 16MB - 1, $size - 1)
-    & curl.exe --fail --silent --show-error --range "$position-$end" --dump-header $headers --output $chunk $signedUrl
-    if ($LASTEXITCODE -ne 0) { throw 'Range download failed; rerun this command to resume completed ranges.' }
-    $contentRange = [IO.File]::ReadAllText($headers)
-    if ($contentRange -notmatch "(?im)^content-range:\s*bytes $position-$end/$size\s*$") { throw 'Server did not honor the requested artifact range.' }
-    if ((Get-Item -LiteralPath $chunk).Length -ne ($end - $position + 1)) { throw 'Truncated artifact range.' }
-    $inputStream = [IO.File]::OpenRead($chunk)
-    $outputStream = [IO.File]::Open($partial, [IO.FileMode]::Append, [IO.FileAccess]::Write)
-    try { $inputStream.CopyTo($outputStream) } finally { $inputStream.Dispose(); $outputStream.Dispose() }
-    $position = (Get-Item -LiteralPath $partial).Length
-    Write-Host ("Downloaded {0:N0} / {1:N0} MiB" -f ($position / 1MB), ($size / 1MB))
-}
+@{url=$signedUrl; size=[long]$artifact.size_in_bytes; destination=$directory; download=$true} | ConvertTo-Json -Compress | & python (Join-Path $PSScriptRoot 'artifact-reports.py')
+if ($LASTEXITCODE -ne 0) { throw 'Range download failed; completed bytes retained for resumption.' }
 Expand-VerifiedCandidate -ArchivePath $partial -ExpectedDigest ($artifact.digest -replace '^sha256:', '') -Directory $directory
-Remove-Item -LiteralPath $partial,$chunk,$headers
+Remove-Item -LiteralPath $partial
+foreach ($temporary in @($chunk,$headers)) { if (Test-Path -LiteralPath $temporary) { Remove-Item -LiteralPath $temporary } }
 Write-Host "Verified candidate extracted to $directory"

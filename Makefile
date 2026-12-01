@@ -1,4 +1,4 @@
-.PHONY: help check test preflight docker-build build validate-image clean hardware-report
+.PHONY: help check test preflight docker-build build validate-image clean hardware-report local-build candidate-download images image-verify image-decompress local-clean
 .DEFAULT_GOAL := help
 
 help:
@@ -15,6 +15,7 @@ test: check
 	bash tests/board-check.sh
 	bash tests/hook-loop-check.sh
 	python3 tests/artifact-reports-test.py
+	python3 tests/images-test.py
 
 preflight:
 	bash tools/preflight.sh
@@ -33,3 +34,22 @@ clean:
 
 hardware-report:
 	@bash tools/magneton-doctor.sh
+
+# Windows: python tools/images.py <action>; these targets use the same manager.
+local-build:
+	python3 tools/images.py build
+
+candidate-download:
+	python3 tools/images.py download
+
+images:
+	python3 tools/images.py list
+
+image-verify:
+	python3 tools/images.py validate "$(DIRECTORY)"
+
+image-decompress:
+	python3 tools/images.py decompress "$(DIRECTORY)"
+
+local-clean:
+	python3 tools/images.py clean

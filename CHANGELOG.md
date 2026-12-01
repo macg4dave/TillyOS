@@ -1,6 +1,8 @@
 # Downstream changelog
 
 ## Unreleased
+- Add a persistent local ARM64 system VM workflow and image catalogue, sharing the native build/validation pipeline; local execution verification is in progress.
+- Extend the resumable candidate downloader with ordered parallel ranges and latest-success discovery.
 - Produce a native ARM64 Corsola/Trixie candidate with signed-kernel/DTB/filesystem checks and an independently validated virtual installation; publish only a temporary workflow artifact with checksums and manifests.
 - Add Windows artifact report/range download tools and offline integrity/extraction tests; physical boot/install and persistent firmware policy remain unverified.
 - Add Debian development container, native ARM64 candidate workflow, shared build/preflight/validation tools, dynamic loop lifecycle and verified Corsola downloads. Candidate execution and physical validation remain separate gates.
