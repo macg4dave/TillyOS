@@ -18,36 +18,57 @@ Development work may proceed on magneton-testing before hardware is available. D
 | 9 — Upstream contributions | P3 | Submit small independent fixes only after maintainer policy review and user approval, with evidence and AI disclosure. |
 
 ## Current state
-Build infrastructure implementation is in progress: shared lifecycle/paths,
-verified kernel download, source-keyed caches, native ARM64 workflow and Debian
-development container. Local unprivileged gates pass; native image construction
-and validation must pass before any image is offered for physical testing.
-See [development instructions](docs/DEVELOPMENT.md).
 
-Phase 1 source audit and initial argument-guard regression fix are recorded in
-[the build audit](docs/MAGNETON-BUILD-AUDIT.md). Local safe gate passes; remote CI
-for these uncommitted changes is not run. No image or hardware phase is verified.
+A [validated candidate image](docs/CANDIDATE-2026-12-01.md) is downloadable from
+native ARM64 workflow run 46697595596 (source 6baefea). The shared Debian/Docker
+build, structural validator and throwaway virtual installer passed. Source,
+package manifests, hashes and logs are retained. This is readiness for controlled
+removable-media testing, not a physical boot/install or daily-driver verdict.
 
-## Phase 1 acceptance tracking
+## Acceptance tracking
 
-- [x] Trace full Corsola inputs, host/target dependencies and side effects.
-- [x] Audit caches, mounts, fixed loop device, cleanup, errors and download integrity.
-- [x] Investigate upstream documentation and open upstream/downstream issues/PRs.
-- [x] Document the native ARM64 disposable VM procedure with explicit stop gates.
-- [x] Identify regression cases and ordered, reviewable fixes.
-- [x] Fix and locally test the shared architecture guard (18 cases).
-- [ ] Rehearse the VM procedure after safety fixes; native ARM64 VM unavailable.
+### Phase 1: build audit and safety implementation
 
-The source-audit deliverables are complete; safe execution is not established.
-Before Phase 2, test loop ownership/locking, failure propagation and cleanup,
-cache/download completion and integrity, and vtflash targeting in an isolated VM.
-Resolve the active-UCM versus disabled-audio documentation mismatch before boot.
+- [x] Trace inputs, dependencies, caches, loops, mounts, cleanup, errors and integrity.
+- [x] Investigate upstream docs, sources and relevant open issues/PRs.
+- [x] Document and execute the isolated native ARM64 VM procedure.
+- [x] Correct loop allocation/nodes, cleanup, error propagation, path/architecture
+  validation, verified downloads and safe audio defaults, with regression evidence.
+- [x] Keep shared pipeline/hooks authoritative and preserve other target callers;
+  their physical builds remain untested.
 
-## Next work without physical hardware
-Use the audit's regression queue for small shared-pipeline fixes and reusable
-fixtures. Preserve other targets. Build and validate an upstream-compatible
-baseline only after the isolated ARM64 environment and safety gates are ready.
-Do not run privileged scripts on the development host.
+### Phase 2: first candidate
+
+- [x] Build Corsola aarch64 trixie in a disposable standard ARM64 runner VM.
+- [x] Record source/boot-tool pins, package/host manifests, logs and image SHA256.
+- [x] Validate GPT, signed kernel slots, embedded DTBs, filesystem checks, root
+  identifiers, installed packages and audio policy in rootfs/initramfs.
+- [x] Validate installation onto a throwaway virtual disk with fresh identities.
+- [x] Upload compressed candidate and reports without publishing a release.
+- [ ] Compare against a separately obtained known-good upstream Debian image;
+  existing comparisons cover upstream layout and pinned kernel provenance only.
+
+### Physical gates and remaining phases
+
+- [ ] Phase 3: actual Magneton identity/recovery, upstream and candidate removable
+  boot, cold boot/reboot, measured renderer and hardware baseline.
+- [x] Phase 4 preparation: guarded installer and independent virtual-disk test.
+- [ ] Phase 4 exit: actual firmware/persistence requirements, exact eMMC approval,
+  physical internal installation, cold boots and recovery evidence.
+- [ ] Phases 5?9: kernel lifecycle/rollback, measured graphics and hardware quality,
+  repeatable releases and separately approved upstream contributions.
+
+The owner has physical hardware; the agent has no connected physical session.
+Consult HANDOFF.md and the candidate record for exact passed/not-run evidence.
+A full local Windows image download was not verified after a network abort;
+producer checksums and small artifact reports were retrieved successfully.
+
+## Next work
+
+Follow [the installation guide](docs/MAGNETON-INSTALL.md) through recovery and
+removable-media tests. Resolve the exact firmware/security-chip and persistent
+boot requirements before erasing ChromeOS. Record actual hardware observations;
+keep privileged construction isolated even when developing on the Chromebook.
 
 ## Maintenance
 Keep roadmap items actionable with a measurable exit gate. Record evidence in HANDOFF.md or HARDWARE.md and remove superseded tasks. Avoid calendar estimates until build and physical test constraints are known.

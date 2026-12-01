@@ -2,7 +2,7 @@
 
 ## Magneton downstream development
 
-This fork targets native Debian 13 ARM64 on the Lenovo IdeaPad Slim 3 Chromebook (MT8186/Magneton). It retains upstream Velvet OS support and attribution. No custom image or physical test result is available yet.
+This fork targets native Debian 13 ARM64 on the Lenovo IdeaPad Slim 3 Chromebook (MT8186/Magneton). It retains upstream Velvet OS support and attribution. A [native-built candidate with checksums and virtual-installation evidence](docs/CANDIDATE-2026-12-01.md) is available for removable-media testing. Physical boot and installation remain unverified.
 
 - [Development rules](AGENTS.md)
 - [Docker development and native ARM64 builds](docs/DEVELOPMENT.md)

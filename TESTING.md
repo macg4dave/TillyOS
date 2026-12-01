@@ -5,6 +5,8 @@ Read AGENTS.md for the binding tier definitions. Run from a clean checkout and r
 ## Available now (no root)
 - `make test` also exercises 10 lifecycle/path/mount-option cases with mocked commands, six positive/four negative board cases, both Corsola audio codec defaults in a fixture, corrupt-kernel rejection and invalid installer inputs. These tests never access real disks.
 - Docker: `docker compose build dev`, then `docker compose run --rm dev make test`. Focused lint: `shellcheck -x tools/*.sh tests/*.sh scripts/build-runtime.sh scripts/args-and-arch-check-functions.sh`.
+- `make test` also runs five Python artifact-report tests without network access. `powershell -File tests/download-candidate-test.ps1` (or pwsh) runs six offline Windows ZIP/digest/extraction cases; CI uses a free standard Windows runner for those.
+- Native build and virtual-installer results, exact hashes and not-run physical gates are in [the candidate record](docs/CANDIDATE-2026-12-01.md).
 - `make check`: parse shared build scripts, Corsola scripts and local tools; confirm required documents exist.
 - `make test`: all checks plus diagnostic smoke assertions and 24 shared build-argument guard cases. CI uses the same command. Argument tests source only the guard with a mocked host architecture; they never execute build stages.
 - `make hardware-report`: passive inventory only; does not establish hardware functionality. Review output before sharing. Run natively, not Crostini, for useful device evidence.

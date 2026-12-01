@@ -1,6 +1,6 @@
 # Native installation: Magneton
 
-Status: candidate build/virtual installation tests are being developed; no
+Status: [candidate build/virtual installation tests passed](CANDIDATE-2026-12-01.md); no
 physical installation has been verified. This procedure retains Depthcharge and
 replaces ChromeOS completely only after recovery, external boot, device identity
 and explicit erasure approval gates. Do not assume a generic ARM64 Debian ISO,

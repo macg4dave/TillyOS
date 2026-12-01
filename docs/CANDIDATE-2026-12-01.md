@@ -1,0 +1,129 @@
+# Magneton candidate: 2026-12-01
+
+Verdict: a downloadable candidate for controlled removable-media testing, not a
+physically verified installation or daily-driver release. Internal installation
+still requires the recovery/persistent-boot/device-identification gates in
+[the installation guide](MAGNETON-INSTALL.md).
+
+## Download and identity
+
+- [Download workflow artifact](https://github.com/macg4dave/imagebuilder/actions/runs/46697595596/artifacts/15515585533)
+  (GitHub sign-in required; approximately 2 GB).
+- [Successful native build and logs](https://github.com/macg4dave/imagebuilder/actions/runs/46697595596).
+- Artifact: `magneton-trixie-6baefea27d8dabce7dbff153df9f6f8658fdd327`.
+- Candidate source: `6baefea27d8dabce7dbff153df9f6f8658fdd327`, magneton-testing.
+- Artifact expires **2026-12-08 at 17:04 UTC**. No public release was published.
+- Image: `chromebook_corsola-aarch64-trixie.img.zst`; decompress before writing.
+- Raw image size: 4,081,057,792 bytes (3892 MiB). Use separate removable media
+  of at least 8 GB; keep ChromeOS recovery media separate.
+
+SHA256 of the compressed image:
+
+```
+b342927737f86c4a315f47a1eba353d74afa3c92280af33966b9ff12a9a70414
+```
+
+SHA256 after decompression:
+
+```
+2d65feac0e794827f80dbe8ab056a832122bf5bed428f13932f4bf1c4ccdfa37
+```
+
+GitHub's ZIP artifact digest (a different file from the image):
+
+```
+63e9877a2e1811fd231712cc3f9cfdab99b1aef7f3efcb935219e5cd25b8b483
+```
+
+The artifact includes SHA256SUMS, package/host manifests, build report, signed
+kernel/FIT reports, initramfs inventory, installer validation and complete stage
+logs. All 1470 package records in packages.tsv have installed status.
+
+## Environment and components
+
+The build used a fresh standard `ubuntu-24.04-arm` VM with the shared Debian 13.8
+tools container. Preflight confirmed aarch64, dependencies, approximately 104 GiB
+free space and actual owned loop/mount capability. Only virtual runner disks were
+present. Privileged construction did not run on the Windows development host.
+
+| Component | Candidate identity |
+| --- | --- |
+| Distribution | Debian 13 Trixie ARM64 |
+| Kernel archive | 6.18.34-stb-cbm+; SHA256 pinned in kernel.lock |
+| Mesa libgl1-mesa-dri | 25.0.7-2+deb13u1 |
+| MediaTek firmware package | 20250410-2 |
+| Velvet tools | 0.9.6, version pinned |
+| Velvet tools .deb SHA256 | 20da2599764f16f57a22cf1af6d1a62f9581649c99ed523235a14bc111ee8a27 |
+| Desktop task | XFCE, task-xfce-desktop 3.81 |
+| Git / build-essential | 1:2.47.3-0+deb13u1 / 12.12 |
+| ALSA UCM package | 1.2.14-1; Corsola codec paths disabled |
+
+The upstream kernel archive's content hash is
+`d8c4bbde8eb206145aa53733d2ab2d0f985b7b983b9151a5f0543ffe0d5c83ad`.
+Its prepacked kernel was independently inspected locally: developer-key signature,
+ARM64 FIT and all three Magneton DTBs passed. Mainline DTS confirms their six
+Steelix-named SKU compatibility aliases. No kernel patches were added. Debian
+repositories remain live; this is not a reproducibility claim.
+
+## Actual verification
+
+| Check | Observed result |
+| --- | --- |
+| Safe gate and focused ShellCheck | Passed locally and on native amd64/ARM64 CI |
+| Docker Desktop amd64 and emulated ARM64 development | Container builds and safe tests passed; no emulated disk construction |
+| GPT | Four partitions; two 128 MiB ChromeOS kernel slots, 512 MiB ext4 boot, remaining Btrfs root; expected priorities and types |
+| Filesystems | e2fsck -fn and btrfs check --readonly passed; read-only inspection used rescue=nologreplay |
+| Kernel packaging | Developer-key verification, ARM64 FIT, all three embedded Magneton DTBs, exact packed bytes in both kernel slots |
+| Root identification | Packed root PARTUUID and fstab filesystem UUIDs matched the actual image |
+| Audio policy | Disabled UCM directories/aliases and MT8186 SOF block policy; policy also present in initramfs |
+| Packages | Essential desktop, graphics, firmware and developer packages installed; complete manifest retained |
+| Virtual installation | Copied to a new 6 GiB throwaway disk, assigned distinct filesystem identities, packed target root reference, verified both slots, independently revalidated resulting image |
+| Native kernel identity follow-up | MIDR sysfs check passed on ARM64 CI at 0bbdcd7; emulated x86-hosted ARM64 preflight rejected locally |
+| Windows artifact reports | Ten reports fetched through HTTPS byte ranges with ZIP member CRC validation; producer checksums retrieved |
+
+The virtual installation used a different target root PARTUUID from the source
+and passed the same kernel/filesystem/package/audio assertions. It is evidence
+for the installer logic on virtual disks, not evidence that eMMC cold boot works.
+
+The first monolithic local GitHub CLI artifact download was aborted by Windows'
+network stack. The resumable downloader successfully retained 176 MiB of complete
+ranges before the optional full local copy was stopped. Its offline ZIP/image
+digest and extraction tests pass; **the full image/ZIP has not been independently
+downloaded and hashed on Windows**. The hashes above come from the successful
+native producer and GitHub artifact metadata, not a claimed local full-copy pass.
+
+## Remaining physical gates
+
+- Confirm the actual board/SKU, RAM, eMMC, firmware/security chip and persistent
+  developer/external boot policy. The owner has hardware; this agent has no
+  connected physical diagnostic session.
+- Create and verify recovery media, then boot known-good upstream removable media
+  and this candidate under equivalent conditions. A separate known-good upstream
+  Debian image comparison has not been performed by this fork.
+- Observe cold boot/reboot, Panfrost renderer, networking, controls and baseline
+  power behaviour. No physical graphics, Vulkan, video, audio, suspend or thermal
+  functionality is claimed.
+- Resolve the exact Magneton firmware write-protection/persistence procedure
+  before approving internal erasure. No battery-disconnect or WP-screw method is
+  assumed. No firmware or physical storage writes were executed.
+- Approve the exact internal target only after those prerequisites. Then perform
+  physical installation, independent rescue boot and update/rollback tests.
+
+Default credentials are `linux` / `changeme`; first local login requires a password
+change. The external image has limited free root space; it is intended for the
+initial trial/install, not a large development workspace without later expansion.
+Audio, experimental PanVK and power workarounds remain disabled.
+
+## Durable failures resolved during bring-up
+
+| Run | Result and root cause |
+| --- | --- |
+| 46692977604 | Stopped before mkfs: container did not receive new loop partition nodes; now creates/verifies owned nodes from sysfs |
+| 46694318643 | Built image; validator rejected uppercase cgpt GUID rendering; canonical exact-type comparison and sparse-file regression added |
+| 46695489334 | Cancelled to avoid repeating the already diagnosed GUID failure |
+| 46695789052 | GPT/filesystem checks passed; old standalone nologreplay option rejected by new kernel; replaced with upstream-supported rescue=nologreplay |
+| 46697595596 | Candidate and virtual installer gates passed; artifact uploaded |
+
+AI assistance: Codex, exact runtime model identity unavailable; research,
+implementation, tests, workflow operation and documentation. Changes were committed
+and pushed only to magneton-testing. No upstream contribution or release publication.

@@ -1,5 +1,9 @@
 # Development and candidate builds
 
+The [2026-12-01 candidate](CANDIDATE-2026-12-01.md) passed native build, structural
+validation and virtual installation. Physical boot/install and the exact persistent
+firmware settings remain gated. Use the record for download, checksum and versions.
+
 ## Safe development on Windows, WSL2 or Linux
 
 Use Docker Desktop's Linux engine on Windows/WSL2, or Docker Engine + Compose
@@ -108,6 +112,24 @@ a GitHub login. No release is published. Download/package caches persist separat
 partial rootfs trees are not cached by Actions.
 
 ## Validation and first boot
+
+On Windows, the maintained downloader requires GitHub CLI authentication, Python 3
+on PATH and curl.exe:
+
+```powershell
+.\tools\download-candidate.ps1 -RunId 46697595596 -ReportsOnly
+.\tools\download-candidate.ps1 -RunId 46697595596
+```
+
+Reports-only mode fetches small reports over HTTPS ranges and validates ZIP member
+CRCs; it explicitly does not claim a locally verified full image. Full mode keeps
+16 MiB ranges in an ignored build directory for resumption, then requires GitHub's
+ZIP digest and the image SHA256 before reporting success. Rerun after a transport
+failure to resume; no automatic retry, certificate bypass or physical disk writes.
+It removes temporary ZIP/chunk files only after successful verification/extraction.
+Offline PowerShell tests cover digest failures, unsafe ZIP paths and extraction;
+Python tests cover range limits, truncated/ignored ranges and missing reports.
+
 
 `make build` runs `make validate-image` logic before compression and upload. The
 validator attaches an image read-only, checks GPT/kernel types and priorities,

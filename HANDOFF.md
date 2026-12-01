@@ -1,86 +1,99 @@
 # Engineering handoff
 
-Durable findings, not a session transcript. Update when evidence changes; link test records and source commits rather than duplicating contracts.
+Durable findings and verified next steps. Build/audit history is linked rather
+than repeated here.
 
-## Baseline
-- Fork upstream main is preserved. Work starts on magneton-testing; reviewed changes move to magneton.
-- Upstream target: chromebook_corsola / aarch64 / trixie. Argument validation requires an architecture-compatible host. Native ARM64 disposable Debian VM preferred.
-- Upstream build uses fixed /compile/local paths, bind mounts, chroot and /dev/loop0. Audit cleanup, target checking and error propagation before running.
-- Corsola partition mapping: ext4 boot (3), Btrfs root (4); create-image.sh creates two ChromeOS kernel slots before those partitions. This is not proof of working A/B updates.
-- Corsola get-files.sh references kernel 6.18.34-stb-cbm+ at the inspected baseline. Verify release availability, integrity and dependencies.
-- Upstream Corsola README says sound is disabled after reports of abnormal noises, but the source audit found active UCM paths and no disabling step. Disabled audio in newly built images is unverified; resolve before boot. Do not enable speakers automatically.
-- Prior downstream static CI passed; no physical test, custom image, installation or kernel update is verified.
+## Current candidate
+
+- [Candidate evidence, hashes and download](docs/CANDIDATE-2026-12-01.md): source
+  `6baefea27d8dabce7dbff153df9f6f8658fdd327`, successful native ARM64 run
+  [46697595596](https://github.com/macg4dave/imagebuilder/actions/runs/46697595596).
+  Artifact expires 2026-12-08 at 17:04 UTC; no public release published.
+- Actual automated candidate/virtual-installation checks passed. Real Magneton
+  boot, acceleration, internal installation, recovery and update/rollback remain
+  unverified. Do not declare a daily-driver image or approve internal wiping yet.
+- Debian 13 Trixie ARM64, upstream kernel 6.18.34-stb-cbm+, Mesa
+  25.0.7-2+deb13u1, MediaTek firmware 20250410-2, Velvet tools 0.9.6; 1470
+  installed packages recorded. XFCE retained; audio/PanVK/power workarounds off.
+- First login linux/changeme forces password change. The initial external root
+  has limited space; the internal installer creates a root occupying remaining
+  target space. No automatic physical resize or firmware change is performed.
+
+## Authoritative tools and discoveries
+
+- [Development instructions](docs/DEVELOPMENT.md), [installation gate](docs/MAGNETON-INSTALL.md),
+  [tests](TESTING.md), [historical source audit](docs/MAGNETON-BUILD-AUDIT.md).
+- Full shared pipeline uses configurable IB_BASE paths, source-keyed completed
+  cache, persistent signed apt archives and digest-verified kernel download.
+  Native construction requires a disposable VM. Local Docker development is
+  unprivileged; privileged Docker is used only inside the fresh hosted VM.
+- scripts/build-runtime.sh owns dynamic loops, successful mounts and created
+  device nodes; EXIT/INT/TERM cleanup unwinds only those resources. Failed
+  unmounts prevent detach. SIGKILL/power loss requires VM disposal.
+- Container /dev does not receive newly partitioned loop nodes: derive and verify
+  them through sysfs after partition scanning. Do not mask this with sleeps.
+- Read-only Btrfs uses rescue=nologreplay. The standalone option was removed in
+  kernel 6.16; do not remove no-replay protection to bypass a mount error.
+- Magneton uses google,steelix-sku393216 through 393221 in upstream Linux DTS.
+  scripts/board-functions.sh is the single identification policy; generic Steelix
+  is insufficient. All three embedded Magneton DTBs are inspected inside the FIT.
+- Kernel packing uses pinned Velvet tools with NO_FLASH=1 and an explicit target
+  PARTUUID. Shared helpers write and compare both slots; no inferred vtflash
+  target. Populated slots do not establish working update fallback.
+- Upstream vtinstall's regex matching, ignored rsync errors and label-only fstab
+  rewriting were unsuitable. The downstream installer reuses layout/kernel
+  helpers, checks whole unmounted MMC target/root/boot/holders, requires exact
+  erase phrase, copies without ignoring failures and creates fresh identities.
+  It passed a throwaway 6 GiB install plus independent image validation.
+- Source UCM paths contradicted upstream's disabled-audio README. Candidate policy
+  disables both codec variants and blocks the archive's actual snd_sof_mt8186
+  module; rootfs and initramfs policy checks passed. Physical audio stays pending.
+- Non-Corsola GRUB/BPI/Orbsmart hooks now consume LOOP_DEVICE. Mocked tests
+  exercise loop17 and missing-target rejection. Other boards were not built or
+  booted. Tiny retains legacy allocation and is outside the Magneton driver.
+- QEMU/Buildx development builds/tests passed on Docker Desktop. Emulated uname
+  and cpuinfo are not native-kernel proof; MIDR sysfs rejects that case. Native
+  ARM64 CI confirmed the interface at 0bbdcd7.
+
+## Verification and provenance
+
+- Foundation work starts at ed49714; audited/guarded baseline committed as
+  83200ba. main and magneton were not modified. All task changes are committed
+  and pushed to magneton-testing with AI disclosure.
+- Native candidate gate passed on exact source 6baefea. Follow-up compatibility
+  checks passed in [46698677992](https://github.com/macg4dave/imagebuilder/actions/runs/46698677992)
+  on 0bbdcd7, including amd64/ARM64 Docker, actual sparse-file GPT tests and native
+  MIDR identity. These follow-ups do not change the published candidate identity.
+- Safe local suite includes shell syntax, diagnostic schema, 24 argument cases,
+  10 lifecycle/path/mount cases, audio/corruption/invalid-installer fixtures,
+  six positive/four negative board cases and non-Corsola hook mocks.
+- Windows full GitHub CLI download was aborted by the host network. HTTPS range
+  retrieval obtained ten small reports with ZIP CRC checks. The full image/ZIP
+  was not independently downloaded/hashed locally; native producer hashes and
+  GitHub ZIP digest are in the candidate record. An optional 176 MiB partial
+  copy is retained under ignored build/ for resumption.
+- tools/download-candidate.ps1 supports metadata, reports-only and resumable full
+  downloads. Offline Windows digest/extraction tests cover six cases; Python
+  range-reader tests cover skipped image data, missing reports and read limits.
+  Full transport completion remains untested on this host; do not count it as a
+  pass. No automatic retry or TLS bypass was added.
 
 ## Next work
-Current continuation: Phase 1 baseline is committed as 83200ba and pushed. Docker
-development image builds on Windows Docker Desktop amd64 and passes make test.
-The native ARM64 build workflow and shared lifecycle are being implemented, with
-Tier 2 execution pending. Do not claim an installable image before validation.
 
-Native run 46692977604 on f8e5499 passed ARM64 container build, safe tests,
-loop/mount preflight, bootstrap and root construction. It failed before mkfs:
-kernel partitions existed but the container /dev had no loop partition nodes.
-The next candidate creates and verifies nodes from sysfs after partprobe; no
-sleep/retry workaround. Both amd64/ARM64 development-container CI jobs passed.
-Package caches now save on failure too. Full image validation is still pending.
+1. Download candidate before expiry and follow the removable-media/recovery
+   guide. Owner has hardware; this environment has no connected hardware session.
+2. Obtain actual board/SKU, firmware/security-chip, recovery/persistent boot and
+   eMMC diagnostics. Establish the exact Magneton WP procedure before any
+   firmware write or internal-erasure approval. Do not assume battery removal.
+3. Record known-good upstream versus candidate physical baseline in HARDWARE.md,
+   including real renderer, networking, cold boot and reboot. No physical result
+   is established by the current automated gates.
+4. Only after exact-target approval, test physical internal installation and
+   recovery; then kernel update/rollback. Continue graphics/video/suspend work
+   using measured observations, without enabling speakers or experimental tweaks.
+5. Full known-good upstream Debian image comparison and reproducibility are
+   outstanding. Live apt inputs and source/host manifests are recorded rather
+   than claimed immutable. Preserve fresh disposable VM construction boundaries.
 
-Installer preparation: upstream vtinstall at 8517b06 was audited. It matches
-devices by regex, ignores rsync failures, and substitutes labels rather than UUID
-fstab entries. The downstream installer follows its copy flow but reuses shared
-Depthcharge layout/kernel functions, verifies a whole unmounted MMC target on
-Magneton, requires an exact erase phrase, assigns fresh identities, and writes
-both verified kernels. It is included in the rootfs. Candidate gate now includes
-a throwaway 6 GiB installation and independent validation. Implementation is
-Tier 1 tested; native installer execution and all physical operations pending.
-Hardware report v2 adds allowlisted package versions/session without raw logs or
-identifiers. Current safe gate has 24 argument and 9 lifecycle/path cases, audio
-policy/corruption/invalid-installer fixtures. Physical WP method still unconfirmed.
-
-Native run 46694318643 on cea4ba3 built the full image and cleaned its mounts;
-structural validation rejected cgpt's uppercase GUID rendering against a lowercase
-string. A non-privileged sparse-file GPT regression confirms the exact GUID and
-layout; validation now compares canonical casing without changing its type check.
-Run 46695489334 was cancelled before repeating that known failure. No successful
-candidate artefact yet; source image occupied 2.5/3.1 GiB root and 104/504 MiB boot.
-
-Run 46695789052 on e684c76 passed GPT and both filesystem checks, then correctly
-stopped at read-only mounting: the runner's new kernel removed standalone
-nologreplay. Btrfs documents its replacement as rescue=nologreplay (since 5.9,
-standalone removed in 6.16); the shared read-only mount helper now uses that form,
-with a command regression. Do not remove no-replay protection to make it mount.
-
-Embedded-DTB inspection of the verified upstream archive revealed Magneton uses
-google,steelix-sku393216 through 393221, confirmed against torvalds/linux v6.18
-Magneton DTS files. Generic Steelix is not sufficient. A shared board helper now
-drives doctor/installer/FIT inspection, with six positive and four negative cases.
-All three actual embedded Magneton DTBs and the upstream developer-key signature
-were verified unprivileged. The full validator uses this inspector and requires
-the audio block policy in both rootfs and initramfs. Local amd64 and emulated
-ARM64 development-container make test passed; native install is still pending.
-
-Compatibility review found non-Corsola GRUB, BPI and Orbsmart hooks still used
-loop0 after the shared allocator changed. They now receive LOOP_DEVICE; mocked
-GRUB/header tests verify loop17 and failure before writes when unset. Tiny retains
-its legacy fixed allocation and explicitly supplies that value to its shared
-hooks; it is not the supported Magneton build path. Other boards were not built
-or boot-tested. Preflight now checks ARM64 MIDR sysfs, since Docker's emulation
-can present ARM64 uname/cpuinfo on x86; this was reproduced locally and the new
-check rejects it without disk access. Native ARM64 CI tests that sysfs interface.
-
-1. Follow [the build audit and regression queue](docs/MAGNETON-BUILD-AUDIT.md): full pipeline source map and upstream investigation are recorded; do not repeat them without changed evidence.
-2. Obtain an isolated native ARM64 Debian VM; address loop ownership/locking, errors and cleanup, cache/download integrity, and audit installed velvet-tools device selection before a build. Tier 2 does not need physical Magneton hardware.
-3. Resolve the audio default mismatch, then produce an isolated baseline build and image inspection tooling; capture provenance and package manifest.
-4. Boot upstream removable media on the actual device and collect a reviewed hardware report; only then customise and test. Physical gates remain pending.
-
-## Phase 1 verification (2026-12-01)
-
-- Starting source: `ed4971414552a3ba96c0abe456f3b3b4bdbed0e7`; candidate is the uncommitted worktree on magneton-testing. No commit/push performed.
-- Environment: Windows host, Debian 13.5 x86_64 WSL for safe checks only. Native ARM64 disposable build VM unavailable; no privileged build stages run.
-- Baseline: `make test` passed (23 parsed shell scripts and diagnostic smoke assertions). WSL lacked make; Debian make 4.4.1-2 was downloaded with apt and extracted unprivileged to `/home/dave/.cache/imagebuilder-tools`; no system package installation needed. Invoke `/home/dave/.cache/imagebuilder-tools/usr/bin/make` or add its directory to PATH.
-- Regression before fix: `bash tests/args-check.sh` failed because empty target architecture with inherited POSSIBLE_TARGET_HOST returned 0 instead of 1. Extended cases also exposed incorrect &&/|| grouping admitting i686/jammy.
-- Candidate: `make test` passed (24 parsed shell scripts, diagnostic assertions, 18 argument cases). `shellcheck -x tools/check.sh tools/magneton-doctor.sh tests/doctor-smoke.sh tests/args-check.sh scripts/args-and-arch-check-functions.sh` passed. Shared guard preserves supported native and 32-on-64 combinations; rejects unknown/empty architecture and unsupported i686 Ubuntu.
-- Highest verification: Tier 1 argument logic only. No image, image SHA256, installed kernel/Mesa versions, baseline image comparison, physical test or candidate remote CI result exists. No readiness claim for build/boot/install.
-- AI assistance: Codex; exact runtime model identity not supplied. Role: upstream research, source audit, narrow guard fix, tests and documentation.
-
-## Open questions
-Exact firmware write protection and persistence procedure, eMMC identity, baseline Mesa renderer, video decoding, suspend, audio safety, and the installer version/rollback contract remain unverified. Record answers in the relevant docs or hardware matrix, not as assumptions.
+AI assistance: Codex; exact runtime model identity unavailable. Role: source
+research, implementation, tests, workflow operation and documentation.
