@@ -213,3 +213,13 @@ Cleanup validation: `docker compose run --rm dev make test` and focused ShellChe
 passed; 36 shell scripts parsed, 36 argument/cache cases, 10 lifecycle cases,
 seven artifact-report and nine image-manager tests plus retained policy/doctor/board
 fixtures. Tier 1 only; no full image rebuild or completed d-i install.
+
+Final source review: all 881 removed paths are unrelated systems/archive trees,
+tiny-only scripts or the removed exclusive hook test; no retained Corsola file
+was deleted. The new argument test was run against guards from 6ebd4e1 and failed
+on accepted armv7l as expected, then passed against the candidate guards. Six
+offline PowerShell download tests passed. At 7a1cb62 the working tree was clean
+and pushed; Actions run 46749136031 had passed static and Windows checks, with
+container jobs still running at inspection. No native image build was triggered.
+Debian's exact depthcharge-tools 0.6.2-2 board database includes Magneton; see the
+prototype record for the remaining distinction between detection and validation.

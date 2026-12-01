@@ -26,8 +26,11 @@ source was read, not run against a system. These are installer udebs, not packag
 to install on the owner's working desktop.
 
 [depthcharge-tools](https://packages.debian.org/trixie/depthcharge-tools)
-0.6.2-2 provides installed-system kernel/initramfs update hooks. Its versioned
-board database, slot selection and behaviour on Magneton still need inspection
+0.6.2-2 provides installed-system kernel/initramfs update hooks. The exact 0.6.2-2 package's boards.ini contains a Magneton section beneath
+Corsola/Steelix, with a Magneton HWID match and a 512 MiB inherited image limit.
+That is not proof of detection on the owner's device, nor the capacity of its
+actual kernel partitions. Its slot selection and behaviour on Magneton need
+inspection
 and disposable-disk testing. Do not install it alongside Velvet's flashing hooks
 without establishing which implementation owns kernel updates.
 
@@ -37,7 +40,15 @@ has no account preseed, automatic partitioning or late-command custom installer.
 No credentials are added by our acquisition tool. No d-i installation has been
 completed here, so these prompts remain end-to-end acceptance tests.
 
-live-build would be useful if an offline live desktop becomes necessary, but adds
+Other Chromebook work reviewed: [Cadmium](https://github.com/Maccraft123/Cadmium)
+is an existing Linux installer project for ARM laptops. Its separate baseboard,
+kernel, loader and flavour trees are references, not code adopted into this
+prototype; Magneton compatibility was not established. Debian's own boot udebs
+and complete images provide the more direct starting point for our standard
+Debian objective. No third-party code or new licence dependency was copied.
+
+[Debian live-build](https://live-team.pages.debian.net/live-manual/html/live-manual.en.html)
+would be useful if an offline live desktop becomes necessary, but adds
 a live filesystem and another package selection to maintain. It is not required
 for the existing netboot artifact. Calamares remains an alternative only if d-i
 proves unsuitable: no evidence currently justifies a second installer frontend.
@@ -123,3 +134,18 @@ No legacy default credentials, APT overrides or custom desktop layers are copied
 into this official image. Those remain in the separate legacy builder until its
 replacement is validated; removing them from already installed systems requires
 root-cause diagnostics and a separate tested change, not a reinstall.
+
+## Repeating the diskless emulation smoke
+
+After extracting the verified image's kernel partition to a regular file, use
+`vbutil_kernel --get-vmlinuz` and `dumpimage` to obtain its kernel-1 and ramdisk-1
+payloads. The actual QEMU command used in the existing VM tools container was:
+
+```text
+docker compose run -T --rm vm timeout 60 qemu-system-aarch64 -machine virt -cpu cortex-a72 -accel tcg,thread=multi -smp 2 -m 1536 -nographic -no-reboot -kernel /workspace/build/installer-research/linux -initrd /workspace/build/installer-research/initrd.gz -append "console=ttyAMA0 priority=low" -nic none
+```
+
+Capture stdout/stderr and verify the main-menu text before accepting the smoke.
+The timeout exit alone is not a pass. This bypasses the Chromebook firmware and
+uses QEMU's generated virt device tree, so neither the embedded Magneton device
+trees nor hardware boot are exercised by this command.
