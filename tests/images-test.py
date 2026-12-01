@@ -2,6 +2,9 @@ import importlib.util
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
+import io
+import tarfile
 
 spec = importlib.util.spec_from_file_location('images', Path(__file__).resolve().parents[1] / 'tools/images.py')
 images = importlib.util.module_from_spec(spec)
@@ -9,6 +12,28 @@ spec.loader.exec_module(images)
 
 
 class ImagesTest(unittest.TestCase):
+    def test_failed_export_preserves_successful_images(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary)
+            previous = output / 'local-previous'
+            previous.mkdir()
+            (previous / 'good.img').write_bytes(b'previous successful image')
+            data = io.BytesIO()
+            with tarfile.open(fileobj=data, mode='w') as archive:
+                for name, content in [('candidate.img', b'corrupt'),
+                                      ('SHA256SUMS', ('0' * 64 + '  ./candidate.img\n').encode())]:
+                    member = tarfile.TarInfo(name)
+                    member.size = len(content)
+                    archive.addfile(member, io.BytesIO(content))
+            def export(*args, **kwargs):
+                kwargs['stdout'].write(data.getvalue())
+            with patch.object(images, 'OUTPUT', output), patch.object(images, 'run', export):
+                with self.assertRaisesRegex(ValueError, 'SHA256 mismatch'):
+                    images.export_completed('failure')
+            self.assertEqual((previous / 'good.img').read_bytes(), b'previous successful image')
+            self.assertFalse((output / 'local-failure').exists())
+            self.assertTrue((output / 'local-failure.pending').is_dir())
+
     def test_corruption_rejected_and_preserved(self):
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary)

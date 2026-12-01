@@ -3,6 +3,7 @@ import argparse
 import hashlib
 from pathlib import Path
 import subprocess
+import shutil
 import sys
 import tarfile
 import time
@@ -14,6 +15,19 @@ OUTPUT = ROOT / 'build' / 'images'
 
 def run(*args, **kwargs):
     return subprocess.run(args, cwd=ROOT, check=True, **kwargs)
+
+
+def run_logged(log, *args):
+    with log.open('w', encoding='utf-8') as output:
+        process = subprocess.Popen(args, cwd=ROOT, stdout=subprocess.PIPE,
+                                   stderr=subprocess.STDOUT, text=True, errors='replace')
+        for line in process.stdout:
+            print(line, end='', flush=True)
+            output.write(line)
+            output.flush()
+        status = process.wait()
+        if status:
+            raise RuntimeError(f'Local build failed ({status}); diagnostics retained at {log}')
 
 
 def digest(path):
@@ -75,6 +89,9 @@ def decompress(directory):
 
 def build():
     OUTPUT.mkdir(parents=True, exist_ok=True)
+    branch = run('git', 'branch', '--show-current', capture_output=True, text=True).stdout.strip()
+    if branch != 'magneton-testing':
+        raise ValueError('Switch to magneton-testing before building')
     # A Git bundle preserves executable bits/symlinks from a Windows checkout.
     if run('git', 'status', '--porcelain', capture_output=True, text=True).stdout.strip():
         raise ValueError('Commit source first: local builds require a clean source identity')
@@ -94,8 +111,18 @@ def build():
             raise TimeoutError('ARM64 guest readiness failed; inspect docker compose logs vm')
         print('Waiting for ARM64 guest boot/cloud-init (30 minute deadline)...', flush=True)
         time.sleep(10)
-    run('docker', 'compose', 'exec', '-T', 'vm', 'bash', 'tools/local-vm.sh', 'build')
     identity = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')
+    logs = ROOT / 'build' / 'logs'
+    logs.mkdir(parents=True, exist_ok=True)
+    run_logged(logs / ('local-' + identity + '.log'), 'docker', 'compose', 'exec',
+               '-T', 'vm', 'bash', 'tools/local-vm.sh', 'build')
+    export_completed(identity)
+
+
+def export_completed(identity=None):
+    """Allow an interrupted host export to resume without rebuilding the guest."""
+    identity = identity or datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')
+    OUTPUT.mkdir(parents=True, exist_ok=True)
     pending = OUTPUT / ('local-' + identity + '.pending')
     pending.mkdir()
     archive = pending / 'export.tar.partial'
@@ -112,14 +139,20 @@ def build():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=['build', 'download', 'validate', 'decompress', 'list', 'clean'])
+    parser.add_argument('action', choices=['build', 'export', 'download', 'validate', 'decompress', 'list', 'clean'])
     parser.add_argument('path', nargs='?', type=Path)
     parser.add_argument('--run-id', type=int)
+    parser.add_argument('--full', action='store_true', help='Repeat read-only structural checks in the provisioned local ARM64 VM')
     args = parser.parse_args()
     if args.action == 'build':
         build()
+    elif args.action == 'export':
+        export_completed()
     elif args.action == 'download':
-        command = ['powershell', '-NoProfile', '-File', 'tools/download-candidate.ps1']
+        shell = shutil.which('powershell') or shutil.which('pwsh') or shutil.which('powershell.exe')
+        if shell is None:
+            raise ValueError('Candidate download requires PowerShell and authenticated GitHub CLI')
+        command = [shell, '-NoProfile', '-File', 'tools/download-candidate.ps1']
         if args.run_id:
             command += ['-RunId', str(args.run_id)]
         run(*command)
@@ -129,7 +162,14 @@ def main():
         directory = args.path.resolve()
         if args.action == 'validate':
             validate(directory)
-            print('Transport/content checksums passed; filesystem/installer evidence is in retained build reports.')
+            if args.full:
+                raw = decompress(directory)
+                relative = raw.relative_to(ROOT / 'build').as_posix()
+                run_logged(directory / 'local-validation.log', 'docker', 'compose', 'exec',
+                           '-T', 'vm', 'bash', 'tools/local-vm.sh', 'inspect',
+                           '/workspace/build/' + relative)
+            else:
+                print('Transport/content checksums passed; filesystem/installer evidence is in retained build reports.')
         else:
             decompress(directory)
     elif args.action == 'list':
@@ -140,14 +180,16 @@ def main():
             report = path / 'build-report.txt'
             if report.exists():
                 print('  source: ' + report.read_text().splitlines()[0])
+            sums = path / 'SHA256SUMS'
+            if sums.exists():
+                print(sums.read_text(), end='')
     else:
         # Existing VM cleanup checks locks/mounts and removes empty directories only.
-        run('docker', 'compose', 'exec', '-T', 'vm', 'bash', '-c',
-            'ssh -i /vm/id_ed25519 -p 2222 -o BatchMode=yes -o UserKnownHostsFile=/vm/known_hosts root@127.0.0.1 "cd /compile/source/$(ls -1 /compile/source | sort | tail -1) && bash tools/clean.sh"')
+        run('docker', 'compose', 'exec', '-T', 'vm', 'bash', 'tools/local-vm.sh', 'clean')
 
 
 if __name__ == '__main__':
     try:
         main()
-    except (ValueError, OSError, subprocess.CalledProcessError, TimeoutError) as error:
+    except (ValueError, OSError, subprocess.CalledProcessError, TimeoutError, RuntimeError) as error:
         sys.exit(str(error))

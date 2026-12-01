@@ -1,8 +1,10 @@
 .PHONY: help check test preflight docker-build build validate-image clean hardware-report local-build candidate-download images image-verify image-decompress local-clean
 .DEFAULT_GOAL := help
+PYTHON ?= python3
 
 help:
 	@printf '%s\n' 'make check / test    Safe static and regression checks' 'make preflight       Native ARM64 disposable VM checks, including virtual disk probe' 'make docker-build    Build unprivileged Debian development container' 'make build           Construct and validate Corsola image in disposable VM' 'make validate-image IMAGE=/absolute/path/image.img' 'make clean           Remove empty transient directories only' 'make hardware-report Read-only hardware summary (review before sharing)'
+	@printf '%s\n' 'make local-build     Build through the isolated local ARM64 system VM' 'make candidate-download / images / local-clean' 'make image-verify / image-decompress DIRECTORY=build/images/<candidate>' 'Windows: python tools/images.py --help'
 
 check:
 	bash tools/check.sh
@@ -37,19 +39,19 @@ hardware-report:
 
 # Windows: python tools/images.py <action>; these targets use the same manager.
 local-build:
-	python3 tools/images.py build
+	$(PYTHON) tools/images.py build
 
 candidate-download:
-	python3 tools/images.py download
+	$(PYTHON) tools/images.py download
 
 images:
-	python3 tools/images.py list
+	$(PYTHON) tools/images.py list
 
 image-verify:
-	python3 tools/images.py validate "$(DIRECTORY)"
+	$(PYTHON) tools/images.py validate "$(DIRECTORY)"
 
 image-decompress:
-	python3 tools/images.py decompress "$(DIRECTORY)"
+	$(PYTHON) tools/images.py decompress "$(DIRECTORY)"
 
 local-clean:
-	python3 tools/images.py clean
+	$(PYTHON) tools/images.py clean

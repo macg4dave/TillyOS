@@ -122,7 +122,7 @@ rebuild or replace the candidate. Update the pinned candidate run before its
 artifact expires. Physical behaviour still requires an actual device comparison.
 
 On Windows, the maintained downloader requires GitHub CLI authentication, Python 3
-on PATH and curl.exe:
+on PATH:
 
 ```powershell
 .\tools\download-candidate.ps1 -RunId 46697595596 -ReportsOnly
@@ -131,7 +131,7 @@ on PATH and curl.exe:
 
 Reports-only mode fetches small reports over HTTPS ranges and validates ZIP member
 CRCs; it explicitly does not claim a locally verified full image. Full mode keeps
-16 MiB ranges in an ignored build directory for resumption, then requires GitHub's
+ordered 8 MiB ranges (eight concurrent requests) in ignored build/images/ for resumption, then requires GitHub's
 ZIP digest and the image SHA256 before reporting success. Rerun after a transport
 failure to resume; no automatic retry, certificate bypass or physical disk writes.
 It removes temporary ZIP/chunk files only after successful verification/extraction.
@@ -193,8 +193,9 @@ the unchanged architecture/MIDR and loop/mount preflight. TCG is substantially
 slower than GitHub's native ARM64 runner; native Actions remains independent.
 
 The Debian generic ARM64 cloud base is SHA512-pinned in tools/local-vm.sh.
-A changed upstream `latest` object fails verification and needs a reviewed pin
-update. VM disks, SSH credentials, package caches and guest workspaces persist
+The versioned official base is 20261130-2678; a changed object fails
+verification and needs a reviewed pin update. VM disks, SSH credentials, package
+caches and guest workspaces persist
 in Docker volume `imagebuilder_vm-data`; `docker compose stop vm` stops CPU use
 without deleting it. Do not use `docker compose down --volumes` unless intentionally
 discarding caches and failed-build evidence. The development container remains
@@ -204,7 +205,11 @@ Each guest build uses a fresh root/output under /compile/local/runs, sharing the
 existing verified downloads, source-keyed root cache and apt archives. The same
 `make build` performs construction, filesystem/kernel validation and virtual
 installation. Only successful output is exported into a new `build/images/local-*`
-directory; failed runs and previous successful images are retained.
+directory; failed runs and previous successful images are retained. Host-side
+progress/failure logs are under build/logs/. If export is interrupted after the
+guest succeeds, `python tools/images.py export` exports its latest success
+without rebuilding. Cleanup removes empty transient VM directories only; it
+retains roots, caches, partial downloads and images for diagnosis/resumption.
 
 Commands (Make equivalents: local-build, candidate-download, image-verify,
 image-decompress, images, local-clean):
@@ -214,12 +219,16 @@ python tools/images.py build
 python tools/images.py download
 python tools/images.py download --run-id 46697595596
 python tools/images.py validate build/images/github-46697595596
+python tools/images.py validate build/images/github-46697595596 --full
 python tools/images.py decompress build/images/github-46697595596
 python tools/images.py list
 python tools/images.py clean
 ```
 
-Validation here checks downloaded/exported content against SHA256SUMS. Full
+Default validation checks downloaded/exported content against SHA256SUMS.
+`validate --full` additionally copies the raw file into the already provisioned,
+running local VM and repeats preflight and read-only structural validation. It
+retains local-validation.log beside the original reports. Full
 filesystem, kernel and installer validation runs inside the isolated build VM;
 retain its reports rather than treating a checksum as a new filesystem check.
 Decompression retains the compressed archive and publishes the raw .img only
@@ -227,3 +236,13 @@ after its original raw checksum passes. The raw file is the Rufus input.
 All generated files belong under ignored build/ (including partial downloads,
 private SSH material, logs and reports); never add disk images or Git LFS.
 The legacy downloader Destination option can resume a pre-existing partial.
+
+Upstream investigation for local construction: open upstream PR #170 only adds
+fdisk for WSL; it does not establish an ARM64 kernel or disposable disk boundary.
+No downstream open issue/PR provided this workflow. QEMU's
+[ARM virt platform](https://www.qemu.org/docs/master/system/arm/virt.html) supports
+TCG full-system execution. The official Debian
+[versioned cloud checksums](https://cloud.debian.org/images/cloud/trixie/20261130-2678/SHA512SUMS)
+and image metadata establish the base identity; no custom kernel patch or
+privileged Docker Desktop workaround is used. Local and GitHub images need not
+be byte-identical: live package inputs and image identities differ.

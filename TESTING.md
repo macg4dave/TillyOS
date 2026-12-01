@@ -5,16 +5,21 @@ Read AGENTS.md for the binding tier definitions. Run from a clean checkout and r
 ## Available now (no root)
 - `make test` also exercises 10 lifecycle/path/mount-option cases with mocked commands, six positive/four negative board cases, both Corsola audio codec defaults in a fixture, corrupt-kernel rejection and invalid installer inputs. These tests never access real disks.
 - Docker: `docker compose build dev`, then `docker compose run --rm dev make test`. Focused lint: `shellcheck -x tools/*.sh tests/*.sh scripts/build-runtime.sh scripts/args-and-arch-check-functions.sh`.
-- `make test` also runs five Python artifact-report tests without network access. `powershell -File tests/download-candidate-test.ps1` (or pwsh) runs six offline Windows ZIP/digest/extraction cases; CI uses a free standard Windows runner for those.
+- `make test` also runs seven Python artifact-report tests without network access. Four image-manager tests cover corruption, path escape,
+missing images and preservation of earlier successful images on failed export.
+`powershell -File tests/download-candidate-test.ps1` (or pwsh) runs six offline Windows ZIP/digest/extraction cases; CI uses a free standard Windows runner for those.
 - Native build and virtual-installer results, exact hashes and not-run physical gates are in [the candidate record](docs/CANDIDATE-2026-12-01.md).
 - `make check`: parse shared build scripts, Corsola scripts and local tools; confirm required documents exist.
 - `make test`: all checks plus diagnostic smoke assertions and 24 shared build-argument guard cases. CI uses the same command. Argument tests source only the guard with a mocked host architecture; they never execute build stages.
 - `make hardware-report`: passive inventory only; does not establish hardware functionality. Review output before sharing. Run natively, not Crostini, for useful device evidence.
 
-## Tier 2: image and installer (planned)
+## Tier 2: image and installer
 See [the build audit](docs/MAGNETON-BUILD-AUDIT.md) for the dependency map,
 native ARM64 VM procedure, known stop gates and failure-injection regression queue.
-The procedure has not been rehearsed. WSL x86_64 local checks are Tier 1 only.
+The native GitHub ARM64 procedure passed; exact evidence is in HANDOFF.md.
+WSL x86_64 and Docker user emulation checks alone remain Tier 1. The local
+full-system ARM64 QEMU workflow supplies a separate ARM64 kernel and virtual
+disks; its build result is recorded separately from native-runner evidence.
 
 Use a fresh disposable ARM64 VM without physical host disks or private shares.
 The full workflow uses the shared Debian tools container only within that VM.
