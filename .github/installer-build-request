@@ -1,2 +1,2 @@
-Build the corrected TillyOS text Debian Installer candidate with UUID normalization and sound-core protection.
+Build the TillyOS text Debian Installer candidate with protected-medium exclusion from partman.
 Validate structure and generic d-i startup; physical readiness remains unverified.
