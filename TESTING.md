@@ -10,7 +10,7 @@ missing images, incomplete exports and preservation of earlier successful images
 `powershell -File tests/download-candidate-test.ps1` (or pwsh) runs six offline Windows ZIP/digest/extraction cases; CI uses a free standard Windows runner for those.
 - Native build and virtual-installer results, exact hashes and not-run physical gates are in [the candidate record](docs/CANDIDATE-2026-12-01.md).
 - `make check`: parse shared build scripts, Corsola scripts and local tools; confirm required documents exist.
-- `make test`: all checks plus diagnostic smoke assertions and 24 shared build-argument guard cases. CI uses the same command. Argument tests source only the guard with a mocked host architecture; they never execute build stages.
+- `make test`: all checks plus diagnostic smoke assertions and 36 Magneton build/cache argument guard cases. CI uses the same command. Argument tests source only the guard with a mocked host architecture; they never execute build stages.
 - `make hardware-report`: passive inventory only; does not establish hardware functionality. Review output before sharing. Run natively, not Crostini, for useful device evidence.
 
 ## Tier 2: image and installer
@@ -47,3 +47,11 @@ invalid-target rejection even with the confirmation token. Full `make build`
 also runs tests/installer-disks.sh on an owned virtual disk: complete geometry,
 mounted/holder rejection without GPT writes, failed reload and planned reinstall.
 Execution results are recorded in HANDOFF.md, not inferred from implementation.
+
+## Magneton-only migration
+
+The argument gate accepts only `chromebook_corsola aarch64 trixie` on an
+ARM64 host. Negative cases retain removed board/architecture/release names to
+verify rejection before build stages. Tests for removed GRUB/header hooks were
+removed with those targets; Depthcharge, audio and installer safety tests remain.
+The legacy image build is not yet a Debian Installer build.

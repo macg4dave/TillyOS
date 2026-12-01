@@ -4,7 +4,7 @@ Applies to Codex, Claude Code, Copilot and other coding agents working on the do
 
 ## Project and navigation
 
-This is a downstream fork of [Velvet OS](https://github.com/velvet-os/imagebuilder), targeting native Debian 13 ARM64 on Lenovo IdeaPad Slim 3 Chromebook 14M868 (Magneton, MT8186/Corsola), using the original Depthcharge firmware. Confirm the actual board before assuming device-specific properties. Preserve other upstream targets.
+This is a downstream fork of [Velvet OS](https://github.com/velvet-os/imagebuilder), targeting native Debian 13 ARM64 on Lenovo IdeaPad Slim 3 Chromebook 14M868 (Magneton, MT8186/Corsola), using the original Depthcharge firmware. Confirm the actual board before assuming device-specific properties. Only Lenovo IdeaPad Slim 3 Chromebook 14M868 (82XJ), Magneton, is supported downstream. Remove unrelated targets after tracing shared dependencies; retain main as the historical upstream reference.
 
 Read only the documentation relevant to the task, plus these rules:
 
@@ -16,12 +16,40 @@ Read only the documentation relevant to the task, plus these rules:
 - `scripts/`: shared imagebuilder stages; `systems/chromebook_corsola/`: board-family configuration. Inspect the argument validation, callers and actual source before proposing commands.
 - [Upstream documentation](https://velvet-os.github.io/) and relevant upstream kernel/Mesa/Debian sources.
 
+## Product direction
+
+Provide a familiar installation of ordinary Debian 13 ARM64 using the original
+Depthcharge firmware. Adapt official Debian Installer first: evaluate Debian's
+partman-cros, depthcharge-tools-installer and depthcharge-tools before custom code.
+Investigate live-build and existing Chromebook projects; consider Calamares only
+if d-i is unsuitable. Do not build an account wizard or partition manager when an
+established component can do the work.
+
+Installer prompts must cover locale, keyboard, networking, hostname, personal
+account/password, time zone, selected storage and desktop choice where practical.
+No predefined users/passwords, password hashes or automatic login in the new
+installation path. Prefer standard GNOME/Wayland after measured hardware tests;
+XFCE may remain optional. Keep APT/security updates, PAM, keyrings, Polkit,
+NetworkManager, IPv4/IPv6, DNS, systemd and PipeWire/WirePlumber standard.
+Diagnose account, keyring and IPv6 failures rather than disabling functionality.
+
+Custom scope: installation-media boot, Depthcharge partitions and signed kernels,
+DTBs, required firmware/patches, hardware integration, safe storage installation,
+kernel updates, recovery and diagnostics. Reuse Debian or maintained external
+components before adapting existing code, and justify any new implementation.
+Keep working Docker/VM, native ARM64 Actions, checksums and manifests. Exclude
+images from Git. Preserve the owner's existing internal installation and recovery
+baseline; test individual hardware changes without requiring reinstallation.
+Keep IHAVEABACKUP in the custom destructive installer as well as exact storage
+selection and confirmation. The existing preconfigured image is a legacy baseline,
+not completion of this installer migration.
+
 ## Scope and implementation
 
 - Inspect the implementation, tests, current diff and worktree before editing. Check relevant open upstream and downstream issues/PRs for existing fixes or duplicate work; disclose if this check was unavailable.
 - Make the requested change and its necessary tests/docs. Report unrelated defects separately; no opportunistic rewrites, renames, mass formatting or dependency upgrades.
 - Search for existing helpers and fixes first. Keep one authoritative implementation of each operation, configuration policy and validation rule. Extend existing platform hooks rather than duplicating the shared build pipeline.
-- Prefer Debian packages, upstream kernel/Mesa support and narrow board-specific overrides to custom patches. Preserve upstream support for other boards. Pin source revisions and record provenance and checksums where available; verify licence compatibility and retain notices.
+- Prefer Debian packages, upstream kernel/Mesa support and narrow board-specific overrides to custom patches. Keep downstream implementation specific to Magneton; Velvet OS is a technical reference, not an architectural constraint. Pin source revisions and record provenance and checksums where available; verify licence compatibility and retain notices.
 - Fix root causes rather than hiding errors with retries, ignored exit statuses, arbitrary sleeps or unsupported fallbacks. Preserve useful diagnostics and do not invent hardware identifiers, build options or feature support.
 - Keep one logical change per PR. Around 400 changed lines (excluding generated output and fixtures) is a review signal, not a hard limit. Explain larger reviewable stages first: preparation, implementation and tests, then activation. Keep intermediate commits coherent.
 - Follow existing shell style; quote expansions and check error handling and cleanup where touched. Avoid repository-wide formatting or lint suppression. Change the source or generator rather than hand-editing generated output.

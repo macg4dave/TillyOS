@@ -15,7 +15,6 @@ test: check
 	bash tests/build-runtime.sh
 	bash tests/corsola-policy.sh
 	bash tests/board-check.sh
-	bash tests/hook-loop-check.sh
 	python3 tests/artifact-reports-test.py
 	python3 tests/images-test.py
 

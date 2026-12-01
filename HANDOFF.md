@@ -129,3 +129,40 @@ discovery. The failure/root/logs are retained in the VM, not published as a good
 image. This independently reproduces a table/event race, not the owner's exact
 warning. Revised shared Corsola layout, checks, command packaging and virtual-disk
 regressions are under test. Do not reinstall the owner's working device.
+
+## Magneton-only installer migration ? 2026-12-01
+
+Owner direction supersedes multi-target preservation. Stage 1 removes unrelated
+active systems and their exclusive GRUB/header-hook test, narrows the shared build
+and cache argument policy to aarch64/trixie, and replaces product rules/roadmap.
+The large deletion is intentional: whole unsupported target trees are removed,
+without restructuring the retained shared pipeline. `main` is unchanged.
+
+Dependency review: Corsola get-files uses its own kernel.lock; postinstall uses
+shared scripts/tools and its own GPT recipe. Retained Corsola UCM symlinks point
+inside its own tree. The rootfs layers still use files/extra-files,
+files/extra-files-aarch64 and files/extra-files-trixie. Preserve these and all
+shared scripts until their legacy policy is replaced. Archive, tiny scripts and
+unreachable release branches still need a separate cleanup; stage 1 is not the
+whole architecture migration. Root licensing/attribution is retained; deleted
+files remain in Git history and the original upstream reference.
+
+Validation: Docker Desktop Linux amd64, existing magneton-dev:trixie image
+sha256:e9a0cda0da52395619e2f412c82e461e66eaf20768b1adfc5d5f47f8741478b2.
+`docker compose run --rm dev make test` passed: 43 shell parses, local doc links,
+36 argument/cache cases, 10 lifecycle cases, doctor/audio/corruption/installer
+fixtures, six positive/four negative board cases, seven artifact-report tests and
+five image-manager tests. This is Tier 1 only. No candidate image was built and
+no disk/firmware operation was performed. Existing candidate hashes and physical
+reports do not validate this new source.
+
+Upstream check: open upstream issues/PRs and downstream PRs inspected with gh;
+downstream issues are disabled. Upstream #447 concerns the legacy rename helper;
+#434 mentions IPv6 being disabled in the boot command line, but another Steelix
+board's workaround is not a Magneton diagnosis. Do not adopt its experimental
+Vulkan or power changes. Debian packages partman-cros 13,
+depthcharge-tools-installer 12 and depthcharge-tools 0.6.2-2 are the first reuse
+candidates. Downloaded source was inspected, not executed. Sources:
+https://packages.debian.org/trixie/partman-cros and
+https://packages.debian.org/trixie/debian-installer/depthcharge-tools-installer.
+No tested d-i Magneton image exists yet; retain the current working installation.
