@@ -1,72 +1,25 @@
-# chromebook corsola
+# Magneton / Corsola boot integration
 
-## bootable sd card images
+Downstream supports only Lenovo IdeaPad Slim 3 Chromebook 14M868 (82XJ),
+Magneton, MediaTek MT8186 / Corsola, using original Depthcharge firmware.
+The directory name is retained for compatibility with the existing image and
+recovery tooling; it does not imply support for other Corsola devices.
 
-- https://github.com/velvet-os/imagebuilder-testimages/releases/tag/spring-2026-testimages
-- https://github.com/velvet-os/imagebuilder/releases/tag/251115-01
-- https://github.com/velvet-os/imagebuilder-testimages/releases/tag/spring-release-2025-testimages-round-01 (testimage)
-- https://github.com/velvet-os/imagebuilder/releases/tag/240112-01
-- https://github.com/velvet-os/imagebuilder/releases/tag/230626-01
+The owner reports successful boot of the legacy image from external USB SSD and
+internal eMMC. See [hardware evidence](../../HARDWARE.md) for the precise limits.
+The new [official Debian Installer prototype](../../docs/DEBIAN-INSTALLER.md)
+has passed artifact inspection and generic emulated menu startup only.
 
-## tested systems - working
+Keep speakers disabled: inherited upstream reports describe abnormal noises.
+Both inherited codec configurations remain disabled by the platform policy.
+No instructions here authorise enabling audio or bypassing speaker protection.
 
-- lenovo ideapad slim 3 (mt8186 version) - [magenton](https://github.com/velvet-os/velvet-os.github.io/blob/main/chromebooks/systems/corsola/magneton.md)
-  - see also: https://github.com/velvet-os/imagebuilder/issues/228
-- asus chromebook cm14 (cm1402c) - tentacool
-- lenovo 300e gen 4 (mt8186 version) - steelix
-- acer chromebook 311 (c723/c723t) - voltorb
-  - see: https://github.com/velvet-os/imagebuilder/issues/386
+Kernel and legacy boot-tool sources are pinned in kernel.lock and packages.lock;
+installer.lock.json pins Debian's unmodified installer research candidate.
+Preserve DTBs, signed kernel packaging, root identification and a known-good
+recovery route while evaluating Debian's packaged replacements.
 
-## untested systems
-
-- lenovo 100e gen 4 (mt8186 version) - rusty
-- asus chromebook cm14 flip (cm1402f) - tentacruel
-- asus chromebook enterprise cm30 detachable (cm3001) - starmie
-- asus chromebook cz12 (cz1204c) - chinchou
-- asus chromebook cz12 flip (cz1204f) - chinchou360
-- huaqin noname (it seems to have lte) - ponyta
-- acer chromebook 311 (r724t) - squirtle
-- hp chromebook g1m 11 inch - skitty
-
-## generic mainline linux on arm chromebook notes
-
-- https://github.com/hexdump0815/linux-mainline-on-arm-chromebooks/blob/main/readme.md
-
-## kernel build notes
-
-- https://github.com/hexdump0815/linux-mainline-mediatek-mt81xx-kernel/blob/master/readme.cbm
-
-## mesa build notes
-
-- not relevant yet
-
-## priority
-
-- medium: will be worked on and improved from time to time
-
-## special notes
-
-- most things seem to work more or less with the mainline kernel meanwhile
-- by default sound is disabled as multiple people reported strange noises on
-  bootup. to enable audio on corsola devices, please do the following steps as
-root:
-    ```
-    mv /usr/share/alsa/ucm2/conf.d/sof-mt8186_rt10.off /usr/share/alsa/ucm2/conf.d/sof-mt8186_rt10
-    mv /usr/share/alsa/ucm2/sof-mt8186_rt10.off /usr/share/alsa/ucm2/sof-mt8186_rt10
-    alsaucm -c sof-mt8186_rt10 reload
-    ```
-  and then as the normal user:
-    ```
-    systemctl --user restart pipewire wireplumber pipewire-pulse
-    ```
-  audio should work afterwards. also, you may need to initialize the
-SectionDevice manually once (only one time) to make pulseaudio finds them
-properly, same for Headphone and InternalMic:
-    ```
-    alsaucm  -c sof-mt8186_rt10 set _verb HiFi set _enadev Speaker
-    alsaucm  -c sof-mt8186_rt10 set _verb HiFi set _enadev InternalMic
-    ```
-- it looks like (at least the initial batch of) corsola chromebooks is a bit
-  buggy when trying to switch into developer mode and seems to hang there, so
-either an update has to be done first or they have to be restored from the
-latest recovery image - then switching to developer mode works properly
+Historical upstream family support and reports remain in
+[Velvet OS](https://github.com/velvet-os/imagebuilder/tree/main/systems/chromebook_corsola),
+including [Magneton issue 228](https://github.com/velvet-os/imagebuilder/issues/228).
+Their reports are distinct from locally verified downstream functionality.

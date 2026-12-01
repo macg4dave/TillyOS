@@ -16,6 +16,7 @@ successful external boot and internal eMMC installation. Installer reliability,
 recovery, updates and individual hardware features still need validation.
 Keep speakers disabled. Do not reinstall a working system to test isolated fixes.
 
+- [Official Debian Installer prototype](docs/DEBIAN-INSTALLER.md)
 - [Roadmap and acceptance gates](ROADMAP.md)
 - [Development rules](AGENTS.md)
 - [Local Docker/VM and native ARM64 Actions builds](docs/DEVELOPMENT.md)

@@ -30,6 +30,9 @@ Exact historical build evidence remains in [HANDOFF.md](HANDOFF.md),
 - Existing infrastructure and image remain the recovery/build baseline.
 - Debian supplies partman-cros and depthcharge-tools-installer; investigate their
   exact Magneton detection, recipes and kernel-update behaviour before custom code.
+- Official Debian Depthcharge image acquired via the existing image manager;
+  signed kernel/three Magneton DTBs verified and generic QEMU d-i main menu reached.
+  See [prototype evidence and remaining gates](docs/DEBIAN-INSTALLER.md).
 - No d-i Magneton boot or installation has been verified. Tier 2 image/installer
   checks and Tier 3 physical checks remain required for activation.
 - Legacy hardcoded account creation, broad firmware/package selection and desktop

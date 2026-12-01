@@ -166,3 +166,29 @@ candidates. Downloaded source was inspected, not executed. Sources:
 https://packages.debian.org/trixie/partman-cros and
 https://packages.debian.org/trixie/debian-installer/depthcharge-tools-installer.
 No tested d-i Magneton image exists yet; retain the current working installation.
+
+## Official Debian Installer acquisition prototype ? 2026-12-01
+
+Implemented `python tools/images.py installer` / `make installer-download` in the
+existing image manager, with a versioned checksum lock. Real acquisition completed
+on Windows and verified both compressed and raw pins; it reuses neither legacy
+rootfs layers nor credentials. Four new offline tests cover verified acquisition
+and reuse, corrupt metadata/archive/raw pins and size, network failure and insecure
+redirects (nine image-manager tests total). See
+[DEBIAN-INSTALLER.md](docs/DEBIAN-INSTALLER.md) for source identities, exact hashes,
+authentication and gates. The existing unprivileged packed-kernel inspector passed
+on the official kernel slot: signature, ARM64 FIT and all three Magneton DTBs.
+
+Official kernel/initrd reached the d-i main menu under QEMU ARM64, no disks or
+network attached, in the existing VM tools container. timeout 60 ended that smoke
+with exit 124 after the menu appeared. This verifies generic emulated userspace
+startup only. No full installation, graphical UI, Depthcharge firmware boot,
+audio safety, kernel lifecycle or physical Magneton behaviour has been verified.
+The pinned netboot image already exists upstream; prefer adapting it to writing
+an image builder or installer frontend. Audio safety and target kernel lifecycle
+are explicit stop gates before physical testing, not inferred from a menu boot.
+
+Next independent work: remove archived/tiny-only paths; inspect Debian's versioned
+board database and partman guided recipes; reproduce full installs on throwaway
+virtual disks. Keep the working internal installation and IHAVEABACKUP legacy
+path. No physical operation is authorised by this software migration request.

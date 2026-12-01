@@ -1,4 +1,4 @@
-.PHONY: help check test preflight docker-build build validate-image clean hardware-report local-build candidate-download images image-verify image-decompress local-clean
+.PHONY: help check test preflight docker-build build validate-image clean hardware-report local-build candidate-download images image-verify image-decompress local-clean installer-download
 .DEFAULT_GOAL := help
 PYTHON ?= python3
 
@@ -54,3 +54,7 @@ image-decompress:
 
 local-clean:
 	$(PYTHON) tools/images.py clean
+
+# Official, unmodified Debian Depthcharge research candidate; no device writes.
+installer-download:
+	$(PYTHON) tools/images.py installer

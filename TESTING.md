@@ -55,3 +55,10 @@ ARM64 host. Negative cases retain removed board/architecture/release names to
 verify rejection before build stages. Tests for removed GRUB/header hooks were
 removed with those targets; Depthcharge, audio and installer safety tests remain.
 The legacy image build is not yet a Debian Installer build.
+
+Four additional image-manager tests exercise the official Debian Installer
+acquisition path: verified image/reuse and corrupt-existing rejection, four
+metadata/archive/raw size/hash failures, network failure and insecure redirects.
+`python3 tests/images-test.py` now runs nine tests. Real official-image inspection
+and generic QEMU smoke evidence are in [the prototype record](docs/DEBIAN-INSTALLER.md);
+these do not count as a completed installer or hardware gate.

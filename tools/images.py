@@ -1,6 +1,10 @@
 ﻿"""Persistent local image catalogue and Windows/Docker workflow entry point."""
 import argparse
 import hashlib
+import gzip
+import json
+import tempfile
+import urllib.request
 from pathlib import Path
 import subprocess
 import shutil
@@ -149,9 +153,50 @@ def export_completed(identity=None):
     print(f'Completed: {OUTPUT / ("local-" + identity)}', flush=True)
 
 
+def installer():
+    """Acquire Debian's unmodified Depthcharge installer; never write a device."""
+    lock = json.loads((ROOT / 'systems/chromebook_corsola/installer.lock.json').read_text())
+    destination = OUTPUT / ('debian-installer-' + lock['version'])
+    name = 'debian-installer.img.gz'
+    OUTPUT.mkdir(parents=True, exist_ok=True)
+    if destination.exists():
+        # Recheck the repository pins, not a potentially modified local manifest.
+        if (digest(destination / name) != lock['compressed_sha256'] or
+                digest(destination / name[:-3]) != lock['raw_sha256']):
+            raise ValueError('Existing Debian Installer differs from pinned hashes; preserve and inspect it')
+        return destination
+    with tempfile.TemporaryDirectory(prefix='debian-installer-', dir=OUTPUT) as temporary:
+        pending = Path(temporary) / 'complete'
+        pending.mkdir()
+        for remote, local in [('SHA256SUMS', 'upstream-SHA256SUMS'), (lock['image'], name)]:
+            with urllib.request.urlopen(lock['base_url'] + remote, timeout=60) as source:
+                if not source.geturl().startswith('https://'):
+                    raise ValueError('Debian download redirected away from HTTPS')
+                with (pending / local).open('wb') as target:
+                    shutil.copyfileobj(source, target)
+            expected = lock['checksums_sha256'] if remote == 'SHA256SUMS' else lock['compressed_sha256']
+            if digest(pending / local) != expected:
+                raise ValueError('Pinned Debian Installer SHA256 mismatch: ' + remote)
+        with gzip.open(pending / name, 'rb') as source, (pending / name[:-3]).open('wb') as target:
+            shutil.copyfileobj(source, target)
+        raw = pending / name[:-3]
+        if raw.stat().st_size != lock['raw_size'] or digest(raw) != lock['raw_sha256']:
+            raise ValueError('Pinned Debian Installer raw size/SHA256 mismatch')
+        (pending / 'SHA256SUMS').write_text(
+            lock['compressed_sha256'] + '  ' + name + '\n' +
+            lock['raw_sha256'] + '  ' + raw.name + '\n', encoding='utf-8')
+        (pending / 'installer-source.json').write_text(json.dumps(lock, indent=2) + '\n', encoding='utf-8')
+        (pending / 'build-report.txt').write_text(
+            'Official Debian Installer ' + lock['version'] + '\n' +
+            'Unmodified upstream Depthcharge netboot image; SHA256 verified.\n' +
+            'NOT VALIDATED: Magneton boot, audio safety, installation, updates or recovery.\n', encoding='utf-8')
+        pending.rename(destination)
+    return destination
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=['build', 'export', 'download', 'validate', 'decompress', 'list', 'clean'])
+    parser.add_argument('action', choices=['build', 'export', 'download', 'installer', 'validate', 'decompress', 'list', 'clean'])
     parser.add_argument('path', nargs='?', type=Path)
     parser.add_argument('--run-id', type=int)
     parser.add_argument('--full', action='store_true', help='Repeat read-only structural checks in the provisioned local ARM64 VM')
@@ -160,6 +205,9 @@ def main():
         build()
     elif args.action == 'export':
         export_completed()
+    elif args.action == 'installer':
+        print(installer())
+        print('Research candidate only: see docs/DEBIAN-INSTALLER.md before any hardware test.')
     elif args.action == 'download':
         shell = shutil.which('powershell') or shutil.which('pwsh') or shutil.which('powershell.exe')
         if shell is None:
