@@ -113,6 +113,14 @@ partial rootfs trees are not cached by Actions.
 
 ## Validation and first boot
 
+The same manual workflow can compare the pinned candidate with a published
+upstream Corsola release: update the request file in a commit whose message
+contains `[compare-upstream]`. This mode downloads the reference identities in
+tools/upstream-baseline.lock, verifies hashes and inspects both images read-only
+with the same VM tools. It uploads only small comparison reports and does not
+rebuild or replace the candidate. Update the pinned candidate run before its
+artifact expires. Physical behaviour still requires an actual device comparison.
+
 On Windows, the maintained downloader requires GitHub CLI authentication, Python 3
 on PATH and curl.exe:
 

@@ -1,3 +1,3 @@
-Request 5: use current Btrfs no-replay option, verify embedded DTBs and SKU identity.
+Request 6: [compare-upstream] inspect the pinned published release and existing candidate.
 Requested by the repository owner in the build-infrastructure task, 2026-12-01.
 Physical boot and installation remain unverified.
