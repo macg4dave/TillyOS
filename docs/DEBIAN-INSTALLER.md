@@ -1,9 +1,87 @@
 # Official Debian Installer prototype for Magneton
 
-Status (2026-12-01): official upstream artifact acquired and inspected; its
+Status (2026-12-01): a file-only adapter now constructs a separate TillyOS text
+installer candidate from the pinned official artifact. Automated structural and
+virtual test outcomes are recorded in HANDOFF.md; implementation alone does not
+establish those results. The official upstream artifact was acquired and inspected; its
 kernel/initrd reached the Debian Installer main menu under QEMU ARM64. **No
 Magneton installer boot or installation is verified. Do not write this research
 candidate to hardware yet.** The working internal system remains the baseline.
+
+## TillyOS media construction
+
+Use the existing development container on Windows, Docker or an isolated Debian
+VM; the new adapter needs no root privileges, loop devices or mounts:
+
+```text
+docker compose build dev
+docker compose run --rm -T dev make installer-build OUTPUT=build/images/tillyos-installer
+```
+
+`tools/installer-media.py` reuses the image manager's pinned acquisition. It
+preserves Debian's kernel, matching udebs/modules, all FIT device trees and
+configurations, appends an initramfs overlay with standard cpio, recalculates FIT
+hashes and signs with the same public ChromeOS developer keys. Those keys are
+public boot compatibility keys, not an authenticity guarantee for TillyOS.
+The raw disk uses GPT with a 256 MiB ChromeOS kernel partition (priority 1,
+tries 1, successful 1) and preserves Debian's data partition payload. No UEFI
+or GRUB boot path is added. It produces a 1,342,177,280-byte raw image named
+`tillyos-magneton-debian13-installer-arm64.img`, its `.zst`, SHA256SUMS and reports.
+An existing output directory is rejected. Failed validation does not publish an
+output directory; pinned downloads are cached under ignored build/images.
+
+The overlay adds Debian firmware-mediatek 20250410-2 with a SHA256 pin and
+copyright notice, makes it available before networking, and requests its standard
+package in the target. Audio retains the existing snd_sof_mt8186 restriction via
+installer kernel parameters and modprobe configuration, copied to the target
+before its kernel is installed. No speaker test is authorised by this change.
+
+Standard d-i reads `/preseed.cfg`. Only the firmware component, ChromeOS udebs,
+GPT preference and an offered `tillyos` recipe are supplied. No disk, account,
+password, desktop, destructive confirmation or automatic-install mode is selected.
+The recipe offers two 512 MB ChromeOS kernel partitions and an ext4 root. Debian
+partman-cros supplies their partition method; depthcharge-tools-installer and
+depthcharge-tools own target boot packing and updates. No legacy flashing hook
+or preconfigured rootfs is copied. Other recipes do not necessarily create
+ChromeOS partitions; successful bootloader installation remains mandatory.
+
+A partman initialization hook identifies the firmware's `kern_guid` PARTUUID,
+requires one matching partition, resolves its parent through sysfs and sets the
+medium and its partitions read-only. Missing/ambiguous identity or a failed
+protection command aborts partman initialization (the partman-base 237 caller
+was inspected). Rebooting clears this kernel read-only state. Do not override it
+to install onto the medium currently running d-i.
+
+The independent validator checks primary/backup GPT CRCs and partition bounds,
+kernel attributes/signature, three Magneton DTBs, every FIT payload hash,
+module vermagic, driver-declared MT7921 firmware and exact overlay content/modes.
+It records d-i's installed udeb status separately from target packages, which
+cannot be known before a network installation. Source identity and dirty status,
+input pins and overlay hashes are recorded. Generic QEMU smoke tests boot the
+extracted kernel/initramfs without disks or networking; this bypasses Depthcharge.
+
+The manual `TillyOS Debian Installer candidate` Actions workflow uses the free
+standard ubuntu-24.04-arm runner, caches tools and verified inputs, and uploads
+compressed media, hashes and reports for seven days. It uses the same adapter
+and safe gate, with no privileged container. A workflow definition is not a
+successful run; obtain the actual run URL and result from HANDOFF.md.
+While historical `main` remains the default branch, activate this branch-only
+workflow with an explicit `.github/installer-build-request` commit, matching the
+existing legacy workflow's request-file convention. Do not change `main` to make
+workflow_dispatch available.
+
+For a future approved external boot test: verify SHA256SUMS, decompress `.zst`
+with `python tools/images.py decompress <artifact-directory>`, then select the
+raw `.img` in Rufus and verify the exact removable target before writing. Use the
+existing external Depthcharge boot route and keep known-good recovery media.
+First record whether the local display reaches language selection and whether
+keyboard/touchpad, USB, microSD, eMMC enumeration and Wi-Fi work. Keep audio off.
+Cancel before committing partition changes; do not erase the working internal
+installation. A separate approved disposable-target installation must verify all
+personal prompts, both boot slots, root/fstab identities, firmware, cold boot,
+an actual kernel upgrade, failed-upgrade rollback and external rescue. Until
+those gates pass, this candidate is experimental and installation readiness is
+incomplete. Graphical d-i and GNOME hardware performance remain untested.
 
 ## Reuse decision
 

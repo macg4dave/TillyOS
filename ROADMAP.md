@@ -42,6 +42,12 @@ Exact historical build evidence remains in [HANDOFF.md](HANDOFF.md),
   See [prototype evidence and remaining gates](docs/DEBIAN-INSTALLER.md).
 - No d-i Magneton boot or installation has been verified. Tier 2 image/installer
   checks and Tier 3 physical checks remain required for activation.
+- A separate file-only d-i adapter, native ARM64 candidate workflow and independent
+  media validator now implement the next construction stage. They add pinned
+  MediaTek firmware, existing audio restrictions, a standard partman ChromeOS
+  recipe and boot-medium protection without account/disk confirmation preseeds.
+  Execution evidence belongs in HANDOFF.md; kernel-update/rollback and complete
+  installation tests remain acceptance gates, not completed roadmap items.
 - Legacy hardcoded account creation, broad firmware/package selection and desktop
   overrides still require migration. Existing keyring/account/IPv6 symptoms need
   exact diagnostics; do not claim a root cause from configuration inspection alone.

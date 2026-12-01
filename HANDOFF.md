@@ -306,3 +306,40 @@ Cleanup source is reviewed and Tier 1 passes. Image verification remains
 incomplete until that blocker is fixed and the full disposable-VM gate passes.
 AI assistance: Codex; exact runtime model unavailable; source/dependency review,
 cleanup, rename, test execution and evidence recording.
+
+## First d-i media adapter — 2026-12-01
+
+Owner explicitly authorised implementation, native ARM64 Actions, logical source
+commits and pushes on magneton-testing; no physical device operations. Existing
+main and the working internal installation are preserved. Relevant downstream
+and upstream open PRs and installer/depthcharge issues were checked with gh;
+downstream issues remain disabled. No applicable existing patch was found.
+
+Construction reuses the pinned official Debian Depthcharge kernel/initrd and
+matching udebs instead of mixing the legacy custom kernel with Debian modules.
+The narrow overlay supplies pinned Debian MediaTek firmware, the existing audio
+restriction, standard partman-cros recipe and a fail-closed boot-medium hook.
+Debian base-installer 1.226 calls post-base hooks before target kernel installation;
+partman-base 237 aborts initialization on a failing init hook. Both callers were
+read from Debian's published sources. Firmware copyright is retained in media.
+No upstream source or separate installer frontend was copied.
+
+Reviewable stages: adapter/policy, independent validator and regression tests,
+then explicit native-run activation. The first source change exceeds the usual
+400-line review signal because independent validation/failure fixtures accompany
+the new packaging path; it does not rewrite the legacy pipeline. Source review
+caught usrmerge alias replacement: the overlay uses usr/lib and verifies Debian's
+lib/bin/sbin symlinks. Standard cpio appends the overlay while preserving device
+nodes; the public developer-key signature and every FIT hash are checked.
+
+Windows/Docker Desktop amd64: `docker compose run --rm -T dev make test` passed
+(35 shell parses; retained argument/lifecycle/board/policy cases; 7 artifact,
+9 image-manager and 10 new installer-media Python tests). Focused ShellCheck
+passed, including both new installer hooks. This is Tier 1; media construction,
+QEMU install/update evidence and native-run status must be recorded separately.
+The legacy loop-opener blocker is unchanged and is not bypassed by this new
+file-only adapter. No physical test or firmware/storage operation was performed.
+
+AI assistance: Codex; exact runtime model unavailable; implementation, source
+research, review, test execution and evidence recording. Readiness: experimental;
+no physical Magneton installation or update/rollback acceptance claimed.

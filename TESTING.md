@@ -56,6 +56,19 @@ verify rejection before build stages. Tests for removed GRUB/header hooks were
 removed with those targets; Depthcharge, audio and installer safety tests remain.
 The legacy image build is not yet a Debian Installer build.
 
+The separate `make installer-build OUTPUT=<new-directory>` target adapts official
+d-i using regular files and unprivileged Debian container tools. Every output
+passes `tools/validate-installer.py`: both GPT tables/CRCs, bounds, kernel
+attributes/signature, Magneton DTBs, FIT hashes, module ABI, driver-declared
+firmware and overlay policy/modes. `tests/installer-media-test.py` adds ten
+offline tests, including corrupt GPT/header/backup/overlap cases, invalid cpio,
+firmware cache/network/hash/redirect failures and four mocked boot-medium guard
+paths. Mocked cases never touch devices. `tests/installer-smoke.sh <directory>`
+requires QEMU and observes a diskless/networkless generic ARM64 d-i menu before
+an expected timeout. None of these proves a complete install, update rollback
+or physical Magneton functionality. The manual installer Actions workflow uses
+this separate path; the legacy native-image blocker is not bypassed or fixed.
+
 Four additional image-manager tests exercise the official Debian Installer
 acquisition path: verified image/reuse and corrupt-existing rejection, four
 metadata/archive/raw size/hash failures, network failure and insecure redirects.

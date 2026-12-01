@@ -9,8 +9,11 @@ Installer and standard Debian packages. The intended installer lets you configur
 your own account and a standard Debian desktop; GNOME/Wayland is preferred subject
 to hardware measurements, with XFCE optional where practical.
 
-**Migration in progress:** current build commands still produce the legacy
-preconfigured image, not Debian Installer media. That image has a predefined
+**Migration in progress:** `make build` produces the legacy
+preconfigured image. `make installer-build OUTPUT=build/images/tillyos-installer`
+in the Debian development container adapts the official text Debian Installer
+into a separate candidate with firmware and audio/media safety restrictions.
+It is not yet a verified Magneton installation path. The legacy image has a predefined
 account; it does not meet the new credential requirements. The owner reports
 successful external boot and internal eMMC installation. Installer reliability,
 recovery, updates and individual hardware features still need validation.
