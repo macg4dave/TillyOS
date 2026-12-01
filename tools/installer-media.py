@@ -18,6 +18,8 @@ from images import ROOT, OUTPUT, digest, installer
 
 NAME = 'tillyos-magneton-debian13-installer-arm64.img'
 POLICY = ROOT / 'systems/chromebook_corsola/installer'
+# Debian d-i 20250803 release date; fixed timestamps keep builds reproducible.
+SOURCE_DATE_EPOCH = 1754179200
 
 
 def run(*args, **kwargs):
@@ -46,6 +48,9 @@ def cpio_overlay(directory, archive):
     # Append with cpio itself: preserve upstream device nodes and metadata,
     # replacing its trailer with the overlay and a new trailer.
     paths = sorted(str(p.relative_to(directory)) for p in directory.rglob('*'))
+    # Checkout/copy times would otherwise make each build's initrd unique.
+    for path in paths:
+        os.utime(directory / path, (SOURCE_DATE_EPOCH, SOURCE_DATE_EPOCH), follow_symlinks=False)
     run('cpio', '--null', '-o', '--append', '--file', str(archive), '--format=newc', '--reproducible', '--owner=0:0',
                cwd=directory, input=('\0'.join(paths) + '\0').encode(),
                stdout=subprocess.PIPE, stderr=subprocess.PIPE)
@@ -106,7 +111,7 @@ def build(destination):
         tree.setprop(tree.path_offset('/images/ramdisk-1'), 'data', modified)
         tree.pack()
         fit.write_bytes(tree.as_bytearray())
-        env = dict(os.environ, SOURCE_DATE_EPOCH='1754179200')
+        env = dict(os.environ, SOURCE_DATE_EPOCH=str(SOURCE_DATE_EPOCH))
         run('mkimage', '-F', str(fit), env=env, stdout=subprocess.DEVNULL)
         # kernel and every existing DTB/configuration remain owned by Debian.
         check = libfdt.Fdt(bytearray(fit.read_bytes()))

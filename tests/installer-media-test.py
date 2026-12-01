@@ -2,6 +2,7 @@
 import importlib.util
 import io
 import json
+import os
 from pathlib import Path
 import sys
 import subprocess
@@ -73,6 +74,23 @@ class InstallerTests(unittest.TestCase):
         data = entry('etc/policy', b'old') + entry('TRAILER!!!', b'') + bytes(16)
         data += entry('etc/policy', b'new', 0o100755) + entry('TRAILER!!!', b'')
         self.assertEqual(validator.newc(data)['etc/policy'], (0o100755, b'new'))
+
+    def test_overlay_archive_independent_of_checkout_mtimes(self):
+        # The same source must give the same initrd whenever it was checked out.
+        outputs = []
+        for mtime in [1000000000, 1900000000]:
+            with tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                overlay = root / 'overlay'
+                (overlay / 'etc').mkdir(parents=True)
+                (overlay / 'etc/policy').write_bytes(b'policy\n')
+                for path in [overlay / 'etc/policy', overlay / 'etc']:
+                    os.utime(path, (mtime, mtime))
+                archive = root / 'initrd.cpio'
+                archive.write_bytes(subprocess.run(['cpio', '-o', '--format=newc'], input=b'',
+                                                   capture_output=True, check=True).stdout)
+                outputs.append(media.cpio_overlay(overlay, archive))
+        self.assertEqual(outputs[0], outputs[1])
 
     def test_reject_broken_cpio(self):
         for data in [b'bad', entry('test', b'abcd')[:-2]]:
