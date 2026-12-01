@@ -11,7 +11,7 @@ jobs:
   installer:
     if: github.repository == 'macg4dave/TillyOS' && github.event.repository.private == false
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 30
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f
@@ -39,6 +39,30 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends qemu-system-arm
           bash tests/installer-smoke.sh build/images/tillyos-installer
+      # Throwaway regular-file disks only; random credentials stay in the runner.
+      - name: Emulated full d-i installation, target inspection and kernel update
+        run: |
+          sudo apt-get install -y --no-install-recommends cgpt e2fsprogs openssl u-boot-tools vboot-kernel-utils device-tree-compiler python3-libfdt
+          bash tests/installer-install.sh build/images/tillyos-installer "$RUNNER_TEMP/install"
+          python3 tests/installer-target-test.py "$RUNNER_TEMP/install" build/images/tillyos-installer/reports/target
+          bash tests/installer-update.sh "$RUNNER_TEMP/install"
+          cp "$RUNNER_TEMP/install/update/result.txt" build/images/tillyos-installer/reports/target/update-result.txt
+      - name: Collect emulated installation logs (password lines removed)
+        if: always()
+        run: |
+          mkdir -p install-logs
+          for log in console.log syslog.log update/console.log; do
+            if [ -f "$RUNNER_TEMP/install/$log" ]; then
+              grep -aiv 'passw' "$RUNNER_TEMP/install/$log" >"install-logs/${log//\//-}" || true
+            fi
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: emulated-install-logs
+          path: install-logs/
+          retention-days: 7
+          if-no-files-found: ignore
       - name: Upload candidate with explicit validation limits
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:

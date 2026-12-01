@@ -55,19 +55,29 @@ EOF
 unset password_hash
 python3 -m http.server 18080 --bind 127.0.0.1 --directory http >http.log 2>&1 &
 server=$!
-trap 'kill "$server"; wait "$server" || [[ $? == 143 ]]' EXIT
+# d-i's log_host/log_port send its syslog here, so failures keep their cause.
+python3 -u -c '
+import socket, sys
+s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+s.bind(("127.0.0.1", 5514))
+with open(sys.argv[1], "ab", 0) as log:
+    while True:
+        log.write(s.recv(65535).rstrip(b"\n") + b"\n")
+' syslog.log &
+syslog=$!
+trap 'kill "$server" "$syslog"; wait "$server" "$syslog" || [[ $? == 143 ]]' EXIT
 status=0
 timeout --kill-after=10 3600 qemu-system-aarch64 \
   -machine virt -cpu cortex-a72 -accel tcg,thread=multi -smp 4 -m 2048 \
   -display none -monitor none -no-reboot -serial stdio \
   -kernel "$media/reports/linux" -initrd "$media/reports/installer-initrd.xz" \
-  -append "console=ttyAMA0 auto=true priority=critical url=http://10.0.2.2:18080/preseed.cfg kern_guid=$guid cros_secure module_blacklist=snd,snd_sof_mt8186" \
+  -append "console=ttyAMA0 auto=true priority=critical url=http://10.0.2.2:18080/preseed.cfg log_host=10.0.2.2 log_port=5514 kern_guid=$guid cros_secure module_blacklist=snd,snd_sof_mt8186" \
   -drive if=virtio,format=raw,file=medium.img \
   -drive if=virtio,format=raw,file=target.img \
   -netdev user,id=net -device virtio-net-pci,netdev=net,romfile= >console.log 2>&1 || status=$?
 printf 'qemu_exit=%s\n' "$status" >result.txt
 sha256sum --check medium-before.sha256
-[[ $status == 0 ]] && grep -q 'Power down' console.log || {
-  echo "FAIL: installation did not power off successfully; inspect $test_root/console.log" >&2; exit 1;
-}
+if [[ $status != 0 ]] || ! grep -q 'Power down' console.log; then
+  echo "FAIL: installation did not power off successfully; inspect $test_root/console.log and syslog.log" >&2; exit 1
+fi
 echo 'PASS: fresh d-i installation powered off; medium unchanged. Target inspection still required.'
