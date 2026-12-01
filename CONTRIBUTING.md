@@ -6,7 +6,11 @@ Contributions are welcome, particularly Chromebook hardware testing, installer f
 
 Read the [roadmap](ROADMAP.md), [hardware notes](HARDWARE.md) and [development rules](AGENTS.md). Use a separate branch and keep changes focused. Prefer upstream Debian solutions before introducing custom tools.
 
-The existing scripts are inherited and may require root privileges, downloads and disk operations. Inspect them before execution. Use disposable environments or dedicated test hardware, not your everyday system.
+Installer construction is unprivileged and works on regular files; see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md). Inspect anything before running it, and use disposable environments or dedicated test hardware, not your everyday system.
+
+## Languages
+
+TillyOS code is written in **Rust**; see [docs/RUST.md](docs/RUST.md). Shell is only for small hooks required by Debian Installer, systemd or similar systems. Do not add Python. Existing Python and larger shell scripts move to Rust when they next need a functional change, and the old version is removed in the same change.
 
 ## Submitting changes
 

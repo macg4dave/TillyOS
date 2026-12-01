@@ -42,3 +42,13 @@ overlay described in [DEBIAN-INSTALLER.md](docs/DEBIAN-INSTALLER.md).
 | Kernel update, firmware fallback; then internal eMMC | Owner, physical test plan C–D | Not run |
 
 Graphical d-i, GNOME/Wayland performance and audio come after this milestone.
+
+## Ongoing engineering requirement: incremental Rust migration
+
+Rust is the primary language ([AGENTS.md](AGENTS.md#languages-rust-first),
+[docs/RUST.md](docs/RUST.md)). This is not a separate rewrite stage: each
+Python or substantial shell component moves to Rust when it next needs a
+functional change, and the old version is removed in the same change. The audit
+in docs/RUST.md lists every current component and its future Rust home. The
+first such change also creates the Cargo workspace and adds the Rust gates to CI.
+The Debian Installer milestone keeps priority; no migration is scheduled on its own.

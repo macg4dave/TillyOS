@@ -52,7 +52,18 @@ selection and confirmation remain mandatory.
 - Prefer Debian packages, upstream kernel/Mesa support and narrow board-specific overrides to custom patches. Keep implementation specific to Magneton. Pin source revisions and record provenance and checksums where available; verify licence compatibility and retain notices.
 - Fix root causes rather than hiding errors with retries, ignored exit statuses, arbitrary sleeps or unsupported fallbacks. Preserve useful diagnostics and do not invent hardware identifiers, build options or feature support.
 - Keep one logical change per PR. Around 400 changed lines (excluding generated output and fixtures) is a review signal, not a hard limit. Explain larger reviewable stages first: preparation, implementation and tests, then activation. Keep intermediate commits coherent.
-- Follow existing shell style; quote expansions and check error handling and cleanup where touched. Avoid repository-wide formatting or lint suppression. Change the source or generator rather than hand-editing generated output.
+- In permitted shell, quote expansions and check error handling and cleanup. Avoid repository-wide formatting or lint suppression. Change the source or generator rather than hand-editing generated output.
+
+## Languages: Rust first
+
+Permanent policy; detailed standards, workspace layout and the audit of existing code are in [docs/RUST.md](docs/RUST.md).
+
+- **Rust** is the primary language for all TillyOS-owned code: tools, build orchestration, installation logic, validation, hardware diagnostics, automation and test utilities. Use one Cargo workspace with a shared library; one authoritative implementation per operation; no crate or binary per minor operation.
+- **Migrate incrementally.** Working scripts stay until they need a functional change. That change migrates the component to Rust: understand its behaviour and callers, keep required compatibility, port the tests (including failure paths), update every caller and doc, then delete the old implementation in the same change. Never keep parallel implementations, and do not migrate code only to add Rust.
+- **Shell** only for small integration points whose format another system dictates (Debian Installer, systemd, initramfs and kernel hooks), package-installation steps and minimal entry points. No complex validation, state or business logic in shell. Do not wrap Rust binaries in scripts without an integration need.
+- **No Python** for TillyOS-owned code, including tests and committed utilities. Existing Python is migrated when it needs a functional change. Debian or third-party software that uses Python internally is fine.
+- Coordinate established tools (APT, dpkg, d-i, cgpt, vboot, mkimage, cpio, e2fsprogs, QEMU) instead of reimplementing them; Rust validates their inputs and outputs and reports failures.
+- Rust changes pass `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test` on ARM64 and x86-64. Use typed errors and validated, checked parsing of external data; no unchecked results, silent fallbacks, blind retries or panics on external input; `unsafe` only with justification. Commit `Cargo.lock`. Ship device-side tools as Debian packages.
 
 ## Build and verification
 

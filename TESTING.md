@@ -17,15 +17,32 @@ HANDOFF.md; implementation alone is not a passing result.
   download transport, checksum corruption/path escape/empty directories, pinned
   official d-i acquisition, corrupt metadata/archive/raw pins, network failure
   and insecure redirects.
-- `tests/installer-media-test.py` (12): corrupt GPT/header/backup/overlap, invalid
-  cpio, firmware cache/network/hash/redirect failures, mocked boot-medium guard
-  paths, uppercase `kern_guid` normalisation and protected-medium exclusion through
-  Debian's partman API. Mocked cases never touch devices.
+- `tests/installer-media-test.py` (14): corrupt GPT/header/backup/overlap, invalid
+  cpio, reproducible overlay mtimes, firmware cache/network/hash/redirect failures,
+  mocked boot-medium guard paths, uppercase `kern_guid` normalisation,
+  protected-medium exclusion through Debian's partman API and the target
+  depthcharge-tools Steelix override. Mocked cases never touch devices.
 
 Focused lint: `shellcheck -x tools/*.sh tests/*.sh` plus the overlay hooks (see
 `.github/workflows/magneton-checks.yml`). Windows: `powershell -File
 tests/download-candidate-test.ps1` runs nine offline ZIP/digest/extraction and
 artifact-selection cases.
+
+### Rust gates
+
+Once the Cargo workspace exists (created by the first migration, see
+[docs/RUST.md](docs/RUST.md)), `make test` and CI also run, on x86-64 and native
+ARM64:
+
+```
+cargo fmt --all --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+```
+
+A migration ports the replaced component's tests, including failure paths, and
+must pass the same Tier 2 checks as the code it replaces. Existing Python and
+shell tests above are removed only together with the code they test.
 
 ## Tier 2: construction and emulated installation
 

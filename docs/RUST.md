@@ -1,0 +1,124 @@
+# Rust development standards and migration map
+
+Rust is TillyOS's primary language. The binding rules are in
+[AGENTS.md](../AGENTS.md#languages-rust-first); this document holds the
+detailed standards, the planned workspace layout and the audit of existing code.
+Migration is incremental and driven by real work. It is not a separate rewrite
+project.
+
+## When code moves to Rust
+
+A component moves to Rust when it needs a **functional change**: new behaviour,
+a bug fix or changed inputs/outputs. Typos, comments and documentation-only
+edits do not trigger a migration. Do not migrate working code only to increase
+the amount of Rust in the repository.
+
+Migration steps (a migration is incomplete while the old implementation is
+active or referenced):
+
+1. Read the existing implementation, its callers, tests and known defects.
+2. Write down the intended behaviour, including failure behaviour.
+3. Reuse code already in the workspace; extend a crate rather than add one.
+4. Implement the replacement and port the existing tests, including failure paths.
+5. Verify it in the environment where it runs (development container, native
+   ARM64 CI, installer or device as applicable).
+6. Update every caller: Makefile, workflows, Dockerfile, docs and tests.
+7. Delete the old implementation in the same change. Never keep parallel versions.
+8. Run the applicable gates in [TESTING.md](../TESTING.md).
+
+If a change has to land urgently and the migration would hold it up, say so in
+the change description. The owner decides; do not quietly extend legacy code.
+
+## Language boundaries
+
+- **Rust:** all TillyOS-owned tools, build orchestration, installation logic,
+  validation, diagnostics, automation and test utilities.
+- **Shell (POSIX sh or Bash):** only small integration points whose format is
+  set by another system: Debian Installer hooks (`partman/init.d`,
+  `post-base-installer.d`, `finish-install.d`), systemd/initramfs/kernel hooks,
+  Dockerfile `RUN` steps, CI steps that install packages, and minimal entry
+  points. No complex validation, state handling or business logic. A shell
+  script that grows beyond that moves to Rust.
+- **Python:** not used for TillyOS-owned code, including tests and committed
+  throwaway utilities. Debian or third-party software that uses Python
+  internally is fine.
+- **No wrappers:** do not wrap a Rust binary in a shell script unless an
+  external system requires a script at that path.
+- **Use existing tools:** coordinate APT, dpkg, d-i, `cgpt`, `vbutil_kernel`,
+  `mkimage`/`dumpimage`, `cpio`, e2fsprogs and QEMU rather than reimplementing
+  them. Rust validates their inputs and outputs and reports their failures.
+
+## Workspace layout (target)
+
+One Cargo workspace at the repository root, created by the first migration:
+
+```text
+Cargo.toml            workspace, shared lints and profiles
+Cargo.lock            committed
+crates/tillyos/       library: typed config/locks, GPT, FIT/newc reading,
+                      checksums, downloads, process execution and errors
+crates/tillyos-cli/   `tillyos` host tool: subcommands such as
+                      installer acquire|build|validate, image download|decompress|list,
+                      test install|target|update, repo check
+```
+
+Add a separate binary crate only for a different deployment target, for
+example a device-side diagnostics tool packaged as a Debian package. Do not
+create a crate or binary per operation.
+
+## Code standards
+
+- `cargo fmt`, `cargo clippy --all-targets -- -D warnings` and `cargo test` pass.
+- Library errors are typed (an `enum`, or `thiserror` if justified). The binary
+  adds context and prints a clear message with a non-zero exit status. No
+  `unwrap`/`expect` on external input or I/O outside tests.
+- Parse external data (lock files, GPT headers, cpio, command output) into typed
+  structures with checked arithmetic and explicit bounds checks.
+- No silent fallbacks, ignored exit statuses, blind retries or sleeps.
+  External commands go through one helper that checks status and keeps stderr.
+- Own temporary files and directories (RAII). Publish outputs atomically, so a
+  failed run never leaves something that looks like a finished artifact.
+- `unsafe` only with a written justification and a test; prefer none.
+- Small modules with one responsibility; no speculative traits or abstractions.
+- Few dependencies: maintained, licence-compatible crates (record why each is
+  needed). Prefer the standard library and Debian-packaged tools.
+- Must build and test natively on ARM64 and x86-64.
+- All existing storage, firmware, installation and audio safety rules apply
+  unchanged.
+
+## Build, CI and packaging
+
+- Toolchain: Debian trixie's `rustc`/`cargo` packages in the development
+  container, unless a required feature needs a newer pinned toolchain
+  (record the reason). The first migration adds them to
+  `tools/build-packages.txt`.
+- CI: add fmt/clippy/test to `magneton-checks.yml` on both x86-64 and the native
+  `ubuntu-24.04-arm` runner, caching `~/.cargo/registry`, `~/.cargo/git` and
+  `target/` keyed on `Cargo.lock`.
+- Tools that run on the Chromebook are shipped as normal Debian packages
+  (debhelper with `dh-cargo`, or `cargo-deb` if justified), so they can be
+  updated through APT without rebuilding the installer.
+
+## Audit of existing code (2026-12-01)
+
+About 1,970 lines of TillyOS-owned code; no Rust yet.
+
+| Component | Lines | Language | Classification | Future Rust home |
+| --- | --- | --- | --- | --- |
+| `tools/images.py` | 161 | Python | Migrate when changed | `tillyos installer acquire`, `image decompress/list` (library: checksums, downloads) |
+| `tools/installer-media.py` | 197 | Python | Migrate when changed | `tillyos installer build`. Keep using `cpio`, `vbutil_kernel`, `mkimage`; FIT editing via `fdtput`/`mkimage` or a maintained FDT crate |
+| `tools/validate-installer.py` | 175 | Python | Migrate when changed | `tillyos installer validate` (library: GPT, newc, FIT readers) |
+| `tools/artifact-reports.py` + `tools/download-candidate.ps1` | 228 | Python + PowerShell | Migrate together when changed | `tillyos image download` (one cross-platform binary for Windows and Linux) |
+| `tools/validate-repository.py` | 38 | Python | Migrate when changed | `tillyos repo check`, merged with `tools/check.sh` |
+| `tools/inspect-kernel.sh` | 32 | Bash | Migrate with the validator | Part of `tillyos installer validate` |
+| `tools/magneton-doctor.sh` | 52 | Bash | Migrate when changed | Device-side diagnostics binary, Debian-packaged |
+| `tests/*-test.py` | 616 | Python | Migrate with the code they test | `cargo test` unit/integration tests |
+| `tests/installer-install.sh`, `installer-update.sh`, `installer-smoke.sh` | 162 | Bash | Migrate when changed | `tillyos test install|update|smoke` (QEMU still does the emulation) |
+| `tests/download-candidate-test.ps1` | 71 | PowerShell | Migrate with the downloader | `cargo test` |
+| `tests/board-check.sh`, `tests/doctor-smoke.sh` | 41 | Bash | Migrate with their subjects | `cargo test` |
+| d-i overlay hooks (`01tillyos-media.sh`, `31tillyos-media-hide.sh`, `05tillyos-audio.sh`, `06tillyos-depthcharge.sh`) | 77 | POSIX sh | **Keep**: Debian Installer integration format | Stay shell; keep them minimal |
+| `tools/board-functions.sh` | 13 | Bash | Keep while its shell callers exist | Moves into the library with the validator/doctor |
+| `tools/check.sh`, `Makefile`, `docker/Dockerfile` | 104 | Shell/Make | Keep as entry points | `check.sh` folds into `tillyos repo check` |
+
+The d-i installer environment has no Python. The overlay hooks therefore stay
+POSIX sh and must not grow logic that belongs in a tool.

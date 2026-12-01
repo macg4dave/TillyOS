@@ -5,6 +5,11 @@ Lenovo IdeaPad Slim 3 Chromebook 14M868 (Magneton). Construction is unprivileged
 and works on regular files only; no loop devices, mounts or physical disks.
 What the image contains and why is in [DEBIAN-INSTALLER.md](DEBIAN-INSTALLER.md).
 
+New TillyOS code is written in Rust ([RUST.md](RUST.md)). The current tools
+below are Python and shell; each moves to Rust when it next needs a functional
+change, and its commands here change with it. The Rust toolchain (Debian
+`rustc`/`cargo`) is added to the development container by the first migration.
+
 ## Local development (Windows, WSL2 or Linux)
 
 Use Docker Desktop's Linux engine on Windows/WSL2, or Docker Engine + Compose on
