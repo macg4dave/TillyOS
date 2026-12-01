@@ -45,8 +45,10 @@ removable-media testing, not a physical boot/install or daily-driver verdict.
   identifiers, installed packages and audio policy in rootfs/initramfs.
 - [x] Validate installation onto a throwaway virtual disk with fresh identities.
 - [x] Upload compressed candidate and reports without publishing a release.
-- [ ] Compare against a separately obtained known-good upstream Debian image;
-  existing comparisons cover upstream layout and pinned kernel provenance only.
+- [x] Compare against the separately obtained published upstream release in a
+  fresh native ARM64 VM; matching layout, filesystem/signature checks and full
+  package differences recorded in run 46706333118. Physical comparison remains
+  in Phase 3.
 
 ### Physical gates and remaining phases
 

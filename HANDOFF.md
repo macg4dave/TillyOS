@@ -64,6 +64,15 @@ than repeated here.
   checks passed in [46698677992](https://github.com/macg4dave/imagebuilder/actions/runs/46698677992)
   on 0bbdcd7, including amd64/ARM64 Docker, actual sparse-file GPT tests and native
   MIDR identity. These follow-ups do not change the published candidate identity.
+- [Published upstream comparison 46706333118](https://github.com/macg4dave/imagebuilder/actions/runs/46706333118)
+  passed on 65f85d5 in a second fresh native VM. It downloaded/decompressed the
+  candidate and confirmed its original raw SHA256. Pinned upstream release
+  251115-01 has matching GPT boundaries and valid filesystems/signed FIT with
+  all three Magneton DTBs. Kernel 6.12.50 vs 6.18.34, tools 0.9.3 vs pinned
+  0.9.6, Mesa security update and complete package differences are recorded.
+  The upstream reference lacks the two `.off` directory paths checked; other
+  possible disable mechanisms were not inferred. Candidate policy explicitly
+  disables them. These observations do not establish physical audio behaviour.
 - Safe local suite includes shell syntax, diagnostic schema, 24 argument cases,
   10 lifecycle/path/mount cases, audio/corruption/invalid-installer fixtures,
   six positive/four negative board cases and non-Corsola hook mocks.
@@ -91,9 +100,9 @@ than repeated here.
 4. Only after exact-target approval, test physical internal installation and
    recovery; then kernel update/rollback. Continue graphics/video/suspend work
    using measured observations, without enabling speakers or experimental tweaks.
-5. Full known-good upstream Debian image comparison and reproducibility are
-   outstanding. Live apt inputs and source/host manifests are recorded rather
-   than claimed immutable. Preserve fresh disposable VM construction boundaries.
+5. Software upstream image comparison passed; physical baseline and reproducibility
+   remain outstanding. Live apt inputs and source/host manifests are recorded
+   rather than claimed immutable. Preserve disposable VM construction boundaries.
 
 AI assistance: Codex; exact runtime model identity unavailable. Role: source
 research, implementation, tests, workflow operation and documentation.

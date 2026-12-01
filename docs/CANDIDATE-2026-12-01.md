@@ -78,6 +78,7 @@ repositories remain live; this is not a reproducibility claim.
 | Audio policy | Disabled UCM directories/aliases and MT8186 SOF block policy; policy also present in initramfs |
 | Packages | Essential desktop, graphics, firmware and developer packages installed; complete manifest retained |
 | Virtual installation | Copied to a new 6 GiB throwaway disk, assigned distinct filesystem identities, packed target root reference, verified both slots, independently revalidated resulting image |
+| Published upstream comparison | Passed in a second fresh ARM64 VM; candidate downloaded, decompressed and raw SHA256 independently confirmed; identical partition boundaries and valid signed FITs/filesystems |
 | Native kernel identity follow-up | MIDR sysfs check passed on ARM64 CI at 0bbdcd7; emulated x86-hosted ARM64 preflight rejected locally |
 | Windows artifact reports | Ten reports fetched through HTTPS byte ranges with ZIP member CRC validation; producer checksums retrieved |
 
@@ -92,14 +93,43 @@ digest and extraction tests pass; **the full image/ZIP has not been independentl
 downloaded and hashed on Windows**. The hashes above come from the successful
 native producer and GitHub artifact metadata, not a claimed local full-copy pass.
 
+## Published upstream comparison
+
+[Comparison run 46706333118](https://github.com/macg4dave/imagebuilder/actions/runs/46706333118)
+passed on source 65f85d51d48d1202517b345d413dc80ce2f31236. The
+[comparison artifact](https://github.com/macg4dave/imagebuilder/actions/runs/46706333118/artifacts/15519470984)
+contains complete GPT, filesystem, signature/FIT, package and difference reports.
+The candidate bytes and its original expiry are unchanged.
+
+Reference: upstream release 251115-01,
+`chromebook_corsola-aarch64-trixie-251015.img.gz`, compressed SHA256
+`f7a160e79e6673bce3473b0e4650ab6069c4c7c0a592372146e0ad0d4610cda1`;
+decompressed SHA256
+`874b217ef9b38b9f0247c2dd2ffad24ffc31d6569d5afd1886580a10751b2890`.
+Both were inspected read-only with identical native VM tools. The comparison
+runner also downloaded/decompressed the candidate and matched its pinned raw
+SHA256, independently of the original producer.
+
+All four partition starts and sizes match exactly. The upstream image contains
+kernel 6.12.50-stb-cbm+, Mesa 25.0.7-2 and Velvet tools 0.9.3; the candidate has
+6.18.34-stb-cbm+, Mesa's deb13u1 update and pinned tools 0.9.6. MediaTek firmware
+20250410-2 is unchanged. Upstream has 1441 package records (1440 installed), versus
+1470 installed candidate packages: 100 names added, 71 absent and 324 shared
+versions changed. Full package differences are retained; these are live Debian
+updates/upstream source evolution and added development tools, not a claim of
+identical userspace. The upstream reference does not have the two renamed `.off`
+directories checked by this comparison; this does not identify every possible
+upstream audio-disable mechanism. Candidate paths are disabled with the explicit
+SOF block policy. Physical audio and baseline behaviour remain unverified.
+
 ## Remaining physical gates
 
 - Confirm the actual board/SKU, RAM, eMMC, firmware/security chip and persistent
   developer/external boot policy. The owner has hardware; this agent has no
   connected physical diagnostic session.
 - Create and verify recovery media, then boot known-good upstream removable media
-  and this candidate under equivalent conditions. A separate known-good upstream
-  Debian image comparison has not been performed by this fork.
+  and this candidate under equivalent physical conditions. Software image
+  comparison passed; this device's physical baseline comparison remains pending.
 - Observe cold boot/reboot, Panfrost renderer, networking, controls and baseline
   power behaviour. No physical graphics, Vulkan, video, audio, suspend or thermal
   functionality is claimed.
