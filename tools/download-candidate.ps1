@@ -4,7 +4,7 @@ param(
     [string]$Destination = '',
     [switch]$MetadataOnly,
     [switch]$ReportsOnly,
-    [string]$ArtifactName = 'magneton-trixie-*'
+    [string]$ArtifactName = 'tillyos-magneton-debian13-installer-arm64'
 )
 $ErrorActionPreference = 'Stop'
 function Expand-VerifiedCandidate {
@@ -42,16 +42,13 @@ foreach ($line in $sums) {
 if ($verified -ne 1) { throw 'Expected exactly one compressed-image checksum.' }
 }
 if ($MyInvocation.InvocationName -eq '.') { return }
-if ($ArtifactName -ne 'magneton-trixie-*' -and ($RunId -le 0 -or $ReportsOnly)) {
-    throw 'Named installer artifacts require an explicit RunId and full verified download.'
-}
 if ($RunId -le 0) {
-    $runs = & gh api "repos/$Repository/actions/workflows/magneton-image.yml/runs?branch=magneton-testing&status=success&per_page=30"
+    $runs = & gh api "repos/$Repository/actions/workflows/magneton-installer.yml/runs?branch=main&status=success&per_page=30"
     if ($LASTEXITCODE -ne 0) { throw 'Cannot discover successful candidate runs.' }
     foreach ($run in ((($runs -join "`n") | ConvertFrom-Json).workflow_runs)) {
         $items = & gh api "repos/$Repository/actions/runs/$($run.id)/artifacts"
         if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect candidate artifacts.' }
-        if (@((($items -join "`n") | ConvertFrom-Json).artifacts | Where-Object { $_.name -like 'magneton-trixie-*' -and -not $_.expired }).Count -eq 1) { $RunId = $run.id; break }
+        if (@((($items -join "`n") | ConvertFrom-Json).artifacts | Where-Object { $_.name -like $ArtifactName -and -not $_.expired }).Count -eq 1) { $RunId = $run.id; break }
     }
     if ($RunId -le 0) { throw 'No successful unexpired candidate found.' }
 }

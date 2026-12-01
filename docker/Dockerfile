@@ -13,15 +13,16 @@ WORKDIR /workspace
 USER developer
 CMD ["make", "test"]
 
+# QEMU for emulated installer tests on throwaway regular-file disks only.
 FROM dev-base AS vm
 USER root
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
     apt-get update && apt-get install -y --no-install-recommends \
-      qemu-system-arm qemu-utils qemu-efi-aarch64 cloud-image-utils openssh-client && \
+      qemu-system-arm && \
     mkdir /vm && chown developer:developer /vm
 USER developer
-CMD ["bash", "tools/local-vm.sh", "boot"]
+CMD ["bash"]
 
 # Keep the default target identical to the Actions development/build tools image.
 FROM dev-base AS dev

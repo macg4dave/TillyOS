@@ -1,7 +1,0 @@
-# Published upstream Corsola asset; GitHub asset SHA256 checked 2026-12-01.
-BASELINE_URL=https://github.com/velvet-os/imagebuilder/releases/download/251115-01/chromebook_corsola-aarch64-trixie-251015.img.gz
-BASELINE_SHA256=f7a160e79e6673bce3473b0e4650ab6069c4c7c0a592372146e0ad0d4610cda1
-CANDIDATE_RUN_ID=46697595596
-CANDIDATE_ARTIFACT=magneton-trixie-6baefea27d8dabce7dbff153df9f6f8658fdd327
-CANDIDATE_IMAGE=chromebook_corsola-aarch64-trixie.img
-CANDIDATE_RAW_SHA256=2d65feac0e794827f80dbe8ab056a832122bf5bed428f13932f4bf1c4ccdfa37

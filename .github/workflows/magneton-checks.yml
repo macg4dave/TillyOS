@@ -1,9 +1,9 @@
 name: TillyOS development checks
 on:
   push:
-    branches: [magneton, magneton-testing]
+    branches: [main]
   pull_request:
-    branches: [magneton, magneton-testing]
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
@@ -27,7 +27,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y shellcheck
-          shellcheck -x tools/*.sh tests/*.sh scripts/build-runtime.sh scripts/args-and-arch-check-functions.sh
+          shellcheck -x tools/*.sh tests/*.sh systems/chromebook_corsola/installer/overlay/usr/lib/*/*.sh systems/chromebook_corsola/installer/overlay/usr/lib/partman/init.d/*.sh
   development-container:
     strategy:
       matrix:
@@ -45,7 +45,7 @@ jobs:
           tags: magneton-dev:trixie
           cache-from: type=gha,scope=magneton-tools-${{ runner.arch }}
           cache-to: type=gha,mode=min,scope=magneton-tools-${{ runner.arch }}
-      - run: docker run --rm -v "$PWD:/workspace" magneton-dev:trixie bash -c 'make test && bash tests/partition-layout.sh'
+      - run: docker run --rm -v "$PWD:/workspace" magneton-dev:trixie make test
       - name: Confirm native ARM64 kernel identity interface
         if: matrix.runner == 'ubuntu-24.04-arm'
         run: docker run --rm magneton-dev:trixie test -r /sys/devices/system/cpu/cpu0/regs/identification/midr_el1

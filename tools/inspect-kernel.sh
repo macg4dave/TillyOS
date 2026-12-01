@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Unprivileged inspection of a packed kernel file, including its embedded DTBs.
 set -euo pipefail
-# shellcheck source=scripts/board-functions.sh
-. "$(dirname "${BASH_SOURCE[0]}")/../scripts/board-functions.sh"
+# shellcheck source=tools/board-functions.sh
+. "$(dirname "${BASH_SOURCE[0]}")/board-functions.sh"
 [[ $# == 2 && -f $1 && ! -b $1 ]] || { echo 'Usage: inspect-kernel.sh packed-kernel output-directory' >&2; exit 2; }
 packed=$(realpath "$1")
 mkdir -p "$2"

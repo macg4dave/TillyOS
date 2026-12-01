@@ -2,31 +2,36 @@
 
 Target: Lenovo IdeaPad Slim 3 Chromebook 14M868 (Magneton, Corsola, MediaTek MT8186, ARM64). Expected Mali-G52 graphics; 8 GB RAM and 128 GB eMMC are reported configuration details, not verified by this repository.
 
-References: [upstream Corsola README](https://github.com/velvet-os/imagebuilder/blob/main/systems/chromebook_corsola/readme.md), [Magneton documentation](https://velvet-os.github.io/chromebooks/systems/corsola/magneton.html), [upstream issue 228](https://github.com/velvet-os/imagebuilder/issues/228).
+References: Linux `arch/arm64/boot/dts/mediatek/mt8186-corsola-magneton-sku39321{6,7,8}.dts`; Debian [depthcharge-tools](https://packages.debian.org/trixie/depthcharge-tools) board database.
 
-Upstream lists the Lenovo MT8186 model as working and notes that most hardware works to some extent. The owner reports successful external USB SSD boot, internal eMMC installation
+The owner reports successful external USB SSD boot, internal eMMC installation
 and native internal Debian boot on 2026-12-01. These are user-reported
 observations, not independently collected diagnostic results.
 
-| Component | Fork status | Test |
-|---|---|---|
-| Board and memory | Pending | Device tree model, lscpu, free -h |
-| External and internal boot | User-reported successful USB M.2 SSD and internal eMMC boots | Repeated cold boots/reboots and boot-device diagnostics still pending |
-| eMMC | User-reported installation success after repeated attempts and a reboot; installer unreliable | Retest corrected installer from external rescue media only with exact-target approval |
-| Panfrost GPU | Pending | DRM nodes, kernel log, glxinfo -B; confirm non-software renderer |
-| Wayland / Vulkan | Pending | Session type; vulkaninfo --summary; verify real renderer |
-| Video decoding | Pending | Determine actual V4L2/VA-API capabilities and test playback |
-| Wi-Fi, Bluetooth | Pending | Connect and reconnect |
-| Keyboard, touchpad, USB-C | Pending | Manual functional tests |
-| Audio | Disabled in candidate policy; not physically tested | UCM paths removed and MT8186 SOF module blocked; investigate noise before enabling |
-| Webcam | Pending | Capture test |
-| Battery, suspend and thermals | Pending | Baseline power, wake, temperature and charge checks |
-| Kernel update / rollback | Pending | Boot new and known-good kernel |
+| Component | Previous Velvet-based image (owner-reported) | TillyOS d-i image | Test |
+|---|---|---|---|
+| Board and memory | Not recorded | Not run | Device tree model, lscpu, free -h |
+| External boot | Booted from USB M.2 SSD | Not run | Ctrl+U reaches d-i language screen |
+| Internal eMMC boot | Installed and booted after retries and a reboot | Not run | Only after spare-disk install passes |
+| Display, keyboard in installer | n/a | Not run | Physical test plan A1–A3 |
+| Installation-medium protection | n/a | Emulated pass pending (see HANDOFF.md) | Physical test plan A5 |
+| Panfrost GPU | Not recorded | Not run | DRM nodes, kernel log, glxinfo -B; confirm non-software renderer |
+| Wayland / Vulkan | Not recorded | Not run | Session type; vulkaninfo --summary |
+| Video decoding | Not recorded | Not run | V4L2 capabilities and playback |
+| Wi-Fi, Bluetooth | Not recorded | Not run | Connect and reconnect; IPv4 and IPv6 |
+| Keyboard, touchpad, USB-C | Not recorded | Not run | Manual functional tests |
+| Audio | Disabled by policy | Disabled by policy (`snd` blocked) | Investigate speaker noise before enabling |
+| Webcam | Not recorded | Not run | Capture test |
+| Battery, suspend and thermals | Not recorded | Not run | Power, wake, temperature and charge checks |
+| Kernel update / rollback | Not recorded | Not run | Physical test plan C |
+
+The full ordered procedure is in
+[the installer test plan](docs/DEBIAN-INSTALLER.md#physical-test-plan).
 
 ## Read-only baseline commands (native Debian)
 
 Run `make hardware-report` from the development checkout for a passive, minimal inventory. Review before sharing; it does not perform graphics or boot tests.
-Report schema v2 includes installed Mesa, MediaTek firmware, Velvet tools and UCM
+Report schema v2 includes installed Mesa, MediaTek firmware, depthcharge-tools and UCM
 package versions plus session type. It still excludes serials, MAC addresses,
 raw kernel logs and filesystem identifiers. Package presence is not driver or
 firmware functionality.
@@ -48,7 +53,7 @@ sudo dmesg | grep -Ei 'panfrost|drm|mt8186'
 
 Record date, image SHA256, kernel, Mesa, firmware, result and relevant redacted logs for every test. Do not publish serial numbers, MAC addresses or other personal identifiers.
 
-## User-reported installation milestone ? 2026-12-01
+## Previous image: user-reported installation, 2026-12-01
 
 The owner booted the existing candidate from an external USB M.2 SSD, installed
 Debian onto internal eMMC and booted native internal Debian on the physical Lenovo
@@ -57,7 +62,7 @@ attempts and a reboot. The installer lacked executable permission. Exact warning
 text and command history are unavailable, so the physical warning's precise cause
 is not proven. Do not treat retries or a reboot as an accepted installation method.
 
-The executable defect and initial partition handling are tracked for correction.
-The revised installer still requires physical retesting; this milestone does not
-verify GPU acceleration, audio, suspend, video decoding, networking, recovery,
+That Velvet-based image and its custom installer have been removed from this
+repository in favour of the Debian Installer (they remain in Git history). This
+report does not verify GPU acceleration, audio, suspend, video decoding, networking, recovery,
 firmware persistence or kernel update/rollback. No agent performed physical writes.

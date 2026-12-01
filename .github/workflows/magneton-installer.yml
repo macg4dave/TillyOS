@@ -1,9 +1,9 @@
 name: TillyOS Debian Installer candidate
 on:
   workflow_dispatch:
-  # main remains historical upstream; activate branch-only builds explicitly.
+  # Build when explicitly requested by changing the request file.
   push:
-    branches: [magneton-testing]
+    branches: [main]
     paths: [.github/installer-build-request]
 permissions:
   contents: read

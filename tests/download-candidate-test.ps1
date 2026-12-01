@@ -54,15 +54,15 @@ try {
     $installerHash = (Get-FileHash $installer -Algorithm SHA256).Hash.ToLowerInvariant()
     Expand-VerifiedCandidate $installer $installerHash (Join-Path $testRoot installer-output) *> $null
     $script = Join-Path $PSScriptRoot '../tools/download-candidate.ps1'
-    Assert-Failure { & $script -ArtifactName tillyos-installer } 'explicit RunId'
-    Assert-Failure { & $script -RunId 123 -ArtifactName tillyos-installer -ReportsOnly } 'full verified download'
     function gh {
         $global:LASTEXITCODE = 0
-        '{"artifacts":[{"id":1,"name":"magneton-trixie-old","expired":false},{"id":2,"name":"tillyos-installer","expired":false}]}'
+        '{"artifacts":[{"id":1,"name":"magneton-trixie-old","expired":false},{"id":2,"name":"tillyos-installer","expired":false},{"id":3,"name":"tillyos-magneton-debian13-installer-arm64","expired":false}]}'
     }
     $selected = & $script -RunId 123 -ArtifactName tillyos-installer -MetadataOnly
     if ($selected.id -ne 2) { throw 'Named installer artifact selection failed' }
-    Write-Host 'PASS: ZIP/image verification and failures, unsafe path, re-extraction, installer checksum format, named selection and invalid requests (10 cases).'
+    $default = & $script -RunId 123 -MetadataOnly
+    if ($default.id -ne 3) { throw 'Default installer artifact selection failed' }
+    Write-Host 'PASS: ZIP/image verification and failures, unsafe path, re-extraction, installer checksum format, named and default installer selection (9 cases).'
 } finally {
     $resolved = [IO.Path]::GetFullPath($testRoot)
     $tempBase = [IO.Path]::GetFullPath([IO.Path]::GetTempPath())

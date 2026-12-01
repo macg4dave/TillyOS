@@ -6,15 +6,14 @@ installer, create a personal account and reboot into a functioning system using
 original Depthcharge firmware. Standard Debian owns the OS and desktop; this
 project supplies the missing hardware and boot integration.
 
-The owner reports external and internal boot of the existing image. Preserve that
-working installation. It is a legacy preconfigured image, not the new installer.
-Exact historical build evidence remains in [HANDOFF.md](HANDOFF.md),
-[the candidate record](docs/CANDIDATE-2026-12-01.md) and
-[HARDWARE.md](HARDWARE.md). Do not infer unmeasured hardware functionality.
+The owner's existing internal installation (built by the removed Velvet-based
+builder) stays as the working baseline until the Debian Installer path passes
+physical tests. Physical observations live in [HARDWARE.md](HARDWARE.md); test
+evidence in [HANDOFF.md](HANDOFF.md). Do not infer unmeasured hardware functionality.
 
 | Stage | Work | Exit evidence |
 | --- | --- | --- |
-| 1 | Audit dependencies; remove unrelated boards, architectures, releases, tiny variants and customisations in coherent changes | Magneton-only input policy, retained shared dependency map, safe gate passes; baseline and candidate VM builds compared |
+| 1 | Remove unrelated boards, the Velvet-based image builder and Velvet kernel/tools/repositories | Done: repository contains only the d-i path; safe gate passes |
 | 2 | Prototype official Debian Installer with Debian ChromeOS components; compare existing Chromebook solutions, live-build and Calamares | Reproducible installer kernel/initrd/DTB packaging; display, keyboard, storage and network access demonstrated; no replacement account wizard |
 | 3 | Standard Debian installation and personal account | d-i locale, keyboard, network, hostname, name, username, password, timezone, disk and task selection; no default credentials or autologin |
 | 4 | Integrate required kernel, DTBs, firmware and Depthcharge boot | Only necessary overrides; kernel/module ABI matched; signed images fit slots; unique root identity; safe audio defaults |
@@ -25,32 +24,21 @@ Exact historical build evidence remains in [HANDOFF.md](HANDOFF.md),
 | 9 | Reliable kernel updates and recovery | Debian package lifecycle, initramfs hooks, known-good slot, failed-update rollback and recovery tested in VM and on device |
 | 10 | Maintainable installation images | Repeatable local/native CI builds, published test status, manifests/hashes and recovery instructions; release only when authorised |
 
-## Current migration state
+## Current milestone: first Debian Installer image for physical testing
 
-- Project and repository are named TillyOS. Repository cleanup removes unrelated
-  release/architecture layers, orphaned helpers and obsolete boot paths. The
-  retained Debian 13 chroot command traces match the previous baseline; a full
-  rebuilt image and hardware validation are separate gates. Safe CI passed;
-  the native image attempt stopped at an open-device guard failure reproduced
-  on both 927dea2 and the cleanup source. See HANDOFF.md; Tier 2 is incomplete.
+Deliver `tillyos-magneton-debian13-installer-arm64.img` (+ `.zst`, SHA256SUMS,
+manifests and reports) built from official Debian 13 d-i with only the Magneton
+overlay described in [DEBIAN-INSTALLER.md](docs/DEBIAN-INSTALLER.md).
 
-- Existing infrastructure and image remain the recovery/build baseline.
-- Debian supplies partman-cros and depthcharge-tools-installer; investigate their
-  exact Magneton detection, recipes and kernel-update behaviour before custom code.
-- Official Debian Depthcharge image acquired via the existing image manager;
-  signed kernel/three Magneton DTBs verified and generic QEMU d-i main menu reached.
-  See [prototype evidence and remaining gates](docs/DEBIAN-INSTALLER.md).
-- No d-i Magneton boot or installation has been verified. Tier 2 image/installer
-  checks and Tier 3 physical checks remain required for activation.
-- A separate file-only d-i adapter, native ARM64 candidate workflow and independent
-  media validator now implement the next construction stage. They add pinned
-  MediaTek firmware, existing audio restrictions, a standard partman ChromeOS
-  recipe and boot-medium protection without account/disk confirmation preseeds.
-  Execution evidence belongs in HANDOFF.md; kernel-update/rollback and complete
-  installation tests remain acceptance gates, not completed roadmap items.
-- Legacy hardcoded account creation, broad firmware/package selection and desktop
-  overrides still require migration. Existing keyring/account/IPv6 symptoms need
-  exact diagnostics; do not claim a root cause from configuration inspection alone.
+| Acceptance item | Evidence | State |
+| --- | --- | --- |
+| Debian kernel, udebs and modules share one ABI; Magneton DT drivers present | Validator ABI check; DT-compatible-to-module audit | Done (structural) |
+| Signed FIT, three Magneton DTBs, GPT kernel attributes, medium protection | `tools/validate-installer.py`, offline tests | Done (structural) |
+| Unattended install onto a throwaway virtual disk; medium unchanged | `tests/installer-install.sh`, `tests/installer-target-test.py` | See HANDOFF.md |
+| Debian kernel update writes the other slot as a one-shot try | `tests/installer-update.sh` (emulated, no Depthcharge) | See HANDOFF.md |
+| Native ARM64 Actions build running the same checks | `magneton-installer.yml` run | See HANDOFF.md |
+| External boot reaches d-i; display, keyboard, Wi-Fi, storage | Owner, physical test plan A | Not run |
+| Interactive install to a spare external disk, login, cold boot | Owner, physical test plan B | Not run |
+| Kernel update, firmware fallback; then internal eMMC | Owner, physical test plan C–D | Not run |
 
-Track implementation and next actions in HANDOFF.md; put physical observations in
-HARDWARE.md. A passed static gate is not an image build or hardware validation.
+Graphical d-i, GNOME/Wayland performance and audio come after this milestone.

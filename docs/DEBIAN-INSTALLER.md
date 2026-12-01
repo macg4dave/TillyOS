@@ -1,255 +1,207 @@
-# Official Debian Installer prototype for Magneton
+# TillyOS Debian Installer for Magneton
 
-Status (2026-12-01): a file-only adapter now constructs a separate TillyOS text
-installer candidate from the pinned official artifact. Automated structural and
-virtual test outcomes are recorded in HANDOFF.md; implementation alone does not
-establish those results. The official upstream artifact was acquired and inspected; its
-kernel/initrd reached the Debian Installer main menu under QEMU ARM64. **No
-Magneton installer boot or installation is verified. Do not write this research
-candidate to hardware yet.** The working internal system remains the baseline.
+TillyOS's installer is the **official Debian 13 ARM64 Debian Installer** (text
+frontend) for Depthcharge, with a small Magneton overlay. Debian supplies the
+kernel, installer, partitioning, account creation, package selection and the
+installed system's boot/update tooling. TillyOS adds only what Magneton needs.
 
-## TillyOS media construction
+**Status:** structural and emulated tests only (results and run links in
+[HANDOFF.md](../HANDOFF.md)). **Not yet verified on a physical Magneton.** Use the
+[physical test plan](#physical-test-plan) below; keep your current installation
+and recovery media until it passes.
 
-Use the existing development container on Windows, Docker or an isolated Debian
-VM; the new adapter needs no root privileges, loop devices or mounts:
+## What is in the image
 
-```text
+| Component | Source | Notes |
+| --- | --- | --- |
+| Installer kernel, initrd, udebs | Debian d-i `20250803+deb13u8` netboot/depthcharge image | Kernel `6.12.117+deb13-arm64`; all module udebs share this ABI. Pins in [installer.lock.json](../systems/chromebook_corsola/installer.lock.json) |
+| Device trees | Debian's FIT | Magneton `mt8186-corsola-magneton-sku393216/7/8` |
+| Firmware | Debian `firmware-mediatek 20250410-2` | SHA256-pinned in [firmware.lock.json](../systems/chromebook_corsola/installer/firmware.lock.json); copied into the installer initrd and installed in the target |
+| ChromeOS partitioning | Debian `partman-cros` (from the mirror) | Overlay offers a `tillyos` recipe: two 512 MB kernel slots + ext4 root |
+| Target boot and kernel updates | Debian `depthcharge-tools-installer` / `depthcharge-tools` | Signed with the public ChromeOS developer keys, as Debian does |
+| Audio restriction | TillyOS overlay | Blocks `snd` and `snd_sof_mt8186` in installer and target until speaker safety is tested |
+| Medium protection | TillyOS overlay (two partman hooks) | Installation medium is made read-only and hidden from partitioning |
+
+Nothing else is preseeded: language, keyboard, network, hostname, user account
+and password, time zone, disk, partitioning and desktop/task selection are all
+standard d-i prompts. There are no predefined users, passwords or autologin.
+
+Media layout: GPT; partition 1 is a 256 MiB ChromeOS kernel partition (priority 1,
+tries 1, successful 1) holding Debian's signed FIT with the TillyOS initrd;
+partition 2 is Debian's original data partition. Raw size 1,342,177,280 bytes.
+No UEFI or GRUB boot path. The image is netboot: packages come from
+deb.debian.org during installation, so **a network connection is required**
+(Wi-Fi via the built-in MT7921 or a USB Ethernet adapter).
+
+### Hardware coverage audit
+
+Every enabled node in the Magneton DTB (`sku393216`) was matched against the
+installer initrd's `modules.alias` and Debian's kernel config
+(`linux-image-6.12.117+deb13-arm64` 6.12.117-1, package SHA256
+`73805585385c78e048e63fdfba66da36bab724c2cdebd96a3055a8a4f1ae287a`):
+
+- In the installer initrd: display pipeline (`mediatek-drm`, DSI, `anx7625`,
+  `it6505`, `panel-edp`, `pwm-mtk-disp`, `pwm_bl`), MT8186 clocks, IOMMU/SMI,
+  eMMC/SD/SDIO (`mtk-sd`), keyboard (`cros_ec_spi`, `cros_ec_keyb`), touchpads
+  (`elan_i2c`, `i2c-hid-of`), I2C/SPI, USB (`xhci-mtk-hcd`, `mtu3`, T-PHY,
+  `usb-storage`, `uas`), Wi-Fi (`mt7921s`, `mt7921e`) with MT7961/MT7922
+  Wi-Fi and Bluetooth firmware.
+- Built into the kernel: pinctrl, PMIC wrapper and MT6358 regulators, power
+  domains, timers, UART, `pwrseq-simple`, Cr50 TPM.
+- Modules in the installed kernel: Panfrost (Mali-G52), MT7921S Bluetooth
+  (`btmtksdio`), SBS battery, cros-ec charger/Type-C, LVTS thermal, SCP, video
+  codecs, MT8186 audio (blocked by policy).
+
+This shows driver presence only; it does not show the hardware works.
+
+## Build
+
+```
 docker compose build dev
 docker compose run --rm -T dev make installer-build OUTPUT=build/images/tillyos-installer
 ```
 
-`tools/installer-media.py` reuses the image manager's pinned acquisition. It
-preserves Debian's kernel, matching udebs/modules, all FIT device trees and
-configurations, appends an initramfs overlay with standard cpio, recalculates FIT
-hashes and signs with the same public ChromeOS developer keys. Those keys are
-public boot compatibility keys, not an authenticity guarantee for TillyOS.
-The raw disk uses GPT with a 256 MiB ChromeOS kernel partition (priority 1,
-tries 1, successful 1) and preserves Debian's data partition payload. No UEFI
-or GRUB boot path is added. It produces a 1,342,177,280-byte raw image named
-`tillyos-magneton-debian13-installer-arm64.img`, its `.zst`, SHA256SUMS and reports.
-An existing output directory is rejected. Failed validation does not publish an
-output directory; pinned downloads are cached under ignored build/images.
+[tools/installer-media.py](../tools/installer-media.py) acquires the pinned
+Debian image (see [input evidence](#input-evidence)), keeps Debian's kernel,
+udebs and every FIT device tree/configuration unchanged, appends the overlay to
+the initrd with standard `cpio`, recomputes FIT hashes and signs with the same
+public developer keys. Outputs: `tillyos-magneton-debian13-installer-arm64.img`,
+`.img.zst`, `SHA256SUMS` and `reports/` (source identity, input pins, initrd file
+list, d-i udeb status, host tool versions, FIT description, kernel verification,
+validation JSON). Every build passes
+[tools/validate-installer.py](../tools/validate-installer.py) before it is
+published. Native ARM64 CI builds and tests the same way; see
+[DEVELOPMENT.md](DEVELOPMENT.md).
 
-The overlay adds Debian firmware-mediatek 20250410-2 with a SHA256 pin and
-copyright notice, makes it available before networking, and requests its standard
-package in the target. Audio retains the existing snd_sof_mt8186 restriction via
-installer kernel parameters and modprobe configuration, copied to the target
-before its kernel is installed. Because standard Debian UCM replaces the legacy
-disabled UCM tree, the new path also blocks the modular `snd` core, disabling
-all audio until safe physical validation. It does not alter PAM or PipeWire.
-The validator rejects an installer with either protected driver built in.
-No speaker test is authorised by this change.
+## Installation-medium protection
 
-Standard d-i reads `/preseed.cfg`. Only the firmware component, ChromeOS udebs,
-GPT preference and an offered `tillyos` recipe are supplied. No disk, account,
-password, desktop, destructive confirmation or automatic-install mode is selected.
-The recipe offers two 512 MB ChromeOS kernel partitions and an ext4 root. Debian
-partman-cros supplies their partition method; depthcharge-tools-installer and
-depthcharge-tools own target boot packing and updates. No legacy flashing hook
-or preconfigured rootfs is copied. Other recipes do not necessarily create
-ChromeOS partitions; successful bootloader installation remains mandatory.
+[01tillyos-media.sh](../systems/chromebook_corsola/installer/overlay/usr/lib/partman/init.d/01tillyos-media.sh)
+runs before partman scans disks. It finds the partition whose PARTUUID equals the
+firmware's `kern_guid` (lower-cased for blkid), requires exactly one match and
+sets that disk and its partitions read-only. If the medium cannot be uniquely
+identified, partitioning is refused (partman-base 237 aborts on a failing init hook).
+[31tillyos-media-hide.sh](../systems/chromebook_corsola/installer/overlay/usr/lib/partman/init.d/31tillyos-media-hide.sh)
+runs after Debian's `30parted` and uses partman's own `CLOSE` to drop the medium
+from partman's device list, because libparted still lists read-only disks and
+`partman-cros` would otherwise try to change its flags. Kernel read-only
+protection stays as a second safeguard.
 
-A partman initialization hook identifies the firmware's `kern_guid` PARTUUID,
-requires one matching partition, resolves its parent through sysfs and sets the
-medium and its partitions read-only. Missing/ambiguous identity or a failed
-protection command aborts partman initialization (the partman-base 237 caller
-was inspected). UUIDs are normalized for blkid's case-sensitive token lookup.
-A second hook runs after Debian's 30parted, uses its existing CLOSE protocol to
-discard the protected medium's in-memory object without committing it, and removes
-only that medium's partman state directory. This prevents partman-cros from
-changing its flags: libparted still lists BLKROSET-protected disks in this kernel.
-The kernel read-only protection remains in place as a second safeguard.
-Rebooting clears this kernel read-only state. Do not override it
-to install onto the medium currently running d-i.
+## Kernel updates and rollback
 
-The independent validator checks primary/backup GPT CRCs and partition bounds,
-kernel attributes/signature, three Magneton DTBs, every FIT payload hash,
-module vermagic, driver-declared MT7921 firmware and exact overlay content/modes.
-It records d-i's installed udeb status separately from target packages, which
-cannot be known before a network installation. Source identity and dirty status,
-input pins and overlay hashes are recorded. Generic QEMU smoke tests boot the
-extracted kernel/initramfs without disks or networking; this bypasses Depthcharge.
+The installed system uses Debian's `depthcharge-tools` 0.6.2-2 (source reviewed):
 
-The manual `TillyOS Debian Installer candidate` Actions workflow uses the free
-standard ubuntu-24.04-arm runner, caches tools and verified inputs, and uploads
-compressed media, hashes and reports for seven days. It uses the same adapter
-and safe gate, with no privileged container. A workflow definition is not a
-successful run; obtain the actual run URL and result from HANDOFF.md.
-While historical `main` remains the default branch, activate this branch-only
-workflow with an explicit `.github/installer-build-request` commit, matching the
-existing legacy workflow's request-file convention. Do not change `main` to make
-workflow_dispatch available.
+- `/etc/kernel/postinst.d/zz-depthcharge-tools` and
+  `/etc/initramfs/post-update.d/depthcharge-tools` run `depthchargectl write` on
+  every kernel or initramfs update.
+- `write` never targets the currently booted slot (found by `kern_guid`). It
+  writes the other slot and marks it highest priority, `tries=1`, `successful=0`.
+- `depthcharge-tools.service` runs `depthchargectl bless` after a completed boot
+  and marks the booted slot `successful=1`.
+- If a new kernel fails to boot, Depthcharge uses up its single try and falls
+  back to the previous slot, which is still marked successful.
 
-For a completed installer run, the existing Windows range downloader accepts an
-explicit artifact name and validates both GitHub's full ZIP SHA256 and the
-compressed-image checksum (default discovery still selects legacy candidates):
+Initially only one slot is populated; the first kernel update fills the second.
+`tests/installer-update.sh` checks the write/priority half in emulation. The
+firmware fallback itself can only be tested on the device.
 
-```text
-powershell -NoProfile -File tools/download-candidate.ps1 -RunId 46759969498 -ArtifactName tillyos-magneton-debian13-installer-arm64 -Destination build/images/installer-github-46759969498
-python tools/images.py decompress build/images/installer-github-46759969498
-```
+## Write the image (Windows, Rufus)
 
-The second command verifies the raw SHA256 after decompression. Download helpers
-do not establish installation readiness; consult the run's actual test record.
-Firmware binaries retain Debian's package-specific redistribution terms and
-notices; the project's GPL does not relicense them. MediaTek notices and the
-unchanged Debian firmware package accompany the overlay; no firmware is modified.
+1. Download the CI artifact (or build locally) and verify it:
+   `python tools/images.py download --run-id <run-id>`, then
+   `python tools/images.py decompress build/images/github-<run-id>`.
+   Decompression checks the raw SHA256 in `SHA256SUMS`.
+2. In Rufus, select the external USB SSD/stick/microSD **by its exact model and
+   size**, choose the raw `tillyos-magneton-debian13-installer-arm64.img`, and
+   accept "DD image" mode if asked. This erases that external device only.
+3. On the Chromebook (developer mode, USB boot already enabled for your earlier
+   Debian image), connect the drive and press **Ctrl+U** at the developer screen.
 
-For a future approved external boot test: verify SHA256SUMS, decompress `.zst`
-with `python tools/images.py decompress <artifact-directory>`, then select the
-raw `.img` in Rufus and verify the exact removable target before writing. Use the
-existing external Depthcharge boot route and keep known-good recovery media.
-First record whether the local display reaches language selection and whether
-keyboard/touchpad, USB, microSD, eMMC enumeration and Wi-Fi work. Keep audio off.
-Cancel before committing partition changes; do not erase the working internal
-installation. A separate approved disposable-target installation must verify all
-personal prompts, both boot slots, root/fstab identities, firmware, cold boot,
-an actual kernel upgrade, failed-upgrade rollback and external rescue. Until
-those gates pass, this candidate is experimental and installation readiness is
-incomplete. Graphical d-i and GNOME hardware performance remain untested.
+## Physical test plan
 
-## Reuse decision
+Do these in order and record each result (Pass/Fail/Partial, with photos or log
+excerpts) in [HARDWARE.md](../HARDWARE.md) with the image SHA256. Stop at the
+first failure and report it.
 
-Debian 13 already publishes complete
-[Depthcharge netboot disk images](https://deb.debian.org/debian/dists/trixie/main/installer-arm64/20250803+deb13u8/images/netboot/depthcharge/),
-including a separate
-[graphical variant](https://deb.debian.org/debian/dists/trixie/main/installer-arm64/20250803+deb13u8/images/netboot/gtk/depthcharge/).
-The official arm64 installer includes Magneton device trees. Start with these
-existing artifacts instead of rebuilding the installer or writing a frontend.
-Generic in the filename describes Debian's multi-board FIT; it is not a promise
-that every ARM64 machine boots it. Downstream supports only Magneton.
+**A. Boot and environment (non-destructive; back out before writing)**
 
-Debian's [partman-cros](https://packages.debian.org/trixie/partman-cros)
-(version 13) supplies the ChromeOS kernel partition method.
-[depthcharge-tools-installer](https://packages.debian.org/trixie/debian-installer/depthcharge-tools-installer)
-(version 12) installs Debian's boot tools into the target, checks an eligible
-partition, rebuilds initramfs, builds the boot image and writes it. Its
-isinstallable hook checks cros_secure or an explicit board preseed. The downloaded
-source was read, not run against a system. These are installer udebs, not packages
-to install on the owner's working desktop.
+1. Ctrl+U boots the external drive and d-i's "Select a language" screen appears
+   on the internal display.
+2. The built-in keyboard works in the menus.
+3. Language, location and keyboard steps complete.
+4. Wi-Fi: your network appears, WPA connection succeeds, the mirror check passes.
+5. Continue to "Partition disks" and choose manual partitioning. Confirm the
+   external installation drive is **not** listed and the eMMC is. **Do not
+   write anything.** Press Go Back, switch to a shell with Alt+F2, and run
+   `cat /run/tillyos-install-medium; lsblk -o NAME,SIZE,RO,TYPE,TRAN`.
+   Expect the installation drive with RO=1 and `mmcblk0` with RO=0. Power off.
 
-[depthcharge-tools](https://packages.debian.org/trixie/depthcharge-tools)
-0.6.2-2 provides installed-system kernel/initramfs update hooks. The exact 0.6.2-2 package's boards.ini contains a Magneton section beneath
-Corsola/Steelix, with a Magneton HWID match and a 512 MiB inherited image limit.
-That is not proof of detection on the owner's device, nor the capacity of its
-actual kernel partitions. Its slot selection and behaviour on Magneton need
-inspection
-and disposable-disk testing. Do not install it alongside Velvet's flashing hooks
-without establishing which implementation owns kernel updates.
+**B. Install to a spare external disk (erases only that spare disk)**
 
-Standard d-i owns locale, keyboard, networking, hostname, personal account,
-password, time zone, storage selection and tasksel desktop selection. The prototype
-has no account preseed, automatic partitioning or late-command custom installer.
-No credentials are added by our acquisition tool. No d-i installation has been
-completed here, so these prompts remain end-to-end acceptance tests.
+6. Attach a *second* external USB disk. Run the full install with your own
+   hostname, user, password and time zone. Choose guided partitioning on the
+   spare disk with the recipe **"tillyos"** (two ChromeOS kernel partitions and
+   an ext4 root). In tasksel, choose a desktop (GNOME first; XFCE as alternative).
+7. The install finishes without a bootloader (`depthcharge-tools-installer`) error.
+8. Remove the installer drive. Ctrl+U boots the spare disk; you can log in with
+   the account you created; NetworkManager connects over IPv4 and IPv6.
+9. A cold boot (full power off) and a reboot both work.
+10. Record: `uname -r`, `tr -d '\0' </proc/device-tree/model`,
+    `sudo depthchargectl list`, `ls /dev/dri`, `glxinfo -B` (package `mesa-utils`),
+    touchpad, brightness keys, battery (`upower -d`), Bluetooth and
+    suspend/resume. No audio devices are expected.
 
-Other Chromebook work reviewed: [Cadmium](https://github.com/Maccraft123/Cadmium)
-is an existing Linux installer project for ARM laptops. Its separate baseboard,
-kernel, loader and flavour trees are references, not code adopted into this
-prototype; Magneton compatibility was not established. Debian's own boot udebs
-and complete images provide the more direct starting point for our standard
-Debian objective. No third-party code or new licence dependency was copied.
+**C. Kernel update and fallback (spare disk)**
 
-[Debian live-build](https://live-team.pages.debian.net/live-manual/html/live-manual.en.html)
-would be useful if an offline live desktop becomes necessary, but adds
-a live filesystem and another package selection to maintain. It is not required
-for the existing netboot artifact. Calamares remains an alternative only if d-i
-proves unsuitable: no evidence currently justifies a second installer frontend.
-The existing Velvet pipeline supplies the known working kernel/recovery baseline;
-retain it until Debian's kernel and boot lifecycle pass physical testing.
+11. `sudo apt update && sudo apt full-upgrade`; if no kernel update is pending,
+    run `sudo update-initramfs -u`. `sudo depthchargectl list` should show the
+    other slot with the highest priority, `tries=1`, `successful=0`.
+12. Reboot, log in, and check `sudo depthchargectl list`: that slot is now
+    `successful=1`.
+13. Fallback: ask for exact commands for your partition numbers before
+    deliberately breaking the non-booted slot to confirm firmware fallback.
 
-## Acquire without touching a device
+**D. Internal eMMC.** Only after A–C pass, with a verified backup and recovery
+media, and an explicit decision to replace the current internal installation.
 
-From the checkout, on Windows or Linux with Python 3.11 or newer:
+## Known limitations
 
-```text
-python tools/images.py installer
-```
+- Text installer only. Debian publishes a GTK depthcharge variant; it has not
+  been evaluated.
+- Netboot: no offline installation. If Debian moves trixie to a new kernel ABI,
+  this pinned installer may no longer find matching module udebs on the mirror;
+  the pin must then be updated and re-tested.
+- Uses Debian's 6.12 kernel, not the Velvet 6.18 kernel of the previous image.
+  Magneton behaviour (display, suspend, power, GPU) may differ and is untested.
+- Audio is disabled in the installer and the target by policy.
+- ChromeOS developer-key signing provides boot compatibility, not authenticity.
+- Only the `tillyos` recipe (or manual partitioning that includes ChromeOS
+  kernel partitions) produces a bootable target.
 
-Equivalent Make target: `make installer-download`. This downloads Debian's
-unmodified text netboot image to the ignored directory
-`build/images/debian-installer-20250803+deb13u8/`, checks pinned upstream metadata
-and compressed SHA256, decompresses it and checks pinned raw SHA256 and size.
-It writes source and checksum manifests. Existing matching files are reused;
-mismatched existing files are preserved and rejected. Network/corrupt downloads
-cannot publish a completed candidate directory. No root, disks, loop devices or
-Docker are needed for acquisition. The file catalogue remains `python tools/images.py list`.
-Use `python tools/images.py validate <directory>` for checksum verification;
-`--full` is the legacy rootfs-image validator and does not validate d-i media.
+## Reuse decision and sources
 
-Pins live in [installer.lock.json](../systems/chromebook_corsola/installer.lock.json).
-Update them only after authenticating Debian release metadata and inspecting the
-replacement. Debian may remove old installer versions from its live mirror; a
-missing pin must fail, not silently fall back to current.
+- [Debian d-i depthcharge netboot images](https://deb.debian.org/debian/dists/trixie/main/installer-arm64/20250803+deb13u8/images/netboot/depthcharge/)
+  are used rather than rebuilding d-i or writing a frontend.
+- [partman-cros](https://packages.debian.org/trixie/partman-cros) 13,
+  [depthcharge-tools-installer](https://packages.debian.org/trixie/debian-installer/depthcharge-tools-installer) 12 and
+  [depthcharge-tools](https://packages.debian.org/trixie/depthcharge-tools) 0.6.2-2
+  (its `boards.ini` contains a Magneton entry under Corsola/Steelix).
+- Considered and not adopted: Cadmium (separate kernel/loader trees, no Magneton
+  evidence), live-build (adds a live root to maintain; not needed for netboot),
+  Calamares (no evidence that d-i is unsuitable).
+- No third-party code was copied. Firmware keeps Debian's redistribution terms;
+  the project GPL does not relicense it.
 
-## Evidence from this prototype
+## Input evidence
 
-- Debian installer source identity: 20250803+deb13u8; included kernel
-  6.12.117+deb13-arm64 (udeb source version 6.12.117-1).
-- Debian trixie InRelease signature verified with gpgv and the Debian archive
-  keyring in an ephemeral Debian container. Good signatures included Debian 13
-  archive fingerprint B8E5F13176D2A7A75220028078DBA3BC47EF2265 and stable-release
-  fingerprint 41587F7DB8C774BCCF131416762F67A0B2C39DE4. Its SHA256 section binds
-  the versioned images/SHA256SUMS; that file binds the compressed disk image.
-- Upstream SHA256SUMS SHA256:
-  `5bef083e20b874b76404aa67a5dcfd21b601de1d9c40cbeb65463cd869f9ff4b`.
-- Compressed image SHA256:
-  `5b2097555cbbcdc054a34c01735cb4c399b2b0b812e0e8070a369c103ac43481`.
-- Raw image: 999,997,440 bytes; SHA256:
-  `16339082d1332a7156dd0100fa27a7b588f29e9df87c911a86cba63442f496cb`.
-- Read-only fdisk inspection: GPT; kernel partition sectors 2048?172887,
-  data partition 172888?1951743. This installer-media layout is separate from
-  the installed system's existing four-partition layout.
-- Extracted the kernel partition as a regular file; existing
-  `tools/inspect-kernel.sh` passed: developer-key signature, ARM64 FIT and all
-  three embedded Magneton DTB variants. Embedded command line:
-  `kern_guid=%U --- quiet` (no IPv6-disable parameter).
-- Extracted the kernel and ramdisk using dumpimage, then booted them with the
-  existing magneton-vm:trixie tools container under QEMU virt/cortex-a72,
-  TCG, two CPUs, 1536 MiB, serial console, **no disks and no network**.
-  The console displayed Debian installer main menu and Choose language.
-  The command used timeout 60 and terminated with status 124 as intended;
-  menu observation is the evidence, not a claimed completed installation.
-- Windows/Docker Desktop amd64 host. Local inspection files and console log:
-  ignored `build/installer-research/`. This is an emulated generic ARM64 userspace
-  smoke test, not Depthcharge firmware emulation or physical hardware evidence.
-
-## Gates before activation
-
-1. Inspect Debian's exact versioned board configuration and firmware/kernel
-   support against the actual Magneton SKU. DTB presence alone proves neither
-   display/keyboard nor eMMC/Wi-Fi functionality.
-2. Establish installer **and target** audio safety. The unmodified Debian image
-   has not been shown to preserve our UCM restrictions. Do not assume a text
-   installer cannot load audio. The TillyOS overlay now carries the existing
-   driver restriction and target copy hook; verify those in the actual installed
-   target and retain the physical speaker-test gate without bypassing protection.
-3. Inspect/load the official partition and boot udebs, including guided recipe,
-   kernel-slot sizing/attributes and eligible-target detection. Test full installs
-   and failure paths on disposable virtual disks; confirm personal account,
-   GNOME/XFCE tasks, standard PAM/keyring/Polkit/networking and unique root identity.
-4. Test update hooks, failed updates and recovery. Retain known-good external
-   recovery; do not run a generic installer bootloader hook on physical storage.
-5. Only then request physical external-media boot testing with verified device,
-   media and recovery. Internal installation requires exact-target erasure
-   approval. Retain IHAVEABACKUP on the legacy custom installation path.
-
-No legacy default credentials, APT overrides or custom desktop layers are copied
-into this official image. Those remain in the separate legacy builder until its
-replacement is validated; removing them from already installed systems requires
-root-cause diagnostics and a separate tested change, not a reinstall.
-
-## Repeating the diskless emulation smoke
-
-After extracting the verified image's kernel partition to a regular file, use
-`vbutil_kernel --get-vmlinuz` and `dumpimage` to obtain its kernel-1 and ramdisk-1
-payloads. The actual QEMU command used in the existing VM tools container was:
-
-```text
-docker compose run -T --rm vm timeout 60 qemu-system-aarch64 -machine virt -cpu cortex-a72 -accel tcg,thread=multi -smp 2 -m 1536 -nographic -no-reboot -kernel /workspace/build/installer-research/linux -initrd /workspace/build/installer-research/initrd.gz -append "console=ttyAMA0 priority=low" -nic none
-```
-
-Capture stdout/stderr and verify the main-menu text before accepting the smoke.
-The timeout exit alone is not a pass. This bypasses the Chromebook firmware and
-uses QEMU's generated virt device tree, so neither the embedded Magneton device
-trees nor hardware boot are exercised by this command.
+- Debian trixie InRelease verified with gpgv and the Debian archive keyring
+  (archive key B8E5F13176D2A7A75220028078DBA3BC47EF2265, stable-release key
+  41587F7DB8C774BCCF131416762F67A0B2C39DE4). It binds the versioned
+  images/SHA256SUMS (SHA256
+  `5bef083e20b874b76404aa67a5dcfd21b601de1d9c40cbeb65463cd869f9ff4b`), which
+  binds the compressed image.
+- Compressed image SHA256 `5b2097555cbbcdc054a34c01735cb4c399b2b0b812e0e8070a369c103ac43481`;
+  raw 999,997,440 bytes, SHA256 `16339082d1332a7156dd0100fa27a7b588f29e9df87c911a86cba63442f496cb`.
+- Embedded command line `kern_guid=%U --- quiet` (IPv6 is not disabled).
+- Pins live in [installer.lock.json](../systems/chromebook_corsola/installer.lock.json).
+  Update them only after authenticating Debian release metadata. A pin missing
+  from the mirror fails; there is no fallback to "current".

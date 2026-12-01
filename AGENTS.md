@@ -4,7 +4,7 @@ TillyOS is the project name. Applies to Codex, Claude Code, Copilot and other co
 
 ## Project and navigation
 
-TillyOS provides standard Debian installation and Magneton hardware integration. It is derived from [Velvet OS](https://github.com/velvet-os/imagebuilder), targeting native Debian 13 ARM64 on Lenovo IdeaPad Slim 3 Chromebook 14M868 (Magneton, MT8186/Corsola), using the original Depthcharge firmware. Confirm the actual board before assuming device-specific properties. Only Lenovo IdeaPad Slim 3 Chromebook 14M868 (82XJ), Magneton, is supported downstream. Do not reintroduce archived/tiny or unrelated hardware targets after their removal; trace shared dependencies before further cleanup.
+TillyOS provides standard Debian installation and Magneton hardware integration. It originated as a fork of the Velvet OS imagebuilder (see LICENSE.md for attribution) and is now independent, targeting native Debian 13 ARM64 on Lenovo IdeaPad Slim 3 Chromebook 14M868 (Magneton, MT8186/Corsola), using the original Depthcharge firmware. Confirm the actual board before assuming device-specific properties. Only Lenovo IdeaPad Slim 3 Chromebook 14M868 (82XJ), Magneton, is supported downstream. Do not reintroduce unrelated hardware targets, the removed Velvet-based preconfigured image builder or Velvet kernels/tools/repositories.
 
 Read only the documentation relevant to the task, plus these rules:
 
@@ -12,9 +12,9 @@ Read only the documentation relevant to the task, plus these rules:
 - [Roadmap](ROADMAP.md): priorities and acceptance criteria.
 - [Testing](TESTING.md) and [Handoff](HANDOFF.md): required checks and durable findings.
 - [Hardware matrix](HARDWARE.md): diagnostics and physical test evidence.
-- [Installation planning](docs/MAGNETON-INSTALL.md): recovery, boot and internal storage prerequisites.
-- `scripts/`: shared imagebuilder stages; `systems/chromebook_corsola/`: board-family configuration. Inspect the argument validation, callers and actual source before proposing commands.
-- [Upstream documentation](https://velvet-os.github.io/) and relevant upstream kernel/Mesa/Debian sources.
+- [Debian Installer integration](docs/DEBIAN-INSTALLER.md): media construction, overlay, validation and physical test plan.
+- `systems/chromebook_corsola/`: installer pins and d-i overlay; `tools/`, `tests/`: construction, validation and emulated tests. Inspect callers and actual source before proposing commands.
+- Relevant upstream Debian, Debian Installer, Linux kernel and Mesa sources.
 
 ## Product direction
 
@@ -39,7 +39,8 @@ kernel updates, recovery and diagnostics. Reuse Debian or maintained external
 components before adapting existing code, and justify any new implementation.
 Keep working Docker/VM, native ARM64 Actions, checksums and manifests. Exclude
 images from Git. Preserve the owner's existing internal installation and recovery
-baseline; test individual hardware changes without requiring reinstallation.
+baseline (the owner's installed system is not managed by this repository); test
+individual hardware changes without requiring reinstallation.
 Do not add unnecessary prompts to Debian Installer itself; its standard storage
 selection and confirmation remain mandatory.
 
@@ -48,7 +49,7 @@ selection and confirmation remain mandatory.
 - Inspect the implementation, tests, current diff and worktree before editing. Check relevant open upstream and downstream issues/PRs for existing fixes or duplicate work; disclose if this check was unavailable.
 - Make the requested change and its necessary tests/docs. Report unrelated defects separately; no opportunistic rewrites, renames, mass formatting or dependency upgrades.
 - Search for existing helpers and fixes first. Keep one authoritative implementation of each operation, configuration policy and validation rule. Extend existing platform hooks rather than duplicating the shared build pipeline.
-- Prefer Debian packages, upstream kernel/Mesa support and narrow board-specific overrides to custom patches. Keep downstream implementation specific to Magneton; Velvet OS is a technical reference, not an architectural constraint. Pin source revisions and record provenance and checksums where available; verify licence compatibility and retain notices.
+- Prefer Debian packages, upstream kernel/Mesa support and narrow board-specific overrides to custom patches. Keep implementation specific to Magneton. Pin source revisions and record provenance and checksums where available; verify licence compatibility and retain notices.
 - Fix root causes rather than hiding errors with retries, ignored exit statuses, arbitrary sleeps or unsupported fallbacks. Preserve useful diagnostics and do not invent hardware identifiers, build options or feature support.
 - Keep one logical change per PR. Around 400 changed lines (excluding generated output and fixtures) is a review signal, not a hard limit. Explain larger reviewable stages first: preparation, implementation and tests, then activation. Keep intermediate commits coherent.
 - Follow existing shell style; quote expansions and check error handling and cleanup where touched. Avoid repository-wide formatting or lint suppression. Change the source or generator rather than hand-editing generated output.
@@ -75,7 +76,7 @@ Run `make test` from the repository root for the safe local gate (also used by C
 ## Device and build safety (non-negotiable)
 
 - Preserve Depthcharge verified-boot-compatible kernel packaging, DTBs, GPT kernel priorities, root identification and a known-good boot path. Do not assume GRUB or generic UEFI. Review kernel update compatibility and provide rollback.
-- Inspect scripts and callers before running them. Existing build scripts use fixed paths and /dev/loop0. Use a disposable build VM with no physical disks exposed; verify the loop device is unused and check cleanup before execution. Never run privileged image-building scripts against a normal development host.
+- Inspect scripts and callers before running them. Installer construction is unprivileged and uses regular files only; emulated installation tests use newly created regular-file disks in the `vm` container. Never expose physical disks or loop devices to tests, and never run privileged image-building code on a normal development host.
 - Never execute firmware writes, developer-mode changes, partitioning, formatting, dd, internal installation or other destructive host/device operations on real hardware without explicit approval for that exact operation and a verified target. Read-only diagnostics are distinct from writes. Verify board, root device, recovery and backups before proposing destructive steps.
 - Keep audio disabled by default until the upstream warning about abnormal speaker noises has been resolved and safe physical tests confirm the fix. Do not bypass speaker protection or thermal limits.
 - Do not silently enable experimental Vulkan, unstable kernels or power-management tweaks. Measure before and after each change.

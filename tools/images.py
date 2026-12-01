@@ -9,9 +9,6 @@ from pathlib import Path
 import subprocess
 import shutil
 import sys
-import tarfile
-import time
-from datetime import datetime, timezone
 
 ROOT = Path(__file__).resolve().parent.parent
 OUTPUT = ROOT / 'build' / 'images'
@@ -19,19 +16,6 @@ OUTPUT = ROOT / 'build' / 'images'
 
 def run(*args, **kwargs):
     return subprocess.run(args, cwd=ROOT, check=True, **kwargs)
-
-
-def run_logged(log, *args):
-    with log.open('w', encoding='utf-8') as output:
-        process = subprocess.Popen(args, cwd=ROOT, stdout=subprocess.PIPE,
-                                   stderr=subprocess.STDOUT, text=True, errors='replace')
-        for line in process.stdout:
-            print(line, end='', flush=True)
-            output.write(line)
-            output.flush()
-        status = process.wait()
-        if status:
-            raise RuntimeError(f'Local build failed ({status}); diagnostics retained at {log}')
 
 
 def digest(path):
@@ -91,68 +75,6 @@ def decompress(directory):
     return target
 
 
-def build():
-    OUTPUT.mkdir(parents=True, exist_ok=True)
-    branch = run('git', 'branch', '--show-current', capture_output=True, text=True).stdout.strip()
-    if branch != 'magneton-testing':
-        raise ValueError('Switch to magneton-testing before building')
-    # A Git bundle preserves executable bits/symlinks from a Windows checkout.
-    if run('git', 'status', '--porcelain', capture_output=True, text=True).stdout.strip():
-        raise ValueError('Commit source first: local builds require a clean source identity')
-    run('git', 'bundle', 'create', 'build/source.bundle', 'magneton-testing')
-    run('docker', 'compose', 'build', 'vm')
-    run('docker', 'compose', 'up', '-d', 'vm')
-    deadline = time.monotonic() + 1800
-    while True:
-        status = subprocess.run(['docker', 'compose', 'exec', '-T', 'vm', 'bash',
-                                 'tools/local-vm.sh', 'ready'], cwd=ROOT,
-                                stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-        if status.returncode == 0:
-            print(status.stdout.decode(), flush=True)
-            break
-        running = run('docker', 'compose', 'ps', '--status', 'running', '--quiet',
-                      'vm', capture_output=True, text=True).stdout.strip()
-        if not running:
-            run('docker', 'compose', 'logs', '--tail', '80', 'vm')
-            raise RuntimeError('ARM64 VM exited before readiness; inspect the logs above')
-        if time.monotonic() >= deadline:
-            run('docker', 'compose', 'logs', '--tail', '80', 'vm')
-            raise TimeoutError('ARM64 guest readiness failed; inspect docker compose logs vm')
-        print('Waiting for ARM64 guest boot/cloud-init (30 minute deadline)...', flush=True)
-        time.sleep(10)
-    identity = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')
-    logs = ROOT / 'build' / 'logs'
-    logs.mkdir(parents=True, exist_ok=True)
-    run_logged(logs / ('local-' + identity + '.log'), 'docker', 'compose', 'exec',
-               '-T', 'vm', 'bash', 'tools/local-vm.sh', 'build')
-    export_completed(identity)
-
-
-def export_completed(identity=None):
-    """Allow an interrupted host export to resume without rebuilding the guest."""
-    identity = identity or datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')
-    OUTPUT.mkdir(parents=True, exist_ok=True)
-    pending = OUTPUT / ('local-' + identity + '.pending')
-    pending.mkdir()
-    archive = pending / 'export.tar.partial'
-    with archive.open('wb') as stream:
-        run('docker', 'compose', 'exec', '-T', 'vm', 'bash', 'tools/local-vm.sh',
-            'export', stdout=stream)
-    with tarfile.open(archive) as source:
-        source.extractall(pending, filter='data')
-    archive.unlink()
-    sums = validate(pending)
-    raw = [name for name in sums if name.endswith('.img')]
-    if len(raw) != 1 or raw[0] + '.zst' not in sums:
-        raise ValueError('Completed build needs checksums for both raw and compressed images')
-    required = {raw[0], raw[0] + '.zst', 'build-report.txt', 'packages.tsv',
-                'host-packages.tsv', 'kernel-verification.txt', 'installer-validation.txt'}
-    if any(not (pending / name).is_file() for name in required):
-        raise ValueError('Completed build export is missing images or validation/provenance reports')
-    pending.rename(OUTPUT / ('local-' + identity))
-    print(f'Completed: {OUTPUT / ("local-" + identity)}', flush=True)
-
-
 def installer():
     """Acquire Debian's unmodified Depthcharge installer; never write a device."""
     lock = json.loads((ROOT / 'systems/chromebook_corsola/installer.lock.json').read_text())
@@ -196,16 +118,11 @@ def installer():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=['build', 'export', 'download', 'installer', 'validate', 'decompress', 'list', 'clean'])
+    parser.add_argument('action', choices=['download', 'installer', 'validate', 'decompress', 'list'])
     parser.add_argument('path', nargs='?', type=Path)
     parser.add_argument('--run-id', type=int)
-    parser.add_argument('--full', action='store_true', help='Repeat read-only structural checks in the provisioned local ARM64 VM')
     args = parser.parse_args()
-    if args.action == 'build':
-        build()
-    elif args.action == 'export':
-        export_completed()
-    elif args.action == 'installer':
+    if args.action == 'installer':
         print(installer())
         print('Research candidate only: see docs/DEBIAN-INSTALLER.md before any hardware test.')
     elif args.action == 'download':
@@ -222,14 +139,6 @@ def main():
         directory = args.path.resolve()
         if args.action == 'validate':
             validate(directory)
-            if args.full:
-                raw = decompress(directory)
-                relative = raw.relative_to(ROOT / 'build').as_posix()
-                run_logged(directory / 'local-validation.log', 'docker', 'compose', 'exec',
-                           '-T', 'vm', 'bash', 'tools/local-vm.sh', 'inspect',
-                           '/workspace/build/' + relative)
-            else:
-                print('Transport/content checksums passed; filesystem/installer evidence is in retained build reports.')
         else:
             decompress(directory)
     elif args.action == 'list':
@@ -243,9 +152,6 @@ def main():
             sums = path / 'SHA256SUMS'
             if sums.exists():
                 print(sums.read_text(), end='')
-    else:
-        # Existing VM cleanup checks locks/mounts and removes empty directories only.
-        run('docker', 'compose', 'exec', '-T', 'vm', 'bash', 'tools/local-vm.sh', 'clean')
 
 
 if __name__ == '__main__':

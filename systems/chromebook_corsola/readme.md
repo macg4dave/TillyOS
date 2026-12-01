@@ -1,25 +1,20 @@
-# Magneton / Corsola boot integration
+# Magneton Debian Installer integration
 
-Downstream supports only Lenovo IdeaPad Slim 3 Chromebook 14M868 (82XJ),
-Magneton, MediaTek MT8186 / Corsola, using original Depthcharge firmware.
-The directory name is retained for compatibility with the existing image and
-recovery tooling; it does not imply support for other Corsola devices.
+TillyOS supports only the Lenovo IdeaPad Slim 3 Chromebook 14M868 (82XJ),
+board Magneton, MediaTek MT8186 / Corsola, with its original Depthcharge
+firmware. The directory name is kept for continuity; it does not imply support
+for other Corsola devices.
 
-The owner reports successful boot of the legacy image from external USB SSD and
-internal eMMC. See [hardware evidence](../../HARDWARE.md) for the precise limits.
-The new [official Debian Installer prototype](../../docs/DEBIAN-INSTALLER.md)
-has passed artifact inspection and generic emulated menu startup only.
+- `installer.lock.json`: pinned official Debian d-i depthcharge image.
+- `installer/firmware.lock.json`: pinned Debian `firmware-mediatek` package.
+- `installer/overlay/`: files appended to the d-i initrd: `preseed.cfg` (loads
+  `partman-cros` and `depthcharge-tools-installer`, enables non-free-firmware,
+  offers the `tillyos` recipe; no personal or disk answers), the audio
+  restriction, two installation-medium protection hooks and the hook that copies
+  the audio restriction and firmware package into the target.
 
-Keep speakers disabled: inherited upstream reports describe abnormal noises.
-Both inherited codec configurations remain disabled by the platform policy.
-No instructions here authorise enabling audio or bypassing speaker protection.
+Keep speakers disabled: abnormal speaker noise has been reported on this
+platform. Nothing here authorises enabling audio or bypassing speaker protection.
 
-Kernel and legacy boot-tool sources are pinned in kernel.lock and packages.lock;
-installer.lock.json pins Debian's unmodified installer research candidate.
-Preserve DTBs, signed kernel packaging, root identification and a known-good
-recovery route while evaluating Debian's packaged replacements.
-
-Historical upstream family support and reports remain in
-[Velvet OS](https://github.com/velvet-os/imagebuilder/tree/main/systems/chromebook_corsola),
-including [Magneton issue 228](https://github.com/velvet-os/imagebuilder/issues/228).
-Their reports are distinct from locally verified downstream functionality.
+See [the installer documentation](../../docs/DEBIAN-INSTALLER.md) and
+[hardware status](../../HARDWARE.md).

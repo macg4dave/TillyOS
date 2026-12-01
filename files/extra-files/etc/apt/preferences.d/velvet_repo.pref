@@ -1,4 +1,0 @@
-# do not allow packages from the velvet repo to overwrite existing debian packages
-Package: *
-Pin: origin https://repo.velvet-os.org/repo
-Pin-Priority: 100

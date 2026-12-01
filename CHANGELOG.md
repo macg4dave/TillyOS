@@ -1,6 +1,9 @@
 # TillyOS changelog
 
 ## Unreleased
+- Make `main` the TillyOS development branch (merged from magneton-testing); stop tracking Velvet OS upstream.
+- Remove the Velvet-based preconfigured image builder, Velvet kernel/tools/APT repository pins, the legacy custom eMMC installer, local VM build and upstream-comparison tooling. The installer is now solely the official Debian Installer with a Magneton overlay; history remains in Git.
+- Retarget the Windows downloader to the installer artifact on `main`; rewrite installer, development and testing documentation with Rufus steps and a physical test plan.
 - Rename the project and GitHub repository to TillyOS; retain the upstream reference and attribution.
 - Remove unsupported release/architecture overlays, unused package helpers, unrelated display samples and obsolete boot paths; keep the working Magneton baseline and safety tooling.
 - Replace the multi-device issue template and obsolete upstream TODO lists with the Magneton-only project direction.

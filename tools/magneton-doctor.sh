@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Passive baseline only. No package installation, root access, network or device writes.
 set -euo pipefail
-# shellcheck source=scripts/board-functions.sh
-. "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../scripts/board-functions.sh"
+# shellcheck source=tools/board-functions.sh
+. "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/board-functions.sh"
 case "${1-}" in
     --help|-h) printf '%s\n' 'Usage: bash tools/magneton-doctor.sh' 'Read-only hardware summary. Review before sharing.'; exit 0 ;;
     '') ;;
@@ -10,7 +10,7 @@ case "${1-}" in
 esac
 if (( $# > 0 )); then exit 2; fi
 printf 'report_version=2\narchitecture=%s\nkernel=%s\n' "$(uname -m)" "$(uname -r)"
-for spec in mesa:libgl1-mesa-dri mediatek_firmware:firmware-mediatek velvet_tools:velvet-tools alsa_ucm:alsa-ucm-conf; do
+for spec in mesa:libgl1-mesa-dri mediatek_firmware:firmware-mediatek depthcharge_tools:depthcharge-tools alsa_ucm:alsa-ucm-conf; do
     name=${spec%%:*}
     package=${spec#*:}
     version=not-installed

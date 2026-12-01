@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
-for file in AGENTS.md ROADMAP.md HARDWARE.md HANDOFF.md TESTING.md CHANGELOG.md docs/MAGNETON-INSTALL.md docs/MAGNETON-BUILD-AUDIT.md docs/DEVELOPMENT.md docs/CANDIDATE-2026-12-01.md systems/chromebook_corsola/arch.txt systems/chromebook_corsola/gpt-partitions.txt systems/chromebook_corsola/partition-mapping.txt; do
+for file in AGENTS.md ROADMAP.md HARDWARE.md HANDOFF.md TESTING.md CHANGELOG.md docs/DEBIAN-INSTALLER.md docs/DEVELOPMENT.md systems/chromebook_corsola/installer.lock.json systems/chromebook_corsola/installer/firmware.lock.json systems/chromebook_corsola/installer/overlay/preseed.cfg; do
     test -s "$file" || { printf 'Missing: %s\n' "$file" >&2; exit 1; }
 done
 # Use a temporary list so find errors cannot be silently lost in process substitution.
 list=$(mktemp)
 trap 'rm -f -- "$list"' EXIT
-find scripts systems/chromebook_corsola tools tests -type f -name '*.sh' -print0 >"$list"
+find systems/chromebook_corsola tools tests -type f -name '*.sh' -print0 >"$list"
 count=0
 while IFS= read -r -d '' script; do
     bash -n "$script"
