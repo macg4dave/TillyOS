@@ -266,3 +266,43 @@ no applicable cleanup patch was found. The downstream issue tracker remains
 disabled. Deletion review is scoped to unused inputs/helpers; historical audit
 references describe their old source identity and are not instructions to use
 removed setup commands.
+
+### Cleanup verification outcome
+
+Implementation: e20157fbcde63e6e304a1633ad032b33999cf301; native activation/source:
+be7b5c2976405716e7dcc4a69703b0b0c56a64d2. Scope: 164 changed files,
+137 inserted / 3,555 deleted lines. Origin rename preserved the earlier candidate
+run 46697595596 and its source identity; the old candidate remains separate.
+
+[Safe CI 46751802172](https://github.com/macg4dave/TillyOS/actions/runs/46751802172)
+passed, including Windows artifact checks, focused static checks and amd64/native
+ARM64 development-container tests. Native ARM64
+[image attempt 46751802139](https://github.com/macg4dave/TillyOS/actions/runs/46751802139)
+passed architecture/virtual mount preflight, then FAILED in
+`tests/installer-disks.sh`: `Target is open by process 48: /dev/loop0`.
+No candidate image, image SHA256 or new package manifest was produced. This is
+not a completed Tier 2 check; do not reuse old image hashes as evidence for it.
+
+Independently reproduced in the existing full-system ARM64 QEMU VM, which exposes
+only its virtual 64 GiB guest disk and cloud-init seed, no physical disks:
+
+- Baseline 927dea2ae921bee32d16fa044cb609c830611140: test exit 1,
+  `Target is open by process 1453: /dev/loop0`.
+- Cleanup be7b5c2976405716e7dcc4a69703b0b0c56a64d2: test exit 1,
+  `Target is open by process 1475: /dev/loop0`.
+
+Exact guest command per checkout:
+`IMAGEBUILDER_ISOLATED_VM=1 IB_BASE=<private-test-directory> bash tests/installer-disks.sh`.
+Checkout and temporary data were isolated under
+`/compile/cleanup-verification.DA0O8d`; both logs remain there. Host driver:
+ignored `build/cleanup/reproduce-guard.sh`. Both tests stopped before GPT writes.
+No check was bypassed or counted as a pass. The identical open-device guard code
+was retained through cleanup; this is a reproduced pre-existing verification
+blocker requiring a separate diagnosed fix. Investigate the reported process and
+inherited lock descriptors before changing the guard; do not ignore external
+openers, weaken holder/mount assertions or retry blindly. Physical tests NOT RUN.
+
+Cleanup source is reviewed and Tier 1 passes. Image verification remains
+incomplete until that blocker is fixed and the full disposable-VM gate passes.
+AI assistance: Codex; exact runtime model unavailable; source/dependency review,
+cleanup, rename, test execution and evidence recording.

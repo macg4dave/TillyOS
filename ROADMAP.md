@@ -30,7 +30,9 @@ Exact historical build evidence remains in [HANDOFF.md](HANDOFF.md),
 - Project and repository are named TillyOS. Repository cleanup removes unrelated
   release/architecture layers, orphaned helpers and obsolete boot paths. The
   retained Debian 13 chroot command traces match the previous baseline; a full
-  rebuilt image and hardware validation are separate gates.
+  rebuilt image and hardware validation are separate gates. Safe CI passed;
+  the native image attempt stopped at an open-device guard failure reproduced
+  on both 927dea2 and the cleanup source. See HANDOFF.md; Tier 2 is incomplete.
 
 - Existing infrastructure and image remain the recovery/build baseline.
 - Debian supplies partman-cros and depthcharge-tools-installer; investigate their
