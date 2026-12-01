@@ -42,7 +42,7 @@ jobs:
           mkdir -p build
           # This privileged container is permitted ONLY in this fresh hosted VM.
           # No physical disks or personal shares are attached to this runner.
-          docker run --rm --privileged --user 0 \
+          docker run --rm --init --privileged --user 0 \
             -e IMAGEBUILDER_ISOLATED_VM=1 -e IB_BASE=/work \
             -v "$PWD:/workspace" -v "$PWD/build:/work" \
             magneton-dev:trixie make build

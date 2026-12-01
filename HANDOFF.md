@@ -36,6 +36,13 @@ Hardware report v2 adds allowlisted package versions/session without raw logs or
 identifiers. Current safe gate has 24 argument and 9 lifecycle/path cases, audio
 policy/corruption/invalid-installer fixtures. Physical WP method still unconfirmed.
 
+Native run 46694318643 on cea4ba3 built the full image and cleaned its mounts;
+structural validation rejected cgpt's uppercase GUID rendering against a lowercase
+string. A non-privileged sparse-file GPT regression confirms the exact GUID and
+layout; validation now compares canonical casing without changing its type check.
+Run 46695489334 was cancelled before repeating that known failure. No successful
+candidate artefact yet; source image occupied 2.5/3.1 GiB root and 104/504 MiB boot.
+
 1. Follow [the build audit and regression queue](docs/MAGNETON-BUILD-AUDIT.md): full pipeline source map and upstream investigation are recorded; do not repeat them without changed evidence.
 2. Obtain an isolated native ARM64 Debian VM; address loop ownership/locking, errors and cleanup, cache/download integrity, and audit installed velvet-tools device selection before a build. Tier 2 does not need physical Magneton hardware.
 3. Resolve the audio default mismatch, then produce an isolated baseline build and image inspection tooling; capture provenance and package manifest.

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-set -euo pipefail
+set -Eeuo pipefail
+trap 'printf "Validation failed at line %s: %s\n" "$LINENO" "$BASH_COMMAND" >&2' ERR
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 [[ $# == 1 && -f $1 && $1 == *.img ]] || { echo 'Usage: validate-image.sh /absolute/path/candidate.img' >&2; exit 2; }
 [[ $EUID == 0 && ${IMAGEBUILDER_ISOLATED_VM:-} == 1 ]] || { echo 'Validation requires the disposable build VM' >&2; exit 1; }
@@ -13,7 +14,8 @@ blockdev --setro "$LOOP_DEVICE"
 sgdisk -v "$LOOP_DEVICE"
 [[ $(lsblk -nr -o TYPE "$LOOP_DEVICE" | grep -c '^part$') == 4 ]]
 for part in 1 2; do
-  [[ $(cgpt show -i "$part" -t "$LOOP_DEVICE") == fe3a2a5d-4f32-41a7-b725-accc3285a309 ]]
+  type=$(cgpt show -i "$part" -t "$LOOP_DEVICE")
+  [[ ${type,,} == fe3a2a5d-4f32-41a7-b725-accc3285a309 ]]
   [[ $(cgpt show -i "$part" -s "$LOOP_DEVICE") == 262144 ]]
 done
 [[ $(cgpt show -i 1 -P "$LOOP_DEVICE") == 10 ]]
