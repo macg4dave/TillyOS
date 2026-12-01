@@ -70,7 +70,10 @@ def inspect(directory, reports):
         policy = ROOT / 'systems/chromebook_corsola/installer/overlay/etc/modprobe.d/magneton-audio-disabled.conf'
         if read('/etc/modprobe.d/magneton-audio-disabled.conf') != policy.read_text():
             raise ValueError('Target audio restriction differs')
-        status = read('/var/lib/dpkg/status')
+        steelix = ROOT / 'systems/chromebook_corsola/installer/overlay/usr/share/tillyos/depthcharge-tools-steelix.conf'
+        if read('/etc/depthcharge-tools/config.d/tillyos-steelix') != steelix.read_text():
+            raise ValueError('Target depthcharge-tools Magneton dt-compatible override differs')
+        status =read('/var/lib/dpkg/status')
         packages = {}
         for paragraph in status.split('\n\n'):
             fields = dict(line.split(': ', 1) for line in paragraph.splitlines()

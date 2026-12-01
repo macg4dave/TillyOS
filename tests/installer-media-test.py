@@ -254,6 +254,23 @@ exit "$TEST_APT_STATUS"
                 self.assertEqual((root / 'target/etc/modprobe.d/magneton-audio-disabled.conf').read_text(), policy)
                 self.assertEqual(list((root / 'target/tmp').iterdir()), [])
 
+    def test_target_gets_upstream_steelix_dt_compatible_override(self):
+        overlay = media.POLICY / 'overlay'
+        source = overlay / 'usr/share/tillyos/depthcharge-tools-steelix.conf'
+        hook = (overlay / 'usr/lib/post-base-installer.d/06tillyos-depthcharge.sh').read_text()
+        import configparser
+        parsed = configparser.ConfigParser()
+        parsed.read_string(source.read_text())
+        # Upstream dd3839ec011b value; Magneton DTBs declare google,steelix-sku39321x.
+        self.assertEqual(parsed['boards/arm64/mt8186/corsola/steelix']['dt-compatible'], 'google,steelix')
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            script = hook.replace('/target', str(root / 'target')).replace('/usr/share/tillyos/', str(source.parent) + '/')
+            result = subprocess.run(['sh', '-c', script], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            installed = root / 'target/etc/depthcharge-tools/config.d/tillyos-steelix'
+            self.assertEqual(installed.read_bytes(), source.read_bytes())
+
 
 if __name__ == '__main__':
     unittest.main()
