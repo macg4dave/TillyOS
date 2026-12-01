@@ -1,0 +1,7 @@
+# Local images, downloads, reports, credentials and temporary files live here.
+/build/
+*.img
+*.img.gz
+*.img.zst
+__pycache__/
+*.pyc

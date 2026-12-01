@@ -1,6 +1,0 @@
-#!/sbin/openrc-run
-
-start() {
-	echo host > /proc/cviusb/otg_role
-}
-

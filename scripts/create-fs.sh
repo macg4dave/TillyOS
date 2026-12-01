@@ -4,10 +4,11 @@ cd `dirname $0`/..
 export WORKDIR=`pwd`
 
 . scripts/args-and-arch-check-functions.sh
+. scripts/build-runtime.sh
+ib_require_vm
 
-export BUILD_ROOT=/compile/local/imagebuilder-root
-export BUILD_ROOT_CACHE=/compile/local/imagebuilder-${2}-${3}-cache
-export DOWNLOAD_DIR=/compile/local/imagebuilder-download
+export BUILD_ROOT_CACHE=${BUILD_ROOT_CACHE:-$IB_BASE/imagebuilder-${2}-${3}-cache}
+ib_check_path "$BUILD_ROOT_CACHE"
 
 if [ -d ${BUILD_ROOT} ]; then
   echo ""
@@ -59,6 +60,7 @@ fi
 if [ ! -d ${BUILD_ROOT_CACHE} ]; then
   ${WORKDIR}/scripts/create-fs-cache.sh ${2} ${3}
 else
+  test -f "${BUILD_ROOT_CACHE}/.imagebuilder-complete"
   echo ""
   echo "root fs cache for ${2} ${3} exists, so using it"
   echo ""
@@ -83,10 +85,13 @@ mount -t sysfs /sys ${BUILD_ROOT}/sys
 mount -t proc /proc ${BUILD_ROOT}/proc
 
 # do this to avoid failing apt installs due to a too old fs-cache
+ib_package_cache "$BUILD_ROOT"
 chroot ${BUILD_ROOT} apt-get update
 
 cp ${WORKDIR}/scripts/create-chroot-stage-02.sh ${BUILD_ROOT}
 
+printf "#!/bin/sh\nexit 101\n" > "${BUILD_ROOT}/usr/sbin/policy-rc.d"
+chmod +x "${BUILD_ROOT}/usr/sbin/policy-rc.d"
 chroot ${BUILD_ROOT} /create-chroot-stage-02.sh ${3} ${DEFAULT_USERNAME}
 
 cd ${BUILD_ROOT}/
@@ -102,21 +107,9 @@ if [ -f ${DOWNLOAD_DIR}/kernel-${1}-${2}.tar.gz ]; then
   fi
 fi
 
-# if there is no own kernel, then install the dist kernel
-if [ "$3" = "jammy" ] || [ "$3" = "noble" ]; then
-  if [ "$2" = "x86_64" ] && [ "${OWN_KERNEL}" != "true" ]; then
-    chroot ${BUILD_ROOT} apt-get -yq install linux-image-generic
-  fi
-elif [ "$3" = "bookworm" ] || [ "$3" = "trixie" ] || [ "$3" = "forky" ]; then
-  if [ "$2" = "i686" ] && [ "${OWN_KERNEL}" != "true" ]; then
-    chroot ${BUILD_ROOT} apt-get -yq install linux-image-686
-  elif [ "$2" = "x86_64" ] && [ "${OWN_KERNEL}" != "true" ]; then
-    chroot ${BUILD_ROOT} apt-get -yq install linux-image-amd64
-  elif [ "$2" = "armhf" ] && [ "${OWN_KERNEL}" != "true" ]; then
-    chroot ${BUILD_ROOT} apt-get -yq install linux-image-armmp
-  elif [ "$2" = "aarch64" ] && [ "${OWN_KERNEL}" != "true" ]; then
-    chroot ${BUILD_ROOT} apt-get -yq install linux-image-arm64
-  fi
+# The pinned Magneton kernel normally supplies this legacy rootfs.
+if [ "${OWN_KERNEL}" != "true" ]; then
+  chroot ${BUILD_ROOT} apt-get -yq install linux-image-arm64
 fi
 
 if [ -d ${DOWNLOAD_DIR}/boot-extra-${1} ]; then
@@ -231,32 +224,10 @@ sed -i "s,DEFAULT_USERNAME=linux,DEFAULT_USERNAME=${DEFAULT_USERNAME},g" scripts
 mkdir -p ${BUILD_ROOT}/etc/X11/xorg.conf.d
 
 # add support for self built fresher mesa
-if [ "${2}" = "armv7l" ]; then
-  echo "LD_LIBRARY_PATH=/opt/mesa/lib/arm-linux-gnueabihf/dri:/usr/lib/arm-linux-gnueabihf/dri" > etc/environment.d/50opt-mesa.conf
-  echo "LIBGL_DRIVERS_PATH=/opt/mesa/lib/arm-linux-gnueabihf/dri:/usr/lib/arm-linux-gnueabihf/dri" >> etc/environment.d/50opt-mesa.conf
-  echo "GBM_DRIVERS_PATH=/opt/mesa/lib/arm-linux-gnueabihf/dri:/usr/lib/arm-linux-gnueabihf/dri" >> etc/environment.d/50opt-mesa.conf
-  echo "/opt/mesa/lib/arm-linux-gnueabihf" > etc/ld.so.conf.d/aaa-mesa.conf
-elif [ "${2}" = "aarch64" ]; then
-  echo "LD_LIBRARY_PATH=/opt/mesa/lib/aarch64-linux-gnu/dri:/usr/lib/aarch64-linux-gnu/dri" > etc/environment.d/50opt-mesa.conf
-  echo "LIBGL_DRIVERS_PATH=/opt/mesa/lib/aarch64-linux-gnu/dri:/usr/lib/aarch64-linux-gnu/dri" >> etc/environment.d/50opt-mesa.conf
-  echo "GBM_DRIVERS_PATH=/opt/mesa/lib/aarch64-linux-gnu/dri:/usr/lib/aarch64-linux-gnu/dri" >> etc/environment.d/50opt-mesa.conf
-  echo "/opt/mesa/lib/aarch64-linux-gnu" > etc/ld.so.conf.d/aaa-mesa.conf
-elif [ "${2}" = "i686" ]; then
-  echo "LD_LIBRARY_PATH=/opt/mesa/lib/i386-linux-gnu/dri:/usr/lib/i386-linux-gnu/dri" > etc/environment.d/50opt-mesa.conf
-  echo "LIBGL_DRIVERS_PATH=/opt/mesa/lib/i386-linux-gnu/dri:/usr/lib/i386-linux-gnu/dri" >> etc/environment.d/50opt-mesa.conf
-  echo "GBM_DRIVERS_PATH=/opt/mesa/lib/i386-linux-gnu/dri:/usr/lib/i386-linux-gnu/dri" >> etc/environment.d/50opt-mesa.conf
-  echo "/opt/mesa/lib/i386-linux-gnu" > etc/ld.so.conf.d/aaa-mesa.conf
-elif [ "${2}" = "x86_64" ]; then
-  echo "LD_LIBRARY_PATH=/opt/mesa/lib/x86_64-linux-gnu/dri:/usr/lib/x86_64-linux-gnu/dri" > etc/environment.d/50opt-mesa.conf
-  echo "LIBGL_DRIVERS_PATH=/opt/mesa/lib/x86_64-linux-gnu/dri:/usr/lib/x86_64-linux-gnu/dri" >> etc/environment.d/50opt-mesa.conf
-  echo "GBM_DRIVERS_PATH=/opt/mesa/lib/x86_64-linux-gnu/dri:/usr/lib/x86_64-linux-gnu/dri" >> etc/environment.d/50opt-mesa.conf
-  echo "/opt/mesa/lib/x86_64-linux-gnu" > etc/ld.so.conf.d/aaa-mesa.conf
-elif [ "${2}" = "riscv64" ]; then
-  echo "LD_LIBRARY_PATH=/opt/mesa/lib/riscv64-linux-gnu/dri:/usr/lib/x86_64-linux-gnu/dri" > etc/environment.d/50opt-mesa.conf
-  echo "LIBGL_DRIVERS_PATH=/opt/mesa/lib/riscv64-linux-gnu/dri:/usr/lib/x86_64-linux-gnu/dri" >> etc/environment.d/50opt-mesa.conf
-  echo "GBM_DRIVERS_PATH=/opt/mesa/lib/riscv64-linux-gnu/dri:/usr/lib/x86_64-linux-gnu/dri" >> etc/environment.d/50opt-mesa.conf
-  echo "/opt/mesa/lib/riscv64-linux-gnu" > etc/ld.so.conf.d/aaa-mesa.conf
-fi
+echo "LD_LIBRARY_PATH=/opt/mesa/lib/aarch64-linux-gnu/dri:/usr/lib/aarch64-linux-gnu/dri" > etc/environment.d/50opt-mesa.conf
+echo "LIBGL_DRIVERS_PATH=/opt/mesa/lib/aarch64-linux-gnu/dri:/usr/lib/aarch64-linux-gnu/dri" >> etc/environment.d/50opt-mesa.conf
+echo "GBM_DRIVERS_PATH=/opt/mesa/lib/aarch64-linux-gnu/dri:/usr/lib/aarch64-linux-gnu/dri" >> etc/environment.d/50opt-mesa.conf
+echo "/opt/mesa/lib/aarch64-linux-gnu" > etc/ld.so.conf.d/aaa-mesa.conf
 cp etc/environment.d/50opt-mesa.conf etc/X11/Xsession.d/50opt-mesa.conf
 echo "export LD_LIBRARY_PATH LIBGL_DRIVERS_PATH GBM_DRIVERS_PATH" >> etc/X11/Xsession.d/50opt-mesa.conf
 
@@ -293,7 +264,7 @@ chroot ${BUILD_ROOT} glib-compile-schemas /usr/share/glib-2.0/schemas/
 # remove libreoffice and do a final cleanup to get the size of the image down a bit
 chroot ${BUILD_ROOT} apt-get -y remove --purge libreoffice*
 chroot ${BUILD_ROOT} apt-get -y auto-remove
-chroot ${BUILD_ROOT} apt-get -y clean
+if [ "${IB_KEEP_APT_CACHE:-}" != 1 ]; then chroot ${BUILD_ROOT} apt-get -y clean; fi
 
 chroot ${BUILD_ROOT} ldconfig
 
@@ -322,6 +293,8 @@ else
   fi
 fi
 
+rm "${BUILD_ROOT}/usr/sbin/policy-rc.d"
+printf "%s %s %s\n" "$1" "$2" "$3" > "${BUILD_ROOT}/.imagebuilder-target"
 cd ${WORKDIR}
 
 umount ${BUILD_ROOT}/proc ${BUILD_ROOT}/sys ${BUILD_ROOT}/dev/pts ${BUILD_ROOT}/dev

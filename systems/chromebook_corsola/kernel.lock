@@ -1,0 +1,4 @@
+# GitHub release asset digest checked 2026-12-01 via releases/tags API.
+# Content integrity, not an independently signed upstream attestation.
+KERNEL_RELEASE=6.18.34-stb-cbm%2B
+KERNEL_SHA256=d8c4bbde8eb206145aa53733d2ab2d0f985b7b983b9151a5f0543ffe0d5c83ad

@@ -19,13 +19,18 @@ The project uses standard Debian packages and tools wherever possible, with addi
 
 ## Project status
 
-TillyOS is in early development. The installer and hardware support are still being worked on.
+TillyOS is in early development and currently supports one device: the
+**Lenovo IdeaPad Slim 3 Chromebook 14M868 (82XJ)** — board Magneton,
+Corsola / MediaTek MT8186, ARM64 — booting with its original Depthcharge firmware.
 
-The repository currently contains inherited image-building tools and device configurations. Their presence does not mean that those devices are supported or that their installation images have been tested under TillyOS.
-
-Until a tested installer and device-specific instructions are published, treat the existing scripts and images as experimental. Back up your data before testing anything that modifies internal storage, firmware or boot settings.
-
-See the [roadmap](ROADMAP.md) for development priorities and [hardware compatibility](HARDWARE.md) for verified device status.
+The installer is the official Debian 13 Debian Installer (text mode) with a small
+Magneton overlay: Debian's MediaTek firmware, ChromeOS kernel partitioning
+(`partman-cros`), Debian's `depthcharge-tools` for signed kernels and updates,
+protection of the installation medium and speakers disabled pending safety tests.
+It has passed structural and emulated tests only; **it has not yet been verified
+on physical hardware.** See [the installer documentation](docs/DEBIAN-INSTALLER.md),
+the [roadmap](ROADMAP.md) and [hardware status](HARDWARE.md). Back up your data
+before testing anything that modifies internal storage, firmware or boot settings.
 
 ## Screenshots
 
@@ -41,11 +46,15 @@ The following screenshots show standard Debian 13 with GNOME. They are temporary
 
 | Directory | Contents |
 | --- | --- |
-| [scripts/](scripts/) | Image-building and system preparation scripts |
-| [systems/](systems/) | Hardware-specific configurations and build files |
-| [files/](files/) | Files used during image creation |
+| [systems/chromebook_corsola/](systems/chromebook_corsola/) | Magneton installer pins and Debian Installer overlay |
+| [tools/](tools/) | Installer construction, validation and image download tools |
+| [tests/](tests/) | Offline regression tests and emulated installation tests |
+| [docker/](docker/) | Development and VM tool containers |
+| [docs/](docs/) | Installer, development and recovery documentation |
 | [images/](images/) | Logos, icons, wallpapers and other artwork |
-| [archive/](archive/) | Archived project material |
+
+Build locally with `docker compose run --rm -T dev make installer-build OUTPUT=build/images/tillyos-installer`;
+run the safe checks with `make test`. Details are in [TESTING.md](TESTING.md).
 
 ## Contributing
 

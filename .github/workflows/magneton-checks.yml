@@ -1,0 +1,51 @@
+name: TillyOS development checks
+on:
+  push:
+    branches: [magneton, magneton-testing]
+  pull_request:
+    branches: [magneton, magneton-testing]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows-download-tool:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Verify offline artifact handling without network or devices
+        shell: pwsh
+        run: ./tests/download-candidate-test.ps1
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run safe local test gate
+        run: make test
+      - name: Focused shell lint
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y shellcheck
+          shellcheck -x tools/*.sh tests/*.sh scripts/build-runtime.sh scripts/args-and-arch-check-functions.sh
+  development-container:
+    strategy:
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8
+        with:
+          context: .
+          file: docker/Dockerfile
+          load: true
+          tags: magneton-dev:trixie
+          cache-from: type=gha,scope=magneton-tools-${{ runner.arch }}
+          cache-to: type=gha,mode=min,scope=magneton-tools-${{ runner.arch }}
+      - run: docker run --rm -v "$PWD:/workspace" magneton-dev:trixie bash -c 'make test && bash tests/partition-layout.sh'
+      - name: Confirm native ARM64 kernel identity interface
+        if: matrix.runner == 'ubuntu-24.04-arm'
+        run: docker run --rm magneton-dev:trixie test -r /sys/devices/system/cpu/cpu0/regs/identification/midr_el1

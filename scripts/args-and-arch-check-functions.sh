@@ -1,60 +1,12 @@
-# this file is supposed to be sourced by the get-files, create-fs and create-image shell scripts
-
-if [ "$#" != "3" ]; then
-  echo ""
-  echo "usage: ${0} system arch release"
-  echo ""
-  echo "possible system options:"
-  for i in $(ls systems); do
-    if [ -f systems/${i}/arch.txt ]; then
-      echo -n "- "${i}" - "; cat systems/${i}/arch.txt
-    fi
-  done
-  echo ""
-  echo "possible arch options:"
-  echo "- armv7l - 32bit (can also be chosen for an aarch64 arch)"
-  echo "- aarch64 - 64bit"
-  echo "- i686 - 32bit (can also be chosen for an x86_64 arch)"
-  echo "- x86_64 - 64bit"
-  echo "- riscv64 - 64bit (only supported with trixie and forky)"
-  echo ""
-  echo "possible release options:"
-  echo "- bookworm - debian bookworm (deprecated)"
-  echo "- trixie - debian trixie (recommended)"
-  echo "- forky - debian forky (experimental)"
-  # no longer mention ubuntu support as its not properly maintained anymore
-  # the ubuntu related code still remains in the tree for now in case someone
-  # wants to work on it to bring it back
-  #echo "- jammy - ubuntu jammy (deprecated)"
-  #echo "- noble - ubuntu noble (wip)"
-  echo ""
-  echo "example: ${0} chromebook_kukui trixie"
-  echo ""
+# shellcheck shell=bash
+# Sourced before any build stage can download, mount or modify an image.
+if [[ $# != 3 ]]; then
+  echo "Usage: $0 chromebook_corsola aarch64 trixie" >&2
+  echo 'Only Lenovo Magneton (82XJ), Debian 13 ARM64 is supported.' >&2
   exit 1
 fi
-
-if [ "${2}" = "armv7l" ] || [ "${2}" = "aarch64" ]; then
-  POSSIBLE_TARGET_HOST="aarch64"
-fi
-
-if [ "${2}" = "i686" ] || [ "${2}" = "x86_64" ]; then
-  POSSIBLE_TARGET_HOST="x86_64"
-fi
-
-if [ $(uname -m) = ${2} ] || [ $(uname -m) = ${POSSIBLE_TARGET_HOST} ]; then
-  echo ""
-  echo "the target arch ${2} is supported by the arch this system is running on: $(uname -m) - moving on"
-  echo ""
-else
-  echo ""
-  echo "the target arch ${2} is not supported by the arch this system is running on: $(uname -m) - giving up"
-  echo ""
-  exit 1
-fi
-
-if [ "${2}" = "i686" ] && [ "${3}" = "jammy" ] || [ "${2}" = "i686" ] && [ "${3}" = "noble" ]; then
-  echo ""
-  echo "the target arch i686 is only supported for debian as there is no i686 build of ubuntu - giving up"
-  echo ""
-  exit 1
-fi
+. scripts/target-functions.sh
+ib_check_arch_release "$2" "$3" || exit 1
+[[ "$1" == chromebook_corsola && -f systems/chromebook_corsola/arch.txt ]] || {
+  echo "Unsupported system: $1 (only Magneton via chromebook_corsola)" >&2; exit 1;
+}

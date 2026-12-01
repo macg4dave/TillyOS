@@ -1,29 +1,103 @@
-# Development rules for TillyOS
+# Instructions for AI agents
 
-## Scope
+TillyOS is the project name. Applies to Codex, Claude Code, Copilot and other coding agents working on TillyOS.
 
-TillyOS is a Debian-based distribution for selected Chromebooks, not a general-purpose continuation of the inherited image builder. Read [ROADMAP.md](ROADMAP.md) and [HARDWARE.md](HARDWARE.md) before changing scope.
+## Project and navigation
 
-- Prefer Debian Installer, Debian packages, APT and established upstream tools. Do not invent replacements for working Debian components.
-- Keep hardware-specific code separate from generic installation logic. Reuse shared functions instead of copying them across targets.
-- Do not add hardware targets without a documented need and a test plan. Existing configurations are not proof of support.
-- Preserve upstream copyright notices, licence files and firmware redistribution requirements. Record upstream source and version for imported patches or binary components.
-- Keep changes small, reviewable and reversible. Remove obsolete code only after checking callers, dependencies and licensing obligations.
+TillyOS provides standard Debian installation and Magneton hardware integration. It is derived from [Velvet OS](https://github.com/velvet-os/imagebuilder), targeting native Debian 13 ARM64 on Lenovo IdeaPad Slim 3 Chromebook 14M868 (Magneton, MT8186/Corsola), using the original Depthcharge firmware. Confirm the actual board before assuming device-specific properties. Only Lenovo IdeaPad Slim 3 Chromebook 14M868 (82XJ), Magneton, is supported downstream. Do not reintroduce archived/tiny or unrelated hardware targets after their removal; trace shared dependencies before further cleanup.
 
-## Installation and safety
+Read only the documentation relevant to the task, plus these rules:
 
-- Users must choose their own username, password, locale, keyboard and installation target. Never ship a universal login or a hard-coded password.
-- Use the standard Debian installation flow wherever practical. Do not bypass boot or storage checks.
-- Never run disk-writing scripts on the development host to test them. Use a disposable VM or a dedicated test device with a backup.
-- Do not silently disable IPv6, security features, signature checks or normal package verification to work around bugs.
-- Keep credentials, private logs, keys and machine-specific state out of the repository.
+- [TillyOS README](readme.md) and [Corsola README](systems/chromebook_corsola/readme.md): existing support and known limitations.
+- [Roadmap](ROADMAP.md): priorities and acceptance criteria.
+- [Testing](TESTING.md) and [Handoff](HANDOFF.md): required checks and durable findings.
+- [Hardware matrix](HARDWARE.md): diagnostics and physical test evidence.
+- [Installation planning](docs/MAGNETON-INSTALL.md): recovery, boot and internal storage prerequisites.
+- `scripts/`: shared imagebuilder stages; `systems/chromebook_corsola/`: board-family configuration. Inspect the argument validation, callers and actual source before proposing commands.
+- [Upstream documentation](https://velvet-os.github.io/) and relevant upstream kernel/Mesa/Debian sources.
 
-## Code quality and testing
+## Product direction
 
-- Follow the existing shell interpreter requirements. Quote paths and variables, check errors and clean up temporary resources.
-- Prefer clear names and small functions. Explain unusual hardware constraints rather than narrating obvious code.
-- Run `bash -n` on changed Bash scripts and the repository validation workflow. Syntax checks are not functional tests.
-- Test builds in an isolated environment. Record exact commands, architecture, Debian version, image checksum and results.
-- Mark tests that were not run; never invent successful builds, hardware tests or release artefacts.
-- Update the relevant documentation in the same change. Keep screenshots labelled accurately.
-- Follow [images/STYLE-GUIDE.md](images/STYLE-GUIDE.md) for branding. No tagline or unapproved mascot redesign.
+Provide a familiar installation of ordinary Debian 13 ARM64 using the original
+Depthcharge firmware. Adapt official Debian Installer first: evaluate Debian's
+partman-cros, depthcharge-tools-installer and depthcharge-tools before custom code.
+Investigate live-build and existing Chromebook projects; consider Calamares only
+if d-i is unsuitable. Do not build an account wizard or partition manager when an
+established component can do the work.
+
+Installer prompts must cover locale, keyboard, networking, hostname, personal
+account/password, time zone, selected storage and desktop choice where practical.
+No predefined users/passwords, password hashes or automatic login in the new
+installation path. Prefer standard GNOME/Wayland after measured hardware tests;
+XFCE may remain optional. Keep APT/security updates, PAM, keyrings, Polkit,
+NetworkManager, IPv4/IPv6, DNS, systemd and PipeWire/WirePlumber standard.
+Diagnose account, keyring and IPv6 failures rather than disabling functionality.
+
+Custom scope: installation-media boot, Depthcharge partitions and signed kernels,
+DTBs, required firmware/patches, hardware integration, safe storage installation,
+kernel updates, recovery and diagnostics. Reuse Debian or maintained external
+components before adapting existing code, and justify any new implementation.
+Keep working Docker/VM, native ARM64 Actions, checksums and manifests. Exclude
+images from Git. Preserve the owner's existing internal installation and recovery
+baseline; test individual hardware changes without requiring reinstallation.
+Do not add unnecessary prompts to Debian Installer itself; its standard storage
+selection and confirmation remain mandatory.
+
+## Scope and implementation
+
+- Inspect the implementation, tests, current diff and worktree before editing. Check relevant open upstream and downstream issues/PRs for existing fixes or duplicate work; disclose if this check was unavailable.
+- Make the requested change and its necessary tests/docs. Report unrelated defects separately; no opportunistic rewrites, renames, mass formatting or dependency upgrades.
+- Search for existing helpers and fixes first. Keep one authoritative implementation of each operation, configuration policy and validation rule. Extend existing platform hooks rather than duplicating the shared build pipeline.
+- Prefer Debian packages, upstream kernel/Mesa support and narrow board-specific overrides to custom patches. Keep downstream implementation specific to Magneton; Velvet OS is a technical reference, not an architectural constraint. Pin source revisions and record provenance and checksums where available; verify licence compatibility and retain notices.
+- Fix root causes rather than hiding errors with retries, ignored exit statuses, arbitrary sleeps or unsupported fallbacks. Preserve useful diagnostics and do not invent hardware identifiers, build options or feature support.
+- Keep one logical change per PR. Around 400 changed lines (excluding generated output and fixtures) is a review signal, not a hard limit. Explain larger reviewable stages first: preparation, implementation and tests, then activation. Keep intermediate commits coherent.
+- Follow existing shell style; quote expansions and check error handling and cleanup where touched. Avoid repository-wide formatting or lint suppression. Change the source or generator rather than hand-editing generated output.
+
+## Build and verification
+
+Choose checks according to the actual risk; higher tiers include applicable lower tiers. These are local development rules, not a claim that automated coverage exists.
+
+| Tier | Scope | Required evidence |
+| --- | --- | --- |
+| 0 | Documentation only | Review the full diff, check referenced paths/commands, run applicable documentation checks. |
+| 1 | Shell scripts, configuration and non-privileged logic | Syntax checks, focused regression tests and relevant lint where available. Exercise failure paths, missing dependencies and invalid inputs without touching real devices. |
+| 2 | Build pipeline, packages, image layout, kernel packaging or installer logic | Build/test in an isolated disposable Debian VM; inspect image layout and kernel/root metadata; verify checksums and manifest. Exercise installer logic on throwaway virtual disks only. Compare against a known-good baseline. |
+| 3 | Boot, GPU, video, audio, suspend, power, firmware, installation or kernel updates | Appropriate Tier 2 checks plus real Magneton hardware evidence, including rollback/recovery where applicable. Hardware operations require the permissions below. |
+
+Run `make test` from the repository root for the safe local gate (also used by CI); `make check` performs static checks only. `make hardware-report` is a passive inventory, not hardware validation. See TESTING.md. There is no established automated full-image build or hardware-test gate yet; do not invent commands or claim missing coverage exists.
+
+- A bug fix needs a regression test that fails before the fix where feasible; new logic needs a test. If a hardware-dependent failure cannot be reproduced, document that limitation and the exact physical test needed.
+- Never weaken assertions, disable a test, suppress a real failure, fabricate logs or count a skipped test as a pass. Distinguish passed, failed, skipped, blocked and not run.
+- Run the appropriate tests before claiming success. Record exact commit/source identity, environment, commands, actual counts where available, image SHA256, kernel/Mesa versions and observed results. For behaviour changes compare the baseline and candidate under equivalent conditions.
+- A successful shell parse is not an image build; an image build is not a boot; an emulated boot is not physical hardware validation. Report the highest tier actually verified.
+- Review the entire diff, including tests and docs. When reviewing a PR, test against the current base in an isolated clean checkout/worktree rather than a stale or dirty tree.
+
+## Device and build safety (non-negotiable)
+
+- Preserve Depthcharge verified-boot-compatible kernel packaging, DTBs, GPT kernel priorities, root identification and a known-good boot path. Do not assume GRUB or generic UEFI. Review kernel update compatibility and provide rollback.
+- Inspect scripts and callers before running them. Existing build scripts use fixed paths and /dev/loop0. Use a disposable build VM with no physical disks exposed; verify the loop device is unused and check cleanup before execution. Never run privileged image-building scripts against a normal development host.
+- Never execute firmware writes, developer-mode changes, partitioning, formatting, dd, internal installation or other destructive host/device operations on real hardware without explicit approval for that exact operation and a verified target. Read-only diagnostics are distinct from writes. Verify board, root device, recovery and backups before proposing destructive steps.
+- Keep audio disabled by default until the upstream warning about abnormal speaker noises has been resolved and safe physical tests confirm the fix. Do not bypass speaker protection or thermal limits.
+- Do not silently enable experimental Vulkan, unstable kernels or power-management tweaks. Measure before and after each change.
+- Never commit credentials, private logs, firmware dumps, recovery images or generated disk images. Redact serial numbers and other personal identifiers.
+
+## Documentation and handoff
+
+- Follow [images/STYLE-GUIDE.md](images/STYLE-GUIDE.md) for branding and keep screenshots labelled accurately.
+- User-visible changes must update the affected user documentation. Keep roadmap acceptance criteria current; record completed work and remove superseded TODOs without losing durable evidence.
+- Put physical test outcomes and unresolved hardware questions in HARDWARE.md (or link to a dedicated test record). Record build/recovery discoveries in the relevant documentation instead of duplicating contracts or maintaining competing guides.
+- Distinguish upstream-reported support from locally verified results. When evidence is incomplete, record what is missing and how to obtain it. Do not declare the image ready for installation until the required checks pass.
+
+## Git, review and AI disclosure
+
+- `main` is the TillyOS development branch; use short-lived topic branches for experiments. TillyOS is independent of Velvet OS: do not submit anything to Velvet OS without the owner's instruction.
+- Preserve existing user changes. Do not commit, push, open/merge PRs, publish releases or post comments/issues except within explicit user authorisation for the task.
+- Keep commits logical and describe the reason and root cause. Use concise area-prefixed subjects consistent with the project. Every commit should remain coherent.
+- PR descriptions should contain: what and why, changes, **Tested** (source identity, environment, commands and actual results), **Not tested** (including blocked/skipped checks), **AI use** (tool, exact model if known, role), and a readiness verdict. Link related issues. Disclose AI assistance in contributions; follow upstream's actual contribution policy. Do not send untested patches or automated issue/PR spam.
+- Do not guess a model name or invent test output. If a test or review is requested, report the findings and verdict; do not post them unless authorised.
+
+## Definition of done
+
+A scoped change is reviewed for compatibility and safety, the applicable verification tier has passed, documentation reflects actual behaviour and rollback is available where needed. Missing required checks mean verification is incomplete: explain the blocker and what remains. Only real hardware evidence establishes physical functionality.
+
+Engineering workflow principles adapted from [XCL agent instructions](https://github.com/xcl-dev/xcl/blob/main/AGENTS.md) and the existing downstream RAMpire/ShellMate rules; project-specific constraints take precedence.

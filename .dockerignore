@@ -1,0 +1,5 @@
+.git
+*.img
+*.img.*
+*.tar.gz
+build
