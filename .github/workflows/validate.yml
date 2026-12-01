@@ -1,0 +1,27 @@
+name: Validate repository
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check Bash syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          find scripts -type f -name '*.sh' -print0 |
+            while IFS= read -r -d '' script; do
+              printf 'Checking %s\n' "$script"
+              bash -n "$script"
+            done
+      - name: Check branding SVGs and project documentation
+        run: python3 tools/validate-repository.py

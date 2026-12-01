@@ -25,6 +25,8 @@ The repository currently contains inherited image-building tools and device conf
 
 Until a tested installer and device-specific instructions are published, treat the existing scripts and images as experimental. Back up your data before testing anything that modifies internal storage, firmware or boot settings.
 
+See the [roadmap](ROADMAP.md) for development priorities and [hardware compatibility](HARDWARE.md) for verified device status.
+
 ## Screenshots
 
 The following screenshots show standard Debian 13 with GNOME. They are temporary references, not screenshots of a TillyOS build or a commitment to a particular desktop environment.
@@ -47,11 +49,15 @@ The following screenshots show standard Debian 13 with GNOME. They are temporary
 
 ## Contributing
 
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the development and testing process, and [AGENTS.md](AGENTS.md) for coding-agent rules.
+
 Hardware testing, driver fixes, installer improvements and clear documentation are welcome. Please include the Chromebook model, board codename and relevant logs when reporting a hardware issue. GitHub Issues must be enabled before reports can be submitted here.
 
 Keep changes focused and use existing Debian tools where they meet the requirements. Avoid adding new dependencies or maintaining custom replacements without a clear reason.
 
 For visual changes, see the [TillyOS style guide](images/STYLE-GUIDE.md).
+
+Release preparation is documented in [docs/RELEASING.md](docs/RELEASING.md).
 
 ## Licence and credits
 
