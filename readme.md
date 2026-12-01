@@ -25,6 +25,16 @@ The repository currently contains inherited image-building tools and device conf
 
 Until a tested installer and device-specific instructions are published, treat the existing scripts and images as experimental. Back up your data before testing anything that modifies internal storage, firmware or boot settings.
 
+## Screenshots
+
+The following screenshots show standard Debian 13 with GNOME. They are temporary references, not screenshots of a TillyOS build or a commitment to a particular desktop environment.
+
+| Desktop | Activities overview |
+| --- | --- |
+| ![Debian 13 desktop](https://upload.wikimedia.org/wikipedia/commons/e/e9/Debian_13.0.0_GNOME_default_desktop_-_English.png) | ![Debian 13 GNOME overview](https://upload.wikimedia.org/wikipedia/commons/8/8d/Debian_13.0.0_GNOME_Overview_-_English.png) |
+
+[Image credits and licensing](images/screenshots/README.md)
+
 ## Repository layout
 
 | Directory | Contents |
@@ -37,7 +47,7 @@ Until a tested installer and device-specific instructions are published, treat t
 
 ## Contributing
 
-Hardware testing, driver fixes, installer improvements and clear documentation are welcome. Please include the Chromebook model, board codename and relevant logs when reporting a hardware issue.
+Hardware testing, driver fixes, installer improvements and clear documentation are welcome. Please include the Chromebook model, board codename and relevant logs when reporting a hardware issue. GitHub Issues must be enabled before reports can be submitted here.
 
 Keep changes focused and use existing Debian tools where they meet the requirements. Avoid adding new dependencies or maintaining custom replacements without a clear reason.
 
