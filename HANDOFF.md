@@ -73,12 +73,15 @@ Installer. `main` is the development branch.
   recipe gained swap. The regression covers layouts with and without swap
   and rejects misplaced entries. Fresh target inspection still requires
   swap. Native [development checks][swap-dev-ci] passed on ARM64 and x86-64.
-  The [candidate workflow][swap-image-ci] passed structural construction and
-  diskless QEMU smoke. Full emulated installation and update were in progress
-  at the last check.
+  The [candidate workflow][swap-image-ci] passed structural construction,
+  diskless QEMU smoke, installation with an unchanged medium, target inspection
+  and the one-shot kernel update. The [baseline run][swap-baseline-ci] from
+  `685b2d7` passed installation and inspection but rejected the four-partition
+  disk at the update stage with `expected two kernel slots and a root`.
 
 [swap-dev-ci]: https://github.com/macg4dave/TillyOS/actions/runs/46978570517
 [swap-image-ci]: https://github.com/macg4dave/TillyOS/actions/runs/46978570363
+[swap-baseline-ci]: https://github.com/macg4dave/TillyOS/actions/runs/46978237447
 
 - Local architecture defaults (2026-12-02, `f854f7f` plus the development
   workflow changes): Debian 13 ARM64 on Magneton, kernel `7.3.4+deb13-arm64`,
