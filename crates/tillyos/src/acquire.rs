@@ -14,6 +14,7 @@ use crate::repo::{FirmwareLock, InstallerLock, Repo, to_json};
 
 pub const INSTALLER_RAW: &str = "debian-installer.img";
 const INSTALLER_GZ: &str = "debian-installer.img.gz";
+const UPSTREAM_SUMS: &str = "upstream-SHA256SUMS";
 
 /// Return the verified official installer directory, downloading it if absent.
 pub fn installer(repo: &Repo, fetch: &dyn Fetch) -> Result<PathBuf> {
@@ -27,12 +28,9 @@ pub fn installer(repo: &Repo, fetch: &dyn Fetch) -> Result<PathBuf> {
     let staging = TempDir::new_in(&output, ".debian-installer-")?;
     let pending = staging.path().join("complete");
     fs::create_dir(&pending).at(&pending)?;
-    let upstream_sums = pending.join("upstream-SHA256SUMS");
+    let upstream_sums = pending.join(UPSTREAM_SUMS);
     fetch.fetch(&format!("{}SHA256SUMS", lock.base_url), &upstream_sums)?;
-    ensure(
-        sha256_file(&upstream_sums)? == lock.checksums_sha256,
-        || "pinned Debian Installer SHA256SUMS mismatch".into(),
-    )?;
+    verify_upstream_sums(&upstream_sums, &lock)?;
     let compressed = pending.join(INSTALLER_GZ);
     fetch.fetch(&format!("{}{}", lock.base_url, lock.image), &compressed)?;
     ensure(sha256_file(&compressed)? == lock.compressed_sha256, || {
@@ -78,6 +76,7 @@ pub fn installer(repo: &Repo, fetch: &dyn Fetch) -> Result<PathBuf> {
 }
 
 fn verify_installer_cache(directory: &Path, lock: &InstallerLock) -> Result<()> {
+    verify_upstream_sums(&directory.join(UPSTREAM_SUMS), lock)?;
     // Recheck image size and hashes independently of the cached manifest.
     let matches = raw_image_matches(&directory.join(INSTALLER_RAW), lock)?
         && sha256_file(&directory.join(INSTALLER_GZ))? == lock.compressed_sha256;
@@ -85,6 +84,15 @@ fn verify_installer_cache(directory: &Path, lock: &InstallerLock) -> Result<()> 
         format!(
             "existing Debian Installer in {} differs from the pinned image size or hashes; preserve and inspect it",
             directory.display()
+        )
+    })
+}
+
+fn verify_upstream_sums(path: &Path, lock: &InstallerLock) -> Result<()> {
+    ensure(sha256_file(path)? == lock.checksums_sha256, || {
+        format!(
+            "pinned Debian Installer checksum record mismatch: {}",
+            path.display()
         )
     })
 }
@@ -277,6 +285,21 @@ mod tests {
         assert!(f.fake.calls.borrow().is_empty());
         assert_eq!(fs::read_link(&installer_link).at(&installer_link)?, missing);
         assert_eq!(fs::read_link(&firmware_link).at(&firmware_link)?, missing);
+        Ok(())
+    }
+
+    #[test]
+    fn corrupted_upstream_checksum_record_prevents_cache_reuse() -> Result<()> {
+        let f = fixture()?;
+        let cached = installer(&f.repo, &f.fake)?;
+        let sums = cached.join(UPSTREAM_SUMS);
+        write(&sums, b"corrupted provenance")?;
+        let error = installer(&f.repo, &f.fake)
+            .err()
+            .ok_or_else(|| Error::invalid("corrupted checksum record was accepted"))?;
+        assert!(error.to_string().contains(UPSTREAM_SUMS));
+        assert_eq!(f.fake.calls.borrow().len(), 2);
+        assert_eq!(read(&sums)?, b"corrupted provenance");
         Ok(())
     }
 
