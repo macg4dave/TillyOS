@@ -9,6 +9,9 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     useradd --create-home --uid 1000 developer && \
     mkdir -p /workspace /home/developer/.cache/imagebuilder && \
     chown -R developer:developer /workspace /home/developer
+# Cargo downloads and build output stay in the ignored workspace build area,
+# so local runs and CI can cache them.
+ENV CARGO_HOME=/workspace/build/cargo CARGO_TARGET_DIR=/workspace/build/target
 WORKDIR /workspace
 USER developer
 CMD ["make", "test"]

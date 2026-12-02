@@ -1,10 +1,10 @@
 bash
 ca-certificates
+cargo
 cgpt
 coreutils
 cpio
 curl
-device-tree-compiler
 e2fsprogs
 file
 findutils
@@ -14,7 +14,9 @@ kmod
 make
 openssl
 python3
-python3-libfdt
+rust-clippy
+rustc
+rustfmt
 shellcheck
 tar
 u-boot-tools

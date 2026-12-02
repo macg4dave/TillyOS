@@ -50,7 +50,7 @@ the change description. The owner decides; do not quietly extend legacy code.
 
 ## Workspace layout (target)
 
-One Cargo workspace at the repository root, created by the first migration:
+One Cargo workspace at the repository root (created 2026-12-02):
 
 ```text
 Cargo.toml            workspace, shared lints and profiles
@@ -86,38 +86,53 @@ create a crate or binary per operation.
 - All existing storage, firmware, installation and audio safety rules apply
   unchanged.
 
+## Dependencies
+
+| Crate | Why |
+| --- | --- |
+| `serde`, `serde_json` | Typed lock files and JSON reports |
+| `sha2` | SHA-256 for pins, checksums and reports |
+| `crc32fast` | GPT header/table and FIT `crc32` hash verification |
+
+The FDT/FIT and newc readers are small and specific, so they are implemented in
+`crates/tillyos` with tests; downloads, compression, cpio, vboot and GPT
+creation use the Debian tools listed in AGENTS.md.
+
 ## Build, CI and packaging
 
-- Toolchain: Debian trixie's `rustc`/`cargo` packages in the development
-  container, unless a required feature needs a newer pinned toolchain
-  (record the reason). The first migration adds them to
-  `tools/build-packages.txt`.
-- CI: add fmt/clippy/test to `magneton-checks.yml` on both x86-64 and the native
-  `ubuntu-24.04-arm` runner, caching `~/.cargo/registry`, `~/.cargo/git` and
-  `target/` keyed on `Cargo.lock`.
+- Toolchain: Debian trixie's `rustc` 1.85, `cargo`, `rust-clippy` and `rustfmt`
+  in the development container (`tools/build-packages.txt`). Use a newer pinned
+  toolchain only with a recorded reason.
+- CI: `make test` (including `make rust-check`) runs in that container on x86-64
+  and the native `ubuntu-24.04-arm` runner, caching `build/cargo/{registry,git}`
+  and `build/target` keyed on `Cargo.lock`.
 - Tools that run on the Chromebook are shipped as normal Debian packages
   (debhelper with `dh-cargo`, or `cargo-deb` if justified), so they can be
   updated through APT without rebuilding the installer.
 
-## Audit of existing code (2026-12-01)
+## Migrated
 
-About 1,970 lines of TillyOS-owned code; no Rust yet.
+| Date | Replaced | Rust |
+| --- | --- | --- |
+| 2026-12-02 | `tools/installer-media.py`, `tools/validate-installer.py`, `tools/inspect-kernel.sh`, d-i acquisition in `tools/images.py`, `tests/installer-media-test.py`, `tests/installer-target-test.py` | `tillyos installer acquire/build/validate/inspect-target`; 31 tests. Triggered by the `console=tty0` fix |
+
+## Audit of remaining code
+
+Original audit (2026-12-01): about 1,970 lines of TillyOS-owned code, no Rust.
+Rows below are what remains.
 
 | Component | Lines | Language | Classification | Future Rust home |
 | --- | --- | --- | --- | --- |
-| `tools/images.py` | 161 | Python | Migrate when changed | `tillyos installer acquire`, `image decompress/list` (library: checksums, downloads) |
-| `tools/installer-media.py` | 197 | Python | Migrate when changed | `tillyos installer build`. Keep using `cpio`, `vbutil_kernel`, `mkimage`; FIT editing via `fdtput`/`mkimage` or a maintained FDT crate |
-| `tools/validate-installer.py` | 175 | Python | Migrate when changed | `tillyos installer validate` (library: GPT, newc, FIT readers) |
+| `tools/images.py` (download, checksum, decompress, list) | ~110 | Python | Migrate when changed | `tillyos image download/decompress/list`. Its d-i acquisition already moved to `tillyos installer acquire` |
 | `tools/artifact-reports.py` + `tools/download-candidate.ps1` | 228 | Python + PowerShell | Migrate together when changed | `tillyos image download` (one cross-platform binary for Windows and Linux) |
 | `tools/validate-repository.py` | 38 | Python | Migrate when changed | `tillyos repo check`, merged with `tools/check.sh` |
-| `tools/inspect-kernel.sh` | 32 | Bash | Migrate with the validator | Part of `tillyos installer validate` |
 | `tools/magneton-doctor.sh` | 52 | Bash | Migrate when changed | Device-side diagnostics binary, Debian-packaged |
-| `tests/*-test.py` | 616 | Python | Migrate with the code they test | `cargo test` unit/integration tests |
+| `tests/artifact-reports-test.py`, `tests/images-test.py` | ~150 | Python | Migrate with the code they test | `cargo test` |
 | `tests/installer-install.sh`, `installer-update.sh`, `installer-smoke.sh` | 162 | Bash | Migrate when changed | `tillyos test install|update|smoke` (QEMU still does the emulation) |
 | `tests/download-candidate-test.ps1` | 71 | PowerShell | Migrate with the downloader | `cargo test` |
 | `tests/board-check.sh`, `tests/doctor-smoke.sh` | 41 | Bash | Migrate with their subjects | `cargo test` |
 | d-i overlay hooks (`01tillyos-media.sh`, `31tillyos-media-hide.sh`, `05tillyos-audio.sh`, `06tillyos-depthcharge.sh`) | 77 | POSIX sh | **Keep**: Debian Installer integration format | Stay shell; keep them minimal |
-| `tools/board-functions.sh` | 13 | Bash | Keep while its shell callers exist | Moves into the library with the validator/doctor |
+| `tools/board-functions.sh` | 17 | Bash | Keep while `magneton-doctor.sh` uses it | Reads the shared `magneton-compatibles.txt`, as `board.rs` does; removed when the doctor migrates |
 | `tools/check.sh`, `Makefile`, `docker/Dockerfile` | 104 | Shell/Make | Keep as entry points | `check.sh` folds into `tillyos repo check` |
 
 The d-i installer environment has no Python. The overlay hooks therefore stay

@@ -21,8 +21,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-      - name: Run safe local test gate
-        run: make test
+      # make test (including Rust) runs in the pinned Debian container below.
       - name: Focused shell lint
         run: |
           sudo apt-get update
@@ -45,7 +44,14 @@ jobs:
           tags: magneton-dev:trixie
           cache-from: type=gha,scope=magneton-tools-${{ runner.arch }}
           cache-to: type=gha,mode=min,scope=magneton-tools-${{ runner.arch }}
-      - run: docker run --rm -v "$PWD:/workspace" magneton-dev:trixie make test
+      - uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809
+        with:
+          path: |
+            build/cargo/registry
+            build/cargo/git
+            build/target
+          key: cargo-${{ runner.arch }}-${{ hashFiles('Cargo.lock') }}
+      - run: docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/workspace" magneton-dev:trixie make test
       - name: Confirm native ARM64 kernel identity interface
         if: matrix.runner == 'ubuntu-24.04-arm'
         run: docker run --rm magneton-dev:trixie test -r /sys/devices/system/cpu/cpu0/regs/identification/midr_el1

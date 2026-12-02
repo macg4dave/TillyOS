@@ -33,11 +33,11 @@ overlay described in [DEBIAN-INSTALLER.md](docs/DEBIAN-INSTALLER.md).
 | Acceptance item | Evidence | State |
 | --- | --- | --- |
 | Debian kernel, udebs and modules share one ABI; Magneton DT drivers present | Validator ABI check; DT-compatible-to-module audit | Done (structural) |
-| Signed FIT, three Magneton DTBs, GPT kernel attributes, medium protection | `tools/validate-installer.py`, offline tests | Done (structural) |
-| Unattended install onto a throwaway virtual disk; medium unchanged | `tests/installer-install.sh`, `tests/installer-target-test.py` | See HANDOFF.md |
+| Signed FIT, three Magneton DTBs, GPT kernel attributes, command line, medium protection | `tillyos installer validate`, `cargo test` | Done (structural) |
+| Unattended install onto a throwaway virtual disk; medium unchanged | `tests/installer-install.sh`, `tillyos installer inspect-target` | Passed in emulation (HANDOFF.md) |
 | Debian kernel update writes the other slot as a one-shot try | `tests/installer-update.sh` (emulated, no Depthcharge) | See HANDOFF.md |
 | Native ARM64 Actions build running the same checks | `magneton-installer.yml` run | See HANDOFF.md |
-| External boot reaches d-i; display, keyboard, Wi-Fi, storage | Owner, physical test plan A | Not run |
+| External boot reaches d-i; display, keyboard, Wi-Fi, storage | Owner, physical test plan A | First attempt: kernel boots, no installer UI (serial console); fixed, retest |
 | Interactive install to a spare external disk, login, cold boot | Owner, physical test plan B | Not run |
 | Kernel update, firmware fallback; then internal eMMC | Owner, physical test plan C–D | Not run |
 

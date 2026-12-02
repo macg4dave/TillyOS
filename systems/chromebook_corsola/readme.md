@@ -10,8 +10,11 @@ for other Corsola devices.
 - `installer/overlay/`: files appended to the d-i initrd: `preseed.cfg` (loads
   `partman-cros` and `depthcharge-tools-installer`, enables non-free-firmware,
   offers the `tillyos` recipe; no personal or disk answers), the audio
-  restriction, two installation-medium protection hooks and the hook that copies
-  the audio restriction and firmware package into the target.
+  restriction, two installation-medium protection hooks, the hook that copies
+  the audio restriction and firmware package into the target, and the hook that
+  installs the upstream depthcharge-tools Steelix `dt-compatible` fix.
+- `magneton-compatibles.txt`: root DT compatibles that identify Magneton, shared
+  by the Rust tool and the shell diagnostics.
 
 Keep speakers disabled: abnormal speaker noise has been reported on this
 platform. Nothing here authorises enabling audio or bypassing speaker protection.

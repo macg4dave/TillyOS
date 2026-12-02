@@ -1,0 +1,280 @@
+//! Inspect the disk produced by an emulated d-i installation without mounting
+//! it or attaching any device: e2fsck/debugfs read a regular-file copy.
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::Path;
+
+use serde::Serialize;
+
+use crate::error::{Error, IoContext, Result, ensure};
+use crate::fsutil::{self, TempDir, write};
+use crate::gpt;
+use crate::kernel;
+use crate::policy::{REQUIRED_TARGET_PARAMS, missing_params};
+use crate::process::Cmd;
+use crate::repo::{Repo, to_json};
+
+#[derive(Serialize)]
+struct TargetReport<'a> {
+    packages: usize,
+    kernel: &'a str,
+    firmware: &'a str,
+    signed_populated_slots: usize,
+    personal_accounts: &'a [String],
+    physical_boot: &'a str,
+    kernel_upgrade_and_rollback: &'a str,
+}
+
+/// `test_dir` is an `installer-install.sh` directory holding `target.img`
+/// and `expected-password-hash`.
+pub fn inspect(repo: &Repo, test_dir: &Path, reports: &Path) -> Result<()> {
+    let image = test_dir.join("target.img");
+    ensure(fs::metadata(&image).at(&image)?.is_file(), || {
+        "expected the owned regular-file virtual target".into()
+    })?;
+    let parts = gpt::read(&image)?;
+    ensure(
+        parts.len() == 3 && parts[0].is_chromeos_kernel() && parts[1].is_chromeos_kernel(),
+        || "expected two ChromeOS kernel slots and a root partition".into(),
+    )?;
+    fs::create_dir_all(reports).at(reports)?;
+    let work = TempDir::new("tillyos-target-")?;
+    let root = work.path().join("root.ext4");
+    fsutil::copy_sectors(&image, parts[2].first, parts[2].sectors(), &root)?;
+    Cmd::new("e2fsck").arg("-fn").arg(&root).run()?;
+    let read = |path: &str| -> Result<String> {
+        let data = Cmd::new("debugfs")
+            .arg("-R")
+            .arg(format!("cat {path}"))
+            .arg(&root)
+            .output()?;
+        ensure(!data.is_empty(), || {
+            format!("missing or empty target file {path}")
+        })?;
+        String::from_utf8(data).map_err(|_| Error::invalid(format!("{path} is not UTF-8")))
+    };
+
+    let personal = check_accounts(&read("/etc/passwd")?, &read("/etc/shadow")?, test_dir)?;
+    let overlay = repo.overlay();
+    for (target, source) in [
+        (
+            "/etc/modprobe.d/magneton-audio-disabled.conf",
+            "etc/modprobe.d/magneton-audio-disabled.conf",
+        ),
+        (
+            "/etc/depthcharge-tools/config.d/tillyos-steelix",
+            "usr/share/tillyos/depthcharge-tools-steelix.conf",
+        ),
+    ] {
+        ensure(
+            read(target)? == fsutil::read_text(&overlay.join(source))?,
+            || format!("target {target} differs from the TillyOS policy file"),
+        )?;
+    }
+
+    let packages = installed_packages(&read("/var/lib/dpkg/status")?);
+    let firmware = repo.firmware_lock()?;
+    ensure(
+        packages.get("firmware-mediatek").map(String::as_str) == Some(firmware.version.as_str()),
+        || "pinned firmware-mediatek was not installed".into(),
+    )?;
+    ensure(
+        packages.contains_key("depthcharge-tools") && !packages.contains_key("velvet-tools"),
+        || "target boot tools differ from Debian policy".into(),
+    )?;
+    let kernels: Vec<&str> = packages
+        .keys()
+        .filter_map(|name| name.strip_prefix("linux-image-"))
+        .filter(|rest| rest.starts_with(|c: char| c.is_ascii_digit()))
+        .collect();
+    ensure(kernels.len() == 1, || {
+        format!("expected one initial Debian kernel package, found {kernels:?}")
+    })?;
+    let release = kernels[0];
+    ensure(
+        read(&format!("/boot/config-{release}"))?.contains("CONFIG_SND=m\n"),
+        || "target sound core is not modular, so the block cannot apply".into(),
+    )?;
+    for hook in [
+        "/etc/initramfs/post-update.d/depthcharge-tools",
+        "/etc/kernel/postinst.d/zz-depthcharge-tools",
+    ] {
+        ensure(read(hook)?.contains("depthchargectl write"), || {
+            format!("Debian kernel update hook missing: {hook}")
+        })?;
+    }
+
+    let fs_uuid = Cmd::new("blkid")
+        .args(["-p", "-s", "UUID", "-o", "value"])
+        .arg(&root)
+        .text()?
+        .trim()
+        .to_owned();
+    ensure(
+        !fs_uuid.is_empty() && read("/etc/fstab")?.contains(&fs_uuid),
+        || "fstab does not identify the new root UUID".into(),
+    )?;
+    let root_ids = [
+        format!("root=uuid={fs_uuid}"),
+        format!("root=partuuid={}", parts[2].partuuid()),
+    ];
+    let mut populated = 0;
+    for (index, slot) in parts[..2].iter().enumerate() {
+        let packed = work.path().join(format!("kernel-{}", index + 1));
+        fsutil::copy_sectors(&image, slot.first, slot.sectors(), &packed)?;
+        if fsutil::read(&packed)?.get(..8) == Some(&[0; 8]) {
+            continue; // d-i writes one slot; the first update fills the other.
+        }
+        let report = kernel::inspect(&packed, &reports.join(format!("kernel-{}", index + 1)))?;
+        let lower = report.cmdline.to_lowercase();
+        ensure(
+            lower
+                .split_whitespace()
+                .any(|w| root_ids.iter().any(|id| id == w)),
+            || {
+                format!(
+                    "slot {} root identity differs: {}",
+                    index + 1,
+                    report.cmdline
+                )
+            },
+        )?;
+        let missing = missing_params(&report.cmdline, &REQUIRED_TARGET_PARAMS);
+        ensure(missing.is_empty(), || {
+            format!(
+                "slot {} lacks {}: {}",
+                index + 1,
+                missing.join(" "),
+                report.cmdline
+            )
+        })?;
+        ensure(
+            slot.priority() > 0 && (slot.tries() > 0 || slot.successful()),
+            || format!("written slot {} is not bootable", index + 1),
+        )?;
+        populated += 1;
+    }
+    ensure(populated > 0, || "no signed target boot image".into())?;
+
+    let mut listing = String::new();
+    for (name, version) in &packages {
+        listing.push_str(name);
+        listing.push('\t');
+        listing.push_str(version);
+        listing.push('\n');
+    }
+    write(&reports.join("packages.tsv"), listing)?;
+    let result = TargetReport {
+        packages: packages.len(),
+        kernel: release,
+        firmware: &firmware.version,
+        signed_populated_slots: populated,
+        personal_accounts: &personal,
+        physical_boot: "NOT RUN",
+        kernel_upgrade_and_rollback: "see installer-update.sh result",
+    };
+    write(&reports.join("result.json"), to_json(&result)?)?;
+    Ok(())
+}
+
+/// Exactly the requested personal account, with the requested password hash,
+/// a locked root and no legacy default account.
+fn check_accounts(passwd: &str, shadow: &str, test_dir: &Path) -> Result<Vec<String>> {
+    let mut personal = Vec::new();
+    for line in passwd.lines() {
+        let fields: Vec<&str> = line.split(':').collect();
+        ensure(fields.len() >= 3, || {
+            format!("malformed passwd line: {line}")
+        })?;
+        ensure(fields[0] != "linux", || {
+            "legacy default account present".into()
+        })?;
+        let uid: u32 = fields[2]
+            .parse()
+            .map_err(|_| Error::invalid(format!("bad uid in passwd: {line}")))?;
+        if (1000..60000).contains(&uid) {
+            personal.push(fields[0].to_owned());
+        }
+    }
+    ensure(personal == ["vmtest"], || {
+        format!("unexpected personal accounts {personal:?}")
+    })?;
+    let hashes: BTreeMap<&str, &str> = shadow
+        .lines()
+        .filter_map(|l| {
+            let mut f = l.split(':');
+            Some((f.next()?, f.next()?))
+        })
+        .collect();
+    let expected = fsutil::read_text(&test_dir.join("expected-password-hash"))?;
+    ensure(hashes.get("vmtest") == Some(&expected.trim()), || {
+        "d-i did not install the requested password".into()
+    })?;
+    ensure(
+        hashes
+            .get("root")
+            .is_some_and(|h| h.starts_with('!') || h.starts_with('*')),
+        || "root account is not locked".into(),
+    )?;
+    Ok(personal)
+}
+
+/// Installed package name -> version from a dpkg status file.
+fn installed_packages(status: &str) -> BTreeMap<String, String> {
+    status
+        .split("\n\n")
+        .filter_map(|paragraph| {
+            let field = |key: &str| {
+                paragraph
+                    .lines()
+                    .find_map(|l| l.strip_prefix(key)?.strip_prefix(": "))
+            };
+            (field("Status")? == "install ok installed")
+                .then(|| Some((field("Package")?.to_owned(), field("Version")?.to_owned())))
+                .flatten()
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_installed_packages_are_listed() {
+        let status = "Package: a\nStatus: install ok installed\nVersion: 1\n\n\
+                      Package: b\nStatus: deinstall ok config-files\nVersion: 2\n";
+        let packages = installed_packages(status);
+        assert_eq!(packages.len(), 1);
+        assert_eq!(packages.get("a").map(String::as_str), Some("1"));
+    }
+
+    #[test]
+    fn accounts_require_exactly_the_requested_user() -> Result<()> {
+        let dir = TempDir::new("tillyos-accounts-")?;
+        write(&dir.path().join("expected-password-hash"), "$6$hash\n")?;
+        let passwd = "root:x:0:0::/root:/bin/bash\nvmtest:x:1000:1000::/home/vmtest:/bin/bash\n";
+        let shadow = "root:!:1::::::\nvmtest:$6$hash:1::::::\n";
+        assert_eq!(check_accounts(passwd, shadow, dir.path())?, ["vmtest"]);
+        let extra = format!("{passwd}linux:x:1001:1001::/home/linux:/bin/bash\n");
+        assert!(check_accounts(&extra, shadow, dir.path()).is_err());
+        assert!(
+            check_accounts(
+                passwd,
+                "root:$6$x:1::::::\nvmtest:$6$hash:1::::::\n",
+                dir.path()
+            )
+            .is_err()
+        );
+        assert!(
+            check_accounts(
+                passwd,
+                "root:!:1::::::\nvmtest:$6$other:1::::::\n",
+                dir.path()
+            )
+            .is_err()
+        );
+        Ok(())
+    }
+}

@@ -30,6 +30,13 @@ jobs:
             build/images/debian-installer-*
             build/images/dependencies
           key: installer-inputs-${{ hashFiles('systems/chromebook_corsola/installer.lock.json', 'systems/chromebook_corsola/installer/firmware.lock.json') }}
+      - uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809
+        with:
+          path: |
+            build/cargo/registry
+            build/cargo/git
+            build/target
+          key: cargo-${{ runner.arch }}-${{ hashFiles('Cargo.lock') }}
       - name: Safe checks and file-only image construction
         run: |
           docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/workspace" magneton-dev:trixie make test
@@ -42,9 +49,9 @@ jobs:
       # Throwaway regular-file disks only; random credentials stay in the runner.
       - name: Emulated full d-i installation, target inspection and kernel update
         run: |
-          sudo apt-get install -y --no-install-recommends cgpt e2fsprogs openssl u-boot-tools vboot-kernel-utils device-tree-compiler python3-libfdt
+          sudo apt-get install -y --no-install-recommends cgpt e2fsprogs openssl
           bash tests/installer-install.sh build/images/tillyos-installer "$RUNNER_TEMP/install"
-          python3 tests/installer-target-test.py "$RUNNER_TEMP/install" build/images/tillyos-installer/reports/target
+          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/workspace" -v "$RUNNER_TEMP/install:/install:ro" magneton-dev:trixie build/target/release/tillyos installer inspect-target /install build/images/tillyos-installer/reports/target
           bash tests/installer-update.sh "$RUNNER_TEMP/install"
           cp "$RUNNER_TEMP/install/update/result.txt" build/images/tillyos-installer/reports/target/update-result.txt
       - name: Collect emulated installation logs (password lines removed)

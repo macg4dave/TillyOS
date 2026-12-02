@@ -1,13 +1,17 @@
 # shellcheck shell=bash
-# Linux v6.18 mt8186-corsola-magneton-sku39321{6,7,8}.dts defines these
-# Steelix-named compatibility strings for Magneton. Generic Steelix is insufficient.
+# Magneton identification for the remaining shell diagnostics. The list of
+# compatibles is shared with the Rust tool: systems/chromebook_corsola/magneton-compatibles.txt
+ib_magneton_list="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../systems/chromebook_corsola/magneton-compatibles.txt"
+
+# Reads compatible strings on stdin; succeeds if any exactly names Magneton.
 ib_is_magneton_compatible() {
   local compatible
+  [[ -r $ib_magneton_list ]] || { echo "Missing $ib_magneton_list" >&2; return 2; }
   while IFS= read -r compatible; do
-    case "$compatible" in
-      google,magneton|google,steelix-sku393216|google,steelix-sku393217|google,steelix-sku393218|google,steelix-sku393219|google,steelix-sku393220|google,steelix-sku393221)
-        return 0 ;;
-    esac
+    [[ -n $compatible ]] || continue
+    if grep -v '^#' "$ib_magneton_list" | grep -Fxq -- "$compatible"; then
+      return 0
+    fi
   done
   return 1
 }

@@ -1,0 +1,301 @@
+//! Pinned inputs: the official Debian Installer image and firmware package.
+//! Nothing is published unless every pin matches; mismatched existing files
+//! are kept for inspection, never overwritten.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use crate::error::{IoContext, Result, ensure};
+use crate::fetch::Fetch;
+use crate::fsutil::{TempDir, sha256_file, write};
+use crate::process::Cmd;
+use crate::repo::{FirmwareLock, Repo, to_json};
+
+pub const INSTALLER_RAW: &str = "debian-installer.img";
+const INSTALLER_GZ: &str = "debian-installer.img.gz";
+
+/// Return the verified official installer directory, downloading it if absent.
+pub fn installer(repo: &Repo, fetch: &dyn Fetch) -> Result<PathBuf> {
+    let lock = repo.installer_lock()?;
+    let output = repo.output();
+    let destination = output.join(format!("debian-installer-{}", lock.version));
+    if destination.exists() {
+        // Recheck the repository pins, not a possibly modified local manifest.
+        let matches = sha256_file(&destination.join(INSTALLER_GZ))? == lock.compressed_sha256
+            && sha256_file(&destination.join(INSTALLER_RAW))? == lock.raw_sha256;
+        ensure(matches, || {
+            format!(
+                "existing Debian Installer in {} differs from the pinned hashes; preserve and inspect it",
+                destination.display()
+            )
+        })?;
+        return Ok(destination);
+    }
+    let staging = TempDir::new_in(&output, ".debian-installer-")?;
+    let pending = staging.path().join("complete");
+    fs::create_dir(&pending).at(&pending)?;
+    let upstream_sums = pending.join("upstream-SHA256SUMS");
+    fetch.fetch(&format!("{}SHA256SUMS", lock.base_url), &upstream_sums)?;
+    ensure(
+        sha256_file(&upstream_sums)? == lock.checksums_sha256,
+        || "pinned Debian Installer SHA256SUMS mismatch".into(),
+    )?;
+    let compressed = pending.join(INSTALLER_GZ);
+    fetch.fetch(&format!("{}{}", lock.base_url, lock.image), &compressed)?;
+    ensure(sha256_file(&compressed)? == lock.compressed_sha256, || {
+        "pinned Debian Installer image SHA256 mismatch".into()
+    })?;
+    let raw = pending.join(INSTALLER_RAW);
+    Cmd::new("gzip")
+        .args(["-dc", "--"])
+        .arg(&compressed)
+        .stdout_to(&raw)?;
+    let size = fs::metadata(&raw).at(&raw)?.len();
+    ensure(
+        size == lock.raw_size && sha256_file(&raw)? == lock.raw_sha256,
+        || "pinned Debian Installer raw size/SHA256 mismatch".into(),
+    )?;
+    write(
+        &pending.join("SHA256SUMS"),
+        format!(
+            "{}  {INSTALLER_GZ}\n{}  {INSTALLER_RAW}\n",
+            lock.compressed_sha256, lock.raw_sha256
+        ),
+    )?;
+    write(&pending.join("installer-source.json"), to_json(&lock)?)?;
+    write(
+        &pending.join("build-report.txt"),
+        format!(
+            "Official Debian Installer {}\nUnmodified upstream Depthcharge netboot image; SHA256 verified.\n\
+             NOT VALIDATED: Magneton boot, audio safety, installation, updates or recovery.\n",
+            lock.version
+        ),
+    )?;
+    fs::rename(&pending, &destination).at(&destination)?;
+    Ok(destination)
+}
+
+/// Return the verified firmware package from `cache`, downloading it if absent.
+pub fn firmware(cache: &Path, lock: &FirmwareLock, fetch: &dyn Fetch) -> Result<PathBuf> {
+    fs::create_dir_all(cache).at(cache)?;
+    let path = cache.join(lock.file_name()?);
+    if !path.exists() {
+        let partial = path.with_extension("partial");
+        let downloaded = fetch.fetch(&lock.url, &partial).and_then(|()| {
+            ensure(sha256_file(&partial)? == lock.sha256, || {
+                "firmware SHA256 mismatch".into()
+            })
+        });
+        if let Err(error) = downloaded {
+            let _ = fs::remove_file(&partial);
+            return Err(error);
+        }
+        fs::rename(&partial, &path).at(&path)?;
+    }
+    ensure(sha256_file(&path)? == lock.sha256, || {
+        format!("cached firmware {} SHA256 mismatch", path.display())
+    })?;
+    Ok(path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::error::Error;
+    use crate::fsutil::{read, sha256_bytes};
+    use std::cell::RefCell;
+    use std::collections::HashMap;
+
+    /// Serves fixed bodies by URL suffix; records calls; never uses the network.
+    struct Fake {
+        bodies: HashMap<&'static str, Vec<u8>>,
+        calls: RefCell<Vec<String>>,
+        offline: bool,
+    }
+
+    impl Fetch for Fake {
+        fn fetch(&self, url: &str, destination: &Path) -> Result<()> {
+            self.calls.borrow_mut().push(url.to_owned());
+            crate::fetch::require_https(url)?;
+            if self.offline {
+                return Err(Error::invalid("offline"));
+            }
+            let body = self
+                .bodies
+                .iter()
+                .find(|(suffix, _)| url.ends_with(*suffix))
+                .map(|(_, body)| body.clone())
+                .ok_or_else(|| Error::invalid(format!("unexpected URL {url}")))?;
+            write(destination, body)
+        }
+    }
+
+    fn gzip(data: &[u8]) -> Result<Vec<u8>> {
+        Cmd::new("gzip")
+            .args(["-c", "-n"])
+            .stdin(data.to_vec())
+            .output()
+    }
+
+    struct Fixture {
+        repo: Repo,
+        _dir: TempDir,
+        fake: Fake,
+        raw: Vec<u8>,
+        lock: serde_json::Value,
+    }
+
+    fn fixture() -> Result<Fixture> {
+        let dir = TempDir::new("tillyos-acquire-")?;
+        let raw = b"fixture installer image".to_vec();
+        let compressed = gzip(&raw)?;
+        let sums = b"upstream checksum fixture".to_vec();
+        let lock = serde_json::json!({
+            "version": "fixture", "base_url": "https://example.invalid/", "image": "netboot/image.gz",
+            "checksums_sha256": sha256_bytes(&sums), "compressed_sha256": sha256_bytes(&compressed),
+            "raw_sha256": sha256_bytes(&raw), "raw_size": raw.len(),
+        });
+        let repo = Repo::new(dir.path());
+        let fixture = Fixture {
+            fake: Fake {
+                bodies: HashMap::from([("SHA256SUMS", sums), ("image.gz", compressed)]),
+                calls: RefCell::new(Vec::new()),
+                offline: false,
+            },
+            repo,
+            _dir: dir,
+            raw,
+            lock,
+        };
+        fixture.write_lock()?;
+        Ok(fixture)
+    }
+
+    impl Fixture {
+        fn write_lock(&self) -> Result<()> {
+            let dir = self.repo.root.join("systems/chromebook_corsola");
+            fs::create_dir_all(&dir).at(&dir)?;
+            write(&dir.join("installer.lock.json"), self.lock.to_string())
+        }
+        fn published(&self) -> PathBuf {
+            self.repo.output().join("debian-installer-fixture")
+        }
+    }
+
+    #[test]
+    fn verified_image_is_published_and_reused_without_network() -> Result<()> {
+        let mut f = fixture()?;
+        let result = installer(&f.repo, &f.fake)?;
+        assert_eq!(read(&result.join(INSTALLER_RAW))?, f.raw);
+        f.fake.offline = true;
+        assert_eq!(installer(&f.repo, &f.fake)?, result);
+        assert_eq!(f.fake.calls.borrow().len(), 2, "reuse must not download");
+        write(&result.join(INSTALLER_RAW), b"corrupt")?;
+        let error = installer(&f.repo, &f.fake)
+            .err()
+            .map(|e| e.to_string())
+            .unwrap_or_default();
+        assert!(error.contains("existing Debian Installer"), "{error}");
+        assert_eq!(read(&result.join(INSTALLER_RAW))?, b"corrupt");
+        Ok(())
+    }
+
+    #[test]
+    fn wrong_pins_publish_nothing() -> Result<()> {
+        for field in [
+            "checksums_sha256",
+            "compressed_sha256",
+            "raw_sha256",
+            "raw_size",
+        ] {
+            let mut f = fixture()?;
+            f.lock[field] = if field == "raw_size" {
+                serde_json::json!(1)
+            } else {
+                serde_json::json!("0".repeat(64))
+            };
+            f.write_lock()?;
+            assert!(installer(&f.repo, &f.fake).is_err(), "{field} accepted");
+            assert!(!f.published().exists(), "{field} published");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn network_failure_and_insecure_url_publish_nothing() -> Result<()> {
+        let mut f = fixture()?;
+        f.fake.offline = true;
+        assert!(installer(&f.repo, &f.fake).is_err());
+        assert!(!f.published().exists());
+        f.fake.offline = false;
+        f.lock["base_url"] = serde_json::json!("http://example.invalid/");
+        f.write_lock()?;
+        let error = installer(&f.repo, &f.fake)
+            .err()
+            .map(|e| e.to_string())
+            .unwrap_or_default();
+        assert!(error.contains("non-HTTPS"), "{error}");
+        assert!(!f.published().exists());
+        Ok(())
+    }
+
+    fn firmware_lock(url: &str, sha256: &str) -> FirmwareLock {
+        FirmwareLock {
+            package: "firmware-mediatek".into(),
+            version: "fixture".into(),
+            url: url.into(),
+            sha256: sha256.into(),
+        }
+    }
+
+    #[test]
+    fn firmware_reuses_verified_cache_and_rejects_corrupt_cache() -> Result<()> {
+        let dir = TempDir::new("tillyos-firmware-")?;
+        let cached = dir.path().join("fw.deb");
+        write(&cached, b"verified fixture")?;
+        let offline = Fake {
+            bodies: HashMap::new(),
+            calls: RefCell::new(Vec::new()),
+            offline: true,
+        };
+        let lock = firmware_lock(
+            "https://example.test/fw.deb",
+            &sha256_bytes(b"verified fixture"),
+        );
+        assert_eq!(firmware(dir.path(), &lock, &offline)?, cached);
+        let wrong = firmware_lock("https://example.test/fw.deb", &"0".repeat(64));
+        assert!(firmware(dir.path(), &wrong, &offline).is_err());
+        assert_eq!(
+            read(&cached)?,
+            b"verified fixture",
+            "corrupt cache overwritten"
+        );
+        assert!(offline.calls.borrow().is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn firmware_failures_publish_nothing() -> Result<()> {
+        let lock = firmware_lock("https://example.test/fw.deb", &"0".repeat(64));
+        for offline in [true, false] {
+            let dir = TempDir::new("tillyos-firmware-")?;
+            let fake = Fake {
+                bodies: HashMap::from([("fw.deb", b"wrong contents".to_vec())]),
+                calls: RefCell::new(Vec::new()),
+                offline,
+            };
+            assert!(firmware(dir.path(), &lock, &fake).is_err());
+            assert!(!dir.path().join("fw.deb").exists());
+            assert!(!dir.path().join("fw.partial").exists());
+        }
+        let dir = TempDir::new("tillyos-firmware-")?;
+        let insecure = firmware_lock("http://example.test/fw.deb", &"0".repeat(64));
+        let fake = Fake {
+            bodies: HashMap::new(),
+            calls: RefCell::new(Vec::new()),
+            offline: false,
+        };
+        assert!(firmware(dir.path(), &insecure, &fake).is_err());
+        Ok(())
+    }
+}

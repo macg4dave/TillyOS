@@ -1,0 +1,132 @@
+//! The single way this crate runs external tools: status is always checked
+//! and stderr is kept in the error.
+
+use std::ffi::{OsStr, OsString};
+use std::fs::File;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::thread;
+
+use crate::error::{Error, IoContext, Result};
+
+pub struct Cmd {
+    program: String,
+    args: Vec<OsString>,
+    cwd: Option<PathBuf>,
+    envs: Vec<(OsString, OsString)>,
+    stdin: Option<Vec<u8>>,
+}
+
+impl Cmd {
+    pub fn new(program: &str) -> Self {
+        Cmd {
+            program: program.to_owned(),
+            args: Vec::new(),
+            cwd: None,
+            envs: Vec::new(),
+            stdin: None,
+        }
+    }
+
+    pub fn arg(mut self, arg: impl AsRef<OsStr>) -> Self {
+        self.args.push(arg.as_ref().to_owned());
+        self
+    }
+
+    pub fn args<I, S>(mut self, args: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: AsRef<OsStr>,
+    {
+        self.args
+            .extend(args.into_iter().map(|a| a.as_ref().to_owned()));
+        self
+    }
+
+    pub fn cwd(mut self, dir: &Path) -> Self {
+        self.cwd = Some(dir.to_path_buf());
+        self
+    }
+
+    pub fn env(mut self, key: &str, value: impl AsRef<OsStr>) -> Self {
+        self.envs.push((key.into(), value.as_ref().to_owned()));
+        self
+    }
+
+    pub fn stdin(mut self, data: Vec<u8>) -> Self {
+        self.stdin = Some(data);
+        self
+    }
+
+    /// Run and return stdout.
+    pub fn output(self) -> Result<Vec<u8>> {
+        self.execute(Stdio::piped())
+    }
+
+    /// Run and return stdout as UTF-8 text.
+    pub fn text(self) -> Result<String> {
+        let program = self.program.clone();
+        String::from_utf8(self.output()?).map_err(|_| Error::Command {
+            program,
+            detail: "output is not UTF-8".into(),
+        })
+    }
+
+    /// Run, discarding stdout.
+    pub fn run(self) -> Result<()> {
+        self.execute(Stdio::null()).map(drop)
+    }
+
+    /// Run with stdout written to `path`.
+    pub fn stdout_to(self, path: &Path) -> Result<()> {
+        let file = File::create(path).at(path)?;
+        self.execute(Stdio::from(file)).map(drop)
+    }
+
+    fn execute(self, stdout: Stdio) -> Result<Vec<u8>> {
+        let mut command = Command::new(&self.program);
+        command
+            .args(&self.args)
+            .stdout(stdout)
+            .stderr(Stdio::piped());
+        command.stdin(if self.stdin.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        });
+        if let Some(dir) = &self.cwd {
+            command.current_dir(dir);
+        }
+        for (key, value) in &self.envs {
+            command.env(key, value);
+        }
+        let failed = |detail: String| Error::Command {
+            program: self.program.clone(),
+            detail,
+        };
+        let mut child = command
+            .spawn()
+            .map_err(|e| failed(format!("cannot start: {e}")))?;
+        // Feed stdin from a thread so a full stdout pipe cannot deadlock us.
+        let writer = match (self.stdin, child.stdin.take()) {
+            (Some(data), Some(mut pipe)) => Some(thread::spawn(move || pipe.write_all(&data))),
+            _ => None,
+        };
+        let output = child
+            .wait_with_output()
+            .map_err(|e| failed(format!("wait failed: {e}")))?;
+        if let Some(writer) = writer {
+            match writer.join() {
+                Ok(Ok(())) => {}
+                Ok(Err(e)) => return Err(failed(format!("writing stdin failed: {e}"))),
+                Err(_) => return Err(failed("stdin writer panicked".into())),
+            }
+        }
+        if !output.status.success() {
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            return Err(failed(format!("{} {}", output.status, stderr.trim())));
+        }
+        Ok(output.stdout)
+    }
+}

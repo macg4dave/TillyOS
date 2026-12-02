@@ -5,10 +5,12 @@ Lenovo IdeaPad Slim 3 Chromebook 14M868 (Magneton). Construction is unprivileged
 and works on regular files only; no loop devices, mounts or physical disks.
 What the image contains and why is in [DEBIAN-INSTALLER.md](DEBIAN-INSTALLER.md).
 
-New TillyOS code is written in Rust ([RUST.md](RUST.md)). The current tools
-below are Python and shell; each moves to Rust when it next needs a functional
-change, and its commands here change with it. The Rust toolchain (Debian
-`rustc`/`cargo`) is added to the development container by the first migration.
+TillyOS code is written in Rust ([RUST.md](RUST.md)): the Cargo workspace in
+`crates/` provides the `tillyos` command (installer acquire, build, validate and
+target inspection). Remaining Python and shell tools move to Rust when they next
+need a functional change. The development container provides Debian trixie's
+`rustc`, `cargo`, `clippy` and `rustfmt`; Cargo downloads and build output go
+to ignored `build/cargo` and `build/target`.
 
 ## Local development (Windows, WSL2 or Linux)
 
@@ -41,10 +43,12 @@ regular-file disks inside the `vm` container's Docker volume:
 ```
 docker compose run --rm -T vm bash tests/installer-smoke.sh build/images/tillyos-installer
 docker compose run --rm -T vm bash tests/installer-install.sh build/images/tillyos-installer /vm/install-1
-docker compose run --rm -T vm python3 tests/installer-target-test.py /vm/install-1 /vm/install-1/reports
+docker compose run --rm -T vm build/target/release/tillyos installer inspect-target /vm/install-1 /vm/install-1/reports
 docker compose run --rm -T vm bash tests/installer-update.sh /vm/install-1
 ```
 
+The `tillyos` binary used here is the one `make installer-build` compiled in
+the dev container (the `vm` container mounts the checkout read-only).
 `installer-install.sh` needs network access to deb.debian.org and takes roughly
 30–90 minutes under TCG emulation. It uses a random password whose hash stays in
 the private test directory. See TESTING.md for what each test does and does not prove.

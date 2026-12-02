@@ -54,8 +54,31 @@ Installer. `main` is the development branch.
   are superseded.
 - Merge/cleanup source: `make test` from a clean clone in the Docker dev
   container (Windows/Docker Desktop amd64) passed; Windows downloader tests
-  passed (9 cases). Further results for this source are recorded below as they
-  are obtained.
+  passed (9 cases).
+- Emulated install of 459a857 media (Windows/Docker Desktop amd64, QEMU TCG
+  virt): FAILED at depthcharge-tools-installer "Cannot build a boot image".
+  Root cause: depthcharge-tools 0.6.2-2 gives Magneton dt-compatible
+  google,corsola, which no Magneton DTB declares. Fixed in ee39cdc with
+  upstream's dd3839ec011b value via config.d (see DEBIAN-INSTALLER.md).
+- Emulated install of b5cb20a media, same environment, 2026-12-02:
+  `tests/installer-install.sh` PASSED (unattended preseeded d-i to a 12 GiB
+  regular-file disk, power-off, medium byte-identical; syslog shows
+  "Installation medium protected read-only: /dev/vda"). Target inspection
+  PASSED: only the requested account and password hash, locked root, fstab
+  root UUID, firmware-mediatek 20250410-2, audio block, Steelix override,
+  depthcharge-tools hooks and `depthcharge-tools.service` enabled; slot 1
+  signed, root identity correct. Kernel-update test: `update-initramfs` ran
+  Debian's hook, which wrote slot 2 (P=2 T=1 S=0) and left slot 1 intact, but
+  the test FAILED its "slot 1 successful" check: `systemd.run` runs before
+  boot-complete.target, so `depthchargectl bless` never ran in that boot. The
+  harness, not the product, needs to run bless as the service would.
+- First physical boot (owner, b5cb20a, 2026-12-02): kernel boots from USB, but
+  only a blinking cursor; d-i ran on the serial console. See HARDWARE.md.
+  Fixed by `console=tty0` in the signed command line, implemented together
+  with the Rust migration of construction/validation (owner chose migration
+  first). The Rust build passes its own validator and the previous Python
+  validator; kernel, udeb status and initrd entry metadata are identical to the
+  Python build apart from the command line and overlay entry order.
 
 ## Next work
 

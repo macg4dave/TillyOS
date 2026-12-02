@@ -61,17 +61,32 @@ docker compose build dev
 docker compose run --rm -T dev make installer-build OUTPUT=build/images/tillyos-installer
 ```
 
-[tools/installer-media.py](../tools/installer-media.py) acquires the pinned
-Debian image (see [input evidence](#input-evidence)), keeps Debian's kernel,
-udebs and every FIT device tree/configuration unchanged, appends the overlay to
-the initrd with standard `cpio`, recomputes FIT hashes and signs with the same
-public developer keys. Outputs: `tillyos-magneton-debian13-installer-arm64.img`,
+The `tillyos installer build` command ([crates/tillyos](../crates/tillyos/src/media.rs))
+acquires the pinned Debian image (see [input evidence](#input-evidence)), keeps
+Debian's kernel, udebs and every FIT device tree/configuration unchanged,
+appends the overlay to the initrd with standard `cpio`, has `mkimage` recompute
+FIT hashes and signs with the same public developer keys and the TillyOS command
+line (below). Outputs: `tillyos-magneton-debian13-installer-arm64.img`,
 `.img.zst`, `SHA256SUMS` and `reports/` (source identity, input pins, initrd file
 list, d-i udeb status, host tool versions, FIT description, kernel verification,
-validation JSON). Every build passes
-[tools/validate-installer.py](../tools/validate-installer.py) before it is
-published. Native ARM64 CI builds and tests the same way; see
-[DEVELOPMENT.md](DEVELOPMENT.md).
+validation JSON). Every build passes `tillyos installer validate`
+([validate.rs](../crates/tillyos/src/validate.rs)) before it is published.
+Native ARM64 CI builds and tests the same way; see [DEVELOPMENT.md](DEVELOPMENT.md).
+
+### Signed kernel command line
+
+`console=tty0 kern_guid=%U --- quiet module_blacklist=snd,snd_sof_mt8186 modprobe.blacklist=snd,snd_sof_mt8186`
+(defined once in [policy.rs](../crates/tillyos/src/policy.rs)).
+
+- `console=tty0` is required. Magneton's DTB sets `stdout-path = "serial0:115200n8"`;
+  without an explicit console Linux makes that internal UART the system console,
+  d-i runs there, and the screen shows only a blinking cursor. This was seen on
+  the physical Chromebook with the first images (see [HARDWARE.md](../HARDWARE.md)).
+  depthcharge-tools copies the installer command line (minus `root`, `kern_guid`
+  and `cros_*`) into the installed system, so the target gets it too; the target
+  inspection requires it.
+- The validator rejects media whose signed command line lacks any required
+  parameter.
 
 ## Installation-medium protection
 
@@ -201,7 +216,8 @@ media, and an explicit decision to replace the current internal installation.
   binds the compressed image.
 - Compressed image SHA256 `5b2097555cbbcdc054a34c01735cb4c399b2b0b812e0e8070a369c103ac43481`;
   raw 999,997,440 bytes, SHA256 `16339082d1332a7156dd0100fa27a7b588f29e9df87c911a86cba63442f496cb`.
-- Embedded command line `kern_guid=%U --- quiet` (IPv6 is not disabled).
+- Debian's own embedded command line is `kern_guid=%U --- quiet` (IPv6 is not
+  disabled). TillyOS replaces it with the signed command line described above.
 - Pins live in [installer.lock.json](../systems/chromebook_corsola/installer.lock.json).
   Update them only after authenticating Debian release metadata. A pin missing
   from the mirror fails; there is no fallback to "current".

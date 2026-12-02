@@ -11,9 +11,9 @@ observations, not independently collected diagnostic results.
 | Component | Previous Velvet-based image (owner-reported) | TillyOS d-i image | Test |
 |---|---|---|---|
 | Board and memory | Not recorded | Not run | Device tree model, lscpu, free -h |
-| External boot | Booted from USB M.2 SSD | Not run | Ctrl+U reaches d-i language screen |
+| External boot | Booted from USB M.2 SSD | **Partial (2026-12-02):** kernel boots from USB; no installer UI (fixed, retest) | Ctrl+U reaches d-i language screen |
 | Internal eMMC boot | Installed and booted after retries and a reboot | Not run | Only after spare-disk install passes |
-| Display, keyboard in installer | n/a | Not run | Physical test plan A1–A3 |
+| Display, keyboard in installer | n/a | **Fail (2026-12-02, image `52507d86…`):** framebuffer shows kernel text and a blinking cursor only; Alt+F4 no response. Cause: console on serial UART; fix `console=tty0` awaiting retest | Physical test plan A1–A3 |
 | Installation-medium protection | n/a | Emulated pass pending (see HANDOFF.md) | Physical test plan A5 |
 | Panfrost GPU | Not recorded | Not run | DRM nodes, kernel log, glxinfo -B; confirm non-software renderer |
 | Wayland / Vulkan | Not recorded | Not run | Session type; vulkaninfo --summary |
@@ -52,6 +52,26 @@ sudo dmesg | grep -Ei 'panfrost|drm|mt8186'
 ```
 
 Record date, image SHA256, kernel, Mesa, firmware, result and relevant redacted logs for every test. Do not publish serial numbers, MAC addresses or other personal identifiers.
+
+## TillyOS d-i image: first physical boot, 2026-12-02
+
+Owner report, image source `b5cb20a` (raw SHA256
+`52507d86fc723a15793014ea7505218d938b31bd4c1696c8389a25e294fe7c1c`) written to
+external USB media with Rufus and booted with Ctrl+U:
+
+- Depthcharge accepted the signed kernel and Linux booted (console shows
+  `[6.464053] it6505 3-005c: can not get extcon device!`).
+- Afterwards the internal display showed only a blinking cursor for a long time;
+  Alt+F4 did nothing; no reboot.
+
+Diagnosis: the `it6505` line is the external USB-C DisplayPort bridge. Its only
+source (`dpi@1400a000`) is disabled in the Magneton DTB, and Linux 6.12 and 6.18
+both treat the missing `extcon` property as fatal for that bridge only, so it is
+not the failure. The Magneton DTB sets `stdout-path = "serial0:115200n8"` and the
+signed command line had no `console=`, so Linux made the internal UART the system
+console and Debian Installer ran there. Fix: signed command line now starts with
+`console=tty0` (validator and target inspection require it). Not yet retested on
+the device.
 
 ## Previous image: user-reported installation, 2026-12-01
 

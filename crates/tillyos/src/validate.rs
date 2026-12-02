@@ -1,0 +1,293 @@
+//! Read-only structural validation of TillyOS installer media (regular files).
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
+use std::path::Path;
+
+use serde::Serialize;
+
+use crate::error::{Error, IoContext, Result, ensure};
+use crate::fdt::Fdt;
+use crate::fsutil::{self, TempDir, sha256_file, write};
+use crate::gpt::{self, Partition};
+use crate::kernel;
+use crate::newc::{self, Entry};
+use crate::policy::{KERNEL_ABI, REQUIRED_INSTALLER_PARAMS, missing_params};
+use crate::process::Cmd;
+use crate::repo::{Repo, to_json};
+
+#[derive(Serialize)]
+struct Report<'a> {
+    image: String,
+    sha256: String,
+    size: u64,
+    gpt_partitions: &'a [Partition],
+    signed_cmdline: &'a str,
+    module_abi: &'a str,
+    modules_checked: usize,
+    fit_hashes_checked: usize,
+    firmware_entries: usize,
+    physical_boot: &'a str,
+    installation: &'a str,
+    kernel_updates: &'a str,
+}
+
+pub struct Summary {
+    pub modules: usize,
+    pub fit_hashes: usize,
+}
+
+/// Validate `image` against the repository's overlay policy; write reports.
+pub fn validate(repo: &Repo, image: &Path, reports: &Path) -> Result<Summary> {
+    let meta = fs::metadata(image).at(image)?;
+    ensure(meta.is_file(), || "expected a regular image file".into())?;
+    let parts = gpt::read(image)?;
+    ensure(parts.len() == 2 && parts[0].is_chromeos_kernel(), || {
+        "expected a ChromeOS kernel partition followed by a data partition".into()
+    })?;
+    ensure(
+        parts[0].priority() == 1 && parts[0].tries() == 1 && parts[0].successful(),
+        || "installer kernel priority/tries/successful must be 1/1/1".into(),
+    )?;
+    fs::create_dir_all(reports).at(reports)?;
+
+    let work = TempDir::new("tillyos-validate-")?;
+    let packed = work.path().join("kernel");
+    fsutil::copy_sectors(image, parts[0].first, parts[0].sectors(), &packed)?;
+    let kernel = kernel::inspect(&packed, reports)?;
+    let missing = missing_params(&kernel.cmdline, &REQUIRED_INSTALLER_PARAMS);
+    ensure(missing.is_empty(), || {
+        format!("signed boot parameters missing: {}", missing.join(" "))
+    })?;
+    let fit_hashes = check_fit_hashes(&kernel.fit)?;
+
+    let ramdisk = kernel.fit.require_prop("/images/ramdisk-1", "data")?;
+    let cpio = Cmd::new("xz")
+        .args(["-dc", "-T1"])
+        .stdin(ramdisk.to_vec())
+        .output()?;
+    let entries = newc::parse(&cpio)?;
+    check_usrmerge(&entries)?;
+    check_overlay(&repo.overlay(), &entries)?;
+    let modules = check_modules(&entries)?;
+    for name in ["usr/sbin/blockdev", "usr/sbin/blkid", "usr/bin/udevadm"] {
+        ensure(entries.contains_key(name), || {
+            format!("missing media guard dependency: {name}")
+        })?;
+    }
+    let status = entries
+        .get("var/lib/dpkg/status")
+        .ok_or_else(|| Error::invalid("installer udeb status missing"))?;
+    write(&reports.join("udeb-status"), &status.data)?;
+    let firmware_entries = entries.keys().filter(|n| n.contains("/firmware/")).count();
+    let report = Report {
+        image: image.display().to_string(),
+        sha256: sha256_file(image)?,
+        size: meta.len(),
+        gpt_partitions: &parts,
+        signed_cmdline: &kernel.cmdline,
+        module_abi: KERNEL_ABI,
+        modules_checked: modules,
+        fit_hashes_checked: fit_hashes,
+        firmware_entries,
+        physical_boot: "NOT RUN",
+        installation: "NOT RUN",
+        kernel_updates: "NOT RUN",
+    };
+    write(&reports.join("validation.json"), to_json(&report)?)?;
+    Ok(Summary {
+        modules,
+        fit_hashes,
+    })
+}
+
+/// Recompute every FIT payload hash; only crc32 is used by Debian's FIT.
+fn check_fit_hashes(fit: &Fdt) -> Result<usize> {
+    let mut checked = 0;
+    for image in &fit.require("/images")?.children {
+        let data = image
+            .prop("data")
+            .ok_or_else(|| Error::invalid(format!("FIT image {} has no data", image.name)))?;
+        for hash in image.children.iter().filter(|c| c.name.starts_with("hash")) {
+            let algo = hash.prop_str("algo").unwrap_or("");
+            let actual = match algo {
+                "crc32" => crc32fast::hash(data).to_be_bytes().to_vec(),
+                other => {
+                    return Err(Error::invalid(format!(
+                        "FIT image {}: unsupported hash algorithm '{other}'",
+                        image.name
+                    )));
+                }
+            };
+            ensure(hash.prop("value") == Some(actual.as_slice()), || {
+                format!("FIT payload hash mismatch: {}", image.name)
+            })?;
+            checked += 1;
+        }
+    }
+    ensure(checked > 0, || "FIT has no payload hashes".into())?;
+    Ok(checked)
+}
+
+fn check_usrmerge(entries: &BTreeMap<String, Entry>) -> Result<()> {
+    for name in ["lib", "bin", "sbin"] {
+        let ok = entries
+            .get(name)
+            .is_some_and(|e| e.is_symlink() && e.data == format!("usr/{name}").as_bytes());
+        ensure(ok, || format!("broken usrmerge symlink: {name}"))?;
+    }
+    Ok(())
+}
+
+/// Every overlay file is present byte-for-byte; hooks are executable.
+fn check_overlay(overlay: &Path, entries: &BTreeMap<String, Entry>) -> Result<()> {
+    for relative in fsutil::walk(overlay)? {
+        let path = overlay.join(&relative);
+        if !fs::metadata(&path).at(&path)?.is_file() {
+            continue;
+        }
+        let name = relative
+            .to_str()
+            .ok_or_else(|| Error::invalid("non-UTF-8 overlay path"))?
+            .replace('\\', "/");
+        let entry = entries
+            .get(&name)
+            .ok_or_else(|| Error::invalid(format!("overlay file missing from initrd: {name}")))?;
+        ensure(entry.data == fsutil::read(&path)?, || {
+            format!("overlay file changed in initrd: {name}")
+        })?;
+        if name.ends_with(".sh") {
+            ensure(entry.mode & 0o111 == 0o111, || {
+                format!("overlay hook not executable: {name}")
+            })?;
+        }
+    }
+    Ok(())
+}
+
+/// Module ABI, audio-not-built-in and driver-declared MT7921 firmware.
+fn check_modules(entries: &BTreeMap<String, Entry>) -> Result<usize> {
+    let vermagic = format!("vermagic={KERNEL_ABI} ");
+    let mut modules = 0;
+    let mut required_firmware = BTreeSet::new();
+    for (name, entry) in entries.iter().filter(|(n, _)| n.ends_with(".ko.xz")) {
+        let module = Cmd::new("xz")
+            .args(["-dc", "-T1"])
+            .stdin(entry.data.clone())
+            .output()?;
+        ensure(contains(&module, vermagic.as_bytes()), || {
+            format!("mismatched module ABI: {name}")
+        })?;
+        if name.contains("/mt7921/") {
+            required_firmware.extend(modinfo_values(&module, "firmware"));
+        }
+        modules += 1;
+    }
+    ensure(modules > 0, || "no installer modules".into())?;
+    for (name, entry) in entries
+        .iter()
+        .filter(|(n, _)| n.ends_with("/modules.builtin"))
+    {
+        let builtin = contains(&entry.data, b"snd-sof-mt8186") || contains(&entry.data, b"/snd.ko");
+        ensure(!builtin, || {
+            format!("{name}: audio driver is built in; the module block cannot protect speakers")
+        })?;
+    }
+    ensure(!required_firmware.is_empty(), || {
+        "MT7921 driver firmware declarations missing".into()
+    })?;
+    for firmware in &required_firmware {
+        let suffix = format!("/firmware/{firmware}");
+        ensure(entries.keys().any(|n| n.ends_with(&suffix)), || {
+            format!("driver-declared firmware missing: {firmware}")
+        })?;
+    }
+    Ok(modules)
+}
+
+fn contains(haystack: &[u8], needle: &[u8]) -> bool {
+    haystack.windows(needle.len()).any(|w| w == needle)
+}
+
+/// Values of `key=` entries in a module's NUL-separated .modinfo strings.
+fn modinfo_values(module: &[u8], key: &str) -> Vec<String> {
+    let prefix = format!("{key}=");
+    module
+        .split(|&b| b == 0)
+        .filter_map(|field| field.strip_prefix(prefix.as_bytes()))
+        .filter(|value| !value.is_empty())
+        .filter_map(|value| std::str::from_utf8(value).ok().map(str::to_owned))
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::fdt::Node;
+
+    #[test]
+    fn modinfo_firmware_values_are_found() {
+        let module = b"junk\0firmware=mediatek/A.bin\0license=GPL\0firmware=mediatek/B.bin\0";
+        assert_eq!(
+            modinfo_values(module, "firmware"),
+            ["mediatek/A.bin", "mediatek/B.bin"]
+        );
+    }
+
+    fn fit_with(algo: &str, value: Vec<u8>) -> Fdt {
+        Fdt {
+            boot_cpuid: 0,
+            reservations: vec![],
+            root: Node {
+                name: String::new(),
+                props: vec![],
+                children: vec![Node {
+                    name: "images".into(),
+                    props: vec![],
+                    children: vec![Node {
+                        name: "kernel-1".into(),
+                        props: vec![("data".into(), b"payload".to_vec())],
+                        children: vec![Node {
+                            name: "hash-1".into(),
+                            props: vec![
+                                ("algo".into(), format!("{algo}\0").into_bytes()),
+                                ("value".into(), value),
+                            ],
+                            children: vec![],
+                        }],
+                    }],
+                }],
+            },
+        }
+    }
+
+    #[test]
+    fn fit_hashes_are_recomputed_and_unknown_algorithms_fail() -> Result<()> {
+        let good = crc32fast::hash(b"payload").to_be_bytes().to_vec();
+        assert_eq!(check_fit_hashes(&fit_with("crc32", good))?, 1);
+        assert!(check_fit_hashes(&fit_with("crc32", vec![0; 4])).is_err());
+        assert!(check_fit_hashes(&fit_with("sha1", vec![0; 20])).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn usrmerge_symlinks_are_required() {
+        let link = |target: &str| Entry {
+            mode: 0o120777,
+            data: target.as_bytes().to_vec(),
+        };
+        let mut entries: BTreeMap<String, Entry> = ["lib", "bin", "sbin"]
+            .iter()
+            .map(|n| (n.to_string(), link(&format!("usr/{n}"))))
+            .collect();
+        assert!(check_usrmerge(&entries).is_ok());
+        entries.insert(
+            "lib".into(),
+            Entry {
+                mode: 0o040755,
+                data: vec![],
+            },
+        );
+        assert!(check_usrmerge(&entries).is_err());
+    }
+}

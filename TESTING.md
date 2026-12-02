@@ -13,15 +13,19 @@ HANDOFF.md; implementation alone is not a passing result.
 - `tests/doctor-smoke.sh`: the passive hardware report's output schema.
 - `tests/board-check.sh`: six Magneton SKU compatibles accepted; generic Steelix,
   other SKUs and malformed strings rejected.
-- `tests/artifact-reports-test.py` (7) and `tests/images-test.py` (7): range
-  download transport, checksum corruption/path escape/empty directories, pinned
-  official d-i acquisition, corrupt metadata/archive/raw pins, network failure
-  and insecure redirects.
-- `tests/installer-media-test.py` (14): corrupt GPT/header/backup/overlap, invalid
-  cpio, reproducible overlay mtimes, firmware cache/network/hash/redirect failures,
-  mocked boot-medium guard paths, uppercase `kern_guid` normalisation,
-  protected-medium exclusion through Debian's partman API and the target
-  depthcharge-tools Steelix override. Mocked cases never touch devices.
+- `tests/artifact-reports-test.py` (7) and `tests/images-test.py` (3): range
+  download transport, checksum corruption, path escape and empty directories.
+- `cargo test --workspace` (31): GPT primary/backup header and table corruption
+  and overlap; FDT round trip, property replacement and malformed blobs; newc
+  overlay order, modes and truncation; FIT hash recomputation and unsupported
+  algorithms; reproducible overlay mtimes and modes; pinned d-i acquisition and
+  firmware cache/pin/network/non-HTTPS failures (mocked, nothing published);
+  signed command line (including the missing `console=tty0` regression);
+  Magneton compatibles; target account/package parsing; and the d-i hooks run
+  under sh/bash with mocked commands: boot-medium guard (four cases, uppercase
+  `kern_guid`), protected-medium exclusion through Debian's partman API, target
+  firmware/audio hook and the depthcharge-tools Steelix override. Nothing touches
+  devices.
 
 Focused lint: `shellcheck -x tools/*.sh tests/*.sh` plus the overlay hooks (see
 `.github/workflows/magneton-checks.yml`). Windows: `powershell -File
@@ -30,36 +34,35 @@ artifact-selection cases.
 
 ### Rust gates
 
-Once the Cargo workspace exists (created by the first migration, see
-[docs/RUST.md](docs/RUST.md)), `make test` and CI also run, on x86-64 and native
-ARM64:
+`make test` runs `make rust-check`, which CI runs in the pinned Debian container
+on x86-64 and native ARM64:
 
 ```
 cargo fmt --all --check
-cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo test --workspace --locked
 ```
 
 A migration ports the replaced component's tests, including failure paths, and
-must pass the same Tier 2 checks as the code it replaces. Existing Python and
-shell tests above are removed only together with the code they test.
+must pass the same Tier 2 checks as the code it replaces.
 
 ## Tier 2: construction and emulated installation
 
-- `make installer-build OUTPUT=<new directory>` runs `tools/validate-installer.py`
+- `make installer-build OUTPUT=<new directory>` runs `tillyos installer validate`
   on every output: both GPT tables/CRCs, bounds, ChromeOS kernel attributes and
-  developer-key signature, three Magneton DTBs, every FIT hash, kernel/module ABI,
-  driver-declared firmware and exact overlay content/modes.
+  developer-key signature, required signed command-line parameters, three Magneton
+  DTBs, every FIT hash, kernel/module ABI, driver-declared firmware and exact
+  overlay content/modes.
 - `tests/installer-smoke.sh <dir>`: diskless, networkless generic ARM64 QEMU boot
   reaches the d-i main menu. Proves userspace startup only.
 - `tests/installer-install.sh <dir> <new test dir>`: unattended d-i installation
   (test-only preseed with random credentials) from a copy of the medium onto a
   new 12 GiB regular-file disk; the medium copy must be byte-identical afterwards.
-- `tests/installer-target-test.py <test dir> <reports>`: inspects the target
+- `tillyos installer inspect-target <test dir> <reports>`: inspects the target
   without mounting: only the requested account, locked root, matching password
-  hash, Debian kernel with modular sound, audio restriction, pinned firmware,
-  depthcharge-tools update hooks, fstab root UUID and a signed kernel slot whose
-  command line names the new root.
+  hash, Debian kernel with modular sound, audio restriction, Steelix override,
+  pinned firmware, depthcharge-tools update hooks, fstab root UUID and a signed
+  kernel slot whose command line names the new root and includes `console=tty0`.
 - `tests/installer-update.sh <test dir>`: boots the installed system (QEMU virt)
   with slot 1 as the booted `kern_guid`, runs Debian's `update-initramfs`, and
   checks offline that depthcharge-tools wrote slot 2 as a one-shot try with higher

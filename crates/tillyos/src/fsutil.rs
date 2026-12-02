@@ -1,0 +1,229 @@
+//! Digests, owned temporary directories and partition-range copies.
+
+use std::fs::{self, File};
+use std::io::{Read, Seek, SeekFrom, Write};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use sha2::{Digest, Sha256};
+
+use crate::error::{Error, IoContext, Result};
+
+const CHUNK: usize = 8 * 1024 * 1024;
+
+pub fn hex(bytes: &[u8]) -> String {
+    const DIGITS: &[u8; 16] = b"0123456789abcdef";
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for b in bytes {
+        out.push(DIGITS[usize::from(b >> 4)] as char);
+        out.push(DIGITS[usize::from(b & 0xf)] as char);
+    }
+    out
+}
+
+pub fn sha256_bytes(data: &[u8]) -> String {
+    hex(&Sha256::digest(data))
+}
+
+pub fn sha256_file(path: &Path) -> Result<String> {
+    let mut file = File::open(path).at(path)?;
+    let mut hasher = Sha256::new();
+    let mut buffer = vec![0; CHUNK];
+    loop {
+        let read = file.read(&mut buffer).at(path)?;
+        if read == 0 {
+            break;
+        }
+        hasher.update(&buffer[..read]);
+    }
+    Ok(hex(&hasher.finalize()))
+}
+
+/// A directory removed (recursively) when dropped.
+pub struct TempDir {
+    path: PathBuf,
+}
+
+impl TempDir {
+    /// Create a new, private directory inside `parent`.
+    pub fn new_in(parent: &Path, prefix: &str) -> Result<Self> {
+        static COUNTER: AtomicU64 = AtomicU64::new(0);
+        fs::create_dir_all(parent).at(parent)?;
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        for _ in 0..16 {
+            let n = COUNTER.fetch_add(1, Ordering::Relaxed);
+            let path = parent.join(format!("{prefix}{}-{nanos}-{n}", std::process::id()));
+            match fs::create_dir(&path) {
+                Ok(()) => return Ok(TempDir { path }),
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(e) => return Err(e).at(&path),
+            }
+        }
+        Err(Error::invalid(format!(
+            "cannot create a temporary directory in {}",
+            parent.display()
+        )))
+    }
+
+    pub fn new(prefix: &str) -> Result<Self> {
+        Self::new_in(&std::env::temp_dir(), prefix)
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+}
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        // Best effort: a failed cleanup must not mask the original result.
+        let _ = fs::remove_dir_all(&self.path);
+    }
+}
+
+/// Copy `sectors` 512-byte sectors starting at `first` from `image` to `output`,
+/// leaving all-zero chunks as holes so throwaway filesystem copies stay sparse.
+pub fn copy_sectors(image: &Path, first: u64, sectors: u64, output: &Path) -> Result<()> {
+    let start = first
+        .checked_mul(512)
+        .ok_or_else(|| Error::invalid("partition offset overflow"))?;
+    let mut remaining = sectors
+        .checked_mul(512)
+        .ok_or_else(|| Error::invalid("partition size overflow"))?;
+    let mut source = File::open(image).at(image)?;
+    source.seek(SeekFrom::Start(start)).at(image)?;
+    let mut target = File::create(output).at(output)?;
+    let total = remaining;
+    let mut buffer = vec![0; CHUNK];
+    while remaining > 0 {
+        let want = usize::try_from(remaining.min(CHUNK as u64))
+            .map_err(|_| Error::invalid("chunk size overflow"))?;
+        source.read_exact(&mut buffer[..want]).at(image)?;
+        if buffer[..want].iter().all(|&b| b == 0) {
+            target.seek(SeekFrom::Current(want as i64)).at(output)?;
+        } else {
+            target.write_all(&buffer[..want]).at(output)?;
+        }
+        remaining -= want as u64;
+    }
+    target.set_len(total).at(output)?;
+    Ok(())
+}
+
+/// Copy `len` bytes from `source` at `from` into the existing `target` at `to`.
+pub fn copy_range(source: &Path, from: u64, len: u64, target: &Path, to: u64) -> Result<()> {
+    let mut input = File::open(source).at(source)?;
+    input.seek(SeekFrom::Start(from)).at(source)?;
+    let mut output = fs::OpenOptions::new().write(true).open(target).at(target)?;
+    output.seek(SeekFrom::Start(to)).at(target)?;
+    let copied = std::io::copy(&mut input.take(len), &mut output).at(target)?;
+    if copied != len {
+        return Err(Error::invalid(format!(
+            "{} is truncated: copied {copied} of {len} bytes",
+            source.display()
+        )));
+    }
+    Ok(())
+}
+
+pub fn read(path: &Path) -> Result<Vec<u8>> {
+    fs::read(path).at(path)
+}
+
+pub fn read_text(path: &Path) -> Result<String> {
+    fs::read_to_string(path).at(path)
+}
+
+pub fn write(path: &Path, data: impl AsRef<[u8]>) -> Result<()> {
+    fs::write(path, data).at(path)
+}
+
+/// Copy a directory tree into `to` (merging), following symlinks so the copy
+/// holds regular files and directories only. A dangling symlink is an error.
+pub fn copy_tree(from: &Path, to: &Path) -> Result<()> {
+    fs::create_dir_all(to).at(to)?;
+    for entry in fs::read_dir(from).at(from)? {
+        let entry = entry.at(from)?;
+        let source = entry.path();
+        let target = to.join(entry.file_name());
+        let kind = fs::metadata(&source).at(&source)?.file_type();
+        if kind.is_dir() {
+            copy_tree(&source, &target)?;
+        } else if kind.is_file() {
+            fs::copy(&source, &target).at(&source)?;
+        } else {
+            return Err(Error::invalid(format!(
+                "unexpected non-regular file {}",
+                source.display()
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// All paths below `root`, sorted, relative to `root`.
+pub fn walk(root: &Path) -> Result<Vec<PathBuf>> {
+    fn visit(root: &Path, dir: &Path, out: &mut Vec<PathBuf>) -> Result<()> {
+        for entry in fs::read_dir(dir).at(dir)? {
+            let path = entry.at(dir)?.path();
+            let relative = path
+                .strip_prefix(root)
+                .map_err(|_| Error::invalid("path escaped walk root"))?
+                .to_path_buf();
+            let is_dir = fs::symlink_metadata(&path).at(&path)?.is_dir();
+            out.push(relative);
+            if is_dir {
+                visit(root, &path, out)?;
+            }
+        }
+        Ok(())
+    }
+    let mut out = Vec::new();
+    visit(root, root, &mut out)?;
+    out.sort();
+    Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sha256_known_vector() {
+        assert_eq!(
+            sha256_bytes(b"abc"),
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
+    }
+
+    #[test]
+    fn temp_dir_is_removed_on_drop() -> Result<()> {
+        let path = {
+            let dir = TempDir::new("tillyos-test-")?;
+            write(&dir.path().join("file"), b"x")?;
+            dir.path().to_path_buf()
+        };
+        assert!(!path.exists());
+        Ok(())
+    }
+
+    #[test]
+    fn copy_sectors_keeps_data_and_size() -> Result<()> {
+        let dir = TempDir::new("tillyos-test-")?;
+        let image = dir.path().join("image");
+        let mut data = vec![0u8; 4 * 512];
+        data[2 * 512] = 7;
+        write(&image, &data)?;
+        let out = dir.path().join("out");
+        copy_sectors(&image, 1, 2, &out)?;
+        let copied = read(&out)?;
+        assert_eq!(copied.len(), 1024);
+        assert_eq!(copied[512], 7);
+        assert!(copy_sectors(&image, 3, 2, &out).is_err());
+        Ok(())
+    }
+}
