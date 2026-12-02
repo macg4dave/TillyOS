@@ -79,6 +79,11 @@ fn dispatch(args: &[String]) -> Result<String> {
     };
     let unrecognised = || Error::invalid(format!("unrecognised arguments\n{USAGE}"));
     Ok(match words.as_slice() {
+        ["hardware" | "installer" | "test", rest @ ..]
+            if rest.iter().any(|word| matches!(*word, "--help" | "-h")) =>
+        {
+            USAGE.into()
+        }
         ["hardware", "report"] => to_json(&hardware::collect(
             Path::new("/"),
             &std::env::var("XDG_SESSION_TYPE").unwrap_or_default(),
@@ -146,7 +151,7 @@ fn dispatch(args: &[String]) -> Result<String> {
              NOT TESTED: Depthcharge fallback after a failed boot."
                 .into()
         }
-        ["help" | "--help" | "-h"] | ["hardware", "report", "--help" | "-h"] => USAGE.into(),
+        ["help" | "--help" | "-h"] => USAGE.into(),
         _ => return Err(unrecognised()),
     })
 }
@@ -182,6 +187,23 @@ mod tests {
         let help = dispatch(&["hardware".into(), "report".into(), "--help".into()])?;
         assert!(help.contains("Passive JSON inventory") && help.contains("No probing"));
         assert!(dispatch(&["hardware".into(), "report".into(), "--invalid".into()]).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn installer_and_test_help_are_handled_before_dispatch() -> Result<()> {
+        for args in [
+            &["installer", "acquire", "--help"][..],
+            &["installer", "build", "--help"],
+            &["installer", "build", "--diagnostic", "-h"],
+            &["installer", "pin-kernel", "-h"],
+            &["test", "kernel-update", "--help"],
+            &["test", "install", "media", "--help"],
+            &["test", "-h"],
+        ] {
+            let args: Vec<_> = args.iter().map(|arg| (*arg).to_owned()).collect();
+            assert_eq!(dispatch(&args)?, USAGE);
+        }
         Ok(())
     }
 }

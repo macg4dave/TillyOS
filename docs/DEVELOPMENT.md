@@ -27,6 +27,8 @@ make test
 `make build` compiles the release CLI to `target/release/tillyos` with the
 locked Cargo dependencies. Use the container workflow below to construct
 installer media or run emulated installations.
+`--help` and `-h` show usage for the `installer`, `test` and `hardware`
+command groups and their subcommands.
 
 For standalone image validation from a native checkout, include `/usr/sbin`
 in the invoking user's `PATH` if `modprobe` is missing. The validator uses
