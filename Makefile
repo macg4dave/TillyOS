@@ -1,7 +1,7 @@
 .PHONY: help build check rust-check test docker-build docker-test hardware-report candidate-download images image-verify image-decompress installer-download installer-build
 .DEFAULT_GOAL := help
 PYTHON ?= python3
-TILLYOS = cargo run --quiet --release --bin tillyos --
+TILLYOS = cargo run --locked --quiet --release --bin tillyos --
 
 help:
 	@printf '%s\n' 'make build           Build the release CLI for the current architecture' 'make check / test    Safe static and regression checks (includes cargo fmt/clippy/test)' 'make docker-build    Build the Debian development container' 'make docker-test     Run the safe checks in the development container' 'make hardware-report Read-only hardware summary (review before sharing)'
