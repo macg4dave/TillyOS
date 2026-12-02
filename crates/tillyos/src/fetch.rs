@@ -1,14 +1,54 @@
 //! HTTPS downloads through curl (Debian package), refusing any non-HTTPS hop.
 
-use std::path::Path;
+use std::fs;
+use std::io::ErrorKind;
+use std::path::{Path, PathBuf};
 
-use crate::error::{Error, Result};
+use crate::error::{Error, IoContext, Result, ensure};
+use crate::fsutil::{TempDir, sha256_file};
 use crate::process::Cmd;
 
 /// Download `url` to `destination`. Implementations must refuse non-HTTPS
 /// URLs and redirects, and must not leave `destination` behind on failure.
 pub trait Fetch {
     fn fetch(&self, url: &str, destination: &Path) -> Result<()>;
+}
+
+/// Verify a pinned download before adding it to the cache. A concurrent
+/// publisher can occupy the destination first, in which case verify its file.
+pub(crate) fn cached(
+    cache: &Path,
+    name: &str,
+    url: &str,
+    sha256: &str,
+    size: Option<u64>,
+    fetch: &dyn Fetch,
+) -> Result<PathBuf> {
+    fs::create_dir_all(cache).at(cache)?;
+    let path = cache.join(name);
+    let verify = |file: &Path| -> Result<()> {
+        if let Some(size) = size {
+            ensure(fs::metadata(file).at(file)?.len() == size, || {
+                format!("{} size differs from the pin", file.display())
+            })?;
+        }
+        ensure(sha256_file(file)? == sha256, || {
+            format!("{} SHA256 mismatch", file.display())
+        })
+    };
+    if !path.exists() {
+        let staged = TempDir::new_in(cache, ".download-")?;
+        let file = staged.path().join(name);
+        fetch.fetch(url, &file)?;
+        verify(&file)?;
+        match fs::hard_link(&file, &path) {
+            Ok(()) => return Ok(path),
+            Err(error) if error.kind() == ErrorKind::AlreadyExists => {}
+            Err(error) => return Err(error).at(&path),
+        }
+    }
+    verify(&path)?;
+    Ok(path)
 }
 
 pub struct Curl;

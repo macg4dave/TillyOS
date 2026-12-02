@@ -8,8 +8,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use crate::error::{Error, IoContext, Result, ensure};
-use crate::fetch::Fetch;
+use crate::error::{Error, Result, ensure};
+use crate::fetch::{self, Fetch};
 use crate::fsutil::{TempDir, read_text, sha256_file};
 use crate::policy::{KERNEL_MODULES_PACKAGE, KERNEL_UDEBS};
 use crate::process::Cmd;
@@ -270,33 +270,14 @@ fn fetch_pinned(
     cache: &Path,
     fetch: &dyn Fetch,
 ) -> Result<PathBuf> {
-    std::fs::create_dir_all(cache).at(cache)?;
-    let path = cache.join(file_name);
-    if !path.exists() {
-        let partial = path.with_extension("partial");
-        let got = fetch
-            .fetch(&format!("{base_url}{filename}"), &partial)
-            .and_then(|()| {
-                ensure(sha256_file(&partial)? == sha256, || {
-                    format!("{file_name} SHA256 mismatch")
-                })
-            });
-        if let Err(error) = got {
-            let _ = std::fs::remove_file(&partial);
-            return Err(error);
-        }
-        std::fs::rename(&partial, &path).at(&path)?;
-    }
-    ensure(sha256_file(&path)? == sha256, || {
-        format!(
-            "cached {} SHA256 mismatch; preserve and inspect it",
-            path.display()
-        )
-    })?;
-    ensure(std::fs::metadata(&path).at(&path)?.len() == size, || {
-        format!("{} size differs from the kernel pin", path.display())
-    })?;
-    Ok(path)
+    fetch::cached(
+        cache,
+        file_name,
+        &format!("{base_url}{filename}"),
+        sha256,
+        Some(size),
+        fetch,
+    )
 }
 
 #[cfg(test)]

@@ -6,7 +6,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::error::{IoContext, Result, ensure};
-use crate::fetch::Fetch;
+use crate::fetch::{self, Fetch};
 use crate::fsutil::{TempDir, sha256_file, write};
 use crate::process::Cmd;
 use crate::repo::{FirmwareLock, Repo, to_json};
@@ -77,25 +77,14 @@ pub fn installer(repo: &Repo, fetch: &dyn Fetch) -> Result<PathBuf> {
 
 /// Return the verified firmware package from `cache`, downloading it if absent.
 pub fn firmware(cache: &Path, lock: &FirmwareLock, fetch: &dyn Fetch) -> Result<PathBuf> {
-    fs::create_dir_all(cache).at(cache)?;
-    let path = cache.join(lock.file_name()?);
-    if !path.exists() {
-        let partial = path.with_extension("partial");
-        let downloaded = fetch.fetch(&lock.url, &partial).and_then(|()| {
-            ensure(sha256_file(&partial)? == lock.sha256, || {
-                "firmware SHA256 mismatch".into()
-            })
-        });
-        if let Err(error) = downloaded {
-            let _ = fs::remove_file(&partial);
-            return Err(error);
-        }
-        fs::rename(&partial, &path).at(&path)?;
-    }
-    ensure(sha256_file(&path)? == lock.sha256, || {
-        format!("cached firmware {} SHA256 mismatch", path.display())
-    })?;
-    Ok(path)
+    fetch::cached(
+        cache,
+        lock.file_name()?,
+        &lock.url,
+        &lock.sha256,
+        None,
+        fetch,
+    )
 }
 
 #[cfg(test)]
@@ -105,6 +94,8 @@ mod tests {
     use crate::fsutil::{read, sha256_bytes};
     use std::cell::RefCell;
     use std::collections::HashMap;
+    use std::sync::Barrier;
+    use std::thread;
 
     /// Serves fixed bodies by URL suffix; records calls; never uses the network.
     struct Fake {
@@ -249,6 +240,41 @@ mod tests {
     }
 
     #[test]
+    fn concurrent_firmware_downloads_share_only_verified_output() -> Result<()> {
+        struct ParallelDownload(Barrier);
+
+        impl Fetch for ParallelDownload {
+            fn fetch(&self, _url: &str, destination: &Path) -> Result<()> {
+                use std::io::Write;
+                self.0.wait();
+                let result = fs::File::create_new(destination)
+                    .and_then(|mut file| file.write_all(b"verified fixture"))
+                    .at(destination);
+                self.0.wait();
+                result
+            }
+        }
+
+        let dir = TempDir::new("tillyos-firmware-parallel-")?;
+        let lock = firmware_lock(
+            "https://example.test/fw.deb",
+            &sha256_bytes(b"verified fixture"),
+        );
+        let fetch = ParallelDownload(Barrier::new(2));
+        thread::scope(|scope| {
+            let first = scope.spawn(|| firmware(dir.path(), &lock, &fetch));
+            let second = firmware(dir.path(), &lock, &fetch);
+            let first = first
+                .join()
+                .map_err(|_| Error::invalid("download thread panicked"))??;
+            assert_eq!(first, second?);
+            assert_eq!(read(&first)?, b"verified fixture");
+            assert_eq!(fs::read_dir(dir.path()).at(dir.path())?.count(), 1);
+            Ok(())
+        })
+    }
+
+    #[test]
     fn firmware_reuses_verified_cache_and_rejects_corrupt_cache() -> Result<()> {
         let dir = TempDir::new("tillyos-firmware-")?;
         let cached = dir.path().join("fw.deb");
@@ -286,7 +312,7 @@ mod tests {
             };
             assert!(firmware(dir.path(), &lock, &fake).is_err());
             assert!(!dir.path().join("fw.deb").exists());
-            assert!(!dir.path().join("fw.partial").exists());
+            assert!(fs::read_dir(dir.path()).at(dir.path())?.next().is_none());
         }
         let dir = TempDir::new("tillyos-firmware-")?;
         let insecure = firmware_lock("http://example.test/fw.deb", &"0".repeat(64));
