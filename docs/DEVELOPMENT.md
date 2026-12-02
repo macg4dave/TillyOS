@@ -28,6 +28,10 @@ make test
 locked Cargo dependencies. Use the container workflow below to construct
 installer media or run emulated installations.
 
+For standalone image validation from a native checkout, include `/usr/sbin`
+in the invoking user's `PATH` if `modprobe` is missing. The validator uses
+kmod for alias and dependency queries against the extracted installer modules.
+
 ## Docker development on ARM64 and x86-64
 
 Use Docker Desktop's Linux engine on Windows/WSL2, or Docker Engine + Compose on

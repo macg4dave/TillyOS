@@ -58,6 +58,24 @@ Installer. `main` is the development branch.
 
 ## Verification record
 
+- Initramfs filename parsing (2026-12-02, `8e822ff`): Debian 13.8
+  ARM64, Rust 1.85.1, kernel `7.3.4+deb13-arm64`. The focused filename
+  regression failed against `dcbca78`, which treated a padded trailer as a
+  file. `make test` passed fmt, Clippy, 87 Rust tests and 10 artifact tests
+  after the fix. Both retained images from run 46978570363 passed
+  `sha256sum -c SHA256SUMS`. Standalone `tillyos installer validate` with
+  `/usr/sbin` on PATH passed on that run's raw image (140 FIT hashes and
+  1548 modules). All five reports in `build/newc-validation-final/` matched
+  the previously retained local structural reports byte for byte.
+  Candidate construction, smoke, emulated installation, target inspection
+  and kernel update are tracked in [run 46993362951][newc-image-ci].
+  [Development run 46993363649][newc-dev-ci] tracks both native architectures.
+  Local VM execution was blocked by Docker socket permissions. Physical
+  testing remains pending.
+
+[newc-image-ci]: https://github.com/macg4dave/TillyOS/actions/runs/46993362951
+[newc-dev-ci]: https://github.com/macg4dave/TillyOS/actions/runs/46993363649
+
 - Concurrent package cache (2026-12-02, `99baba3`): Debian 13 ARM64
   `make build` and `make test` passed with Rust 1.85.1, including 83 Rust
   and 10 artifact tests. The parallel firmware regression failed against
