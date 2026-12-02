@@ -140,6 +140,16 @@ with work saved (a failure ends the session):
 5. After any reset: the EC console first-read above, then
    `journalctl -b -1 -k`, then `tillyos hardware report`.
 
+**Result, step 2 (2026-12-02, boot `3dabecde…`, audio still blocked):**
+`pm_test=devices` passed in 5.9 s. `suspend_stats` went to success 1, fail 0,
+and every device suspend/resume callback returned 0. Devices suspended in 210
+ms and resumed in 233 ms; the slowest was `wiphy_resume`, 0.2 s. The only error
+line, `mtk-ccifreq cci: failed to add devfreq device: -517`, is the existing
+CCI deferred probe. The fault therefore lies below the ordinary device
+callbacks: late/noirq callbacks, PSCI `SYSTEM_SUSPEND`/TF-A/SPM resume, or the
+EC. Steps 3–5 were not run: the session's permission policy refused the
+`platform` attempt.
+
 ## High: audio intentionally disabled
 
 The installer and installed boot command lines block `snd,snd_sof_mt8186`
@@ -175,6 +185,21 @@ establish safety during early probe. No sound module was loaded for this
 follow-up.
 
 ### Second pass: what blocks audio and what a safe trial needs
+
+**Installed-system state (2026-12-02, owner-approved):** the modprobe block is
+removed, the PR #814 profile is installed, and `/etc/kernel/cmdline` is
+`console=tty0 quiet`. `depthchargectl build` produced a signed image with
+`kern_guid=%U console=tty0 quiet root=UUID=<current root>`. It has **not**
+been written: the session's permission policy refused `depthchargectl write`.
+Blessed slot 1 still carries the block, so audio stays off until slot 2 is
+written and booted. That write also drops the inherited diagnostic arguments.
+
+Installer finding: Debian Installer copied module-style kernel arguments into
+the target. `/etc/modprobe.d/blacklist.local.conf` held `blacklist modprobe`,
+from `modprobe.blacklist=…` parsed as a parameter of a module named
+`modprobe`, and `local.conf` held `options tillyos log=tillyos.log`. Both are
+no-ops. The first cannot recur without the block; the second recurs only for
+diagnostic media.
 
 **Update, same day:** the owner removed the block so that audio defects are
 fixed rather than hidden. The repository no longer carries any of the three
