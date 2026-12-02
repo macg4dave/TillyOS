@@ -126,14 +126,13 @@ Only regular-file disks in `imagebuilder_vm-data`; no physical device writes.
   QEMU main menu; expected timeout). A 180-second USB-storage diagnostic boot
   wrote boot-1 logs; mtools readback recovered an uptime heartbeat of 176.43 s.
   The VM image lacks mtools, so readback used a separate disposable container
-  with that package installed. Full install, target inspection and update
-  checks are in progress.
+  with that package installed.
 - Comparison baseline: 1d3aad7 under the same Docker/QEMU environment passed
   install/target/update with kernel 6.12.117 (record above); its structural
   report contains 1,282 modules and 126 FIT hashes. The candidate changes
   kernel, firmware, bundled modules and target APT kernel policy.
 - Earlier native ARM64 installer CI for 43eba52: run 46786150717 **passed**.
-  Native ARM64 checks for this backports change and all physical candidate
+  Current native safe-check results are recorded below. All physical candidate
   tests remain not run. The old DT driver audit is not a new-kernel audit.
 - Downstream issues are disabled; no open downstream PRs. Targeted upstream
   PR search found no matching open fix; upstream commit fbce6136da0a was
@@ -146,7 +145,53 @@ now passes `0x8000`; validation requires bit 63 on the data partition. Regressio
 the strengthened validator rejected the 875a97a image with the expected
 Windows-no-drive-letter error. `make test` passed again (47 Rust tests).
 The 875a97a safe-check workflow 46794551907 passed on native ARM64 and x86-64,
-including Windows downloader checks; installer workflow 46794551288 is running.
+including Windows downloader checks.
+
+Corrected artifact: clean source `f626af8b5a2503991c6420a83b36dea41529529d`,
+`build/images/magneton-backports-diagnostic-f626af8/` (DIAGNOSTIC).
+Raw SHA256 `9c15d0630117cde6a5b22a72d01e1569be3fdffd57c95878e4497873cbc8676b`;
+compressed SHA256 `43a12aeed57e4b410430eff26925cf0547e628a701d3d3ee3d83d30e6111b341`.
+Rebuild passed the strengthened validator; data attributes are exactly
+9223372036854775808 (bit 63), log partition attributes zero. Kernel and initrd
+are byte-identical to the earlier candidate exercised in QEMU. The final image
+adds the corrected GPT flag and new partition GUIDs, not a different kernel.
+Safe-check workflow 46795263107 passed on native ARM64 and x86-64. Installer
+workflow 46795263201 is running; 46794551288 was cancelled as superseded.
+
+Local full-install command on the initial diagnostic candidate, in the VM
+container with `CARGO_TARGET_DIR=/workspace/build/target-dev`:
+`build/target-dev/release/tillyos test install
+build/images/magneton-backports-diagnostic-20261202 /vm/backports-20261202`.
+The guest completed installation and powered off (`qemu=0`), but the test
+**failed** its unchanged-medium assertion: diagnostic logging writes the FAT
+partition by design. This run is not an immutable-medium acceptance pass.
+The test assertion was kept; standard-media CI supplies that separate gate.
+Byte comparison confirmed the only changes are within the 128 MiB log
+partition; GPT, kernel and data bytes are identical. mtools readback found
+uptime, modules, syslog, dmesg, ps and blocked-process files, updated until
+partitioning protected the medium. This explains the failure without counting
+it as an unchanged-medium pass.
+
+`build/target-dev/release/tillyos installer inspect-target
+/vm/backports-20261202
+build/images/magneton-backports-diagnostic-f626af8/reports/target`: **passed**.
+Debian selected and installed the pinned 7.3.4 backports kernel and firmware;
+the APT preference/source, account and password, root UUID, audio policy,
+console, update hooks and signed boot metadata all passed. depthcharge-tools
+found DTBs at `/usr/lib/modules/7.3.4+deb13-arm64/dtb` and wrote slot 1.
+`build/target-dev/release/tillyos test kernel-update
+/vm/backports-20261202`: **passed** on a copy of that completed target.
+Slot 1 was blessed successful and its SHA256 stayed unchanged; Debian's
+update-initramfs hook wrote slot 2 with priority 2, tries 1, successful 0.
+The guest powered off (`qemu=0`). Target package count is 321; no Mesa/desktop
+was installed in this standard-task emulation.
+
+Verification: Tier 1 complete on both architectures; Tier 2 construction,
+userspace boot, target inspection and update checks passed. The standard-media
+full-install/unchanged-medium CI gate is still pending, so Tier 2 verification
+is incomplete. Tier 3 is not run: repeat physical plan A with the corrected
+diagnostic image, then record Wi-Fi and logs. Physical installation readiness
+and real Depthcharge fallback are not established.
 
 AI use: OpenAI Codex (exact model identifier unavailable), implementation,
 review, tests and documentation. No physical Wi-Fi success is claimed.

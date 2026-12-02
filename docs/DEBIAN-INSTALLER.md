@@ -117,6 +117,10 @@ requires the log partition (FAT32, label `TILLYOSLOG`) only on diagnostic media.
 `reports/build-report.txt` says `DIAGNOSTIC`. An installation made from it
 inherits the verbose command line.
 
+Use standard media for `tillyos test install`, whose acceptance requires an
+unchanged installation medium. Diagnostic logging deliberately changes its
+FAT partition; verify it separately with a USB-storage boot and log readback.
+
 Reading the logs: after a failed attempt, plug the drive into Windows and open
 the `TILLYOSLOG` drive. Windows may offer to format the other (Linux)
 partitions: choose **Cancel**. Copy the newest `boot-N` folder.

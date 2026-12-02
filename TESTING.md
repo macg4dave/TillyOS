@@ -67,6 +67,9 @@ must pass the same Tier 2 checks as the code it replaces.
   byte-identical afterwards. The QEMU command line is the image's signed one
   (real `kern_guid` substituted) plus test parameters, so the target inherits
   exactly what it would on hardware.
+  Use the standard variant for this test: diagnostic media deliberately write
+  to TILLYOSLOG and therefore fail the unchanged-medium assertion. Test their
+  logger separately with a USB-storage boot and FAT readback.
 - `tillyos installer inspect-target <test dir> <reports>`: inspects the target
   without mounting: only the requested account, locked root, matching password
   hash, Debian kernel with modular sound, audio restriction, Steelix override,
