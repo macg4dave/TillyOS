@@ -142,6 +142,14 @@ pub fn inspect(repo: &Repo, test_dir: &Path, reports: &Path) -> Result<()> {
     ensure(missing.is_empty(), || {
         format!("DKMS did not install {} in {dkms_dir}", missing.join(", "))
     })?;
+    let tmp_mount = Cmd::new("debugfs")
+        .arg("-R")
+        .arg("stat /etc/systemd/system/tmp.mount")
+        .arg(&root)
+        .text()?;
+    ensure(is_masked(&tmp_mount), || {
+        "tmp.mount is not masked; /tmp would be a tmpfs in RAM".into()
+    })?;
     for hook in [
         "/etc/initramfs/post-update.d/depthcharge-tools",
         "/etc/kernel/postinst.d/zz-depthcharge-tools",
@@ -269,6 +277,16 @@ fn dkms_modules(overlay: &Path) -> Result<Vec<String>> {
     })?;
     modules.sort();
     Ok(modules)
+}
+
+/// Whether `debugfs stat` describes a unit masked as `systemctl mask` does:
+/// a symlink to /dev/null.
+fn is_masked(stat: &str) -> bool {
+    stat.lines()
+        .any(|line| line.starts_with("Inode:") && line.contains("Type: symlink"))
+        && stat
+            .lines()
+            .any(|line| line.trim() == "Fast link dest: \"/dev/null\"")
 }
 
 /// The UUID of a swap area from `blkid -p -o export` output.
@@ -410,6 +428,23 @@ mod tests {
             assert!(dkms_modules(dir.path()).is_err(), "{bad}");
         }
         Ok(())
+    }
+
+    #[test]
+    fn tmp_mount_must_be_a_dev_null_symlink() {
+        let masked = "Inode: 3803074   Type: symlink    Mode:  0777   Flags: 0x0\n\
+                      Links: 1   Blockcount: 0\n\
+                      Fast link dest: \"/dev/null\"\n";
+        assert!(is_masked(masked));
+        for bad in [
+            "",
+            "/etc/systemd/system/tmp.mount: File not found by ext2_lookup\n",
+            "Inode: 12   Type: regular    Mode:  0644   Flags: 0x80000\n",
+            "Inode: 12   Type: symlink    Mode:  0777   Flags: 0x0\n\
+             Fast link dest: \"/usr/lib/systemd/system/tmp.mount\"\n",
+        ] {
+            assert!(!is_masked(bad), "{bad}");
+        }
     }
 
     #[test]

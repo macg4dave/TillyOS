@@ -25,6 +25,7 @@ and recovery media until it passes.
 | CPU SVS | Debian `dkms` + v7.3.4 `mtk-svs` with two TillyOS patches | Gives the MT8186 CPU and CCI banks the DT thermal zones ChromeOS uses and leaves the GPU bank out, because its readings on Magneton were invalid. SVS then trims CPU voltages per chip. Other kernels build nothing and keep stock SVS, which fails to probe |
 | Built-in keyboard | TillyOS udev rule | The ten keys after Esc send F1–F10 in physical order in d-i and in the installed system |
 | CPU frequency scaling | TillyOS `modules-load.d` policy | Loads Debian's `mediatek-cpufreq` at boot in the installed system; udev cannot autoload it. Gives both CPU clusters `schedutil` policies, CCI devfreq and CPU thermal cooling. Not in the installer, whose udebs lack the module |
+| `/tmp` on disk | TillyOS hook (`systemctl mask` link) | Masks Debian 13's tmpfs `tmp.mount` in the target, so `/tmp` lives on the root filesystem instead of taking RAM. Undo with `systemctl unmask tmp.mount` and a reboot |
 | Medium protection | TillyOS overlay (two partman hooks) | Installation medium is made read-only and hidden from partitioning |
 
 Nothing else is preseeded: language, keyboard, network, hostname, user account

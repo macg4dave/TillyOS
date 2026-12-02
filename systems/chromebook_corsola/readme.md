@@ -28,6 +28,7 @@ for other Corsola devices.
   access, and the keyboard hook copies that rule into the target.
   The CPUFreq hook installs `usr/share/tillyos/modules-load.d/magneton-cpufreq.conf`
   as `/etc/modules-load.d/tillyos-magneton-cpufreq.conf` in the target.
+  The `/tmp` hook masks `tmp.mount` in the target so `/tmp` stays on disk.
   `usr/lib/tillyos/medium.sh` identifies the booted medium for the hooks; on
   diagnostic media `S12tillyos-log` starts `diagnostic-log.sh`, which writes
   logs to the medium's `TILLYOSLOG` partition until partitioning starts.

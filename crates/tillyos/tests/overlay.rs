@@ -624,6 +624,27 @@ fn cpufreq_hook_installs_the_module_load_policy_and_rejects_a_missing_source() -
 }
 
 #[test]
+fn tmp_hook_masks_the_tmpfs_mount_and_replaces_an_existing_unit() -> Result<()> {
+    let original = overlay_file("usr/lib/post-base-installer.d/11tillyos-tmp.sh")?;
+    let dir = TempDir::new("tillyos-tmp-hook-")?;
+    let root = dir.path();
+    let unit = root.join("target/etc/systemd/system/tmp.mount");
+    let script = original.replace("/target", &format!("{}/target", root.display()));
+    // A fresh target, a rerun, and a target with a real unit file in place.
+    for case in 0..3 {
+        if case == 2 {
+            fs::remove_file(&unit).map_err(io(&unit))?;
+            write(&unit, "[Mount]\nWhat=tmpfs\n")?;
+        }
+        let (status, stderr) = run("sh", &script, &[])?;
+        assert_eq!(status, 0, "{stderr}");
+        let link = fs::read_link(&unit).map_err(io(&unit))?;
+        assert_eq!(link, Path::new("/dev/null"), "case {case}");
+    }
+    Ok(())
+}
+
+#[test]
 fn audio_hook_installs_the_reviewed_ucm_profile_and_conf_link() -> Result<()> {
     let profile = "MediaTek/mt8186-sof/mt6366-rt1019-rt5682s";
     let share = repo().overlay().join("usr/share/tillyos");

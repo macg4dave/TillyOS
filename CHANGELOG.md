@@ -1,6 +1,7 @@
 # TillyOS changelog
 
 ## Unreleased
+- Keep `/tmp` on the root filesystem in new installations by masking Debian 13's tmpfs `tmp.mount`. On 8 GB of RAM, large temporary files had pushed the desktop into the OOM killer. Target inspection requires the mask.
 - Add a swap partition (8 GiB where the disk allows, at least 1 GB) after the root partition in the guided `tillyos` recipe. Target inspection requires it to be Linux swap and enabled by UUID in fstab. Magneton has 8 GB RAM and no swap, and memory pressure killed applications.
 - Enable MT8186 SVS for the CPU and CCI banks through a DKMS build of the v7.3.4 driver. One patch maps the banks to the DT thermal zones ChromeOS 5.15 uses; a TillyOS-only patch leaves out the GPU bank, whose readings on Magneton pinned every OPP at 600 mV. Stock 7.3.4 SVS fails to probe on MT8186. Persistent use on hardware awaits a clean-boot test and a longer stress test.
 - Load `mediatek-cpufreq` at boot on the installed system through a `modules-load.d` policy: udev never autoloads it, so Magneton ran with no CPUFreq policies, the little cluster fixed at 2.0 GHz, no CCI devfreq and no CPU thermal cooling. Target inspection checks the installed policy. SVS stays inactive because upstream MT8186 thermal-zone names do not match the driver.
