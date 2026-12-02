@@ -1,6 +1,8 @@
 # TillyOS changelog
 
 ## Unreleased
+- Validate the Magneton SDIO wireless driver and its complete kmod dependency chain, executable WPA support, signed regulatory database and all three DTB host/power-sequence links; publish a separate wireless prerequisite report without claiming physical Wi-Fi success.
+- Use a pinned Debian 7.3.4 backports kernel and matching MediaTek firmware with trixie Debian Installer; keep the installed kernel on backports, preserve speaker protection and hide the unused data partition from Windows.
 - Make `main` the TillyOS development branch (merged from magneton-testing); stop tracking Velvet OS upstream.
 - Remove the Velvet-based preconfigured image builder, Velvet kernel/tools/APT repository pins, the legacy custom eMMC installer, local VM build and upstream-comparison tooling. The installer is now solely the official Debian Installer with a Magneton overlay; history remains in Git.
 - Retarget the Windows downloader to the installer artifact on `main`; rewrite installer, development and testing documentation with Rufus steps and a physical test plan.

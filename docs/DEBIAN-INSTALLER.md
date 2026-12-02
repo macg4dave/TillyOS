@@ -55,6 +55,16 @@ installer initrd's `modules.alias` and Debian's kernel config
 
 This shows driver presence only; it does not show the hardware works.
 
+Current wireless gate: validation requires the SDIO-specific `mt7921s` and
+`mtk-sd` modules, uses Debian kmod with `--show-depends` against the image's
+indexes to check their complete dependency chains, and resolves the driver's
+supported SDIO alias. It also checks executable `wpa_supplicant`, nonempty
+`regulatory.db` and its signature, and the enabled four-bit SDIO host,
+interrupt capability and power-sequence phandle in all three Magneton DTBs.
+Results are in `reports/validation/wireless.json`. The alias is upstream driver
+support, not a physical measurement of this Chromebook's SDIO identifiers.
+RFKill state, enumeration, scanning and connection still require physical logs.
+
 ## Build
 
 ```

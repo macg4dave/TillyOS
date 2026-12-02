@@ -15,7 +15,7 @@ HANDOFF.md; implementation alone is not a passing result.
   other SKUs and malformed strings rejected.
 - `tests/artifact-reports-test.py` (7) and `tests/images-test.py` (3): range
   download transport, checksum corruption, path escape and empty directories.
-- `cargo test --workspace` (47: 37 unit and 10 integration): GPT primary/backup header and table corruption
+- `cargo test --workspace` (50: 40 unit and 10 integration): GPT primary/backup header and table corruption
   and overlap; FDT round trip, property replacement and malformed blobs; newc
   overlay order, modes and truncation; FIT hash recomputation and unsupported
   algorithms; reproducible overlay mtimes and modes; pinned d-i acquisition and
@@ -31,7 +31,9 @@ HANDOFF.md; implementation alone is not a passing result.
   starts without `tillyos.log` or after protection); kernel udeb dependency
   resolution (including linux-base without Kernel-Version), initrd kernel
   replacement and preserved device-node headers; backports hook mirror rejection
-  and APT failure propagation. Nothing touches devices.
+  and APT failure propagation; SDIO driver/WPA/regulatory prerequisites,
+  missing module dependencies, disabled DT hosts and broken power-sequence
+  links. Nothing touches devices.
 
 Focused lint: `shellcheck -x tools/*.sh tests/*.sh` plus the overlay hooks (see
 `.github/workflows/magneton-checks.yml`). Windows: `powershell -File

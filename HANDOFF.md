@@ -198,6 +198,20 @@ review, tests and documentation. No physical Wi-Fi success is claimed.
 
 ## Next work
 
+Overnight session: the only supplied physical log is still the 6.12 boot-1
+capture. It records SDIO mt7921s firmware load and wlan0 detection followed by
+startup timeout; no new 7.3.4 physical evidence has been supplied. The strengthened
+Rust wireless validator passed against the f626af8 image: all ten MT7921S
+dependency modules and three MTK SD host modules resolve through Debian kmod;
+WPA, signed regulatory data and all three DT SDIO/power links are present.
+Regression coverage rejects missing SDIO driver even with the PCI variant
+present, absent/empty regulatory data, non-executable WPA, missing dependencies,
+disabled hosts and broken power links. `make test`: 40 unit + 10 integration
+tests passed on x86-64. Physical enumeration/RFKill/scan/connect remain blocked
+on owner testing; no custom reset, RFKill bypass or experimental power policy
+was introduced. The diagnostic report currently checks the PCI Wi-Fi module
+instead of the actual SDIO driver; that is the next actionable fix.
+
 1. Owner: physical test plan A–C in docs/DEBIAN-INSTALLER.md, using removable
    media and a spare external target disk. Record results in HARDWARE.md.
 2. Depthcharge fallback after a failed kernel (plan C) is the remaining

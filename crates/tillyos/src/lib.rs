@@ -20,5 +20,6 @@ pub mod process;
 pub mod repo;
 pub mod target;
 pub mod validate;
+pub mod wireless;
 
 pub use error::{Error, Result};

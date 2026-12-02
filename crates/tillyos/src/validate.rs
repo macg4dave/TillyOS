@@ -91,6 +91,8 @@ pub fn validate(repo: &Repo, image: &Path, reports: &Path) -> Result<Summary> {
     check_overlay(&repo.overlay(), &entries)?;
     let abi = repo.kernel_lock()?.abi;
     let modules = check_modules(&entries, &abi)?;
+    let wireless = crate::wireless::check(&entries, &abi, &kernel.fit)?;
+    write(&reports.join("wireless.json"), to_json(&wireless)?)?;
     for name in ["usr/sbin/blockdev", "usr/sbin/blkid", "usr/bin/udevadm"] {
         ensure(entries.contains_key(name), || {
             format!("missing media guard dependency: {name}")

@@ -1,0 +1,352 @@
+//! Offline Magneton wireless prerequisites. This never loads a host module.
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::os::unix::fs::symlink;
+use std::path::{Component, Path};
+
+use serde::Serialize;
+
+use crate::error::{Error, IoContext, Result, ensure};
+use crate::fdt::Fdt;
+use crate::fsutil::{TempDir, write};
+use crate::newc::Entry;
+use crate::process::Cmd;
+
+// Driver-supported ID from Linux mt7921/sdio.c, not a physical inventory result.
+const SDIO_ALIAS: &str = "sdio:c00v037Ad7901";
+const SDIO_HOST: &str = "/soc/mmc@11240000";
+
+#[derive(Serialize)]
+pub struct Report {
+    driver_supported_alias: &'static str,
+    module_dependencies: BTreeMap<String, Vec<String>>,
+    device_trees_checked: usize,
+    regulatory_database: &'static str,
+    authentication: &'static str,
+    physical_device_identifiers: &'static str,
+    physical_wifi: &'static str,
+}
+
+/// Require the SDIO driver, not just another MT7921 PCI/USB variant. Use kmod
+/// to resolve aliases and dependencies against the image's own indexes with
+/// empty host configuration and --show-depends (no insertion, even as root).
+pub fn check(entries: &BTreeMap<String, Entry>, abi: &str, fit: &Fdt) -> Result<Report> {
+    prerequisites(entries, abi)?;
+    let mut device_trees_checked = 0;
+    for image in &fit.require("/images")?.children {
+        if image
+            .prop_str("description")
+            .is_some_and(|s| s.starts_with("mt8186-corsola-magneton-"))
+        {
+            let data = image
+                .prop("data")
+                .ok_or_else(|| Error::invalid("Magneton DTB data missing"))?;
+            check_device_tree(&Fdt::parse(data)?)?;
+            device_trees_checked += 1;
+        }
+    }
+    ensure(device_trees_checked == 3, || {
+        "wireless audit requires three Magneton DTBs".into()
+    })?;
+
+    let work = TempDir::new("tillyos-wireless-")?;
+    let prefix = format!("usr/lib/modules/{abi}/");
+    for (name, entry) in entries
+        .iter()
+        .filter(|(name, entry)| name.starts_with(&prefix) && entry.mode & 0o170000 == 0o100000)
+    {
+        ensure(
+            Path::new(name)
+                .components()
+                .all(|c| matches!(c, Component::Normal(_))),
+            || format!("unsafe module path {name}"),
+        )?;
+        let target = work.path().join(name);
+        let parent = target
+            .parent()
+            .ok_or_else(|| Error::invalid("module path has no parent"))?;
+        fs::create_dir_all(parent).at(parent)?;
+        write(&target, &entry.data)?;
+    }
+    let lib = work.path().join("lib");
+    symlink("usr/lib", &lib).at(&lib)?;
+    let kmod = || {
+        Cmd::new("modprobe")
+            .args(["-C", "/dev/null", "-d"])
+            .arg(work.path())
+            .args(["-S", abi])
+    };
+    let alias = kmod().args(["--resolve-alias", SDIO_ALIAS]).text()?;
+    ensure(alias.lines().any(|line| line.trim() == "mt7921s"), || {
+        "installer alias index cannot bind the MT7921S SDIO driver".into()
+    })?;
+    let mut module_dependencies = BTreeMap::new();
+    for module in ["mt7921s", "mtk-sd"] {
+        let output = kmod().args(["--show-depends", module]).text()?;
+        let dependencies = check_dependency_output(&output, work.path(), entries)?;
+        ensure(!dependencies.is_empty(), || {
+            format!("empty dependency chain for {module}")
+        })?;
+        module_dependencies.insert(module.to_owned(), dependencies);
+    }
+    Ok(Report {
+        driver_supported_alias: SDIO_ALIAS,
+        module_dependencies,
+        device_trees_checked,
+        regulatory_database: "regulatory.db and signature present",
+        authentication: "Debian wpa_supplicant executable present",
+        physical_device_identifiers: "NOT COLLECTED: driver alias is not hardware evidence",
+        physical_wifi: "NOT RUN: SDIO enumeration, RFKill, scan and connection require Magneton",
+    })
+}
+
+fn prerequisites(entries: &BTreeMap<String, Entry>, abi: &str) -> Result<()> {
+    let tree = format!("usr/lib/modules/{abi}/");
+    for module in ["mt7921s.ko.xz", "mtk-sd.ko.xz"] {
+        ensure(
+            entries.iter().any(|(name, entry)| {
+                name.starts_with(&tree)
+                    && name.ends_with(&format!("/{module}"))
+                    && !entry.data.is_empty()
+                    && entry.mode & 0o170000 == 0o100000
+            }),
+            || format!("Magneton wireless requires {module} in the {abi} module tree"),
+        )?;
+    }
+    for name in [
+        "usr/lib/firmware/regulatory.db",
+        "usr/lib/firmware/regulatory.db.p7s",
+        "usr/sbin/wpa_supplicant",
+    ] {
+        let entry = entries
+            .get(name)
+            .ok_or_else(|| Error::invalid(format!("wireless prerequisite missing: {name}")))?;
+        ensure(
+            !entry.data.is_empty() && entry.mode & 0o170000 == 0o100000,
+            || format!("wireless prerequisite is not a populated regular file: {name}"),
+        )?;
+        if name.ends_with("wpa_supplicant") {
+            ensure(entry.mode & 0o111 != 0, || {
+                "wpa_supplicant is not executable".into()
+            })?;
+        }
+    }
+    Ok(())
+}
+
+fn check_dependency_output(
+    output: &str,
+    root: &Path,
+    entries: &BTreeMap<String, Entry>,
+) -> Result<Vec<String>> {
+    let mut dependencies = Vec::new();
+    for line in output.lines().filter(|line| !line.trim().is_empty()) {
+        let mut fields = line.split_whitespace();
+        let action = fields.next().unwrap_or("");
+        let name = fields
+            .next()
+            .ok_or_else(|| Error::invalid("malformed kmod dependency output"))?;
+        match action {
+            "builtin" => dependencies.push(format!("builtin {name}")),
+            "insmod" => {
+                let relative = Path::new(name)
+                    .strip_prefix(root)
+                    .map_err(|_| Error::invalid("kmod dependency escaped the image root"))?;
+                ensure(
+                    relative
+                        .components()
+                        .all(|c| matches!(c, Component::Normal(_))),
+                    || "unsafe kmod dependency path".into(),
+                )?;
+                let path = format!("usr/{}", relative.display());
+                ensure(
+                    entries.get(&path).is_some_and(|entry| {
+                        !entry.data.is_empty() && entry.mode & 0o170000 == 0o100000
+                    }),
+                    || format!("wireless module dependency missing from initrd: {path}"),
+                )?;
+                dependencies.push(path);
+            }
+            _ => {
+                return Err(Error::invalid(format!(
+                    "unexpected kmod dependency action {action}"
+                )));
+            }
+        }
+    }
+    Ok(dependencies)
+}
+
+fn check_device_tree(tree: &Fdt) -> Result<()> {
+    for path in ["/", "/soc", SDIO_HOST, "/wifi-pwrseq"] {
+        let node = tree.require(path)?;
+        ensure(
+            node.prop_str("status")
+                .is_none_or(|s| matches!(s, "ok" | "okay")),
+            || format!("wireless DT node disabled: {path}"),
+        )?;
+    }
+    let host = tree.require(SDIO_HOST)?;
+    ensure(
+        host.prop_strings("compatible")
+            .contains(&"mediatek,mt8186-mmc")
+            && host.prop("cap-sdio-irq").is_some()
+            && host.prop("bus-width") == Some(4u32.to_be_bytes().as_slice()),
+        || "Magneton DT lacks its four-bit SDIO host/interrupt support".into(),
+    )?;
+    let power = tree.require("/wifi-pwrseq")?;
+    ensure(
+        power
+            .prop_strings("compatible")
+            .contains(&"mmc-pwrseq-simple")
+            && power
+                .prop("phandle")
+                .is_some_and(|handle| handle.len() == 4 && host.prop("mmc-pwrseq") == Some(handle)),
+        || "Magneton SDIO host is not linked to its power sequence".into(),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::fdt::Node;
+
+    fn entry(data: &[u8]) -> Entry {
+        Entry {
+            mode: 0o100755,
+            data: data.to_vec(),
+        }
+    }
+    fn fixture() -> BTreeMap<String, Entry> {
+        [
+            "usr/lib/modules/test/kernel/mt7921s.ko.xz",
+            "usr/lib/modules/test/kernel/mtk-sd.ko.xz",
+            "usr/lib/firmware/regulatory.db",
+            "usr/lib/firmware/regulatory.db.p7s",
+            "usr/sbin/wpa_supplicant",
+        ]
+        .into_iter()
+        .map(|name| (name.into(), entry(b"fixture")))
+        .collect()
+    }
+
+    #[test]
+    fn sdio_driver_regulatory_data_and_wpa_cannot_disappear() -> Result<()> {
+        let all = fixture();
+        prerequisites(&all, "test")?;
+        for missing in all.keys() {
+            let mut entries = all.clone();
+            entries.remove(missing);
+            assert!(
+                prerequisites(&entries, "test").is_err(),
+                "accepted missing {missing}"
+            );
+        }
+        assert!(prerequisites(&all, "other-abi").is_err());
+        let mut no_exec = all.clone();
+        if let Some(wpa) = no_exec.get_mut("usr/sbin/wpa_supplicant") {
+            wpa.mode = 0o100644;
+        }
+        assert!(prerequisites(&no_exec, "test").is_err());
+        let mut pci_only = all.clone();
+        pci_only.remove("usr/lib/modules/test/kernel/mt7921s.ko.xz");
+        pci_only.insert(
+            "usr/lib/modules/test/kernel/mt7921e.ko.xz".into(),
+            entry(b"PCI driver"),
+        );
+        assert!(prerequisites(&pci_only, "test").is_err());
+        let mut empty_database = all.clone();
+        empty_database.insert("usr/lib/firmware/regulatory.db".into(), entry(b""));
+        assert!(prerequisites(&empty_database, "test").is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn kmod_output_must_name_present_image_modules() -> Result<()> {
+        let entries = fixture();
+        let good = "builtin mmc_core\ninsmod /image/lib/modules/test/kernel/mt7921s.ko.xz\n";
+        assert_eq!(
+            check_dependency_output(good, Path::new("/image"), &entries)?.len(),
+            2
+        );
+        for bad in [
+            "insmod /host/kernel.ko",
+            "insmod /image/lib/modules/test/kernel/missing.ko.xz",
+            "insmod /image/../host.ko",
+            "install dangerous-command",
+            "insmod",
+        ] {
+            assert!(
+                check_dependency_output(bad, Path::new("/image"), &entries).is_err(),
+                "accepted {bad}"
+            );
+        }
+        Ok(())
+    }
+
+    fn device_tree() -> Fdt {
+        let mut host = Node {
+            name: "mmc@11240000".into(),
+            ..Node::default()
+        };
+        for (name, data) in [
+            ("compatible", b"mediatek,mt8186-mmc\0".to_vec()),
+            ("cap-sdio-irq", vec![]),
+            ("bus-width", 4u32.to_be_bytes().to_vec()),
+            ("mmc-pwrseq", 7u32.to_be_bytes().to_vec()),
+        ] {
+            host.set_prop(name, data);
+        }
+        let mut power = Node {
+            name: "wifi-pwrseq".into(),
+            ..Node::default()
+        };
+        power.set_prop("compatible", b"mmc-pwrseq-simple\0".to_vec());
+        power.set_prop("phandle", 7u32.to_be_bytes().to_vec());
+        Fdt {
+            boot_cpuid: 0,
+            reservations: vec![],
+            root: Node {
+                children: vec![
+                    Node {
+                        name: "soc".into(),
+                        children: vec![host],
+                        ..Node::default()
+                    },
+                    power,
+                ],
+                ..Node::default()
+            },
+        }
+    }
+
+    #[test]
+    fn disabled_host_missing_interrupt_and_broken_power_link_are_rejected() -> Result<()> {
+        check_device_tree(&device_tree())?;
+        for path in ["/soc", SDIO_HOST, "/wifi-pwrseq"] {
+            let mut tree = device_tree();
+            tree.node_mut(path)
+                .ok_or_else(|| Error::invalid("fixture node missing"))?
+                .set_prop("status", b"disabled\0".to_vec());
+            assert!(check_device_tree(&tree).is_err());
+        }
+        for (property, value) in [
+            ("bus-width", 8u32.to_be_bytes().to_vec()),
+            ("mmc-pwrseq", 8u32.to_be_bytes().to_vec()),
+        ] {
+            let mut tree = device_tree();
+            tree.node_mut(SDIO_HOST)
+                .ok_or_else(|| Error::invalid("fixture host missing"))?
+                .set_prop(property, value);
+            assert!(check_device_tree(&tree).is_err());
+        }
+        let mut tree = device_tree();
+        tree.node_mut(SDIO_HOST)
+            .ok_or_else(|| Error::invalid("fixture host missing"))?
+            .props
+            .retain(|(name, _)| name != "cap-sdio-irq");
+        assert!(check_device_tree(&tree).is_err());
+        Ok(())
+    }
+}
