@@ -1,0 +1,43 @@
+MediaTek common sound card fixes for the Magneton sound card
+===========================================================
+
+Why: Linux 7.3.4's mtk_soundcard_common_probe() keeps the devm-allocated
+"sof-<card>" name in the static snd_soc_card. Each deferred probe (the card
+waits for the IT6505 DAI) frees it, so the card registers with a freed name
+("@\x84i\xc4 Headset Jack"); UCM finds no profile. A second defect drops the
+DT codec references before a deferred rebind. Both are fixed in linux-7.3.y
+from v7.3.6. Remove this directory once Debian ships 7.3.6 or later.
+
+Base source (unmodified): sound/soc/mediatek/common/ at v7.3.4, all files
+that build snd-soc-mtk-common.ko (mtk-btcvsd.c is a separate module).
+  https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git/tree/sound/soc/mediatek/common?h=v7.3.4
+  SPDX: GPL-2.0 (file headers)
+  Verified: an unpatched build's .text is byte-identical to Debian
+  7.3.4-1~bpo13+1 snd-soc-mtk-common.ko (gcc 14.2.0-19).
+
+Patches (linux-7.3.y stable, verbatim from git.kernel.org /patch/?id=):
+  0001 0bba01d40e43086eab8b07bbaf2734b95351601f
+       ASoC: mediatek: common: Keep codec references until the card is bound
+       (upstream 6cb1f09e1f699d0c7f748057bc50d84a1e9e77fc)
+  0002 bf389db13cf825a50767cc1110034d15e55ec061
+       ASoC: mediatek: Don't keep a freed topology name in the static card
+       (upstream 50c5d7f3a9b4d2a2baca40657e46a3508cdac2d1)
+  Author Michał Kopeć; applied by Mark Brown. Both apply without fuzz.
+
+SHA256
+  356a629965817d13783cee99f0aedb574bba4928e0b9f1d016bec90247b5f6ba  Kbuild
+  8f5a0d91c52a7ba6e1a2e2a2636a7484b9e388927bedbd93f7a04cc375829f4c  dkms.conf
+  3b5c942658348999163e3458e2f822d90a80c7f69bbfec1a6a83d33f175ad8eb  patches/0001-keep-codec-references-until-the-card-is-bound.patch
+  33e2a95e1c8746c31d0279465aac29f6223cfcf95db03faf0f60c9c36f922014  patches/0002-don-t-keep-a-freed-topology-name.patch
+  2ee01e3359f0c24d3b23c0f2626c86eb304731656da29eedf166ac08657c7ff6  sound/soc/mediatek/common/mtk-afe-fe-dai.c
+  89342582f40f5a7c0879314943ff48ee32d0ade13845ab24ec4ce5ca180d78a2  sound/soc/mediatek/common/mtk-afe-fe-dai.h
+  94ee9a67bd9dbd18945096d88f7aa489063be881d278c38af504364180614f93  sound/soc/mediatek/common/mtk-afe-platform-driver.c
+  ac9e6e55c1fd40a51b35bfd264c31875e9dc7e5f161dff1ebad9aa93dd63ef3b  sound/soc/mediatek/common/mtk-afe-platform-driver.h
+  fb0b799e86acc82ad61905a6e3009477473ae18eca564535386d31d9ac2a60e9  sound/soc/mediatek/common/mtk-base-afe.h
+  6739017c7a570b150f7f2f3590d4cbda90447910e8069cb1d38d954b609cb4d7  sound/soc/mediatek/common/mtk-dai-adda-common.c
+  b4e24d819c2efc21331053977f4cbe67e552adf6202b83fd964b90810be8f070  sound/soc/mediatek/common/mtk-dai-adda-common.h
+  479be5fc9bd7d68a6a767428232ddbc9a182ecab5ba4cf240c573427037cfede  sound/soc/mediatek/common/mtk-dsp-sof-common.c
+  6fa8981d00680ef41f08fa8a8ac4296ab31b72f878879fc35f60fe117f6298f0  sound/soc/mediatek/common/mtk-dsp-sof-common.h
+  b7199fb5b9edd9df335e0121e67bfb9f3ccfd77afeaee5b69ec2af1b7134aef8  sound/soc/mediatek/common/mtk-soc-card.h
+  606933629f2c0b16b92ae6ebb39ed268fdf797aaf34377a2736c136405b80bf6  sound/soc/mediatek/common/mtk-soundcard-driver.c
+  23b5b5de2c39b67a74c69799eb414816d173aaadd9b6e286a2004596dbd6fb8b  sound/soc/mediatek/common/mtk-soundcard-driver.h

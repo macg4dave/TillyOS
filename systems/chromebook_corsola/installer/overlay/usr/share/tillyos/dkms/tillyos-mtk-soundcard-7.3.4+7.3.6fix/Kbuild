@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# snd-soc-mtk-common exactly as sound/soc/mediatek/common/Makefile (v7.3.4) builds it.
+obj-m += snd-soc-mtk-common.o
+snd-soc-mtk-common-y := sound/soc/mediatek/common/mtk-afe-platform-driver.o \
+	sound/soc/mediatek/common/mtk-afe-fe-dai.o \
+	sound/soc/mediatek/common/mtk-dsp-sof-common.o \
+	sound/soc/mediatek/common/mtk-soundcard-driver.o \
+	sound/soc/mediatek/common/mtk-dai-adda-common.o

@@ -577,24 +577,14 @@ fn keyboard_hook_copies_the_installer_rule_and_rejects_a_missing_source() -> Res
 
 #[test]
 fn audio_hook_installs_the_reviewed_ucm_profile_and_conf_link() -> Result<()> {
-    let hook = overlay_file("usr/lib/post-base-installer.d/08tillyos-audio.sh")?;
     let profile = "MediaTek/mt8186-sof/mt6366-rt1019-rt5682s";
-    let source = repo().overlay().join("usr/share/tillyos/ucm2");
+    let share = repo().overlay().join("usr/share/tillyos");
+    let source = share.join("ucm2");
     let dir = TempDir::new("tillyos-ucm-")?;
-    let r = dir.path().display().to_string();
-    let script = hook.replace("/target/", &format!("{r}/target/")).replace(
-        "/usr/share/tillyos/",
-        &format!(
-            "{}/",
-            source
-                .parent()
-                .ok_or_else(|| Error::invalid("no parent"))?
-                .display()
-        ),
-    );
+    mkdirs(dir.path(), &["target/tmp"])?;
     // Twice: a repeated hook run must not nest or fail.
     for _ in 0..2 {
-        let (code, stderr) = run("sh", &script, &[])?;
+        let (code, stderr) = run_audio_hook(dir.path(), &share, 0, 0)?;
         assert_eq!(code, 0, "{stderr}");
     }
     let ucm = dir.path().join("target/usr/share/alsa/ucm2");
@@ -625,4 +615,138 @@ fn audio_hook_installs_the_reviewed_ucm_profile_and_conf_link() -> Result<()> {
     let boot = read_text(&source.join(profile).join("init.conf"))?;
     assert!(!boot.contains("Speakers Switch") && speaker.contains("Speakers Switch' on"));
     Ok(())
+}
+
+/// The audio hook under sh with apt-install, log-output and `in-target dkms
+/// add` mocked; the mock copies the tree to /usr/src as DKMS does.
+fn run_audio_hook(root: &Path, share: &Path, apt: i32, dkms: i32) -> Result<(i32, String)> {
+    let r = root.display().to_string();
+    let script = overlay_file("usr/lib/post-base-installer.d/08tillyos-audio.sh")?
+        .replace("/target", &format!("{r}/target"))
+        .replace("/usr/share/tillyos/", &format!("{}/", share.display()))
+        .replace("apt-install", "apt_install")
+        .replace("log-output", "log_output")
+        .replace("in-target", "in_target");
+    let harness = format!(
+        "apt_install() {{ echo \"apt $*\" >>\"$RECORD\"; return {apt}; }}\n\
+         log_output() {{ test \"$1 $2\" = '-t tillyos' || return 88; shift 2; \"$@\"; }}\n\
+         in_target() {{ test \"$1 $2\" = 'dkms add' || return 89; echo \"dkms ${{3##*/}}\" >>\"$RECORD\";\n\
+           test {dkms} -eq 0 || return {dkms}; mkdir -p \"$TARGET/usr/src\"; cp -R \"$TARGET$3\" \"$TARGET/usr/src/\"; }}\n\
+         {script}"
+    );
+    run(
+        "sh",
+        &harness,
+        &[
+            ("RECORD", format!("{r}/record")),
+            ("TARGET", format!("{r}/target")),
+        ],
+    )
+}
+
+#[test]
+fn audio_hook_registers_the_pinned_kernel_fixes_with_dkms() -> Result<()> {
+    let share = repo().overlay().join("usr/share/tillyos");
+    let mut trees: Vec<String> = fs::read_dir(share.join("dkms"))
+        .map_err(io(&share))?
+        .map(|entry| {
+            Ok(entry
+                .map_err(io(&share))?
+                .file_name()
+                .to_string_lossy()
+                .into_owned())
+        })
+        .collect::<Result<_>>()?;
+    trees.sort();
+    assert_eq!(
+        trees,
+        [
+            "tillyos-it6505-7.3.4+v9",
+            "tillyos-mtk-soundcard-7.3.4+7.3.6fix"
+        ]
+    );
+    for tree in &trees {
+        // DKMS places a tree at /usr/src/<PACKAGE_NAME>-<PACKAGE_VERSION>.
+        let conf = read_text(&share.join("dkms").join(tree).join("dkms.conf"))?;
+        let field = |key: &str| {
+            conf.lines()
+                .find_map(|line| line.strip_prefix(key))
+                .map(|value| value.trim_matches('"').to_owned())
+        };
+        let (name, version) = (field("PACKAGE_NAME="), field("PACKAGE_VERSION="));
+        assert_eq!(
+            Some(tree.clone()),
+            name.zip(version).map(|(n, v)| format!("{n}-{v}"))
+        );
+        assert!(conf.contains("AUTOINSTALL=\"yes\""), "{tree}");
+        assert!(
+            conf.contains("BUILD_EXCLUSIVE_KERNEL=\"^7\\.3\\.4\\+deb13-arm64$\""),
+            "{tree}"
+        );
+    }
+
+    let dir = TempDir::new("tillyos-dkms-hook-")?;
+    let root = dir.path();
+    mkdirs(root, &["target/tmp"])?;
+    // A repeated run registers nothing twice.
+    for _ in 0..2 {
+        let (code, stderr) = run_audio_hook(root, &share, 0, 0)?;
+        assert_eq!(code, 0, "{stderr}");
+    }
+    let record = read_text(&root.join("record"))?;
+    let expected: Vec<String> = ["apt dkms linux-headers-arm64".to_owned()]
+        .into_iter()
+        .chain(trees.iter().map(|tree| format!("dkms {tree}")))
+        .chain(["apt dkms linux-headers-arm64".to_owned()])
+        .collect();
+    assert_eq!(record.lines().collect::<Vec<_>>(), expected);
+    for tree in &trees {
+        let source = share.join("dkms").join(tree);
+        let target = root.join("target/usr/src").join(tree);
+        let files = tillyos::fsutil::walk(&source)?;
+        assert_eq!(files, tillyos::fsutil::walk(&target)?, "{tree}");
+        for file in files.iter().filter(|file| source.join(file).is_file()) {
+            assert_eq!(
+                tillyos::fsutil::read(&source.join(file))?,
+                tillyos::fsutil::read(&target.join(file))?,
+                "{tree}/{}",
+                file.display()
+            );
+        }
+    }
+    assert_eq!(
+        fs::read_dir(root.join("target/tmp"))
+            .map_err(io(root))?
+            .count(),
+        0,
+        "temporary DKMS copy left in target"
+    );
+
+    // apt-install and dkms failures stop the installation.
+    for (apt, dkms, expected) in [(7, 0, 7), (0, 6, 6)] {
+        let dir = TempDir::new("tillyos-dkms-fail-")?;
+        mkdirs(dir.path(), &["target/tmp"])?;
+        let (code, stderr) = run_audio_hook(dir.path(), &share, apt, dkms)?;
+        assert_eq!(code, expected, "{stderr}");
+        assert!(!dir.path().join("target/usr/src").exists());
+        assert_eq!(
+            fs::read_dir(dir.path().join("target/tmp"))
+                .map_err(io(dir.path()))?
+                .count(),
+            0
+        );
+    }
+
+    // Media without the DKMS trees must not install silently without them.
+    let dir = TempDir::new("tillyos-dkms-missing-")?;
+    let empty = dir.path().join("share");
+    mkdirs(dir.path(), &["target/tmp", "share/dkms"])?;
+    fsutil_copy_ucm(&share, &empty)?;
+    let (code, _) = run_audio_hook(dir.path(), &empty, 0, 0)?;
+    assert_ne!(code, 0, "hook accepted media without DKMS trees");
+    Ok(())
+}
+
+fn fsutil_copy_ucm(share: &Path, to: &Path) -> Result<()> {
+    tillyos::fsutil::copy_tree(&share.join("ucm2"), &to.join("ucm2"))
 }

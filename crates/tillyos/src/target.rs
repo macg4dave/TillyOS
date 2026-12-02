@@ -120,6 +120,21 @@ pub fn inspect(repo: &Repo, test_dir: &Path, reports: &Path) -> Result<()> {
     let release = kernels[0];
     let kernel_lock = repo.kernel_lock()?;
     check_kernel_abi(release, &kernel_lock.abi)?;
+    for package in ["dkms".to_owned(), format!("linux-headers-{release}")] {
+        ensure(packages.contains_key(&package), || {
+            format!("{package} is not installed; the sound card's DKMS fixes cannot build")
+        })?;
+    }
+    let dkms_dir = format!("/lib/modules/{release}/updates/dkms");
+    let listing = Cmd::new("debugfs")
+        .arg("-R")
+        .arg(format!("ls -p {dkms_dir}"))
+        .arg(&root)
+        .text()?;
+    let missing = missing_modules(&listing, &dkms_modules(&overlay)?);
+    ensure(missing.is_empty(), || {
+        format!("DKMS did not install {} in {dkms_dir}", missing.join(", "))
+    })?;
     for hook in [
         "/etc/initramfs/post-update.d/depthcharge-tools",
         "/etc/kernel/postinst.d/zz-depthcharge-tools",
@@ -208,6 +223,54 @@ pub fn inspect(repo: &Repo, test_dir: &Path, reports: &Path) -> Result<()> {
     Ok(())
 }
 
+/// Every `BUILT_MODULE_NAME[n]` of the DKMS trees the installer registers.
+fn dkms_modules(overlay: &Path) -> Result<Vec<String>> {
+    let trees = overlay.join("usr/share/tillyos/dkms");
+    let mut modules = Vec::new();
+    for entry in fs::read_dir(&trees).at(&trees)? {
+        let conf = entry.at(&trees)?.path().join("dkms.conf");
+        let before = modules.len();
+        for line in fsutil::read_text(&conf)?.lines() {
+            let built = line
+                .split_once('=')
+                .filter(|(key, _)| key.starts_with("BUILT_MODULE_NAME["));
+            if let Some((_, value)) = built {
+                let name = value.trim().trim_matches('"');
+                ensure(!name.is_empty(), || {
+                    format!("empty module name in {}", conf.display())
+                })?;
+                modules.push(name.to_owned());
+            }
+        }
+        ensure(modules.len() > before, || {
+            format!("{} names no module", conf.display())
+        })?;
+    }
+    ensure(!modules.is_empty(), || {
+        "no DKMS trees in the overlay".into()
+    })?;
+    modules.sort();
+    Ok(modules)
+}
+
+/// Modules absent from a `debugfs ls -p` listing (`/inode/mode/uid/gid/name/size/`),
+/// accepting the compressed forms Debian's DKMS installs.
+fn missing_modules(listing: &str, modules: &[String]) -> Vec<String> {
+    let names: Vec<&str> = listing
+        .lines()
+        .filter_map(|line| line.split('/').nth(5))
+        .collect();
+    modules
+        .iter()
+        .filter(|module| {
+            !["ko", "ko.xz", "ko.zst", "ko.gz"]
+                .iter()
+                .any(|ext| names.contains(&format!("{module}.{ext}").as_str()))
+        })
+        .cloned()
+        .collect()
+}
+
 fn check_kernel_abi(release: &str, expected: &str) -> Result<()> {
     ensure(release == expected, || {
         format!("target kernel {release} differs from pinned ABI {expected}")
@@ -282,6 +345,35 @@ mod tests {
         check_kernel_abi("7.3.4+deb13-arm64", "7.3.4+deb13-arm64")?;
         assert!(check_kernel_abi("6.12.117+deb13-arm64", "7.3.4+deb13-arm64").is_err());
         Ok(())
+    }
+
+    #[test]
+    fn dkms_modules_come_from_the_overlay_trees() -> Result<()> {
+        let repo = Repo::new(Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."));
+        assert_eq!(
+            dkms_modules(&repo.overlay())?,
+            ["ite-it6505", "snd-soc-mtk-common"]
+        );
+        let dir = TempDir::new("tillyos-dkms-conf-")?;
+        let tree = dir.path().join("usr/share/tillyos/dkms/x-1");
+        fs::create_dir_all(&tree).at(&tree)?;
+        for bad in ["PACKAGE_NAME=\"x\"\n", "BUILT_MODULE_NAME[0]=\"\"\n"] {
+            write(&tree.join("dkms.conf"), bad)?;
+            assert!(dkms_modules(dir.path()).is_err(), "{bad}");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn dkms_listing_must_hold_every_module() {
+        let required = ["ite-it6505".to_owned(), "snd-soc-mtk-common".to_owned()];
+        let listing = "/2/40755/0/0/./4096/\n/12/100644/0/0/ite-it6505.ko.xz/44148/\n\
+                       /13/100644/0/0/snd-soc-mtk-common.ko.xz/18000/\n";
+        assert!(missing_modules(listing, &required).is_empty());
+        let partial = "/12/100644/0/0/ite-it6505.ko.xz/44148/\n\
+                       /14/100644/0/0/snd-soc-mtk-common.ko.xz.bak/1/\n";
+        assert_eq!(missing_modules(partial, &required), ["snd-soc-mtk-common"]);
+        assert_eq!(missing_modules("", &required), required);
     }
 
     #[test]

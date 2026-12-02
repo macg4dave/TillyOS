@@ -215,6 +215,45 @@ patched driver can be built as a DKMS module until the series is merged.
 [v6 thread](https://ratatoskr.run/lkml/2026/07/17317680/t) ·
 [v9](https://ratatoskr.run/dri-devel/2026/11/17988475/t#m17988475)
 
+**Speaker working, 2026-12-02 (kernel `7.3.4+deb13-arm64`, eMMC slot 1).**
+The pinned series is built with DKMS from `usr/share/tillyos/dkms/tillyos-it6505-7.3.4+v9` in the installer overlay.
+- *Hang during the first attempt:* the patched `ite_it6505` was swapped with
+  `rmmod`/`modprobe` under the running display. The card registered, then the
+  system froze without an oops, and the owner powered it off. Do not hot-swap
+  the bridge driver. Load it from boot instead: DKMS module, then a rewrite of
+  the slot.
+- *Corrupted card name, with the module loaded from boot:* the card
+  registered, but its name was freed memory (`@\x84i\xc4 Headset Jack`), so
+  UCM found no profile. Cause: `mtk_soundcard_common_probe()` stores the
+  devm-allocated `sof-…` topology name in the static card. The card defers
+  until the IT6505 DAI appears, and each deferral frees that name. Fixed
+  upstream in v7.3.6 (stable `bf389db13cf8`, plus `0bba01d40e43` for the
+  deferred rebind). Debian ships at most 7.3.5. The pinned fixes are in
+  `usr/share/tillyos/dkms/tillyos-mtk-soundcard-7.3.4+7.3.6fix`. An unpatched build of
+  that source has the same `.text` as Debian's module.
+- *Result:* the card is `sof-mt8186_rt1019_rt5682s`, and PipeWire offers
+  "Speaker" through the UCM profile.
+  1. Raw ALSA on `hw:0,26`: 440 Hz at −30 dBFS for 2 s, with the UCM speaker
+     controls set by hand.
+  2. `pw-play` of `Front_Center.wav` at volume 0.30 (missed by the owner) and
+     at 1.00.
+
+  The owner heard clean output each time they listened, with no noise.
+  `EN_SPKR` (GPIO 150) went high only during playback and dropped once
+  PipeWire suspended the device. No oops or hang occurred.
+- *Not yet done:*
+  - The installer registers both with DKMS (`08tillyos-audio.sh`). No emulated
+    or physical installation has verified it.
+  - Sustained loud playback is untested.
+  - Microphone and headphones are untested; the owner deferred headphones.
+  - WirePlumber triggers `UBSAN: shift-out-of-bounds` in
+    `soc_mixer_reg_to_ctl` (`soc-ops.c:117`, shift 16777216) on one control
+    read. The control is not yet identified.
+  - Hostless_LPBK logs "atomic but Primary Codec is nonatomic" when capture
+    starts.
+  - The DKMS `BUILD_EXCLUSIVE_KERNEL` pins mean a Debian kernel update loses
+    audio until both fixes reach Debian's kernel.
+
 Installer finding: Debian Installer copied module-style kernel arguments into
 the target. `/etc/modprobe.d/blacklist.local.conf` held `blacklist modprobe`,
 from `modprobe.blacklist=…` parsed as a parameter of a module named

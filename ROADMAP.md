@@ -56,11 +56,11 @@ after any reset. Choose a permanent power policy only after an attended
 success, lid wake and idle drain. Exit evidence: suspend/resume and lid
 close/open keep the session, and the report shows a firmware wake with no reset.
 
-Audio needs the staged plan in the follow-up. Headphones and microphones go
-first, with `EN_SPKR` monitored from module load to suspend. Speakers come
-only after that, and the reviewed upstream UCM (#814) is needed before
-removing the block. Touchpad measurements found clean hardware data, so no
-quirk is justified. The remaining work is the owner's GNOME settings trial.
+Audio: the speaker works on the owner's installed system (2026-12-02) with two
+pinned DKMS kernel fixes, which the installer now registers. Remaining: an
+emulated and a fresh install with the speaker, sustained playback, and the
+microphone. Headphones are deferred by the owner. Touchpad measurements found
+clean hardware data, so no quirk is justified. The remaining work is the owner's GNOME settings trial.
 Developer Mode already boots internally by default with external recovery
 enabled. A shorter screen needs Ti50 CCD and write-protect removal, so it stays
 an owner decision outside installer automation.
