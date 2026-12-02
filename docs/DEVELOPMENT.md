@@ -124,3 +124,8 @@ Without `--run-id` the latest successful unexpired installer run on `main` is us
 The downloader verifies GitHub's artifact SHA256 and the compressed-image checksum;
 decompression publishes the raw `.img` only after its raw SHA256 matches. The raw
 `.img` is the Rufus input.
+
+Use the full download to retrieve current validation reports. The legacy
+PowerShell `-ReportsOnly` path expects a flat archive and fails on the nested
+report layout in [run 46795263201](https://github.com/macg4dave/TillyOS/actions/runs/46795263201).
+The full download includes the reports under `reports/`.
