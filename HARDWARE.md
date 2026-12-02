@@ -1,6 +1,6 @@
 # Magneton hardware and test matrix
 
-Target: Lenovo IdeaPad Slim 3 Chromebook 14M868 (Magneton, Corsola, MediaTek MT8186, ARM64). Expected Mali-G52 graphics; 8 GB RAM and 128 GB eMMC are reported configuration details, not verified by this repository.
+Target: Lenovo IdeaPad Slim 3 Chromebook 14M868 (Magneton, Corsola, MediaTek MT8186, ARM64). The installed-system test observed Mali-G52 graphics, 7.7 GiB visible memory and 116.5 GiB usable eMMC capacity.
 
 References: Linux `arch/arm64/boot/dts/mediatek/mt8186-corsola-magneton-sku39321{6,7,8}.dts`; Debian [depthcharge-tools](https://packages.debian.org/trixie/depthcharge-tools) board database.
 
@@ -10,33 +10,44 @@ observations, not independently collected diagnostic results.
 
 | Component | Previous Velvet-based image (owner-reported) | TillyOS d-i image | Test |
 |---|---|---|---|
-| Board and memory | Not recorded | Not run | Device tree model, lscpu, free -h |
+| Board and memory | Not recorded | Magneton SKU 393221, eight CPU cores and 7.7 GiB visible RAM | Device tree, lscpu, free -h |
 | External boot | Booted from USB M.2 SSD | **Partial (2026-12-02):** 6.12 and 7.3.4 (`31cfdd3`, diagnostic) boot d-i on the internal display | Ctrl+U reaches d-i language screen |
-| Internal eMMC boot | Installed and booted after retries and a reboot | **Owner-reported pass (2026-12-02):** guided `tillyos` install to the eMMC of this test laptop completed and the installed system booted. Kernel slots, login and update not yet recorded | Plan B8–B10 and C on the installed system |
+| Internal eMMC boot | Installed and booted after retries and a reboot | **Observed (2026-12-02):** booted signed and blessed slot 1 into GNOME. Slot 2 empty | Cold boot, kernel update and rollback |
 | Display, keyboard in installer | n/a | **Partial (2026-12-02, image `38b0889c…`):** d-i on internal display, keyboard selects language/country; then stalls on blue screen after country (under diagnosis). Earlier image `52507d86…`: cursor only (serial console, fixed) | Physical test plan A1–A3 |
 | Installation-medium protection | n/a | Emulated pass: native ARM64 run 46795263201, standard medium byte-for-byte unchanged; physical not run | Physical test plan A5 |
-| Panfrost GPU | Not recorded | Not run | DRM nodes, kernel log, glxinfo -B; confirm non-software renderer |
-| Wayland / Vulkan | Not recorded | Not run | Session type; vulkaninfo --summary |
-| Video decoding | Not recorded | Not run | V4L2 capabilities and playback |
-| Wi-Fi, Bluetooth | Not recorded | **Installer pass (2026-12-02, `reset-gpio` candidate `31908407…`):** SDIO card enumerates, MT7961 firmware loads, WPA association, DHCPv4 and mirror work. Earlier: `31cfdd3` no card (missing `reset-gpio`); 6.12 netcfg stall. Installed-system Wi-Fi, IPv6 and Bluetooth not recorded | Record actual SDIO IDs/RFKill; scan, connect and reconnect; IPv4 and IPv6 |
-| Keyboard, touchpad, USB-C | Not recorded | Not run | Manual functional tests |
+| Panfrost GPU | Not recorded | Mali-G52 hardware GL 3.1 and GLES 3.1 verified | Desktop workloads and video playback |
+| Wayland / Vulkan | Not recorded | GNOME Wayland and XWayland use Panfrost; Vulkan exposes llvmpipe | Measure desktop performance |
+| Video decoding | Not recorded | V4L2 hardware codec capabilities enumerated | Decode and encode known samples |
+| Wi-Fi, Bluetooth | Not recorded | **Installer pass (2026-12-02, `reset-gpio` candidate `31908407…`).** Installed Wi-Fi works over IPv4. No IPv6 default route. Bluetooth adapter powered | Compare IPv6 networks; reconnect, pair and test coexistence |
+| Keyboard, touchpad, USB-C | Not recorded | Synaptics TM3553-003 works with reported poor pointer feel. EC Type-C detected | Touchpad event timing and gestures, keys, USB data/PD and display hot-plug |
 | Audio | Disabled by policy | Disabled by policy (`snd` blocked) | Investigate speaker noise before enabling |
-| Webcam | Not recorded | Not run | Capture test |
-| Battery, suspend and thermals | Not recorded | Not run | Power, wake, temperature and charge checks |
+| Webcam | Not recorded | Chicony UVC and PipeWire camera source detected | Capture test |
+| Battery, suspend and thermals | Not recorded | Battery and ten thermal zones report; zero CPUFreq policies. Previous journal ends at deep suspend entry; owner reports session loss | Approved s2idle trial, lid wake and idle drain |
+| Developer Mode screen | Not recorded | Internal boot works; GBB flags zero and normal delay is undesirable | Confirm Ctrl+D and external recovery; optional firmware tuning requires approval |
 | Kernel update / rollback | Not recorded | Not run | Physical test plan C |
 
 The full ordered procedure is in
 [the installer test plan](docs/DEBIAN-INSTALLER.md#physical-test-plan).
 
+The [installed-system baseline](docs/MAGNETON-FIRST-BOOT.md) records the
+diagnostic candidate's native GNOME login, verified eMMC boot, Panfrost
+acceleration and IPv4. It also records the missing CPUFreq policies, the IPv6
+routing gap, and the remaining physical tests.
+The [hardware follow-up](docs/MAGNETON-HARDWARE-FOLLOWUP.md) records the
+deep-suspend failure, audio restrictions, touchpad measurements and stock
+Depthcharge options.
+
 ## Read-only baseline commands (native Debian)
 
 Run `tillyos hardware report` from the `tillyos-tools` Debian package, or
 `make hardware-report` from the development checkout. It is a passive inventory;
-review before sharing. Schema v3 is JSON and replaces the shell report's v2
-key/value format. It includes the actual SDIO vendor/device IDs and bound driver,
+review before sharing. Schema v4 is JSON. It includes the actual SDIO vendor/device IDs and bound driver,
 MT7921S/MTK SD host modules, RFKill hard/soft state, wireless link state, kernel,
 Mesa/firmware/boot-tool/UCM/NetworkManager/regulatory package versions and coarse
-DNS/IPv6 counts. Null means unavailable/not installed; down interfaces may have
+DNS/IPv6 counts. It also records CPUFreq policy count, thermal zones, battery
+capacity estimates, selected/available sleep modes, per-boot suspend counters,
+kernel taint and a boolean for installer logging options.
+Null means unavailable/not installed; down interfaces may have
 unavailable carrier state. It excludes SSIDs, MAC/IP/DNS addresses, serials,
 raw logs, credentials and filesystem identifiers. No root access, network probe,
 driver loading, radio unblock or interface activation occurs. Inventory presence

@@ -198,6 +198,38 @@ review, tests and documentation. No physical Wi-Fi success is claimed.
 
 ## Next work
 
+The [hardware follow-up](docs/MAGNETON-HARDWARE-FOLLOWUP.md) records the
+previous journal ending at deep suspend entry, the audio block and UCM gap,
+the Synaptics touchpad baseline and GBB flags zero. Prioritise an approved
+temporary s2idle trial. The exact resume failure and a safe audio activation
+path remain open. The stock firmware itself and all live settings were left
+as found.
+
+Native ARM64 `make test` passed on Debian 13.8 with Rust 1.85.1 on the same
+checkout plus the follow-up changes (66 Rust tests, 10 artifact tests).
+The passive report confirmed `deep` selected, `s2idle` available and both
+suspend counters zero for the current boot. The x86-64 gate was not run.
+
+The [Magneton first-boot baseline](docs/MAGNETON-FIRST-BOOT.md) records the
+physical diagnostic-candidate install and signed, blessed slot 1, GNOME
+Wayland/Panfrost, IPv4, PAM keyring unlock, missing CPUFreq policies and absent
+IPv6 default route. Diagnostic kernel arguments were inherited by the first
+boot. The repository now supplies an installed-system command line through
+Debian's boot tooling. New media, physical update and rollback remain unverified.
+
+Verification on native ARM64 Debian 13.8 at `675def8f8e52f4839321483e8ce20a278d51b9cc`
+plus the first-boot changes: `make test` passed with Debian Rust 1.85.1,
+including format, Clippy, 65 Rust tests and 10 artifact tests. The host lacked
+the development tools. They were extracted as the normal user into the ignored
+build directory. `cargo run --locked --quiet --bin tillyos -- hardware report`
+reported schema 4, 0 CPUFreq policies, 10 thermal zones, 1 battery, 0
+global-scope IPv6 addresses and inherited diagnostic arguments. Debian
+depthcharge-tools 0.6.2-2 resolved the quiet policy from a staged target's
+`/etc/kernel/cmdline` with `depthchargectl config --root-mountpoint`. This was a
+configuration lookup with no boot-slot writes. The x86-64 gate and new image,
+regular-file VM install and update were not run. No disposable Debian VM or
+project Docker environment was available in this session.
+
 ### Overnight completed gates (2026-12-02)
 
 Native ARM64 installer run **46795263201**, clean source

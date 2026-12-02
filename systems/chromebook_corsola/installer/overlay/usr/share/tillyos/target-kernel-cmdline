@@ -1,0 +1,1 @@
+console=tty0 quiet module_blacklist=snd,snd_sof_mt8186 modprobe.blacklist=snd,snd_sof_mt8186

@@ -514,7 +514,7 @@ fn target_kernel_hook_configures_backports_and_propagates_failures() -> Result<(
 }
 
 #[test]
-fn target_gets_upstream_steelix_dt_compatible_override() -> Result<()> {
+fn target_gets_steelix_override_and_installed_kernel_command_line() -> Result<()> {
     let source = repo()
         .overlay()
         .join("usr/share/tillyos/depthcharge-tools-steelix.conf");
@@ -541,7 +541,7 @@ fn target_gets_upstream_steelix_dt_compatible_override() -> Result<()> {
     let r = dir.path().display().to_string();
     let parent = source.parent().ok_or_else(|| Error::invalid("no parent"))?;
     let script = hook
-        .replace("/target", &format!("{r}/target"))
+        .replace("/target/", &format!("{r}/target/"))
         .replace("/usr/share/tillyos/", &format!("{}/", parent.display()));
     let (code, stderr) = run("sh", &script, &[])?;
     assert_eq!(code, 0, "{stderr}");
@@ -551,6 +551,16 @@ fn target_gets_upstream_steelix_dt_compatible_override() -> Result<()> {
                 .join("target/etc/depthcharge-tools/config.d/tillyos-steelix")
         )?,
         config
+    );
+    let cmdline = read_text(&dir.path().join("target/etc/kernel/cmdline"))?;
+    assert_eq!(
+        cmdline.split_whitespace().collect::<Vec<_>>(),
+        [
+            "console=tty0",
+            "quiet",
+            "module_blacklist=snd,snd_sof_mt8186",
+            "modprobe.blacklist=snd,snd_sof_mt8186",
+        ]
     );
     Ok(())
 }

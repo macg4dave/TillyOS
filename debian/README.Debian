@@ -1,12 +1,13 @@
 TillyOS development tools
 ========================
 
-Run `tillyos hardware report` as an ordinary user. It emits schema-v3 JSON.
+Run `tillyos hardware report` as an ordinary user. It emits schema-v4 JSON.
 Null values mean unavailable/not installed; an empty device array means none
 observed. It is an inventory, not a physical functionality test.
 
 The report includes SDIO vendor/device IDs and bound driver, RFKill state,
-wireless module presence, kernel/package versions and coarse network counts.
+wireless and power-management module presence, kernel/package versions, coarse
+network counts, CPUFreq policies, thermal and battery data, and boot diagnostics flags.
 It excludes MAC addresses, SSIDs, IP/DNS addresses, serial numbers, raw logs,
 passwords and filesystem identifiers. Review before sharing.
 

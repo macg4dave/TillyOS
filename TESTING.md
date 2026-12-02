@@ -12,7 +12,7 @@ HANDOFF.md; implementation alone is not a passing result.
   documentation links.
 - `tests/artifact-reports-test.py` (7) and `tests/images-test.py` (3): range
   download transport, checksum corruption, path escape and empty directories.
-- `cargo test --workspace` (61: 50 library unit, 1 CLI and 10 integration): GPT primary/backup header and table corruption
+- `cargo test --workspace` (55 library unit, 1 CLI and 10 integration): GPT primary/backup header and table corruption
   and overlap; FDT round trip, property replacement and malformed blobs; newc
   overlay order, modes and truncation; required hashes on every FIT payload, hash recomputation and unsupported
   algorithms; reproducible overlay mtimes and modes; pinned d-i acquisition and
@@ -22,7 +22,8 @@ HANDOFF.md; implementation alone is not a passing result.
   Magneton compatibles; target account/package parsing; and the d-i hooks run
   under sh/bash with mocked commands: boot-medium guard (four cases, uppercase
   `kern_guid`), protected-medium exclusion through Debian's partman API, target
-  firmware/audio hook, the depthcharge-tools Steelix override, and the diagnostic
+  firmware/audio hook, the depthcharge-tools Steelix and target command-line
+  hook, and the diagnostic
   log writer (writes only to the booted medium's `TILLYOSLOG`, records blocked
   process stacks, stops cleanly when the guard protects the medium, never
   starts without `tillyos.log` or after protection); kernel udeb dependency
@@ -31,7 +32,9 @@ HANDOFF.md; implementation alone is not a passing result.
   and APT failure propagation; SDIO driver/WPA/regulatory prerequisites,
   missing module dependencies, disabled DT hosts and broken power-sequence
   links; passive hardware-report fixtures for SDIO/driver/RFKill, missing data,
-  malformed counters and identifiers, help/invalid arguments, unconfirmed boards
+  malformed counters and identifiers, CPUFreq, thermal and battery data,
+  memory sleep mode selection and suspend counters, boot diagnostic flags,
+  IPv6 scope counts, help/invalid arguments, unconfirmed boards
   and exclusion of private addresses/serials/SSIDs; external-tool stderr/status
   on broken input pipes, large bidirectional streams and missing commands;
   required firmware must be nonempty regular data at its actual kernel search
@@ -87,7 +90,9 @@ must pass the same Tier 2 checks as the code it replaces.
   without mounting: only the requested account, locked root, matching password
   hash, Debian kernel with modular sound, audio restriction, Steelix override,
   pinned firmware, depthcharge-tools update hooks, fstab root UUID and a signed
-  kernel slot whose command line names the new root and includes `console=tty0`.
+  kernel slot whose command line names the new root and carries the installed
+  command-line policy, including `console=tty0`, quiet logging and the audio
+  block. It rejects inherited diagnostic arguments.
 - `tillyos test kernel-update <test dir>`: boots a copy of the installed system
   (QEMU virt) with slot 1 as the booted `kern_guid`, checks
   `depthcharge-tools.service` is enabled and runs `depthchargectl bless` as that
@@ -104,6 +109,16 @@ Use removable media first; keep the existing working installation and recovery
 media. Record results in HARDWARE.md with the image SHA256. The exact test list
 is in [DEBIAN-INSTALLER.md](docs/DEBIAN-INSTALLER.md#physical-test-plan).
 Internal installation and firmware changes require explicit approval.
+
+Use the [installed-system baseline](docs/MAGNETON-FIRST-BOOT.md) for the
+post-install checks and owner-attended tests. Capture the passive hardware
+report before and after any approved power or kernel change. Keep the native
+update and cold-boot results separate from the emulated slot-write result.
+Use `dpkg --audit`, `apt-get -s check`, `systemctl --failed` and
+`systemctl --user --failed` for local Debian consistency. Review the boot log
+locally for firmware and probe failures. Query the graphics renderer and
+physical boot slot separately from the passive report. Record only redacted
+observations.
 
 ## Report template
 - Commit / image SHA256:

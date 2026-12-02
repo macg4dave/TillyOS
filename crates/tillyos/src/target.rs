@@ -11,7 +11,7 @@ use crate::error::{Error, IoContext, Result, ensure};
 use crate::fsutil::{self, TempDir, write};
 use crate::gpt;
 use crate::kernel;
-use crate::policy::{REQUIRED_TARGET_PARAMS, missing_params};
+use crate::policy::{has_installer_diagnostics, missing_params};
 use crate::process::Cmd;
 use crate::repo::{Repo, to_json};
 
@@ -57,6 +57,7 @@ pub fn inspect(repo: &Repo, test_dir: &Path, reports: &Path) -> Result<()> {
 
     let personal = check_accounts(&read("/etc/passwd")?, &read("/etc/shadow")?, test_dir)?;
     let overlay = repo.overlay();
+    let target_cmdline = read("/etc/kernel/cmdline")?;
     for (target, source) in [
         (
             "/etc/modprobe.d/magneton-audio-disabled.conf",
@@ -76,6 +77,12 @@ pub fn inspect(repo: &Repo, test_dir: &Path, reports: &Path) -> Result<()> {
             || format!("target {target} differs from the TillyOS policy file"),
         )?;
     }
+    ensure(
+        target_cmdline
+            == fsutil::read_text(&overlay.join("usr/share/tillyos/target-kernel-cmdline"))?,
+        || "target /etc/kernel/cmdline differs from the TillyOS policy file".into(),
+    )?;
+    let target_params: Vec<_> = target_cmdline.split_whitespace().collect();
 
     let packages = installed_packages(&read("/var/lib/dpkg/status")?);
     let sources = read("/etc/apt/sources.list.d/tillyos-kernel-backports.sources")?;
@@ -153,13 +160,19 @@ pub fn inspect(repo: &Repo, test_dir: &Path, reports: &Path) -> Result<()> {
                 )
             },
         )?;
-        let missing = missing_params(&report.cmdline, &REQUIRED_TARGET_PARAMS);
+        let missing = missing_params(&report.cmdline, &target_params);
         ensure(missing.is_empty(), || {
             format!(
                 "slot {} lacks {}: {}",
                 index + 1,
                 missing.join(" "),
                 report.cmdline
+            )
+        })?;
+        ensure(!has_installer_diagnostics(&report.cmdline), || {
+            format!(
+                "slot {} inherited installer diagnostic parameters",
+                index + 1
             )
         })?;
         ensure(

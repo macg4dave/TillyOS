@@ -10,6 +10,7 @@ use serde::Serialize;
 
 use crate::board;
 use crate::error::{Error, IoContext, Result, ensure};
+use crate::policy::has_installer_diagnostics;
 use crate::target::installed_packages;
 
 #[derive(Debug, Serialize)]
@@ -29,6 +30,13 @@ pub struct Report {
     wireless_interfaces: Vec<Wireless>,
     dns_server_count: usize,
     ipv6_address_count: usize,
+    ipv6_global_scope_address_count: usize,
+    kernel_taint: Option<u64>,
+    installer_diagnostics_on_cmdline: Option<bool>,
+    cpu_frequency_policy_count: usize,
+    thermal_zones: Vec<ThermalZone>,
+    batteries: Vec<Battery>,
+    suspend: Suspend,
     physical_graphics_test: &'static str,
     physical_boot_test: &'static str,
     physical_wifi_test: &'static str,
@@ -56,6 +64,57 @@ struct Wireless {
     driver: Option<String>,
     operstate: Option<String>,
     carrier: Option<bool>,
+}
+
+#[derive(Debug, Serialize)]
+struct ThermalZone {
+    kind: Option<String>,
+    temperature_millicelsius: Option<i32>,
+}
+#[derive(Debug, Serialize)]
+struct Battery {
+    capacity_percent: Option<u64>,
+    energy_full_microwatt_hours: Option<u64>,
+    energy_design_microwatt_hours: Option<u64>,
+}
+
+#[derive(Debug, Serialize)]
+struct Suspend {
+    available_mem_modes: Vec<String>,
+    selected_mem_mode: Option<String>,
+    completed_since_boot: Option<u64>,
+    failed_since_boot: Option<u64>,
+}
+
+fn suspend(root: &Path) -> Result<Suspend> {
+    let power = root.join("sys/power");
+    let modes = optional(&power.join("mem_sleep"))?.unwrap_or_default();
+    let mut available_mem_modes = Vec::new();
+    let mut selected_mem_mode = None;
+    for token in modes.split_whitespace() {
+        let selected = token
+            .strip_prefix('[')
+            .and_then(|mode| mode.strip_suffix(']'));
+        let mode = selected.unwrap_or(token);
+        safe_word(mode)?;
+        if selected.is_some() {
+            ensure(selected_mem_mode.is_none(), || {
+                "multiple selected memory sleep modes".into()
+            })?;
+            selected_mem_mode = Some(mode.to_owned());
+        }
+        available_mem_modes.push(mode.to_owned());
+    }
+    ensure(
+        available_mem_modes.is_empty() || selected_mem_mode.is_some(),
+        || "no selected memory sleep mode".into(),
+    )?;
+    Ok(Suspend {
+        available_mem_modes,
+        selected_mem_mode,
+        completed_since_boot: numeric_optional(&power.join("suspend_stats/success"))?,
+        failed_since_boot: numeric_optional(&power.join("suspend_stats/fail"))?,
+    })
 }
 
 /// `root` is / on the device; tests supply a fixture. Only named proc/sysfs
@@ -92,6 +151,11 @@ pub fn collect(root: &Path, session: &str) -> Result<Report> {
         "alsa-ucm-conf",
         "network-manager",
         "wireless-regdb",
+        "mesa-vulkan-drivers",
+        "gnome-keyring",
+        "libpam-gnome-keyring",
+        "pipewire",
+        "wireplumber",
     ] {
         let version = installed.get(package).cloned();
         if let Some(version) = &version {
@@ -110,6 +174,11 @@ pub fn collect(root: &Path, session: &str) -> Result<Report> {
         "mac80211",
         "snd",
         "snd_sof_mt8186",
+        "mediatek_cpufreq",
+        "mtk_cci_devfreq",
+        "mtk_svs",
+        "lvts_thermal",
+        "btmtksdio",
     ]
     .into_iter()
     .map(|name| (name.into(), root.join("sys/module").join(name).is_dir()))
@@ -167,14 +236,60 @@ pub fn collect(root: &Path, session: &str) -> Result<Report> {
         .lines()
         .filter(|line| line.split_whitespace().next() == Some("nameserver"))
         .count();
-    let ipv6_address_count = optional(&root.join("proc/net/if_inet6"))?
-        .as_deref()
-        .unwrap_or("")
+    let ipv6_addresses = optional(&root.join("proc/net/if_inet6"))?.unwrap_or_default();
+    let mut ipv6_address_count = 0;
+    let mut ipv6_global_scope_address_count = 0;
+    for line in ipv6_addresses
         .lines()
         .filter(|line| !line.trim().is_empty())
-        .count();
+    {
+        // proc has address, index, prefix, scope, flags and interface name.
+        // Linux's scope 00 includes ULAs. This is inventory, not reachability.
+        let scope = line
+            .split_whitespace()
+            .nth(3)
+            .filter(|word| word.len() == 2 && word.bytes().all(|byte| byte.is_ascii_hexdigit()))
+            .ok_or_else(|| Error::invalid("invalid IPv6 address scope"))?;
+        ipv6_address_count += 1;
+        if scope == "00" {
+            ipv6_global_scope_address_count += 1;
+        }
+    }
+    let cpu_frequency_policy_count =
+        numbered_entries(&root.join("sys/devices/system/cpu/cpufreq"), "policy")?.len();
+    let mut thermal_zones = Vec::new();
+    for zone in numbered_entries(&root.join("sys/class/thermal"), "thermal_zone")? {
+        let temperature_millicelsius = optional(&zone.join("temp"))?
+            .map(|value| {
+                value
+                    .trim()
+                    .parse::<i32>()
+                    .map_err(|_| Error::invalid("invalid thermal zone temperature"))
+            })
+            .transpose()?;
+        thermal_zones.push(ThermalZone {
+            kind: word_optional(&zone.join("type"))?,
+            temperature_millicelsius,
+        });
+    }
+    let mut batteries = Vec::new();
+    for supply in directories(&root.join("sys/class/power_supply"))? {
+        if optional(&supply.join("type"))?.is_some_and(|kind| kind.trim() == "Battery") {
+            let capacity_percent = numeric_optional(&supply.join("capacity"))?;
+            ensure(capacity_percent.is_none_or(|value| value <= 100), || {
+                "invalid battery capacity percentage".into()
+            })?;
+            batteries.push(Battery {
+                capacity_percent,
+                energy_full_microwatt_hours: numeric_optional(&supply.join("energy_full"))?,
+                energy_design_microwatt_hours: numeric_optional(
+                    &supply.join("energy_full_design"),
+                )?,
+            });
+        }
+    }
     Ok(Report {
-        report_version: 3,
+        report_version: 4,
         architecture: std::env::consts::ARCH,
         kernel,
         board,
@@ -194,6 +309,15 @@ pub fn collect(root: &Path, session: &str) -> Result<Report> {
         wireless_interfaces,
         dns_server_count,
         ipv6_address_count,
+        ipv6_global_scope_address_count,
+        kernel_taint: numeric_optional(&root.join("proc/sys/kernel/tainted"))?,
+        installer_diagnostics_on_cmdline: optional(&root.join("proc/cmdline"))?
+            .as_deref()
+            .map(has_installer_diagnostics),
+        cpu_frequency_policy_count,
+        thermal_zones,
+        batteries,
+        suspend: suspend(root)?,
         physical_graphics_test: "not-run",
         physical_boot_test: "not-run",
         physical_wifi_test: "not-run",
@@ -227,6 +351,18 @@ fn directories(path: &Path) -> Result<Vec<PathBuf>> {
         .at(path)?;
     paths.sort();
     Ok(paths)
+}
+fn numbered_entries(path: &Path, prefix: &str) -> Result<Vec<PathBuf>> {
+    Ok(directories(path)?
+        .into_iter()
+        .filter(|entry| {
+            entry
+                .file_name()
+                .and_then(|name| name.to_str())
+                .and_then(|name| name.strip_prefix(prefix))
+                .is_some_and(digits)
+        })
+        .collect())
 }
 fn basename(path: &Path) -> Result<String> {
     let name = path
@@ -349,7 +485,28 @@ mod tests {
             ("sys/class/net/wlan0/ssid", "PRIVATE-SSID"),
             ("sys/bus/sdio/devices/mmc1:0001:1/serial", "PRIVATE-SERIAL"),
             ("etc/resolv.conf", "nameserver PRIVATE-DNS\n"),
-            ("proc/net/if_inet6", "PRIVATE-IP\n"),
+            (
+                "proc/net/if_inet6",
+                "20010db8000000000000000000000001 02 40 00 80 wlan0\nfe800000000000000000000000000001 02 40 20 80 wlan0\n",
+            ),
+            ("proc/cmdline", "tillyos.log root=UUID=PRIVATE-UUID\n"),
+            ("proc/sys/kernel/tainted", "0\n"),
+            (
+                "sys/devices/system/cpu/cpufreq/policy0/scaling_driver",
+                "mediatek\n",
+            ),
+            (
+                "sys/class/thermal/thermal_zone0/type",
+                "cpu-little0-thermal\n",
+            ),
+            ("sys/class/thermal/thermal_zone0/temp", "45300\n"),
+            ("sys/class/power_supply/BAT0/type", "Battery\n"),
+            ("sys/class/power_supply/BAT0/capacity", "70\n"),
+            ("sys/class/power_supply/BAT0/energy_full", "46800000\n"),
+            (
+                "sys/class/power_supply/BAT0/serial_number",
+                "PRIVATE-SERIAL\n",
+            ),
             (
                 "var/lib/dpkg/status",
                 "Package: firmware-mediatek\nStatus: install ok installed\nVersion: 20260916-1~bpo13+1\n",
@@ -385,13 +542,27 @@ mod tests {
         assert_eq!(report.drm_render_node_count, 1);
         assert_eq!(report.storage["mmcblk0"].sectors, Some(1000));
         assert_eq!(report.dns_server_count, 1);
-        assert_eq!(report.ipv6_address_count, 1);
+        assert_eq!(report.ipv6_address_count, 2);
+        assert_eq!(report.ipv6_global_scope_address_count, 1);
+        assert_eq!(report.kernel_taint, Some(0));
+        assert_eq!(report.installer_diagnostics_on_cmdline, Some(true));
+        assert_eq!(report.cpu_frequency_policy_count, 1);
+        assert_eq!(
+            report.thermal_zones[0].temperature_millicelsius,
+            Some(45300)
+        );
+        assert_eq!(report.batteries[0].capacity_percent, Some(70));
+        assert_eq!(
+            report.batteries[0].energy_full_microwatt_hours,
+            Some(46800000)
+        );
         assert_eq!(
             report.packages["firmware-mediatek"].as_deref(),
             Some("20260916-1~bpo13+1")
         );
         let json = crate::repo::to_json(&report)?;
         assert!(!json.contains("PRIVATE"));
+        assert!(!json.contains("20010db8"));
         assert_eq!(report.physical_wifi_test, "not-run");
         Ok(())
     }
@@ -402,6 +573,9 @@ mod tests {
         assert_eq!(empty.board, "unknown");
         assert_eq!(empty.session_type, "unknown");
         assert!(empty.kernel.is_none() && empty.sdio_devices.is_empty());
+        assert_eq!(empty.cpu_frequency_policy_count, 0);
+        assert!(empty.batteries.is_empty() && empty.thermal_zones.is_empty());
+        assert_eq!(empty.installer_diagnostics_on_cmdline, None);
         put(
             dir.path(),
             "proc/device-tree/compatible",
@@ -411,6 +585,24 @@ mod tests {
         Ok(())
     }
     #[test]
+    fn suspend_selection_and_current_boot_counters_are_reported() -> Result<()> {
+        let dir = TempDir::new("tillyos-suspend-")?;
+        let root = dir.path();
+        let unknown = collect(root, "tty")?.suspend;
+        assert!(unknown.available_mem_modes.is_empty() && unknown.selected_mem_mode.is_none());
+        assert_eq!(unknown.completed_since_boot, None);
+        put(root, "sys/power/mem_sleep", "s2idle [deep]\n")?;
+        put(root, "sys/power/suspend_stats/success", "0\n")?;
+        put(root, "sys/power/suspend_stats/fail", "1\n")?;
+        let report = collect(root, "wayland")?.suspend;
+        assert_eq!(report.available_mem_modes, ["s2idle", "deep"]);
+        assert_eq!(report.selected_mem_mode.as_deref(), Some("deep"));
+        assert_eq!(report.completed_since_boot, Some(0));
+        assert_eq!(report.failed_since_boot, Some(1));
+        Ok(())
+    }
+
+    #[test]
     fn malformed_external_values_fail_instead_of_reporting_false_success() -> Result<()> {
         for (name, data) in [
             ("sys/class/rfkill/rfkill0/hard", "2"),
@@ -418,6 +610,14 @@ mod tests {
             ("sys/block/mmcblk0/size", "18446744073709551616"),
             ("proc/meminfo", "MemTotal: 4 MB"),
             ("proc/sys/kernel/osrelease", "invalid\nextra=value"),
+            ("sys/class/thermal/thermal_zone0/temp", "invalid\n"),
+            ("sys/power/mem_sleep", "s2idle [deep\n"),
+            ("sys/power/mem_sleep", "[s2idle] [deep]\n"),
+            ("sys/power/mem_sleep", "s2idle deep\n"),
+            (
+                "proc/net/if_inet6",
+                "address index prefix invalid flags wlan0\n",
+            ),
         ] {
             let dir = TempDir::new("tillyos-hardware-")?;
             put(dir.path(), name, data)?;

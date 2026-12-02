@@ -11,8 +11,7 @@ pub const SOURCE_DATE_EPOCH: u64 = 1_754_179_200;
 /// - `console=tty0`: Magneton's DTB sets `stdout-path = "serial0:115200n8"`.
 ///   Without an explicit console Linux makes that UART the system console and
 ///   d-i runs on it, leaving the internal display with only a cursor (seen on
-///   the physical Chromebook, 2026-12-02). depthcharge-tools copies this
-///   command line into the installed system, so it also fixes the target.
+///   the physical Chromebook, 2026-12-02). The target has its own command line.
 /// - `kern_guid=%U`: Depthcharge substitutes the booted partition's PARTUUID.
 ///   It comes first because Debian's `mkdepthcharge` always prepends it.
 /// - Audio stays blocked until speaker safety has been tested.
@@ -67,8 +66,13 @@ pub const REQUIRED_INSTALLER_PARAMS: [&str; 4] = [
     "modprobe.blacklist=snd,snd_sof_mt8186",
 ];
 
-/// Parameters the installed system's signed kernel must carry.
-pub const REQUIRED_TARGET_PARAMS: [&str; 1] = ["console=tty0"];
+/// Installer-only diagnostic options, matched by parameter name.
+pub(crate) fn has_installer_diagnostics(cmdline: &str) -> bool {
+    cmdline.split_whitespace().any(|word| {
+        let name = word.split_once('=').map_or(word, |(name, _)| name);
+        matches!(name, "tillyos.log" | "ignore_loglevel" | "loglevel")
+    })
+}
 
 /// Debian kernel installer packages (udebs) built into the initrd, without
 /// the `-<abi>-di` suffix: the netboot initrd's own set plus every module udeb
@@ -147,7 +151,6 @@ mod tests {
         for variant in [Variant::Standard, Variant::Diagnostic] {
             let cmdline = variant.cmdline();
             assert!(missing_params(cmdline, &REQUIRED_INSTALLER_PARAMS).is_empty());
-            assert!(missing_params(cmdline, &REQUIRED_TARGET_PARAMS).is_empty());
         }
         let diagnostic: Vec<_> = DIAGNOSTIC_CMDLINE.split_whitespace().collect();
         assert!(!diagnostic.contains(&"quiet") && diagnostic.contains(&"loglevel=7"));
@@ -169,6 +172,16 @@ mod tests {
     }
 
     #[test]
+    fn diagnostic_parameters_are_identified_by_name() {
+        assert!(has_installer_diagnostics(DIAGNOSTIC_CMDLINE));
+        assert!(!has_installer_diagnostics(SIGNED_CMDLINE));
+        for cmdline in ["tillyos.log=1", "ignore_loglevel=1", "loglevel=7"] {
+            assert!(has_installer_diagnostics(cmdline));
+        }
+        assert!(!has_installer_diagnostics("other=tillyos.log"));
+    }
+
+    #[test]
     fn previous_cmdline_without_console_is_rejected() {
         // The command line of the image that showed only a cursor on Magneton.
         let previous = "kern_guid=%U --- quiet module_blacklist=snd,snd_sof_mt8186 \
@@ -179,7 +192,7 @@ mod tests {
         );
         // Whole-word match only.
         assert_eq!(
-            missing_params("xconsole=tty0", &REQUIRED_TARGET_PARAMS),
+            missing_params("xconsole=tty0", &["console=tty0"]),
             ["console=tty0"]
         );
     }

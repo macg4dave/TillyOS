@@ -6,10 +6,11 @@ installer, create a personal account and reboot into a functioning system using
 original Depthcharge firmware. Standard Debian owns the OS and desktop; this
 project supplies the missing hardware and boot integration.
 
-The owner's existing internal installation (built by the removed Velvet-based
-builder) stays as the working baseline until the Debian Installer path passes
-physical tests. Physical observations live in [HARDWARE.md](HARDWARE.md); test
-evidence in [HANDOFF.md](HANDOFF.md). Do not infer unmeasured hardware functionality.
+The current test Chromebook boots the diagnostic Debian Installer candidate's
+internal installation. Its [first-boot baseline](docs/MAGNETON-FIRST-BOOT.md)
+tracks hardware and integration gaps. Preserve the working installation and
+recovery path for future physical tests. Earlier hardware observations live
+in [HARDWARE.md](HARDWARE.md) and build evidence in [HANDOFF.md](HANDOFF.md).
 
 | Stage | Work | Exit evidence |
 | --- | --- | --- |
@@ -38,10 +39,19 @@ overlay described in [DEBIAN-INSTALLER.md](docs/DEBIAN-INSTALLER.md).
 | Debian kernel update writes the other slot as a one-shot try | `tillyos test kernel-update` (emulated, no Depthcharge) | 7.3.4 passed: slot 1 blessed and unchanged; slot 2 P=2/T=1/S=0 (HANDOFF.md) |
 | Native ARM64 Actions build running the same checks | `magneton-installer.yml` run | See HANDOFF.md |
 | External boot reaches d-i; display, keyboard, Wi-Fi, storage | Owner, physical test plan A | 6.12 display/keyboard pass, MT7921S startup stalls in netcfg. Pinned 7.3.4 backports diagnostic candidate awaits physical testing |
-| Interactive install to a spare external disk, login, cold boot | Owner, physical test plan B | Not run |
+| Interactive install to a spare external disk, login, cold boot | Owner, physical test plan B | Spare external disk not tested. Diagnostic candidate installed to eMMC and observed running GNOME Wayland with password/keyring login |
 | Kernel update, firmware fallback; then internal eMMC | Owner, physical test plan C–D | Not run |
 
-Graphical d-i, GNOME/Wayland performance and audio come after this milestone.
+Next installed-system gates are CPUFreq/CCI/SVS diagnosis, a comparison on a
+known-good dual-stack network, and kernel update and firmware fallback with a
+recovery path. GNOME Wayland hardware acceleration is verified. Performance,
+codec execution, suspend and speaker-safe audio remain to be tested.
+
+Treat the reported deep-suspend session loss as critical. Confirm a
+reversible s2idle trial and lid wake before selecting a permanent power policy.
+Require a verified speaker-off path for any headset trial and touchpad
+measurements before adding a quirk. Keep the optional Developer Mode tuning
+outside installer automation. [Hardware follow-up](docs/MAGNETON-HARDWARE-FOLLOWUP.md)
 
 Completed supporting work: the Rust wireless gate now checks the SDIO driver,
 dependency chain, regulatory/WPA files and all three DT power links. The passive

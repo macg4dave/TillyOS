@@ -98,9 +98,10 @@ Native ARM64 CI builds and tests the same way; see [DEVELOPMENT.md](DEVELOPMENT.
   without an explicit console Linux makes that internal UART the system console,
   d-i runs there, and the screen shows only a blinking cursor. This was seen on
   the physical Chromebook with the first images (see [HARDWARE.md](../HARDWARE.md)).
-  depthcharge-tools copies the installer command line (minus `root`, `kern_guid`
-  and `cros_*`) into the installed system, so the target gets it too; the target
-  inspection requires it.
+  The post-base hook writes the target's `/etc/kernel/cmdline` before
+  depthcharge-tools builds the first kernel image. Debian's update hooks reuse
+  that file. It provides the internal console, quiet logging and the audio
+  block. The boot tools add the root and slot identifiers.
 - The validator rejects media whose signed command line lacks any required
   parameter.
 
@@ -128,8 +129,9 @@ complete installer logs to `/var/log/installer` in the installed system.
 
 The validator identifies the variant from the exact signed command line and
 requires the log partition (FAT32, label `TILLYOSLOG`) only on diagnostic media.
-`reports/build-report.txt` says `DIAGNOSTIC`. An installation made from it
-inherits the verbose command line.
+`reports/build-report.txt` says `DIAGNOSTIC`. The installed system uses its
+own command-line file, so verbose logging and the logging marker stay on the
+installer medium.
 
 Use standard media for `tillyos test install`, whose acceptance requires an
 unchanged installation medium. Diagnostic logging deliberately changes its
