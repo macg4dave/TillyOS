@@ -343,7 +343,8 @@ fn assemble(upstream: &Path, data: &gpt::Partition, candidate: &Path, image: &Pa
         ])
         .args(["-t", "basicdata", "-l", "Debian installer data"])
         // Bit 63: Windows assigns no drive letter to this unused FAT volume.
-        .args(["-A", "0x8000000000000000"])
+        // cgpt -A takes the upper 16 attribute bits, not the full u64.
+        .args(["-A", "0x8000"])
         .arg(image)
         .run()?;
     fsutil::copy_range(

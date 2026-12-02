@@ -139,6 +139,15 @@ Only regular-file disks in `imagebuilder_vm-data`; no physical device writes.
   PR search found no matching open fix; upstream commit fbce6136da0a was
   retrieved via GitHub API. No upstream issue or PR was posted.
 
+Follow-up layout review found `cgpt -A` accepts a raw 16-bit value for GPT bits
+48–63, not a full 64-bit mask. The initial candidate above and clean rebuild
+from 875a97a therefore have data attributes zero and are superseded. The builder
+now passes `0x8000`; validation requires bit 63 on the data partition. Regression:
+the strengthened validator rejected the 875a97a image with the expected
+Windows-no-drive-letter error. `make test` passed again (47 Rust tests).
+The 875a97a safe-check workflow 46794551907 passed on native ARM64 and x86-64,
+including Windows downloader checks; installer workflow 46794551288 is running.
+
 AI use: OpenAI Codex (exact model identifier unavailable), implementation,
 review, tests and documentation. No physical Wi-Fi success is claimed.
 

@@ -49,6 +49,9 @@ pub fn validate(repo: &Repo, image: &Path, reports: &Path) -> Result<Summary> {
         parts[0].priority() == 1 && parts[0].tries() == 1 && parts[0].successful(),
         || "installer kernel priority/tries/successful must be 1/1/1".into(),
     )?;
+    ensure(parts[1].attributes == 1u64 << 63, || {
+        "installer data partition must have only the Windows no-drive-letter attribute".into()
+    })?;
     fs::create_dir_all(reports).at(reports)?;
 
     let work = TempDir::new("tillyos-validate-")?;
