@@ -291,6 +291,16 @@ The VM container now includes mtools; no new dependencies enter installer
 media. Native CI for this migration is pending. Earlier process and firmware
 fixes passed native runs 46803736892 and 46804336253 respectively.
 
+Native development run **46805268119** (`0aa67ec`) passed all jobs, including
+61 Rust tests and both package lifecycles. A supplementary local ARM64 package
+build under binfmt failed one library assertion (49/50 passed; later tests not
+run): the missing-command test expected a native spawn error, while QEMU's
+exec wrapper returns exit 127 with empty stderr. A minimal Rust reproduction
+confirmed that distinction. The test now explicitly requires the exact missing
+program and either native startup failure or that observed 127 failure; it
+still rejects success and other errors. No production error handling changes
+or skipped tests were used. The emulated package gate must be rerun.
+
 Overnight session: the only supplied physical log is still the 6.12 boot-1
 capture. It records SDIO mt7921s firmware load and wlan0 detection followed by
 startup timeout; no new 7.3.4 physical evidence has been supplied. The strengthened

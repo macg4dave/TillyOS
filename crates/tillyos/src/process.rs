@@ -185,7 +185,20 @@ mod tests {
             .run()
             .err()
             .ok_or_else(|| Error::invalid("missing program accepted"))?;
-        assert!(error.to_string().contains("cannot start"));
+        match error {
+            Error::Command { program, detail } => {
+                assert_eq!(program, "/tillyos-test-no-such-program");
+                // Native exec reports ENOENT at spawn. Docker's ARM64 binfmt
+                // emulator instead returns 127 with empty stderr; both must
+                // remain explicit command failures, never successful output.
+                assert!(
+                    detail.starts_with("cannot start:")
+                        || detail.trim() == "exit status: 127 (expected 0)",
+                    "unexpected missing-command failure: {detail}"
+                );
+            }
+            other => return Err(other),
+        }
         Cmd::new("sh")
             .args(["-c", "exit 42"])
             .expect_exit(42)
