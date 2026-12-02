@@ -2,6 +2,7 @@
 
 use std::fs::{self, File};
 use std::io::{Read, Seek, SeekFrom, Write};
+use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -57,7 +58,7 @@ impl TempDir {
         for _ in 0..16 {
             let n = COUNTER.fetch_add(1, Ordering::Relaxed);
             let path = parent.join(format!("{prefix}{}-{nanos}-{n}", std::process::id()));
-            match fs::create_dir(&path) {
+            match fs::DirBuilder::new().mode(0o700).create(&path) {
                 Ok(()) => return Ok(TempDir { path }),
                 Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
                 Err(e) => return Err(e).at(&path),
@@ -191,6 +192,7 @@ pub fn walk(root: &Path) -> Result<Vec<PathBuf>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::os::unix::fs::PermissionsExt;
 
     #[test]
     fn sha256_known_vector() {
@@ -201,9 +203,14 @@ mod tests {
     }
 
     #[test]
-    fn temp_dir_is_removed_on_drop() -> Result<()> {
+    fn temp_dir_is_private_and_removed_on_drop() -> Result<()> {
         let path = {
             let dir = TempDir::new("tillyos-test-")?;
+            let mode = fs::metadata(dir.path())
+                .at(dir.path())?
+                .permissions()
+                .mode();
+            assert_eq!(mode & 0o077, 0);
             write(&dir.path().join("file"), b"x")?;
             dir.path().to_path_buf()
         };
