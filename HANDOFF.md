@@ -232,6 +232,20 @@ addresses the earlier local diagnostic test's wrong input rather than hiding
 its failed assertion. `make test`: 56 Rust tests plus 7+3 Python tests;
 native checks for this admission change are pending.
 
+Native development run **46802981040** (`a8a367f`) passed both architectures,
+including all 56 Rust tests and Debian package lifecycles. The final installer
+workflow is **46803016271** on that same source; it is in progress. A matching
+clean local diagnostic build is in
+`build/images/magneton-final-diagnostic-a8a367f/`; structural validation passed
+140 FIT hashes and 1547 modules, including the wireless prerequisite gate.
+
+Compose's `vm` now follows `DEV_PLATFORM`, matching `dev` rather than forcing
+x86-64 on ARM64 hosts. `docker compose config --format json` passed for both
+`linux/amd64` and `linux/arm64`; CI checks both. Removed the unused `IB_BASE`,
+`IMAGE_DIR`/`OUTPUT_DIR` and `dev-cache` settings left from the retired builder;
+existing Docker volumes were not deleted. Rebuilt the x86-64 dev image and ran
+`make test`: all 56 Rust and 7+3 Python tests passed, with fmt/Clippy and docs.
+
 Overnight session: the only supplied physical log is still the 6.12 boot-1
 capture. It records SDIO mt7921s firmware load and wlan0 detection followed by
 startup timeout; no new 7.3.4 physical evidence has been supplied. The strengthened

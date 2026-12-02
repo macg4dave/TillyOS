@@ -12,17 +12,13 @@ services:
     cap_drop: [ALL]
     volumes:
       - ${WORKSPACE_DIR:-.}:/workspace
-      - dev-cache:/home/developer/.cache/imagebuilder
-    environment:
-      IB_BASE: /home/developer/.cache/imagebuilder
-      IMAGE_DIR: ${OUTPUT_DIR:-/home/developer/.cache/imagebuilder/output}
   vm:
     image: magneton-vm:trixie
     build:
       context: .
       dockerfile: docker/Dockerfile
       target: vm
-    platform: linux/amd64
+    platform: ${DEV_PLATFORM:-linux/amd64}
     init: true
     security_opt: [no-new-privileges:true]
     cap_drop: [ALL]
@@ -30,5 +26,4 @@ services:
       - .:/workspace:ro
       - vm-data:/vm
 volumes:
-  dev-cache:
   vm-data:

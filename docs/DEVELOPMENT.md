@@ -26,7 +26,8 @@ docker compose run --rm -T dev make installer-build OUTPUT=build/images/tillyos-
 The Debian 13 base is pinned by digest in docker/Dockerfile; tool packages are
 listed in tools/build-packages.txt and their installed versions are recorded in
 each build's `reports/host-packages.tsv`. Set `DEV_PLATFORM=linux/arm64` on an
-ARM64 host (default `linux/amd64`). The development container runs as UID 1000,
+ARM64 host (default `linux/amd64`); both `dev` and `vm` follow this setting so
+the VM harness can execute the binary compiled by `dev`. The development container runs as UID 1000,
 drops all capabilities and mounts no devices or Docker socket.
 
 Pinned Debian inputs are cached under ignored `build/images/` (the official d-i

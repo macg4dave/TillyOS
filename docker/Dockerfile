@@ -7,7 +7,7 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     xargs apt-get install -y --no-install-recommends </usr/local/share/imagebuilder/build-packages.txt && \
     dpkg-query -W >/usr/local/share/imagebuilder/host-packages.tsv && \
     useradd --create-home --uid 1000 developer && \
-    mkdir -p /workspace /home/developer/.cache/imagebuilder && \
+    mkdir -p /workspace && \
     chown -R developer:developer /workspace /home/developer
 # Cargo downloads and build output stay in the ignored workspace build area,
 # so local runs and CI can cache them.
