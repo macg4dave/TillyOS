@@ -5,7 +5,10 @@
 
 # TillyOS
 
-TillyOS is a Debian-based Linux distribution being developed for Chromebooks. The aim is to make installing and running native Linux on supported Chromebook hardware as straightforward as installing Debian on a conventional PC.
+TillyOS provides a Debian 13 ARM64 installer and hardware integration for the
+Lenovo IdeaPad Slim 3 Chromebook 14M868. Its aim is to make installing and
+running ordinary Debian on that Chromebook as straightforward as on a
+conventional PC.
 
 The project uses standard Debian packages and tools wherever possible, with additional work focused on the firmware, drivers and boot process required by the hardware.
 
