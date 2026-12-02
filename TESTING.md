@@ -14,9 +14,9 @@ CI runs the same test target.
   documentation links.
 - `tests/artifact-reports-test.py` (7) and `tests/images-test.py` (3): range
   download transport, checksum corruption, path escape and empty directories.
-- `cargo test --workspace` (62 library unit, 1 CLI and 13 integration): GPT primary/backup header and table corruption
+- `cargo test --workspace` (71 library unit, 1 CLI and 15 integration): GPT primary/backup header and table corruption
   and overlap; FDT round trip, property replacement and malformed blobs; newc
-  overlay order, modes and truncation; required hashes on every FIT payload, hash recomputation and unsupported
+  overlay order, modes, truncation and Linux-compatible filename NUL padding; required hashes on every FIT payload, hash recomputation and unsupported
   algorithms; reproducible overlay mtimes and modes; pinned d-i acquisition and
   firmware cache/pin/network/non-HTTPS failures (mocked, nothing published);
   signed command line (including the missing `console=tty0` regression);

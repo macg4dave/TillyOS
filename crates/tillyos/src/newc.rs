@@ -16,7 +16,7 @@ const NAMESIZE: usize = 11;
 /// count, device numbers, mtime), so filtered archives keep device nodes.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Record {
-    /// Name exactly as stored (may start with `./`).
+    /// Name without its NUL terminator and any NUL padding (may start with `./`).
     pub name: String,
     pub fields: [u32; 13],
     pub data: Vec<u8>,
@@ -68,14 +68,24 @@ pub fn read(data: &[u8]) -> Result<Vec<Record>> {
                 .map_err(|_| Error::invalid("newc field is not hex"))?;
         }
         let (size, name_size) = (fields[FILESIZE] as usize, fields[NAMESIZE] as usize);
-        ensure(name_size >= 1, || "newc entry without name".into())?;
         let name_start = at + HEADER_LEN;
+        let name_end = name_start
+            .checked_add(name_size)
+            .ok_or_else(|| Error::invalid("newc name size overflow"))?;
         let name_bytes = data
-            .get(name_start..name_start + name_size - 1)
+            .get(name_start..name_end)
             .ok_or_else(|| Error::invalid("truncated newc name"))?;
-        let name = std::str::from_utf8(name_bytes)
+        let nul = name_bytes
+            .iter()
+            .position(|&byte| byte == 0)
+            .ok_or_else(|| Error::invalid("newc name without NUL terminator"))?;
+        ensure(
+            nul > 0 && name_bytes[nul..].iter().all(|&byte| byte == 0),
+            || "newc entry has an empty name or invalid name padding".into(),
+        )?;
+        let name = std::str::from_utf8(&name_bytes[..nul])
             .map_err(|_| Error::invalid("newc name is not UTF-8"))?;
-        let start = (name_start + name_size + 3) & !3;
+        let start = (name_end + 3) & !3;
         let end = start
             .checked_add(size)
             .filter(|&end| end <= data.len())
@@ -187,6 +197,25 @@ mod tests {
         assert!(parse(b"bad").is_err());
         let full = entry("test", b"abcd", 0o100644);
         assert!(parse(&full[..full.len() - 2]).is_err());
+    }
+
+    #[test]
+    fn names_support_nul_padding_and_require_a_terminator() -> Result<()> {
+        // c_namesize includes optional NUL padding, separate from alignment.
+        let mut padded = entry("etc/policy\0\0\0", b"first", 0o100644);
+        padded.extend(entry("TRAILER!!!\0", b"", 0));
+        padded.extend(entry("etc/policy", b"last", 0o100644));
+        let records = read(&padded)?;
+        assert_eq!(records.len(), 2);
+        assert_eq!(records[0].name, "etc/policy");
+        assert_eq!(records[0].data, b"first");
+        assert_eq!(parse(&padded)?["etc/policy"].data, b"last");
+
+        let mut unterminated = entry("test", b"data", 0o100644);
+        unterminated[HEADER_LEN + 4] = b'x';
+        assert!(read(&unterminated).is_err());
+        assert!(read(&entry("test\0x", b"data", 0o100644)).is_err());
+        Ok(())
     }
 
     #[test]
