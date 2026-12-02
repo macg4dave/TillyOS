@@ -47,11 +47,23 @@ known-good dual-stack network, and kernel update and firmware fallback with a
 recovery path. GNOME Wayland hardware acceleration is verified. Performance,
 codec execution, suspend and speaker-safe audio remain to be tested.
 
-Treat the reported deep-suspend session loss as critical. Confirm a
-reversible s2idle trial and lid wake before selecting a permanent power policy.
-Require a verified speaker-off path for any headset trial and touchpad
-measurements before adding a quirk. Keep the optional Developer Mode tuning
-outside installer automation. [Hardware follow-up](docs/MAGNETON-HARDWARE-FOLLOWUP.md)
+Treat the reported deep-suspend session loss as critical. The firmware log
+proves deep suspend was entered and woken, then the AP was reset before Linux
+resumed. Next: the approved `pm_test` sequence (devices, platform, processors,
+core), then one s2idle cycle, with the EC console captured on first read
+after any reset. Choose a permanent power policy only after an attended
+success, lid wake and idle drain. Exit evidence: suspend/resume and lid
+close/open keep the session, and the report shows a firmware wake with no reset.
+
+Audio needs the staged plan in the follow-up. Headphones and microphones go
+first, with `EN_SPKR` monitored from module load to suspend. Speakers come
+only after that, and the reviewed upstream UCM (#814) is needed before
+removing the block. Touchpad measurements found clean hardware data, so no
+quirk is justified. The remaining work is the owner's GNOME settings trial.
+Developer Mode already boots internally by default with external recovery
+enabled. A shorter screen needs Ti50 CCD and write-protect removal, so it stays
+an owner decision outside installer automation.
+[Hardware follow-up](docs/MAGNETON-HARDWARE-FOLLOWUP.md)
 
 Completed supporting work: the Rust wireless gate now checks the SDIO driver,
 dependency chain, regulatory/WPA files and all three DT power links. The passive

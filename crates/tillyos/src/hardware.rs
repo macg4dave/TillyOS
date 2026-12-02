@@ -10,6 +10,7 @@ use serde::Serialize;
 
 use crate::board;
 use crate::error::{Error, IoContext, Result, ensure};
+use crate::firmware_log::{self, FirmwareLog};
 use crate::policy::has_installer_diagnostics;
 use crate::target::installed_packages;
 
@@ -37,6 +38,7 @@ pub struct Report {
     thermal_zones: Vec<ThermalZone>,
     batteries: Vec<Battery>,
     suspend: Suspend,
+    firmware_log: Option<FirmwareLog>,
     physical_graphics_test: &'static str,
     physical_boot_test: &'static str,
     physical_wifi_test: &'static str,
@@ -115,6 +117,17 @@ fn suspend(root: &Path) -> Result<Suspend> {
         completed_since_boot: numeric_optional(&power.join("suspend_stats/success"))?,
         failed_since_boot: numeric_optional(&power.join("suspend_stats/fail"))?,
     })
+}
+
+/// The coreboot memory console is world-readable through `memconsole`. It is
+/// not guaranteed to be UTF-8, and only validated tokens leave the parser.
+fn firmware_console(root: &Path) -> Result<Option<FirmwareLog>> {
+    let path = root.join("sys/firmware/log");
+    match fs::read(&path) {
+        Ok(bytes) => firmware_log::parse(&String::from_utf8_lossy(&bytes)).map(Some),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(source) => Err(Error::Io { path, source }),
+    }
 }
 
 /// `root` is / on the device; tests supply a fixture. Only named proc/sysfs
@@ -289,7 +302,7 @@ pub fn collect(root: &Path, session: &str) -> Result<Report> {
         }
     }
     Ok(Report {
-        report_version: 4,
+        report_version: 5,
         architecture: std::env::consts::ARCH,
         kernel,
         board,
@@ -318,6 +331,7 @@ pub fn collect(root: &Path, session: &str) -> Result<Report> {
         thermal_zones,
         batteries,
         suspend: suspend(root)?,
+        firmware_log: firmware_console(root)?,
         physical_graphics_test: "not-run",
         physical_boot_test: "not-run",
         physical_wifi_test: "not-run",
@@ -599,6 +613,33 @@ mod tests {
         assert_eq!(report.selected_mem_mode.as_deref(), Some("deep"));
         assert_eq!(report.completed_since_boot, Some(0));
         assert_eq!(report.failed_since_boot, Some(1));
+        Ok(())
+    }
+
+    #[test]
+    fn firmware_console_reports_tokens_not_raw_text() -> Result<()> {
+        let dir = TempDir::new("tillyos-firmware-log-")?;
+        let root = dir.path();
+        assert!(collect(root, "tty")?.firmware_log.is_none());
+        let path = root.join("sys/firmware/log");
+        fs::create_dir_all(root.join("sys/firmware")).at(root)?;
+        let mut console = b"PRIVATE-HWID MAGNETON-XXXX\njumping to kernel\n\xff\xfe\n".to_vec();
+        console.extend_from_slice(b"INFO:    wake up by R12_EINT_EVENT_B, timer_out = 0\n");
+        console.extend_from_slice(b"\x15coreboot-v1 Fri bootblock starting (log level: 8)...\n");
+        console.extend_from_slice(b"WDT: Last reset was cold boot\n");
+        fs::write(&path, console).at(&path)?;
+        let report = collect(root, "tty")?;
+        let log = report
+            .firmware_log
+            .as_ref()
+            .ok_or_else(|| Error::invalid("missing firmware log"))?;
+        assert_eq!(log.boot_records, 2);
+        let previous = log
+            .previous_boot
+            .as_ref()
+            .ok_or_else(|| Error::invalid("missing previous boot"))?;
+        assert_eq!(previous.firmware_wake_count, 1);
+        assert!(!crate::repo::to_json(&report)?.contains("PRIVATE"));
         Ok(())
     }
 

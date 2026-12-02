@@ -198,6 +198,43 @@ review, tests and documentation. No physical Wi-Fi success is claimed.
 
 ## Next work
 
+### Second on-device pass (2026-12-02, checkout `2852500` + changes)
+
+Durable findings (details and commands in the
+[hardware follow-up](docs/MAGNETON-HARDWARE-FOLLOWUP.md)):
+
+- `/sys/firmware/log` (coreboot memconsole) survives AP resets and is the
+  only surviving record of the failed resume. Its TF-A lines prove deep
+  suspend and an EINT wake, followed immediately by a new bootblock. The
+  report's new `firmware_log` section derives this. Lines carry a log-level
+  marker byte (`\x15`, `\x16`, …). The first parser missed every banner
+  until it stripped them; the regression fixtures now include the bytes.
+- Reading `/sys/kernel/debug/cros_ec/console_log` drains the kernel's EC log
+  and blocks. Capture it to a file with `timeout` as the first action after a
+  failure. This session lost it by reading through a pipeline that was
+  interrupted.
+- Debian kernels lack `CONFIG_PSTORE_CONSOLE`; ramoops cannot hold resume
+  console output.
+- Debian `crossystem` cannot read NV settings (`flashrom -p host` is absent).
+  `flashrom -p linux_mtd --fmap -i RW_NVRAM -r` plus the vboot NV layout
+  works read-only.
+- Touchpad raw data was measured clean (≈130 Hz, taps 86–115 ms at pressure
+  ≥47). Libinput's tap-and-drag delays tap release; GNOME speed was non-default.
+
+Verification on native ARM64 Debian 13.8 (this Magneton, kernel 7.3.4), Debian
+Rust 1.85.1 installed with owner approval: `cargo fmt --all --check`,
+`cargo clippy --workspace --all-targets --locked -- -D warnings` and
+`cargo test --workspace --locked` passed: 70 tests (59 library, 10
+integration, 1 CLI). The two firmware-console regression tests failed with
+the marker-byte fix removed and passed with it. The release
+`tillyos hardware report` on this device reported `boot_records: 3` and
+`previous_boot.firmware_wake_count: 1` (`R12_EINT_EVENT_B`). Not run: the
+x86-64 gate and a package build. No suspend, audio, firmware or slot
+operation was performed. AI assistance: Claude Code (claude-opus-5-5),
+diagnostics, implementation, tests and documentation.
+
+### Earlier follow-up
+
 The [hardware follow-up](docs/MAGNETON-HARDWARE-FOLLOWUP.md) records the
 previous journal ending at deep suspend entry, the audio block and UCM gap,
 the Synaptics touchpad baseline and GBB flags zero. Prioritise an approved

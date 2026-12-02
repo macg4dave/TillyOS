@@ -12,7 +12,7 @@ HANDOFF.md; implementation alone is not a passing result.
   documentation links.
 - `tests/artifact-reports-test.py` (7) and `tests/images-test.py` (3): range
   download transport, checksum corruption, path escape and empty directories.
-- `cargo test --workspace` (55 library unit, 1 CLI and 10 integration): GPT primary/backup header and table corruption
+- `cargo test --workspace` (59 library unit, 1 CLI and 10 integration): GPT primary/backup header and table corruption
   and overlap; FDT round trip, property replacement and malformed blobs; newc
   overlay order, modes and truncation; required hashes on every FIT payload, hash recomputation and unsupported
   algorithms; reproducible overlay mtimes and modes; pinned d-i acquisition and
@@ -33,7 +33,9 @@ HANDOFF.md; implementation alone is not a passing result.
   missing module dependencies, disabled DT hosts and broken power-sequence
   links; passive hardware-report fixtures for SDIO/driver/RFKill, missing data,
   malformed counters and identifiers, CPUFreq, thermal and battery data,
-  memory sleep mode selection and suspend counters, boot diagnostic flags,
+  memory sleep mode selection and suspend counters, coreboot console
+  boot records (log-level marker bytes, truncated and non-UTF-8 consoles, wake
+  attribution to the previous boot, malformed tokens), boot diagnostic flags,
   IPv6 scope counts, help/invalid arguments, unconfirmed boards
   and exclusion of private addresses/serials/SSIDs; external-tool stderr/status
   on broken input pipes, large bidirectional streams and missing commands;

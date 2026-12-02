@@ -1,6 +1,7 @@
 # TillyOS changelog
 
 ## Unreleased
+- Report coreboot-console facts in `tillyos hardware report` (schema 5): per-boot reset cause, firmware boot mode, GBB flags and TF-A suspend wakes. Passive and root-free, with no raw log text. This shows when a previous boot woke from deep suspend and was then reset, as on the 2026-12-02 Magneton failure. Record second-pass suspend, audio, touchpad and Developer Mode evidence; none of these issues is resolved yet.
 - Report the selected and available memory sleep modes and per-boot suspend counters in the passive hardware report. Record the Magneton deep-suspend failure, blocked audio, touchpad findings and optional stock Depthcharge boot settings.
 - Migrate the QEMU menu smoke test to Rust and add diagnostic USB/FAT log readback, fresh-volume checks, strict timeout handling and original-image checksum preservation; keep target disks and networking absent.
 - Require driver-declared firmware to contain regular-file data at the kernel's firmware path; reject empty files, directories, dangling links and misleading suffix matches.

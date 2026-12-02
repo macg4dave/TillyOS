@@ -5,6 +5,21 @@ Lenovo 14M868, Magneton SKU 393221, Debian 13.8 ARM64,
 works. See the [first-boot baseline](MAGNETON-FIRST-BOOT.md) for the image
 hash and hardware inventory.
 
+Second, on-device diagnostic pass, same day and installation, checkout
+`2852500`. Read-only except for one installation. With owner approval, Debian
+`cargo`, `rustc`, `rustfmt`, `rust-clippy` and `libinput-tools` were installed.
+Three short touchpad recordings were attended by the owner. Each section has a
+**Second pass** block. No suspend, module load, audio, firmware or boot-slot
+operation was performed.
+
+| Issue | Current observation | Classification | State |
+| --- | --- | --- | --- |
+| Native internal boot | Working | — | Owner-observed |
+| Suspend/resume | Session lost; firmware log shows deep suspend, wake, then AP reset | Chromebook-specific hardware integration (kernel/firmware resume path); cause unproven | Open, critical |
+| Audio | No sound | TillyOS policy (deliberate block); upstream UCM missing | Open, by design until speaker-safe tests |
+| Touchpad | Works; owner reports poor feel | Hardware/kernel data clean; libinput/GNOME policy | Settings trial pending |
+| Developer Mode screen | Works; 30 s delay | Stock firmware behaviour; change needs Ti50 WP removal | Optional, outside TillyOS automation |
+
 ## Critical: deep suspend loses the session
 
 In the previous boot, systemd-suspend froze the user slice and invoked suspend.
@@ -51,6 +66,80 @@ runtime mode after testing, or reboot to clear the temporary configuration.
 A failed trial calls for previous-boot journal and pstore collection before
 trying the next change.
 
+### Second pass: the firmware saw the wake, then the AP was reset
+
+The coreboot memory console (`/sys/firmware/log`, world-readable through
+`memconsole_coreboot`) survives these resets and held three boot records.
+After the failed boot's `jumping to kernel`, MediaTek TF-A logged entry to
+system suspend (`suspend: dram total blocked`, SPM wake-source dump). Then:
+`wake up by R12_EINT_EVENT_B, timer_out = 0`, an external interrupt
+(lid, key, power button or EC). The next line is a new bootblock reporting
+`WDT: Status = 0x0` and `WDT: Last reset was cold boot`. Linux had suspended,
+the SPM reached deep suspend and woke on a real event, and then the AP was
+reset before Linux logged any resume message. An ordinary `reboot` also
+reports `cold boot` here, so that string does not identify who reset the AP.
+It rules out a MediaTek TOPRGU watchdog *status* only. The suspend had been
+requested from the desktop; logind recorded no lid event.
+
+`tillyos hardware report` (schema 5) now derives this without root or raw
+text: `firmware_log.previous_boot` showed `firmware_wake_count: 1`,
+`last_wake_source: R12_EINT_EVENT_B`, `reached_kernel: true`; the current
+boot shows zero wakes. Use it before and after every suspend test.
+
+Further findings:
+
+- Debian's kernel has `CONFIG_PSTORE_CONSOLE` unset. Ramoops therefore keeps
+  only oops/panic dumps (`max_reason=2`), never the console of a failed
+  resume. None was stored. `kernel.panic=0`, so a panic would have hung
+  rather than rebooted.
+- The ChromeOS EC console was not preserved. Reading
+  `/sys/kernel/debug/cros_ec/console_log` drains the kernel's copy of the EC
+  log, which held entries from before this boot. A first read was interrupted
+  and its output lost. After the next failure, make the **first** read
+  `sudo timeout 3 cat /sys/kernel/debug/cros_ec/console_log > ec-console.txt`
+  (the file blocks; `timeout` is required). EC uptime (~4.2 h) exceeded the
+  AP's, so the EC itself was not reset.
+- Kernel 7.3.4 sources: PSCI `SYSTEM_SUSPEND` calls
+  `pm_set_suspend_via_firmware()`, so `cros_ec` sends the EC
+  `HOST_SLEEP_EVENT_S3_SUSPEND` for `deep`. For `s2idle`, Debian's
+  `CONFIG_ACPI=y` makes `cros_ec` send `S0IX_SUSPEND` instead. How the
+  MT8186 EC handles that event was not established. Check
+  `last_resume_result` in the EC debugfs directory after any s2idle trial.
+- The EC's MT8186 power sequencer
+  ([`power/mt8186.c`](https://chromium.googlesource.com/chromiumos/platform/ec/+/cb2ee202a12a40154b2ce9c7a522af6d22271c36/power/mt8186.c))
+  resets the AP on an AP watchdog signal (`AP_EC_WDTRST_L`) once it is no
+  longer suspended. It forces shutdown if AP reset stays asserted for one
+  second during S3→S0. Either path matches the observed sequence. Neither is
+  proven without the EC console.
+- `mtk_wdt` stops the watchdog across suspend only when userspace opened it.
+  The kernel device is `inactive` and systemd's runtime watchdog is off.
+  Whether firmware left the hardware watchdog running (`WDOG_HW_RUNNING`,
+  pinged by the kernel and not stopped on suspend) was not read. That needs a
+  register read and is the cheapest hypothesis to confirm or exclude next.
+- PSCI 1.1 with `SYSTEM_SUSPEND`, OSI unsupported. Fifteen wakeup devices,
+  including the touchpad (`2-002c`, enabled) and EC keyboard.
+
+Classification: Chromebook-specific hardware integration in the kernel or
+firmware resume path. Not a TillyOS installer defect and not standard Debian
+policy. No upstream fix was identified; the search found no public MT8186
+mainline resume result for this SKU.
+
+Next, each step one attempt, only with the owner's approval at the time, and
+with work saved (a failure ends the session):
+
+1. Before: `tillyos hardware report`, `journalctl -b` boot ID, and
+   `echo 1 | sudo tee /sys/power/pm_print_times /sys/power/pm_debug_messages`.
+2. `pm_test=devices`: `echo devices | sudo tee /sys/power/pm_test`, then
+   `systemctl suspend`. The kernel suspends every driver and resumes after
+   about five seconds without entering firmware. Restore with
+   `echo none | sudo tee /sys/power/pm_test`. Pass narrows the fault to
+   platform, firmware or EC. Fail points at a named driver callback in the
+   journal.
+3. If step 2 passes: `platform`, then `processors`, then `core`, one per approved attempt.
+4. One `s2idle` cycle through the `/run/systemd/sleep.conf.d/` drop-in above.
+5. After any reset: the EC console first-read above, then
+   `journalctl -b -1 -k`, then `tillyos hardware report`.
+
 ## High: audio intentionally disabled
 
 The installer and installed boot command lines block `snd,snd_sof_mt8186`
@@ -85,6 +174,70 @@ A muted desktop slider or leaving the UCM Speaker device unselected cannot
 establish safety during early probe. No sound module was loaded for this
 follow-up.
 
+### Second pass: what blocks audio and what a safe trial needs
+
+The block has three layers, all deliberate TillyOS policy:
+
+1. The signed installed command line
+   (`systems/chromebook_corsola/installer/overlay/usr/share/tillyos/target-kernel-cmdline`)
+   and the installer command line carry `module_blacklist=snd,snd_sof_mt8186`
+   and `modprobe.blacklist=…`. Changing them needs a new signed kernel image
+   written to a Depthcharge slot.
+2. `/etc/modprobe.d/magneton-audio-disabled.conf` installed by
+   `05tillyos-audio.sh`: `blacklist` plus `install … /bin/false`.
+3. The installer validator rejects a kernel with `snd` built in.
+
+Nothing else is missing for probe. `firmware-mediatek` ships
+`mediatek/sof/sof-mt8186.ri` (SHA256 prefix `5d048aff6b2a0d91`) and
+`mediatek/sof-tplg/sof-mt8186.tplg` (`4a10a6ef9620aab6`), the exact names in
+`snd-sof-mt8186.ko`. The DT `mediatek,adsp` phandle selects SOF. All codec,
+AFE, SOF and machine modules exist as `.ko` files. The SOF card is
+`sof-mt8186_rt1019_rt5682s` (UCM directory `sof-mt8186_rt10`).
+
+Speaker amplifier facts:
+
+- RT1019P has no I²C control, gain or protection. Its only control is
+  `sdb-gpios = <&pio 150 0>` (`EN_SPKR`). The live pin is unclaimed,
+  configured as an output and driven **low**, so firmware leaves the amp off.
+  Read it with `sudo grep -E 'gpio-150|EN_SPKR' /sys/kernel/debug/gpio` and
+  the `pinconf-pins` line for pin 150.
+- `rt1015p.c` (7.3.4) requests the GPIO `GPIOD_OUT_LOW`. It raises it only
+  on DAPM power-up of the speaker widget, holding 300 ms on first enable for
+  the amplifier's self-calibration, and lowers it on power-down.
+- The machine driver's `Speakers Switch` pin defaults to on. The speaker
+  shares I2S3 with HDMI (`spk-hdmi-playback-dai-link`). So any stream that
+  completes that path powers the amp, including a sound server opening raw
+  PCMs while probing a card that has no UCM profile.
+
+The downstream noise report placed the noise at boot. It disappeared once
+GNOME/PipeWire started, and its root cause was never found. Probing raw PCMs
+without UCM is a plausible mechanism. That is a hypothesis to measure, not
+a finding.
+
+UCM: Debian `alsa-ucm-conf` 1.2.14 has nothing for MT8186.
+[alsa-ucm-conf PR #814](https://github.com/alsa-project/alsa-ucm-conf/pull/814)
+(Daniel Golle, 2026-07-18, open) supersedes #368 as the candidate. Its author
+reports speaker, headphones, both microphones and jack detection on Steelix
+with Debian and PipeWire. The speaker is enabled only in the `Speaker`
+device's `EnableSequence`: AFE `I2S3_CH1/CH2 DL2_CH1/CH2` interconnects plus
+`Speakers Switch`. `BootSequence` touches only RT5682S routing. The patch was
+reviewed here; it is not merged or installed.
+
+Safe trial order. Each stage needs explicit approval and records `EN_SPKR`
+throughout:
+
+1. Headphones and microphones only, speaker path never selected: profile
+   from #814 present before the modules can load, then a one-off boot without
+   the command-line block from a separately signed slot (blessed slot 1
+   untouched, rollback by default). Sample `EN_SPKR` from module load
+   through PipeWire start, headphone playback and plug/unplug.
+2. Only if it stays low throughout: an attended low-volume speaker test.
+3. Then suspend/resume with audio loaded (after suspend itself works).
+
+The permanent change, once stages 1–2 pass, is to replace the block with the
+reviewed UCM, pinned until Debian ships it upstream, and keep the validator's
+built-in check.
+
 ## High: touchpad works with poor reported feel
 
 The device is Synaptics TM3553-003, I²C HID `06cb:cde1` revision `0100`,
@@ -109,6 +262,53 @@ jumps, contacts and rejected touches on a reproducible gesture. Raw ranges
 alone do not justify pressure or palm thresholds. Any permanent quirk needs
 measured evidence and a match scoped to Magneton and this device.
 [Libinput pressure debugging](https://wayland.freedesktop.org/libinput/doc/latest/touchpad-pressure-debugging.html)
+
+### Second pass: measured, the input data is clean
+
+Identification: the HID descriptor has only a boot mouse plus Synaptics
+vendor RMI reports, with no digitizer or precision-touchpad collection. So
+`hid-rmi` with RMI4 function F11 is the only multitouch path, as on ChromeOS.
+I²C bus 2 runs at 400 kHz. The fallback `elan,ekth3000` node is
+`fail-needs-probe`. Evdev: clickpad (`INPUT_PROP_BUTTONPAD`), X/Y fuzz 0,
+pressure 0–255, contact width 0–15, tool type, five slots. Libinput 1.28.1
+applies no quirk. Its `ModelChromebook` quirk has no code path in this
+release, and ChromeOS has no Corsola-specific CMT touchpad configuration.
+
+Owner-attended `libinput record` captures, touchpad node only:
+
+| Recording | Result |
+| --- | --- |
+| Slow one-finger strokes, 10 s | 814/883 frames 7–8 ms apart (~130 Hz). About 4% of intervals 14–22 ms (occasional missed report). 0.0–2.4 mm per frame, one sub-0.3 mm reversal, no jumps. Pressure while moving mostly 40–70 |
+| Light taps, 10 s | 7 taps of 86–115 ms, first-frame pressure 47–55, ≤0.1 mm movement |
+| Two-finger scroll, 10 s | `BTN_TOOL_DOUBLETAP` and two tracked slots in 661 frames |
+
+Libinput's default pressure thresholds without a quirk are 12%/10% of range
+(≈30/25 here), well below every measured contact. Its tap limits are 180 ms
+and small motion; every tap satisfied them. A pressure, size or palm quirk is
+therefore **not** justified, and no kernel, DT or firmware defect was found.
+
+The remaining factors are standard libinput/GNOME policy:
+
+- GNOME touchpad speed is `0.3106…`, not the default `0`. Something or
+  someone changed it.
+- With tap-and-drag enabled (the GNOME default), libinput 1.28.1 sends a
+  tap's button *release* only after the drag timeout
+  (`evdev-mt-touchpad-tap.c`, `TAP_EVENT_RELEASE`). Applications that act on
+  release therefore respond late to every tap.
+- Adaptive acceleration differs from ChromeOS's gestures library by design.
+
+Owner options, one at a time, each reversible:
+
+```bash
+gsettings set org.gnome.desktop.peripherals.touchpad speed 0          # restore: 0.31063829787234032
+gsettings set org.gnome.desktop.peripherals.touchpad tap-and-drag false  # restore: true
+gsettings set org.gnome.desktop.peripherals.touchpad accel-profile flat  # restore: default
+```
+
+These are per-user desktop preferences, not hardware integration. TillyOS
+should not ship them as defaults. Only a reproducible defect would justify
+an upstream libinput quirk. `libinput debug-gui` (in `libinput-tools`) shows
+touches live for further checks.
 
 ## Medium: Developer Mode timeout
 
@@ -148,3 +348,49 @@ bits, verify the result and test internal and external boot. Restoring
 original flags requires the same approved flash access. No firmware write,
 write-protection change or boot preference change was performed. TillyOS
 should leave firmware configuration outside the unattended installer.
+
+### Second pass: current settings read without crossystem
+
+- Firmware: RO `Google_Steelix.15194.92.0` (bootblock built 2023-06-09);
+  active RW `Google_Steelix.15194.384.0` (romstage built 2026-02-25),
+  `mainfw_type developer`, `recovery_reason 0`, Ti50 `RW_A 0.23.322`.
+- GBB flags `0x00000000` by three routes: the firmware log
+  (`GBB flags are 0x0`), the report's `firmware_log.*.gbb_flags`, and
+  `futility gbb --get --flags` on a read-only `GBB` dump.
+- NV boot preferences read with
+  `sudo flashrom -p linux_mtd --fmap -i RW_NVRAM -r nv.bin` (read only).
+  RW_NVRAM is at `0x57b000`. The latest 16-byte vboot v1 record has `DEV`
+  byte `0x01`. Decoded against vboot `2nvstorage_fields.h`:
+  `dev_boot_usb=1`, `dev_boot_signed_only=0`, `dev_boot_altfw=0`, default
+  target `0` (internal disk). No disable-dev request.
+- Write protection: the SPI status register reports protection of
+  `0x000000–0x3fffff` in **hardware** mode, and the GBB (`0x3f3000`) lies
+  inside it. `crossystem wpsw_cur` printed `0`, which conflicts with that; it
+  is the same field that previously failed with GPIO ioctl errors. Do not
+  treat WP as off.
+- Debian's `crossystem` cannot read or write NV settings, because it calls
+  `flashrom -p host`, a programmer Debian's flashrom 1.4.0 lacks. This is a
+  Debian packaging limitation.
+
+Assessment of the requested behaviour:
+
+| Goal | Today | Needs |
+| --- | --- | --- |
+| Boot TillyOS internally by default | Already set (default target internal) | Nothing |
+| External boot for recovery | Already enabled (`dev_boot_usb=1`) | Nothing; Ctrl+U |
+| ~2 s screen, no timeout beeps | 30 s; beeps at 20 s; Ctrl+D skips | GBB `0x01` |
+| Prevent accidental return to verified mode | Requires the menu item and confirmation | GBB `0x08` |
+| Keep external boot after an NV reset | NV only | GBB `0x10` |
+
+On Ti50 the GBB can only be written after opening CCD with `gsctool` (not
+packaged in Debian; normally run from ChromeOS, physical presence for up to
+about five minutes) or a SuzyQ cable. Then hardware WP must be disabled and
+`AllowUnverifiedRo` set so AP RO verification accepts the change.
+[MrChromebox: Ti50 has no battery-disconnect WP method](https://docs.mrchromebox.tech/docs/firmware/wp/disabling.html).
+Those steps lower the device's security permanently until reversed. They
+were not verified on Magneton and are not a "simple, safe" procedure.
+Established tools cover the write once WP is off: Debian
+`futility gbb --set --flags=0x19` on a `GBB` dump, and
+`flashrom -p linux_mtd --fmap -i GBB -w`. A TillyOS firmware tool is not
+justified. Recommendation: keep `0x0` and use Ctrl+D. Treat `0x19` as an
+expert, owner-performed option documented here, never installer automation.

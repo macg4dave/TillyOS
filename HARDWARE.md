@@ -19,11 +19,11 @@ observations, not independently collected diagnostic results.
 | Wayland / Vulkan | Not recorded | GNOME Wayland and XWayland use Panfrost; Vulkan exposes llvmpipe | Measure desktop performance |
 | Video decoding | Not recorded | V4L2 hardware codec capabilities enumerated | Decode and encode known samples |
 | Wi-Fi, Bluetooth | Not recorded | **Installer pass (2026-12-02, `reset-gpio` candidate `31908407…`).** Installed Wi-Fi works over IPv4. No IPv6 default route. Bluetooth adapter powered | Compare IPv6 networks; reconnect, pair and test coexistence |
-| Keyboard, touchpad, USB-C | Not recorded | Synaptics TM3553-003 works with reported poor pointer feel. EC Type-C detected | Touchpad event timing and gestures, keys, USB data/PD and display hot-plug |
-| Audio | Disabled by policy | Disabled by policy (`snd` blocked) | Investigate speaker noise before enabling |
+| Keyboard, touchpad, USB-C | Not recorded | Synaptics TM3553-003 (`hid-rmi`, F11) works; owner reports poor feel. **Measured 2026-12-02:** ~130 Hz, smooth motion, taps and two-finger tracking clean; no quirk or kernel defect indicated. EC Type-C detected | Owner trial of GNOME speed 0 and tap-and-drag off; keys, USB data/PD and display hot-plug |
+| Audio | Disabled by policy | **Not working by design** (`snd` blocked in signed command line and modprobe). SOF firmware present; speaker amp `EN_SPKR` measured low; upstream UCM PR #814 open | Approved headphone-only trial with `EN_SPKR` monitoring, then speaker |
 | Webcam | Not recorded | Chicony UVC and PipeWire camera source detected | Capture test |
-| Battery, suspend and thermals | Not recorded | Battery and ten thermal zones report; zero CPUFreq policies. Previous journal ends at deep suspend entry; owner reports session loss | Approved s2idle trial, lid wake and idle drain |
-| Developer Mode screen | Not recorded | Internal boot works; GBB flags zero and normal delay is undesirable | Confirm Ctrl+D and external recovery; optional firmware tuning requires approval |
+| Battery, suspend and thermals | Not recorded | Battery and ten thermal zones report; zero CPUFreq policies. **Suspend fails (owner-reported, 2026-12-02):** firmware log shows deep suspend, EINT wake, then AP reset before Linux resumed | Approved `pm_test` sequence, then s2idle; lid wake and idle drain |
+| Developer Mode screen | Not recorded | Works with the stock 30 s delay. GBB `0x0`; NV default internal, external boot enabled; GBB inside hardware-WP range | Confirm Ctrl+D and Ctrl+U; `0x19` needs Ti50 CCD/WP removal (owner decision) |
 | Kernel update / rollback | Not recorded | Not run | Physical test plan C |
 
 The full ordered procedure is in
@@ -41,11 +41,12 @@ Depthcharge options.
 
 Run `tillyos hardware report` from the `tillyos-tools` Debian package, or
 `make hardware-report` from the development checkout. It is a passive inventory;
-review before sharing. Schema v4 is JSON. It includes the actual SDIO vendor/device IDs and bound driver,
+review before sharing. Schema v5 is JSON. It includes the actual SDIO vendor/device IDs and bound driver,
 MT7921S/MTK SD host modules, RFKill hard/soft state, wireless link state, kernel,
 Mesa/firmware/boot-tool/UCM/NetworkManager/regulatory package versions and coarse
 DNS/IPv6 counts. It also records CPUFreq policy count, thermal zones, battery
-capacity estimates, selected/available sleep modes, per-boot suspend counters,
+capacity estimates, selected/available sleep modes, per-boot suspend counters, coreboot-console
+facts (per-boot reset cause, boot mode, GBB flags and TF-A suspend wakes),
 kernel taint and a boolean for installer logging options.
 Null means unavailable/not installed; down interfaces may have
 unavailable carrier state. It excludes SSIDs, MAC/IP/DNS addresses, serials,

@@ -8,6 +8,7 @@ pub mod emulate;
 pub mod error;
 pub mod fdt;
 pub mod fetch;
+pub mod firmware_log;
 pub mod fsutil;
 pub mod gpt;
 pub mod hardware;
