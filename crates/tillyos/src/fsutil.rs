@@ -156,8 +156,21 @@ pub fn replace_file(path: &Path, data: impl AsRef<[u8]>) -> Result<()> {
 }
 
 /// Copy a directory tree into `to` (merging), following symlinks so the copy
-/// holds regular files and directories only. A dangling symlink is an error.
+/// holds regular files and directories only. Dangling links and directory
+/// cycles are errors.
 pub fn copy_tree(from: &Path, to: &Path) -> Result<()> {
+    copy_directory(from, to, &mut Vec::new())
+}
+
+fn copy_directory(from: &Path, to: &Path, ancestors: &mut Vec<PathBuf>) -> Result<()> {
+    let canonical = fs::canonicalize(from).at(from)?;
+    if ancestors.contains(&canonical) {
+        return Err(Error::invalid(format!(
+            "directory cycle at {}",
+            from.display()
+        )));
+    }
+    ancestors.push(canonical);
     fs::create_dir_all(to).at(to)?;
     for entry in fs::read_dir(from).at(from)? {
         let entry = entry.at(from)?;
@@ -165,7 +178,7 @@ pub fn copy_tree(from: &Path, to: &Path) -> Result<()> {
         let target = to.join(entry.file_name());
         let kind = fs::metadata(&source).at(&source)?.file_type();
         if kind.is_dir() {
-            copy_tree(&source, &target)?;
+            copy_directory(&source, &target, ancestors)?;
         } else if kind.is_file() {
             fs::copy(&source, &target).at(&source)?;
         } else {
@@ -175,6 +188,7 @@ pub fn copy_tree(from: &Path, to: &Path) -> Result<()> {
             )));
         }
     }
+    ancestors.pop();
     Ok(())
 }
 
@@ -204,7 +218,30 @@ pub fn walk(root: &Path) -> Result<Vec<PathBuf>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::os::unix::fs::PermissionsExt;
+    use std::os::unix::fs::{PermissionsExt, symlink};
+
+    #[test]
+    fn copy_tree_follows_directory_aliases_and_reports_cycles() -> Result<()> {
+        let dir = TempDir::new("tillyos-copy-tree-")?;
+        let source = dir.path().join("source");
+        let child = source.join("child");
+        let target = dir.path().join("target");
+        fs::create_dir_all(&child).at(&child)?;
+        write(&child.join("file"), b"contents")?;
+        symlink("child", source.join("alias")).at(&source)?;
+        copy_tree(&source, &target)?;
+        assert_eq!(read(&target.join("alias/file"))?, b"contents");
+        assert_eq!(read(&target.join("child/file"))?, b"contents");
+
+        symlink("..", child.join("parent")).at(&child)?;
+        let error = copy_tree(&source, &target)
+            .err()
+            .ok_or_else(|| Error::invalid("directory cycle accepted"))?;
+        assert!(error.to_string().contains("directory cycle"), "{error}");
+        assert!(!target.join("child/parent").exists());
+        assert!(!target.join("alias/parent").exists());
+        Ok(())
+    }
 
     #[test]
     fn sha256_known_vector() {
