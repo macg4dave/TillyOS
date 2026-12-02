@@ -27,10 +27,11 @@ The installer is the official Debian 13 Debian Installer (text mode) with a smal
 Magneton overlay: Debian's MediaTek firmware, ChromeOS kernel partitioning
 (`partman-cros`), Debian's `depthcharge-tools` for signed kernels and updates,
 protection of the installation medium and the MT8186 audio UCM profile.
-The 6.12 test image reached the internal display and keyboard but stalled during
-MT7921S Wi-Fi startup. The current 7.3.4 backports candidate has passed structural
-checks, an emulated installation and a kernel-update test; **physical Wi-Fi,
-installation and rollback remain unverified.** See [the installer documentation](docs/DEBIAN-INSTALLER.md),
+An earlier 7.3.4 diagnostic image with the Wi-Fi reset driver reached the Debian
+mirror over Wi-Fi on Magneton. The test Chromebook subsequently booted into
+GNOME Wayland from its internal Debian installation. Fresh installation with the
+latest overlay, installation to a spare external disk and physical kernel
+rollback still need testing. See [the installer documentation](docs/DEBIAN-INSTALLER.md),
 the [roadmap](ROADMAP.md) and [hardware status](HARDWARE.md). Back up your data
 before testing anything that modifies internal storage, firmware or boot settings.
 

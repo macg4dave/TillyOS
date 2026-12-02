@@ -291,9 +291,13 @@ media, and an explicit decision to replace the current internal installation.
   been evaluated.
 - Netboot: no offline installation. Kernel module udebs are bundled, but target
   packages still require the Debian mirror and backports kernel availability.
-- Uses Debian's pinned 7.3.4 backports kernel. Magneton display, Wi-Fi, suspend,
-  power and GPU behaviour need new physical evidence for this candidate.
-- Audio is enabled but physically unverified (speaker noise was reported downstream).
+- Uses Debian's pinned 7.3.4 backports kernel. An earlier diagnostic image
+  demonstrated display, keyboard, Wi-Fi and installation to eMMC. The latest
+  overlay needs a fresh physical install, and suspend remains unresolved.
+  See the [hardware evidence](../HARDWARE.md).
+- Attended speaker tests passed with locally applied DKMS fixes on the owner's
+  installation. The installer now registers those fixes. Speaker and microphone
+  testing on a fresh installation remains pending.
 - ChromeOS developer-key signing provides boot compatibility, not authenticity.
 - Only the `tillyos` recipe (or manual partitioning that includes ChromeOS
   kernel partitions) produces a bootable target.

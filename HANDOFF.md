@@ -459,14 +459,12 @@ no cargo, no mtools; `docker compose build` refused Bake's file-read grant, so
 - Not reported upstream: the missing `reset-gpio` in Debian's installer udebs
   should be filed against Debian `linux` only with the owner's approval.
 
-1. Owner: boot the `magneton-diagnostic-resetgpio` image; check that a network
-   card is detected, then scan/WPA/mirror; copy the newest `boot-N`. Then continue
-   physical test plan A–C in docs/DEBIAN-INSTALLER.md, using removable media and
-   a spare external target disk. Record results in HARDWARE.md.
-2. Depthcharge fallback after a failed kernel (plan C) is the remaining
-   update/rollback gate; emulation cannot cover it.
-3. After physical success: evaluate the GTK installer variant, GNOME/Wayland
-   performance and Panfrost; keep audio disabled until speaker safety is tested.
+The owner subsequently booted the diagnostic image and reached the Debian
+mirror over Wi-Fi. The owner also completed an eMMC installation and booted
+it. See the [fourth physical boot record](HARDWARE.md#tillyos-d-i-image-fourth-physical-boot-and-emmc-install-2026-12-02).
+Continue physical plans A–C with a current image and a spare external target
+disk. The roadmap tracks the remaining checks, including attended speaker
+playback and Depthcharge fallback.
 
 AI assistance: Codex (earlier stages; exact model unavailable) and Claude Code
 (claude-opus-5-5) for the merge, cleanup and emulated installation work.

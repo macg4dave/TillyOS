@@ -38,16 +38,16 @@ overlay described in [DEBIAN-INSTALLER.md](docs/DEBIAN-INSTALLER.md).
 | Unattended install onto a throwaway virtual disk; medium unchanged | `tillyos test install`, `tillyos installer inspect-target` | Done for 7.3.4 standard media: native ARM64 run 46795263201; medium unchanged, target checks passed (HANDOFF.md) |
 | Debian kernel update writes the other slot as a one-shot try | `tillyos test kernel-update` (emulated, no Depthcharge) | 7.3.4 passed: slot 1 blessed and unchanged; slot 2 P=2/T=1/S=0 (HANDOFF.md) |
 | Native ARM64 Actions build running the same checks | `magneton-installer.yml` run | See HANDOFF.md |
-| External boot reaches d-i; display, keyboard, Wi-Fi, storage | Owner, physical test plan A | 6.12 display/keyboard pass, MT7921S startup stalls in netcfg. Pinned 7.3.4 backports diagnostic candidate awaits physical testing |
+| External boot reaches d-i; display, keyboard, Wi-Fi, storage | Owner, physical test plan A | The 7.3.4 diagnostic image `31908407…` reached the mirror over Wi-Fi and installed to eMMC. Recheck the latest standard image and verify its medium protection on hardware |
 | Built-in F-keys reach a shell in d-i and a text login after installation | Owner, physical test plans A and B | F1–F10 kernel mappings verified on the existing Magneton installation with a local rule. Installer and freshly installed system console switching pending |
 | Interactive install to a spare external disk, login, cold boot | Owner, physical test plan B | Spare external disk not tested. Diagnostic candidate installed to eMMC and observed running GNOME Wayland with password/keyring login |
-| Kernel update, firmware fallback; then internal eMMC | Owner, physical test plan C–D | Not run |
+| Kernel update and firmware fallback | Owner, physical test plan C | Emulated slot update passed on the earlier standard image. Physical update and fallback remain pending |
 
-Next installed-system gates are physical verification of the CPUFreq module-load
-policy after a fresh install (SVS is blocked upstream by MT8186 thermal-zone names), a comparison on a
-known-good dual-stack network, and kernel update and firmware fallback with a
-recovery path. GNOME Wayland hardware acceleration is verified. Performance,
-codec execution, suspend and speaker-safe audio remain to be tested.
+The owner verified CPUFreq and the patched CPU/CCI SVS driver on the existing
+installation. Verify both policies after a fresh install, compare Wi-Fi on a
+known-good dual-stack network, and test a kernel update and firmware fallback
+with a recovery path. GNOME Wayland hardware acceleration is verified.
+Performance, codec execution and suspend remain to be tested.
 
 Treat the reported deep-suspend session loss as critical. The firmware log
 proves deep suspend was entered and woken, then the AP was reset before Linux
@@ -58,9 +58,10 @@ success, lid wake and idle drain. Exit evidence: suspend/resume and lid
 close/open keep the session, and the report shows a firmware wake with no reset.
 
 Audio: the speaker works on the owner's installed system (2026-12-02) with two
-pinned DKMS kernel fixes, which the installer now registers. Remaining: an
-emulated and a fresh install with the speaker, sustained playback, and the
-microphone. Headphones are deferred by the owner. Touchpad measurements found
+pinned DKMS kernel fixes, which the installer now registers. Check DKMS
+registration and module builds in emulation, then check attended speaker
+playback and microphone capture after a fresh physical install. Headphones are
+deferred by the owner. Touchpad measurements found
 clean hardware data, so no quirk is justified. The remaining work is the owner's GNOME settings trial.
 Developer Mode already boots internally by default with external recovery
 enabled. A shorter screen needs Ti50 CCD and write-protect removal, so it stays
