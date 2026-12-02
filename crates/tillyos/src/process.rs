@@ -116,17 +116,63 @@ impl Cmd {
         let output = child
             .wait_with_output()
             .map_err(|e| failed(format!("wait failed: {e}")))?;
-        if let Some(writer) = writer {
-            match writer.join() {
-                Ok(Ok(())) => {}
-                Ok(Err(e)) => return Err(failed(format!("writing stdin failed: {e}"))),
-                Err(_) => return Err(failed("stdin writer panicked".into())),
-            }
-        }
+        let writer_failure = writer.and_then(|writer| match writer.join() {
+            Ok(Ok(())) => None,
+            Ok(Err(e)) => Some(format!("writing stdin failed: {e}")),
+            Err(_) => Some("stdin writer panicked".into()),
+        });
         if !output.status.success() {
             let stderr = String::from_utf8_lossy(&output.stderr);
-            return Err(failed(format!("{} {}", output.status, stderr.trim())));
+            let mut detail = format!("{} {}", output.status, stderr.trim());
+            if let Some(writer_failure) = writer_failure {
+                detail.push_str(&format!("; {writer_failure}"));
+            }
+            return Err(failed(detail));
+        }
+        if let Some(writer_failure) = writer_failure {
+            return Err(failed(writer_failure));
         }
         Ok(output.stdout)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn failed_consumer_keeps_its_status_and_stderr_when_stdin_breaks() {
+        let error = Cmd::new("sh")
+            .args(["-c", "echo 'specific consumer failure' >&2; exit 42"])
+            .stdin(vec![0; 1024 * 1024])
+            .output()
+            .err();
+        assert!(error.is_some());
+        let message = error.map(|e| e.to_string()).unwrap_or_default();
+        assert!(message.contains("42") && message.contains("specific consumer failure"));
+        // A zero exit status must not conceal incomplete input either.
+        let error = Cmd::new("sh")
+            .args(["-c", "exit 0"])
+            .stdin(vec![0; 1024 * 1024])
+            .output()
+            .err();
+        assert!(
+            error
+                .map(|e| e.to_string())
+                .unwrap_or_default()
+                .contains("writing stdin failed")
+        );
+    }
+
+    #[test]
+    fn large_streams_round_trip_and_missing_programs_fail() -> Result<()> {
+        let input = vec![b'x'; 1024 * 1024];
+        assert_eq!(Cmd::new("cat").stdin(input.clone()).output()?, input);
+        let error = Cmd::new("/tillyos-test-no-such-program")
+            .run()
+            .err()
+            .ok_or_else(|| Error::invalid("missing program accepted"))?;
+        assert!(error.to_string().contains("cannot start"));
+        Ok(())
     }
 }

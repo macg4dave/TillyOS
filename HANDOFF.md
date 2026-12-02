@@ -246,6 +246,16 @@ x86-64 on ARM64 hosts. `docker compose config --format json` passed for both
 existing Docker volumes were not deleted. Rebuilt the x86-64 dev image and ran
 `make test`: all 56 Rust and 7+3 Python tests passed, with fmt/Clippy and docs.
 
+External-command failure diagnostics are also fixed: an unsuccessful consumer
+closing stdin early previously returned only `Broken pipe`, hiding its status
+and stderr. A failing regression reproduced that loss. The shared runner now
+joins its input writer and preserves the tool's status/stderr plus any input
+failure; successful commands still fail when input delivery is incomplete.
+Tests cover both cases, a 1 MiB bidirectional transfer and a missing executable.
+x86-64 `make test` passed 58 Rust tests (47 library, 1 CLI, 10 integration)
+and the unchanged 7+3 Python tests, with fmt/Clippy. The final extra input-failure
+assertion passed a focused rerun; native gates for this change are pending.
+
 Overnight session: the only supplied physical log is still the 6.12 boot-1
 capture. It records SDIO mt7921s firmware load and wlan0 detection followed by
 startup timeout; no new 7.3.4 physical evidence has been supplied. The strengthened

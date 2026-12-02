@@ -12,7 +12,7 @@ HANDOFF.md; implementation alone is not a passing result.
   documentation links.
 - `tests/artifact-reports-test.py` (7) and `tests/images-test.py` (3): range
   download transport, checksum corruption, path escape and empty directories.
-- `cargo test --workspace` (56: 45 library unit, 1 CLI and 10 integration): GPT primary/backup header and table corruption
+- `cargo test --workspace` (58: 47 library unit, 1 CLI and 10 integration): GPT primary/backup header and table corruption
   and overlap; FDT round trip, property replacement and malformed blobs; newc
   overlay order, modes and truncation; required hashes on every FIT payload, hash recomputation and unsupported
   algorithms; reproducible overlay mtimes and modes; pinned d-i acquisition and
@@ -32,7 +32,8 @@ HANDOFF.md; implementation alone is not a passing result.
   missing module dependencies, disabled DT hosts and broken power-sequence
   links; passive hardware-report fixtures for SDIO/driver/RFKill, missing data,
   malformed counters and identifiers, help/invalid arguments, unconfirmed boards
-  and exclusion of private addresses/serials/SSIDs. Nothing touches devices.
+  and exclusion of private addresses/serials/SSIDs; external-tool stderr/status
+  on broken input pipes, large bidirectional streams and missing commands. Nothing touches devices.
 
 Focused lint: `shellcheck -x tools/*.sh tests/*.sh` plus the overlay hooks (see
 `.github/workflows/magneton-checks.yml`). Windows: `powershell -File
