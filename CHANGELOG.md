@@ -1,6 +1,7 @@
 # TillyOS changelog
 
 ## Unreleased
+- Add a swap partition (8 GiB where the disk allows, at least 1 GB) after the root partition in the guided `tillyos` recipe. Target inspection requires it to be Linux swap and enabled by UUID in fstab. Magneton has 8 GB RAM and no swap, and memory pressure killed applications.
 - Enable MT8186 SVS for the CPU and CCI banks through a DKMS build of the v7.3.4 driver. One patch maps the banks to the DT thermal zones ChromeOS 5.15 uses; a TillyOS-only patch leaves out the GPU bank, whose readings on Magneton pinned every OPP at 600 mV. Stock 7.3.4 SVS fails to probe on MT8186. Persistent use on hardware awaits a clean-boot test and a longer stress test.
 - Load `mediatek-cpufreq` at boot on the installed system through a `modules-load.d` policy: udev never autoloads it, so Magneton ran with no CPUFreq policies, the little cluster fixed at 2.0 GHz, no CCI devfreq and no CPU thermal cooling. Target inspection checks the installed policy. SVS stays inactive because upstream MT8186 thermal-zone names do not match the driver.
 - Remove the Magneton audio block from the installer and installed system (signed command lines, modprobe policy and its validator and target checks): audio defects are now fixed, not hidden. Install the reviewed MT8186 SOF UCM profile from alsa-ucm-conf PR #814 into the target, with provenance and BSD-3-Clause licence, until Debian ships it. Speaker playback still awaits an attended physical test.

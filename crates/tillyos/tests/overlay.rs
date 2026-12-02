@@ -61,6 +61,18 @@ fn preseed_has_no_account_disk_or_confirmation_answers() -> Result<()> {
         assert!(!preseed.contains(forbidden), "preseed contains {forbidden}");
     }
     assert_eq!(preseed.matches("method{ cros }").count(), 2);
+    // One swap partition, up to 8 GiB, after the root partition.
+    assert_eq!(preseed.matches("method{ swap }").count(), 1);
+    let recipe = preseed
+        .lines()
+        .find_map(|line| line.strip_prefix("d-i partman-auto/expert_recipe string "))
+        .ok_or_else(|| Error::invalid("no tillyos recipe"))?;
+    assert!(
+        recipe.ends_with(
+            "mountpoint{ / } . 1024 8590 8590 linux-swap $primary{ } method{ swap } format{ } ."
+        ),
+        "{recipe}"
+    );
     repo().firmware_lock()?;
     // Audio defects are fixed in place, never hidden behind a module block.
     assert!(!repo().overlay().join("etc/modprobe.d").exists());

@@ -18,7 +18,7 @@ and recovery media until it passes.
 | Kernel, module udebs and device trees | Debian trixie-backports `7.3.4-1~bpo13+1` | ABI `7.3.4+deb13-arm64`; 28 udebs pinned in [kernel.lock.json](../systems/chromebook_corsola/installer/kernel.lock.json), including Magneton `sku393216/7/8` DTBs |
 | Wi-Fi power-sequence reset driver | Debian `linux-modules-7.3.4+deb13-arm64` (same kernel build) | Pinned in kernel.lock.json; only `reset-gpio.ko.xz`, which no Debian udeb ships, is copied unchanged into the initrd ([HARDWARE.md](../HARDWARE.md#tillyos-d-i-image-third-physical-boot-734-2026-12-02)) |
 | Firmware | Debian backports `firmware-mediatek 20260916-1~bpo13+1` | SHA256-pinned in [firmware.lock.json](../systems/chromebook_corsola/installer/firmware.lock.json); copied into the installer initrd and installed in the target |
-| ChromeOS partitioning | Debian `partman-cros` (from the mirror) | Overlay offers a `tillyos` recipe: two 512 MB kernel slots + ext4 root |
+| ChromeOS partitioning | Debian `partman-cros` (from the mirror) | Overlay offers a `tillyos` recipe: two 512 MB kernel slots, an ext4 root and swap of up to 8 GiB (at least 1 GB on small disks) |
 | Target boot and kernel updates | Debian `depthcharge-tools-installer` / `depthcharge-tools` | Signed with the public ChromeOS developer keys, as Debian does |
 | Audio UCM | TillyOS overlay | Installs the reviewed alsa-ucm-conf PR #814 MT8186 SOF profile into the target until Debian ships it; no audio module is blocked |
 | Sound card kernel fixes | Debian `dkms` + pinned upstream sources | Registers the IT6505 audio series (v9, unmerged) and the 7.3.6 stable `snd-soc-mtk-common` fixes before the kernel is installed, so DKMS builds them for 7.3.4 before the first boot image. Other kernels build nothing and have no sound card |
@@ -257,8 +257,9 @@ first failure and report it.
 
 6. Attach a *second* external USB disk. Run the full install with your own
    hostname, user, password and time zone. Choose guided partitioning on the
-   spare disk with the recipe **"tillyos"** (two ChromeOS kernel partitions and
-   an ext4 root). In tasksel, choose a desktop (GNOME first; XFCE as alternative).
+   spare disk with the recipe **"tillyos"** (two ChromeOS kernel partitions, an
+   ext4 root and an 8 GiB swap partition). In tasksel, choose a desktop
+   (GNOME first; XFCE as alternative).
 7. The install finishes without a bootloader (`depthcharge-tools-installer`) error.
 8. Remove the installer drive. Ctrl+U boots the spare disk; you can log in with
    the account you created; NetworkManager connects over IPv4 and IPv6.

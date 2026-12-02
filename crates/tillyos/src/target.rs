@@ -35,8 +35,11 @@ pub fn inspect(repo: &Repo, test_dir: &Path, reports: &Path) -> Result<()> {
     })?;
     let parts = gpt::read(&image)?;
     ensure(
-        parts.len() == 3 && parts[0].is_chromeos_kernel() && parts[1].is_chromeos_kernel(),
-        || "expected two ChromeOS kernel slots and a root partition".into(),
+        parts.len() == 4
+            && parts[0].is_chromeos_kernel()
+            && parts[1].is_chromeos_kernel()
+            && parts[3].is_linux_swap(),
+        || "expected two ChromeOS kernel slots, a root partition and swap".into(),
     )?;
     fs::create_dir_all(reports).at(reports)?;
     let work = TempDir::new("tillyos-target-")?;
@@ -158,6 +161,17 @@ pub fn inspect(repo: &Repo, test_dir: &Path, reports: &Path) -> Result<()> {
         !fs_uuid.is_empty() && read("/etc/fstab")?.contains(&fs_uuid),
         || "fstab does not identify the new root UUID".into(),
     )?;
+    let swap = Cmd::new("blkid")
+        .args(["-p", "-o", "export", "-O"])
+        .arg((parts[3].first * 512).to_string())
+        .arg("-S")
+        .arg((parts[3].sectors() * 512).to_string())
+        .arg(&image)
+        .text()?;
+    let swap_uuid = swap_uuid(&swap)?;
+    ensure(fstab_mounts_swap(&read("/etc/fstab")?, &swap_uuid), || {
+        format!("fstab does not enable the swap partition {swap_uuid}")
+    })?;
     let root_ids = [
         format!("root=uuid={fs_uuid}"),
         format!("root=partuuid={}", parts[2].partuuid()),
@@ -255,6 +269,36 @@ fn dkms_modules(overlay: &Path) -> Result<Vec<String>> {
     })?;
     modules.sort();
     Ok(modules)
+}
+
+/// The UUID of a swap area from `blkid -p -o export` output.
+fn swap_uuid(export: &str) -> Result<String> {
+    let field = |key: &str| {
+        export
+            .lines()
+            .find_map(|line| line.strip_prefix(key))
+            .map(str::trim)
+    };
+    ensure(field("TYPE=") == Some("swap"), || {
+        "the fourth target partition holds no swap area".into()
+    })?;
+    match field("UUID=") {
+        Some(uuid) if !uuid.is_empty() => Ok(uuid.to_lowercase()),
+        _ => Err(Error::invalid("the target swap area has no UUID")),
+    }
+}
+
+/// Whether an fstab enables swap on `UUID=<uuid>` (case-insensitive UUID).
+fn fstab_mounts_swap(fstab: &str, uuid: &str) -> bool {
+    fstab.lines().any(|line| {
+        let fields: Vec<&str> = line.split_whitespace().collect();
+        !line.trim_start().starts_with('#')
+            && fields.len() >= 3
+            && fields[2] == "swap"
+            && fields[0]
+                .strip_prefix("UUID=")
+                .is_some_and(|value| value.eq_ignore_ascii_case(uuid))
+    })
 }
 
 /// Modules absent from a `debugfs ls -p` listing (`/inode/mode/uid/gid/name/size/`),
@@ -364,6 +408,30 @@ mod tests {
         for bad in ["PACKAGE_NAME=\"x\"\n", "BUILT_MODULE_NAME[0]=\"\"\n"] {
             write(&tree.join("dkms.conf"), bad)?;
             assert!(dkms_modules(dir.path()).is_err(), "{bad}");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn swap_must_be_a_uuid_swap_area_enabled_in_fstab() -> Result<()> {
+        let export = "DEVNAME=target.img\nUUID=49F9B58F-153C-4689-A755-009F507BB755\nTYPE=swap\n";
+        let uuid = swap_uuid(export)?;
+        assert_eq!(uuid, "49f9b58f-153c-4689-a755-009f507bb755");
+        assert!(swap_uuid("UUID=x\nTYPE=ext4\n").is_err());
+        assert!(swap_uuid("TYPE=swap\n").is_err());
+        assert!(swap_uuid("TYPE=swap\nUUID=\n").is_err());
+
+        let fstab = "# swap was on /dev/vdb4 during installation\n\
+                     UUID=49F9B58F-153C-4689-A755-009F507BB755 none swap sw 0 0\n";
+        assert!(fstab_mounts_swap(fstab, &uuid));
+        for bad in [
+            "",
+            "#UUID=49f9b58f-153c-4689-a755-009f507bb755 none swap sw 0 0\n",
+            "UUID=49f9b58f-153c-4689-a755-009f507bb755 / ext4 defaults 0 1\n",
+            "UUID=00000000-153c-4689-a755-009f507bb755 none swap sw 0 0\n",
+            "/dev/vdb4 none swap sw 0 0\n",
+        ] {
+            assert!(!fstab_mounts_swap(bad, &uuid), "{bad}");
         }
         Ok(())
     }

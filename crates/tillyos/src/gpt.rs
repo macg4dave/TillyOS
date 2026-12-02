@@ -11,6 +11,11 @@ pub const CHROMEOS_KERNEL: [u8; 16] = [
     0x5d, 0x2a, 0x3a, 0xfe, 0x32, 0x4f, 0xa7, 0x41, 0xb7, 0x25, 0xac, 0xcc, 0x32, 0x85, 0xa3, 0x09,
 ];
 
+/// Linux swap partition type GUID (0657FD6D-A4AB-43C4-84E5-0933C84B4F4F), as stored on disk.
+pub const LINUX_SWAP: [u8; 16] = [
+    0x6d, 0xfd, 0x57, 0x06, 0xab, 0xa4, 0xc4, 0x43, 0x84, 0xe5, 0x09, 0x33, 0xc8, 0x4b, 0x4f, 0x4f,
+];
+
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct Partition {
     pub first: u64,
@@ -26,6 +31,9 @@ impl Partition {
     }
     pub fn is_chromeos_kernel(&self) -> bool {
         self.type_guid == CHROMEOS_KERNEL
+    }
+    pub fn is_linux_swap(&self) -> bool {
+        self.type_guid == LINUX_SWAP
     }
     pub fn priority(&self) -> u64 {
         (self.attributes >> 48) & 0xf
@@ -210,6 +218,18 @@ mod tests {
         image[2015 * 512..2047 * 512].copy_from_slice(&table);
         image[2047 * 512..].copy_from_slice(&header(2047, 1, 2015));
         image
+    }
+
+    #[test]
+    fn type_guids_match_their_textual_form() {
+        assert_eq!(
+            guid_string(&CHROMEOS_KERNEL),
+            "fe3a2a5d-4f32-41a7-b725-accc3285a309"
+        );
+        assert_eq!(
+            guid_string(&LINUX_SWAP),
+            "0657fd6d-a4ab-43c4-84e5-0933c84b4f4f"
+        );
     }
 
     #[test]

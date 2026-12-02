@@ -14,7 +14,8 @@ for other Corsola devices.
 - `installer/firmware.lock.json`: pinned Debian `firmware-mediatek` package.
 - `installer/overlay/`: files appended to the d-i initrd: `preseed.cfg` (loads
   `partman-cros` and `depthcharge-tools-installer`, enables non-free-firmware,
-  offers the `tillyos` recipe; no personal or disk answers), two
+  offers the `tillyos` recipe with an 8 GiB swap partition; no personal or disk
+  answers), two
   installation-medium protection hooks, the hook that installs the pinned
   firmware package into the target, the hook that installs the upstream
   depthcharge-tools Steelix `dt-compatible` fix, and the hook that installs the
