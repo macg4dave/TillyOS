@@ -198,6 +198,31 @@ review, tests and documentation. No physical Wi-Fi success is claimed.
 
 ## Next work
 
+### Overnight completed gates (2026-12-02)
+
+Native ARM64 installer run **46795263201**, clean source
+`f626af8b5a2503991c6420a83b36dea41529529d`, passed all stages: construction,
+90-second diskless menu smoke, full disposable-disk installation (powered off,
+medium byte-for-byte unchanged), account/root/firmware/audio/console/boot-hook
+inspection and kernel update. Slot 1 was blessed and preserved; slot 2 was
+written as a one-shot try. This resolves the pending standard-media Tier 2
+gate recorded above; the earlier diagnostic-media assertion remains a failure.
+No Depthcharge fallback or physical Wi-Fi was tested.
+
+Downloaded and checksum-verified artifact: `build/images/github-46795263201/`.
+Raw SHA256 `d4ee23b273a295d206dacf8d7393db4c58ba419daa846b123364b4dce5976713`;
+compressed SHA256 `943d8f7605aec63465cc3d4bec471b2ad7778e41b081889ee245203673e9ac9b`.
+Native development run **46802293672**, source `0663a6e`, passed all four jobs,
+including ARM64/x86-64 Debian package builds, unprivileged packaged reports and
+disposable package installation/removal. This supersedes the package-pending
+notes below; local ARM64 packaging under emulation is supplementary.
+
+The FIT validator also now rejects an individual unhashed payload, even when
+another payload is correctly hashed. Its regression failed against the previous
+implementation and passes with the fix. x86-64 `make test`: 55 Rust tests
+(44 library, 1 CLI, 10 integration), plus 7+3 existing Python tests; fmt/Clippy
+and documentation checks passed. Native checks for this later fix remain pending.
+
 Overnight session: the only supplied physical log is still the 6.12 boot-1
 capture. It records SDIO mt7921s firmware load and wlan0 detection followed by
 startup timeout; no new 7.3.4 physical evidence has been supplied. The strengthened

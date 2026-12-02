@@ -155,6 +155,7 @@ fn check_fat32_label(sector: &[u8]) -> Result<()> {
 fn check_fit_hashes(fit: &Fdt) -> Result<usize> {
     let mut checked = 0;
     for image in &fit.require("/images")?.children {
+        let before = checked;
         let data = image
             .prop("data")
             .ok_or_else(|| Error::invalid(format!("FIT image {} has no data", image.name)))?;
@@ -174,6 +175,9 @@ fn check_fit_hashes(fit: &Fdt) -> Result<usize> {
             })?;
             checked += 1;
         }
+        ensure(checked > before, || {
+            format!("FIT image {} has no payload hash", image.name)
+        })?;
     }
     ensure(checked > 0, || "FIT has no payload hashes".into())?;
     Ok(checked)
@@ -336,6 +340,21 @@ mod tests {
         assert_eq!(check_fit_hashes(&fit_with("crc32", good))?, 1);
         assert!(check_fit_hashes(&fit_with("crc32", vec![0; 4])).is_err());
         assert!(check_fit_hashes(&fit_with("sha1", vec![0; 20])).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn every_fit_payload_requires_its_own_hash() -> Result<()> {
+        let good = crc32fast::hash(b"payload").to_be_bytes().to_vec();
+        let mut fit = fit_with("crc32", good);
+        fit.root.children[0].children.push(Node {
+            name: "ramdisk-1".into(),
+            props: vec![("data".into(), b"unchecked initrd".to_vec())],
+            children: vec![],
+        });
+        assert!(check_fit_hashes(&fit).is_err());
+        fit.root.children[0].children.clear();
+        assert!(check_fit_hashes(&fit).is_err());
         Ok(())
     }
 
