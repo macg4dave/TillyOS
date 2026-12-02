@@ -3,9 +3,11 @@
 //! Only newly created regular files are attached to QEMU. These tests do not
 //! emulate Depthcharge or Magneton hardware; see TESTING.md for what they prove.
 
+use std::ffi::OsString;
 use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::net::{TcpListener, UdpSocket};
+use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
 use std::path::Path;
 use std::sync::Arc;
@@ -42,6 +44,18 @@ pub(crate) fn qemu(timeout: &str) -> Cmd {
             "-smp", "4", "-m", "2048", "-display", "none", "-monitor", "none",
         ])
         .args(["-no-reboot", "-serial", "stdio"])
+}
+
+/// QEMU treats commas as option separators and doubles them in option values.
+pub(crate) fn drive_options(attachment: &str, path: &Path) -> OsString {
+    let mut options = format!("{attachment},format=raw,file=").into_bytes();
+    for &byte in path.as_os_str().as_bytes() {
+        options.push(byte);
+        if byte == b',' {
+            options.push(byte);
+        }
+    }
+    OsString::from_vec(options)
 }
 
 /// Run an unattended d-i installation from a copy of `media`'s image onto a
@@ -103,9 +117,9 @@ pub fn install(media: &Path, test_dir: &Path) -> Result<()> {
         .arg("-append")
         .arg(&append)
         .arg("-drive")
-        .arg(format!("if=virtio,format=raw,file={}", medium.display()))
+        .arg(drive_options("if=virtio", &medium))
         .arg("-drive")
-        .arg(format!("if=virtio,format=raw,file={}", target.display()))
+        .arg(drive_options("if=virtio", &target))
         .args([
             "-netdev",
             "user,id=net",
@@ -395,7 +409,7 @@ pub fn kernel_update(test_dir: &Path) -> Result<()> {
         .arg("-append")
         .arg(&append)
         .arg("-drive")
-        .arg(format!("if=virtio,format=raw,file={}", image.display()))
+        .arg(drive_options("if=virtio", &image))
         .args(["-nic", "none"])
         .stdout_to(&console);
     let after = slots(&image)?;
@@ -446,6 +460,15 @@ fn file_nonempty(path: &Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn qemu_drive_escapes_commas_and_preserves_filename_bytes() {
+        let path = OsString::from_vec(b"/vm/archive, test\xff/target.img".to_vec());
+        assert_eq!(
+            drive_options("if=virtio", Path::new(&path)).as_bytes(),
+            b"if=virtio,format=raw,file=/vm/archive,, test\xff/target.img"
+        );
+    }
 
     #[test]
     fn update_rejects_non_file_target_before_creating_output() -> Result<()> {

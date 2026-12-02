@@ -6,7 +6,7 @@ use std::path::Path;
 
 use serde::Serialize;
 
-use crate::emulate::{contains, qemu};
+use crate::emulate::{contains, drive_options, qemu};
 use crate::error::{Error, IoContext, Result, ensure};
 use crate::fsutil::{read, read_text, sha256_file, write};
 use crate::policy::{IMAGE_NAME, Variant};
@@ -75,10 +75,7 @@ pub fn run(media: &Path, test_dir: &Path) -> Result<()> {
         })?;
         command = command
             .args(["-device", "qemu-xhci", "-drive"])
-            .arg(format!(
-                "if=none,id=medium,format=raw,file={}",
-                medium.display()
-            ))
+            .arg(drive_options("if=none,id=medium", &medium))
             .args(["-device", "usb-storage,drive=medium"]);
         fat = Some(source);
         Some(parts[0].partuuid())
