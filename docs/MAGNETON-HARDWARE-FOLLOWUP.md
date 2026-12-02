@@ -12,7 +12,7 @@ Three short touchpad recordings were attended by the owner. Each section has a
 **Second pass** block. No suspend, module load, audio, firmware or boot-slot
 operation was performed.
 
-| Issue | Current observation | Classification | State |
+| Issue | Observation at the second pass | Classification | State at the second pass |
 | --- | --- | --- | --- |
 | Native internal boot | Working | — | Owner-observed |
 | Suspend/resume | Session lost; firmware log shows deep suspend, wake, then AP reset | Chromebook-specific hardware integration (kernel/firmware resume path); cause unproven | Open, critical |
@@ -150,7 +150,7 @@ callbacks: late/noirq callbacks, PSCI `SYSTEM_SUSPEND`/TF-A/SPM resume, or the
 EC. Steps 3–5 were not run: the session's permission policy refused the
 `platform` attempt.
 
-## High: audio intentionally disabled
+## Audio before the block was removed
 
 The installer and installed boot command lines block `snd,snd_sof_mt8186`
 using both `module_blacklist=` and `modprobe.blacklist=`. The installed

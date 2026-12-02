@@ -51,9 +51,11 @@ Performance, codec execution and suspend remain to be tested.
 
 Treat the reported deep-suspend session loss as critical. The firmware log
 proves deep suspend was entered and woken, then the AP was reset before Linux
-resumed. Next: the approved `pm_test` sequence (devices, platform, processors,
-core), then one s2idle cycle, with the EC console captured on first read
-after any reset. Choose a permanent power policy only after an attended
+resumed. An attended `pm_test=devices` passed with audio blocked. Continue
+the approved test sequence in the hardware follow-up using the current
+configuration, including the platform, processors and core stages and one
+s2idle cycle. Capture the EC console on first read after any reset. Choose a
+permanent power policy only after an attended
 success, lid wake and idle drain. Exit evidence: suspend/resume and lid
 close/open keep the session, and the report shows a firmware wake with no reset.
 
