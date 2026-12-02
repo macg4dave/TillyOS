@@ -54,6 +54,23 @@ selection and confirmation remain mandatory.
 - Keep one logical change per PR. Around 400 changed lines (excluding generated output and fixtures) is a review signal, not a hard limit. Explain larger reviewable stages first: preparation, implementation and tests, then activation. Keep intermediate commits coherent.
 - In permitted shell, quote expansions and check error handling and cleanup. Avoid repository-wide formatting or lint suppression. Change the source or generator rather than hand-editing generated output.
 
+## Non-blocking development
+
+- Launch long builds, tests, VM runs, downloads and other external operations
+  asynchronously or in managed background processes. Track each operation's
+  process or run ID, source commit, log, expected output and dependencies.
+  Switch to independent work while an operation runs.
+- Use `gh run view` or `gh run list` between tasks. Avoid `gh run watch`,
+  blocking waits, long sleeps, polling loops and duplicate workflows for the
+  same revision. Read failure logs promptly. Retrieve and verify successful
+  artifacts before reporting them as available.
+- Isolate concurrent work with source snapshots, worktrees or separate build
+  directories. Preserve active build inputs and limit concurrency to available
+  CPU, memory and storage. When blocked, record the specific dependency and
+  return to the task when it clears.
+- Record outstanding operations and their identifiers in the handoff. Leave
+  useful operations running when the session ends.
+
 ## Languages: Rust first
 
 Permanent policy; detailed standards, workspace layout and the audit of existing code are in [docs/RUST.md](docs/RUST.md).
