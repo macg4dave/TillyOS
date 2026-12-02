@@ -22,7 +22,7 @@ USER root
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
     apt-get update && apt-get install -y --no-install-recommends \
-      qemu-system-arm && \
+      qemu-system-arm mtools && \
     mkdir /vm && chown developer:developer /vm
 USER developer
 CMD ["bash"]

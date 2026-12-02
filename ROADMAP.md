@@ -54,7 +54,8 @@ Wi-Fi investigation reproducible; they do not establish radio functionality.
 Rust is the primary language ([AGENTS.md](AGENTS.md#languages-rust-first),
 [docs/RUST.md](docs/RUST.md)). This is not a separate rewrite stage: each
 Python or substantial shell component moves to Rust when it next needs a
-functional change, and the old version is removed in the same change. The audit
-in docs/RUST.md lists every current component and its future Rust home. The
-first such change also creates the Cargo workspace and adds the Rust gates to CI.
-The Debian Installer milestone keeps priority; no migration is scheduled on its own.
+functional change, and the old version is removed in the same change. The Cargo
+workspace and native ARM64/x86-64 formatting, Clippy and test gates are established.
+Installer construction/validation, passive hardware reports and QEMU smoke/install/
+update tests now use Rust. The audit in docs/RUST.md lists the remaining scripts;
+the Debian Installer milestone keeps priority and no migration is scheduled on its own.

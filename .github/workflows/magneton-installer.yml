@@ -52,9 +52,10 @@ jobs:
           docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/workspace" magneton-dev:trixie make installer-build OUTPUT=build/images/tillyos-installer
       - name: Generic ARM64 d-i userspace smoke (no disks or network)
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends qemu-system-arm
-          bash tests/installer-smoke.sh build/images/tillyos-installer
+          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/workspace" -v "$RUNNER_TEMP:/runner" \
+            magneton-vm:trixie build/target/release/tillyos test smoke build/images/tillyos-installer /runner/smoke
+          mkdir -p build/images/tillyos-installer/reports/smoke
+          cp "$RUNNER_TEMP/smoke/result.json" "$RUNNER_TEMP/smoke/console.log" build/images/tillyos-installer/reports/smoke/
       # Throwaway regular-file disks only; random credentials stay in the runner.
       - name: Emulated full d-i installation, target inspection and kernel update
         run: |

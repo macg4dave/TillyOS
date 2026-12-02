@@ -26,7 +26,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y shellcheck
-          shellcheck -x tools/*.sh tests/*.sh systems/chromebook_corsola/installer/overlay/usr/lib/*/*.sh systems/chromebook_corsola/installer/overlay/usr/lib/partman/init.d/*.sh
+          shellcheck -x tools/*.sh systems/chromebook_corsola/installer/overlay/usr/lib/*/*.sh systems/chromebook_corsola/installer/overlay/usr/lib/partman/init.d/*.sh
           shellcheck -s sh systems/chromebook_corsola/installer/overlay/usr/lib/debian-installer-startup.d/S12tillyos-log
       - name: Compose tools and VM use the same architecture
         run: |

@@ -26,7 +26,7 @@ const INSTALL_TIMEOUT: &str = "3600";
 const UPDATE_TIMEOUT: &str = "2400";
 const TARGET_BYTES: u64 = 12 * 1024 * 1024 * 1024;
 
-fn qemu(timeout: &str) -> Cmd {
+pub(crate) fn qemu(timeout: &str) -> Cmd {
     Cmd::new("timeout")
         .args(["--kill-after=10", timeout, "qemu-system-aarch64"])
         .args([
@@ -281,7 +281,7 @@ fn status_text(result: &Result<()>) -> String {
     }
 }
 
-fn contains(haystack: &[u8], needle: &[u8]) -> bool {
+pub(crate) fn contains(haystack: &[u8], needle: &[u8]) -> bool {
     haystack.windows(needle.len()).any(|w| w == needle)
 }
 

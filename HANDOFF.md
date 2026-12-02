@@ -276,6 +276,21 @@ QEMU boot: d-i menu reached, expected timeout, FAT readback contained uptime
 `/vm/final-logprobe-a8a367f`; source image was never attached writable.
 This verifies the diagnostic logger on virtual USB, not Magneton Wi-Fi.
 
+The manual USB check is now a maintained Rust `tillyos test smoke` operation,
+replacing `tests/installer-smoke.sh` and updating all callers. Standard mode
+passed a 90-second diskless boot; diagnostic mode passed a 180-second copied
+USB boot, fresh FAT readback (uptime 168.89 seconds), populated kernel/module
+logs and unchanged source SHA256. Results live in volume `imagebuilder_vm-data`
+at `/vm/rust-smoke-{standard,diagnostic}-20261202/result.json`. Negative runs
+refused a used FAT volume and an existing results directory before QEMU ran.
+Unit coverage includes required menu/language evidence, malformed/nonfinite/
+stale uptime, audio policy, variant/GUID consistency and strict expected exit
+status. `make test`: 61 Rust tests (50 library, 1 CLI, 10 integration), 7+3
+Python tests, fmt/Clippy; focused ShellCheck and documentation checks passed.
+The VM container now includes mtools; no new dependencies enter installer
+media. Native CI for this migration is pending. Earlier process and firmware
+fixes passed native runs 46803736892 and 46804336253 respectively.
+
 Overnight session: the only supplied physical log is still the 6.12 boot-1
 capture. It records SDIO mt7921s firmware load and wlan0 detection followed by
 startup timeout; no new 7.3.4 physical evidence has been supplied. The strengthened

@@ -1,6 +1,7 @@
 # TillyOS changelog
 
 ## Unreleased
+- Migrate the QEMU menu smoke test to Rust and add diagnostic USB/FAT log readback, fresh-volume checks, strict timeout handling and original-image checksum preservation; keep target disks and networking absent.
 - Require driver-declared firmware to contain regular-file data at the kernel's firmware path; reject empty files, directories, dangling links and misleading suffix matches.
 - Preserve an external tool's failure status and stderr when it closes piped input early, instead of hiding its diagnostic behind a broken-pipe error.
 - Make Compose's VM architecture follow `DEV_PLATFORM`, matching the compiled tools on ARM64 hosts; remove unused inherited builder environment variables and the obsolete development cache mount (existing Docker volumes are preserved).

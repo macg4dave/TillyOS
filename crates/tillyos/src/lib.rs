@@ -19,6 +19,7 @@ pub mod pin;
 pub mod policy;
 pub mod process;
 pub mod repo;
+pub mod smoke;
 pub mod target;
 pub mod validate;
 pub mod wireless;

@@ -27,8 +27,10 @@ The installer is the official Debian 13 Debian Installer (text mode) with a smal
 Magneton overlay: Debian's MediaTek firmware, ChromeOS kernel partitioning
 (`partman-cros`), Debian's `depthcharge-tools` for signed kernels and updates,
 protection of the installation medium and speakers disabled pending safety tests.
-It has passed structural and emulated tests only; **it has not yet been verified
-on physical hardware.** See [the installer documentation](docs/DEBIAN-INSTALLER.md),
+The 6.12 test image reached the internal display and keyboard but stalled during
+MT7921S Wi-Fi startup. The current 7.3.4 backports candidate has passed structural
+checks, an emulated installation and a kernel-update test; **physical Wi-Fi,
+installation and rollback remain unverified.** See [the installer documentation](docs/DEBIAN-INSTALLER.md),
 the [roadmap](ROADMAP.md) and [hardware status](HARDWARE.md). Back up your data
 before testing anything that modifies internal storage, firmware or boot settings.
 
@@ -47,8 +49,10 @@ The following screenshots show standard Debian 13 with GNOME. They are temporary
 | Directory | Contents |
 | --- | --- |
 | [systems/chromebook_corsola/](systems/chromebook_corsola/) | Magneton installer pins and Debian Installer overlay |
-| [tools/](tools/) | Installer construction, validation and image download tools |
-| [tests/](tests/) | Offline regression tests and emulated installation tests |
+| [crates/](crates/) | Rust installer construction, validation, diagnostics and emulated tests |
+| [debian/](debian/) | Standard Debian packaging for `tillyos-tools` |
+| [tools/](tools/) | Artifact download and repository-check entry points |
+| [tests/](tests/) | Offline artifact download regression tests |
 | [docker/](docker/) | Development and VM tool containers |
 | [docs/](docs/) | Installer, development and recovery documentation |
 | [images/](images/) | Logos, icons, wallpapers and other artwork |

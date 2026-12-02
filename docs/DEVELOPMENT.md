@@ -42,7 +42,7 @@ generic `virt` machine (not Depthcharge, not Magneton hardware) with newly creat
 regular-file disks inside the `vm` container's Docker volume:
 
 ```
-docker compose run --rm -T vm bash tests/installer-smoke.sh build/images/tillyos-installer
+docker compose run --rm -T vm build/target/release/tillyos test smoke build/images/tillyos-installer /vm/smoke-1
 docker compose run --rm -T vm build/target/release/tillyos test install build/images/tillyos-installer /vm/install-1
 docker compose run --rm -T vm build/target/release/tillyos installer inspect-target /vm/install-1 /vm/install-1/reports
 docker compose run --rm -T vm build/target/release/tillyos test kernel-update /vm/install-1

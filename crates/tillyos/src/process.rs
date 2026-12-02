@@ -16,6 +16,7 @@ pub struct Cmd {
     cwd: Option<PathBuf>,
     envs: Vec<(OsString, OsString)>,
     stdin: Option<Vec<u8>>,
+    expected_exit: i32,
 }
 
 impl Cmd {
@@ -26,6 +27,7 @@ impl Cmd {
             cwd: None,
             envs: Vec::new(),
             stdin: None,
+            expected_exit: 0,
         }
     }
 
@@ -56,6 +58,12 @@ impl Cmd {
 
     pub fn stdin(mut self, data: Vec<u8>) -> Self {
         self.stdin = Some(data);
+        self
+    }
+
+    /// Require exactly this exit code (for example timeout's 124), not success.
+    pub fn expect_exit(mut self, code: i32) -> Self {
+        self.expected_exit = code;
         self
     }
 
@@ -121,9 +129,14 @@ impl Cmd {
             Ok(Err(e)) => Some(format!("writing stdin failed: {e}")),
             Err(_) => Some("stdin writer panicked".into()),
         });
-        if !output.status.success() {
+        if output.status.code() != Some(self.expected_exit) {
             let stderr = String::from_utf8_lossy(&output.stderr);
-            let mut detail = format!("{} {}", output.status, stderr.trim());
+            let mut detail = format!(
+                "{} (expected {}) {}",
+                output.status,
+                self.expected_exit,
+                stderr.trim()
+            );
             if let Some(writer_failure) = writer_failure {
                 detail.push_str(&format!("; {writer_failure}"));
             }
@@ -173,6 +186,17 @@ mod tests {
             .err()
             .ok_or_else(|| Error::invalid("missing program accepted"))?;
         assert!(error.to_string().contains("cannot start"));
+        Cmd::new("sh")
+            .args(["-c", "exit 42"])
+            .expect_exit(42)
+            .run()?;
+        assert!(
+            Cmd::new("sh")
+                .args(["-c", "exit 0"])
+                .expect_exit(42)
+                .run()
+                .is_err()
+        );
         Ok(())
     }
 }

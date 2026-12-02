@@ -12,7 +12,7 @@ HANDOFF.md; implementation alone is not a passing result.
   documentation links.
 - `tests/artifact-reports-test.py` (7) and `tests/images-test.py` (3): range
   download transport, checksum corruption, path escape and empty directories.
-- `cargo test --workspace` (59: 48 library unit, 1 CLI and 10 integration): GPT primary/backup header and table corruption
+- `cargo test --workspace` (61: 50 library unit, 1 CLI and 10 integration): GPT primary/backup header and table corruption
   and overlap; FDT round trip, property replacement and malformed blobs; newc
   overlay order, modes and truncation; required hashes on every FIT payload, hash recomputation and unsupported
   algorithms; reproducible overlay mtimes and modes; pinned d-i acquisition and
@@ -35,9 +35,11 @@ HANDOFF.md; implementation alone is not a passing result.
   and exclusion of private addresses/serials/SSIDs; external-tool stderr/status
   on broken input pipes, large bidirectional streams and missing commands;
   required firmware must be nonempty regular data at its actual kernel search
-  path (empty files, directories, dangling links and wrong-prefix entries fail). Nothing touches devices.
+  path (empty files, directories, dangling links and wrong-prefix entries fail);
+  smoke command-line/audio policy, menu/log evidence and exact expected exit
+  status. Nothing touches devices.
 
-Focused lint: `shellcheck -x tools/*.sh tests/*.sh` plus the overlay hooks (see
+Focused lint: `shellcheck -x tools/*.sh` plus the overlay hooks (see
 `.github/workflows/magneton-checks.yml`). Windows: `powershell -File
 tests/download-candidate-test.ps1` runs nine offline ZIP/digest/extraction and
 artifact-selection cases.
@@ -63,8 +65,15 @@ must pass the same Tier 2 checks as the code it replaces.
   developer-key signature, required signed command-line parameters, three Magneton
   DTBs, every FIT hash, kernel/module ABI, driver-declared firmware and exact
   overlay content/modes.
-- `tests/installer-smoke.sh <dir>`: diskless, networkless generic ARM64 QEMU boot
-  reaches the d-i main menu. Proves userspace startup only.
+- `tillyos test smoke <dir> <new test dir>` replaces the shell smoke test.
+  Standard media get a 90-second diskless, networkless generic ARM64 QEMU boot
+  that must reach both the d-i menu and language prompt. Diagnostic media use
+  180 seconds and a newly copied regular-file USB medium; mtools refuses a
+  nonempty FAT volume (no stale log evidence), then reads back a populated
+  kernel log, module list and valid uptime of at least 30 seconds. Only the
+  expected timeout exit code is accepted. Original image SHA256 must stay
+  unchanged. `result.json` and console/log files remain in the test directory.
+  No target disk or network is attached; no Depthcharge or physical Wi-Fi test.
 - `tillyos test install <dir> <new test dir>`: unattended d-i installation
   (test-only preseed with random credentials) from a copy of the medium onto a
   new 12 GiB regular-file disk; d-i syslog is captured; the medium copy must be

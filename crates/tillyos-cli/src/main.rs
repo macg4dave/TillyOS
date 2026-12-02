@@ -7,7 +7,9 @@ use std::process::ExitCode;
 use tillyos::fetch::Curl;
 use tillyos::policy::Variant;
 use tillyos::repo::{Repo, to_json};
-use tillyos::{Error, Result, acquire, emulate, fsutil, hardware, media, pin, target, validate};
+use tillyos::{
+    Error, Result, acquire, emulate, fsutil, hardware, media, pin, smoke, target, validate,
+};
 
 const USAGE: &str = "\
 Usage:
@@ -26,6 +28,9 @@ Usage:
       Structurally validate installer media.
   tillyos installer inspect-target <install-test-dir> <report-dir>
       Inspect the disk produced by `tillyos test install`.
+  tillyos test smoke <media-dir> <new-test-dir>
+      Generic d-i menu boot; diagnostic variant also checks fresh virtual USB logs.
+      No network or target disk, original image preserved; no physical validation.
   tillyos test install <media-dir> <new-test-dir>
       Unattended d-i install in QEMU onto a new regular-file disk (needs network).
   tillyos test kernel-update <install-test-dir>
@@ -117,6 +122,10 @@ fn dispatch(args: &[String]) -> Result<String> {
             "PASS: account/credentials, root/fstab, firmware, audio, console, \
              update hooks and signed boot metadata"
                 .into()
+        }
+        ["test", "smoke", media_dir, test_dir] => {
+            smoke::run(&absolute(media_dir)?, &absolute(test_dir)?)?;
+            "PASS: generic d-i menu and applicable diagnostic FAT readback; physical boot/Wi-Fi NOT TESTED.".into()
         }
         ["test", "install", media_dir, test_dir] => {
             emulate::install(&absolute(media_dir)?, &absolute(test_dir)?)?;
