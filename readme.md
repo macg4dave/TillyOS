@@ -26,7 +26,7 @@ Corsola / MediaTek MT8186, ARM64 — booting with its original Depthcharge firmw
 The installer is the official Debian 13 Debian Installer (text mode) with a small
 Magneton overlay: Debian's MediaTek firmware, ChromeOS kernel partitioning
 (`partman-cros`), Debian's `depthcharge-tools` for signed kernels and updates,
-protection of the installation medium and speakers disabled pending safety tests.
+protection of the installation medium and the MT8186 audio UCM profile.
 The 6.12 test image reached the internal display and keyboard but stalled during
 MT7921S Wi-Fi startup. The current 7.3.4 backports candidate has passed structural
 checks, an emulated installation and a kernel-update test; **physical Wi-Fi,

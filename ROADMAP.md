@@ -17,11 +17,11 @@ in [HARDWARE.md](HARDWARE.md) and build evidence in [HANDOFF.md](HANDOFF.md).
 | 1 | Remove unrelated boards, the Velvet-based image builder and Velvet kernel/tools/repositories | Done: repository contains only the d-i path; safe gate passes |
 | 2 | Prototype official Debian Installer with Debian ChromeOS components; compare existing Chromebook solutions, live-build and Calamares | Reproducible installer kernel/initrd/DTB packaging; display, keyboard, storage and network access demonstrated; no replacement account wizard |
 | 3 | Standard Debian installation and personal account | d-i locale, keyboard, network, hostname, name, username, password, timezone, disk and task selection; no default credentials or autologin |
-| 4 | Integrate required kernel, DTBs, firmware and Depthcharge boot | Only necessary overrides; kernel/module ABI matched; signed images fit slots; unique root identity; safe audio defaults |
+| 4 | Integrate required kernel, DTBs, firmware and Depthcharge boot | Only necessary overrides; kernel/module ABI matched; signed images fit slots; unique root identity; audio enabled with reviewed UCM |
 | 5 | Build bootable installation media with existing Docker/VM and native ARM64 Actions | Downloadable media, pinned inputs where available, manifest and SHA256; no generated images tracked |
 | 6 | Validate on disposable virtual disks | Guided install, cancellation, invalid/busy targets and failure paths; GPT/kernel/root checks; baseline comparison; no real disks exposed |
 | 7 | Test installer on physical Magneton | Verified identity, backup/recovery and exact-target approval; external installer boot, explicit disk confirmation, successful install and cold boots |
-| 8 | Resolve hardware and OS integration | Measured GNOME/Wayland performance; graphics/video/network/IPv6/keyring/account/suspend/power results; speakers stay disabled pending safe tests |
+| 8 | Resolve hardware and OS integration | Measured GNOME/Wayland performance; graphics/video/network/IPv6/keyring/account/suspend/power results; attended headphone and low-volume speaker results |
 | 9 | Reliable kernel updates and recovery | Debian package lifecycle, initramfs hooks, known-good slot, failed-update rollback and recovery tested in VM and on device |
 | 10 | Maintainable installation images | Repeatable local/native CI builds, published test status, manifests/hashes and recovery instructions; release only when authorised |
 

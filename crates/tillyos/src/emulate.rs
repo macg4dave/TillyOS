@@ -374,7 +374,7 @@ pub fn kernel_update(test_dir: &Path) -> Result<()> {
     );
     let append = format!(
         "console=ttyAMA0 root=UUID={root_uuid} ro cros_secure kern_guid={current} \
-         module_blacklist=snd,snd_sof_mt8186 systemd.run=\"{script}\" \
+         systemd.run=\"{script}\" \
          systemd.run_success_action=poweroff systemd.run_failure_action=poweroff"
     );
     let console = dir.join("console.log");
@@ -464,14 +464,14 @@ mod tests {
 
     #[test]
     fn append_keeps_signed_parameters_and_puts_test_ones_before_separator() -> Result<()> {
-        let signed = "console=tty0 kern_guid=%U --- quiet module_blacklist=snd";
+        let signed = "console=tty0 kern_guid=%U --- quiet";
         let append = installer_append(signed, "ABCD")?;
         assert_eq!(
             append,
             format!(
                 "console=tty0 kern_guid=ABCD console=ttyAMA0 auto=true priority=critical \
                  url=http://10.0.2.2:{HTTP_PORT}/preseed.cfg log_host=10.0.2.2 \
-                 log_port={SYSLOG_PORT} cros_secure --- quiet module_blacklist=snd"
+                 log_port={SYSLOG_PORT} cros_secure --- quiet"
             )
         );
         assert!(installer_append("console=tty0 --- quiet", "ABCD").is_err());

@@ -14,10 +14,11 @@ for other Corsola devices.
 - `installer/firmware.lock.json`: pinned Debian `firmware-mediatek` package.
 - `installer/overlay/`: files appended to the d-i initrd: `preseed.cfg` (loads
   `partman-cros` and `depthcharge-tools-installer`, enables non-free-firmware,
-  offers the `tillyos` recipe; no personal or disk answers), the audio
-  restriction, two installation-medium protection hooks, the hook that copies
-  the audio restriction and firmware package into the target, and the hook that
-  installs the upstream depthcharge-tools Steelix `dt-compatible` fix.
+  offers the `tillyos` recipe; no personal or disk answers), two
+  installation-medium protection hooks, the hook that installs the pinned
+  firmware package into the target, the hook that installs the upstream
+  depthcharge-tools Steelix `dt-compatible` fix, and the hook that installs the
+  reviewed MT8186 SOF UCM profile (`usr/share/tillyos/ucm2/PROVENANCE`).
   The kernel hook enables trixie-backports for the target kernel and installs
   the kernel-only APT preference file.
   `usr/lib/tillyos/medium.sh` identifies the booted medium for the hooks; on
@@ -26,8 +27,8 @@ for other Corsola devices.
 - `magneton-compatibles.txt`: root DT compatibles that identify Magneton, shared
   by the Rust tool and the shell diagnostics.
 
-Keep speakers disabled: abnormal speaker noise has been reported on this
-platform. Nothing here authorises enabling audio or bypassing speaker protection.
+Audio is not blocked. Abnormal speaker noise was reported downstream; fix its
+cause rather than hiding it, and test speakers attended at low volume (AGENTS.md).
 
 See [the installer documentation](../../docs/DEBIAN-INSTALLER.md) and
 [hardware status](../../HARDWARE.md).

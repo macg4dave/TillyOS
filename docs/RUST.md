@@ -137,7 +137,7 @@ Rows below are what remains.
 | `tools/validate-repository.py` | 38 | Python | Migrate when changed | `tillyos repo check`, merged with `tools/check.sh` |
 | `tests/artifact-reports-test.py`, `tests/images-test.py` | ~150 | Python | Migrate with the code they test | `cargo test` |
 | `tests/download-candidate-test.ps1` | 71 | PowerShell | Migrate with the downloader | `cargo test` |
-| d-i overlay hooks (`01tillyos-media.sh`, `31tillyos-media-hide.sh`, `05tillyos-audio.sh`, `06tillyos-depthcharge.sh`, `S12tillyos-log`) and their shared `usr/lib/tillyos/medium.sh` | ~110 | POSIX sh | **Keep**: Debian Installer integration format | Stay shell; keep them minimal |
+| d-i overlay hooks (`01tillyos-media.sh`, `31tillyos-media-hide.sh`, `05tillyos-firmware.sh`, `06tillyos-depthcharge.sh`, `08tillyos-audio.sh`, `S12tillyos-log`) and their shared `usr/lib/tillyos/medium.sh` | ~110 | POSIX sh | **Keep**: Debian Installer integration format | Stay shell; keep them minimal |
 | `usr/lib/tillyos/diagnostic-log.sh` (diagnostic media only) | ~70 | POSIX sh | Kept in shell: runs inside d-i, which has only its own userland; a Rust binary there needs an ARM64 build of the workspace in the installer, not yet available | Rust (static ARM64 binary in the overlay) once the workspace cross-builds or CI supplies it |
 | `tools/check.sh`, `Makefile`, `docker/Dockerfile` | 104 | Shell/Make | Keep as entry points | `check.sh` folds into `tillyos repo check` |
 

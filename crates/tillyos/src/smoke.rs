@@ -175,14 +175,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn smoke_keeps_audio_protection_and_uses_only_the_copied_medium() -> Result<()> {
+    fn smoke_blocks_no_modules_and_uses_only_the_copied_medium() -> Result<()> {
         let standard = command_line(Variant::Standard, None)?;
         assert!(!standard.contains("kern_guid") && !standard.contains("tillyos.log"));
         for line in [
             standard,
             command_line(Variant::Diagnostic, Some("TEST-GUID"))?,
         ] {
-            assert!(line.contains("module_blacklist=snd,snd_sof_mt8186"));
+            assert!(!line.contains("blacklist"));
             assert!(
                 line.contains("console=tty0") && line.contains("console=ttyAMA0 priority=low ---")
             );

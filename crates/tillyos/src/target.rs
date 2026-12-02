@@ -60,8 +60,12 @@ pub fn inspect(repo: &Repo, test_dir: &Path, reports: &Path) -> Result<()> {
     let target_cmdline = read("/etc/kernel/cmdline")?;
     for (target, source) in [
         (
-            "/etc/modprobe.d/magneton-audio-disabled.conf",
-            "etc/modprobe.d/magneton-audio-disabled.conf",
+            "/usr/share/alsa/ucm2/MediaTek/mt8186-sof/mt6366-rt1019-rt5682s/HiFi.conf",
+            "usr/share/tillyos/ucm2/MediaTek/mt8186-sof/mt6366-rt1019-rt5682s/HiFi.conf",
+        ),
+        (
+            "/usr/share/alsa/ucm2/MediaTek/mt8186-sof/mt6366-rt1019-rt5682s/sof-mt8186-mt6366-rt1019-rt5682s.conf",
+            "usr/share/tillyos/ucm2/MediaTek/mt8186-sof/mt6366-rt1019-rt5682s/sof-mt8186-mt6366-rt1019-rt5682s.conf",
         ),
         (
             "/etc/depthcharge-tools/config.d/tillyos-steelix",
@@ -112,10 +116,6 @@ pub fn inspect(repo: &Repo, test_dir: &Path, reports: &Path) -> Result<()> {
     let release = kernels[0];
     let kernel_lock = repo.kernel_lock()?;
     check_kernel_abi(release, &kernel_lock.abi)?;
-    ensure(
-        read(&format!("/boot/config-{release}"))?.contains("CONFIG_SND=m\n"),
-        || "target sound core is not modular, so the block cannot apply".into(),
-    )?;
     for hook in [
         "/etc/initramfs/post-update.d/depthcharge-tools",
         "/etc/kernel/postinst.d/zz-depthcharge-tools",

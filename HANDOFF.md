@@ -39,9 +39,9 @@ Installer. `main` is the development branch.
 - BLKROSET does not stop libparted listing the medium, and partman-cros then tries
   to change its flags and commit. The overlay drops the medium using partman's
   own CLOSE after 30parted. Kernel read-only protection remains as a second layer.
-- Standard Debian UCM replaces the old disabled UCM tree, so the d-i path blocks
-  the modular `snd` core as well as `snd_sof_mt8186` in installer parameters and
-  the target. The validator rejects a kernel with these built in.
+- Audio was blocked (`snd`, `snd_sof_mt8186`) until 2026-12-02, when the owner
+  removed the block to fix defects rather than hide them. Without a UCM profile
+  the MT8186 AFE routes stay off, so the reviewed upstream profile is installed.
 - depthcharge-tools 0.6.2-2 (source reviewed): `write` avoids the booted slot,
   writes the other with tries=1/successful=0/highest priority; `bless` (service
   with ConditionKernelCommandLine=cros_secure) marks success after boot. This is

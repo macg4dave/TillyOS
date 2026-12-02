@@ -14,15 +14,14 @@ pub const SOURCE_DATE_EPOCH: u64 = 1_754_179_200;
 ///   the physical Chromebook, 2026-12-02). The target has its own command line.
 /// - `kern_guid=%U`: Depthcharge substitutes the booted partition's PARTUUID.
 ///   It comes first because Debian's `mkdepthcharge` always prepends it.
-/// - Audio stays blocked until speaker safety has been tested.
-pub const SIGNED_CMDLINE: &str = "kern_guid=%U console=tty0 --- quiet \
-module_blacklist=snd,snd_sof_mt8186 modprobe.blacklist=snd,snd_sof_mt8186";
+/// - No module is blocked: Magneton audio problems are fixed, not hidden.
+pub const SIGNED_CMDLINE: &str = "kern_guid=%U console=tty0 --- quiet";
 
 /// Diagnostic variant: every kernel message is printed over the installer
 /// screen, and `tillyos.log` starts the overlay's log writer, which copies
 /// installer and kernel state to the medium's FAT partition (`LOG_LABEL`).
-pub const DIAGNOSTIC_CMDLINE: &str = "kern_guid=%U console=tty0 tillyos.log --- loglevel=7 \
-ignore_loglevel module_blacklist=snd,snd_sof_mt8186 modprobe.blacklist=snd,snd_sof_mt8186";
+pub const DIAGNOSTIC_CMDLINE: &str =
+    "kern_guid=%U console=tty0 tillyos.log --- loglevel=7 ignore_loglevel";
 
 /// FAT volume label of the diagnostic log partition (read by Windows and by
 /// the overlay's diagnostic-log.sh).
@@ -59,12 +58,7 @@ impl Variant {
 }
 
 /// Parameters the validator requires in the signed installer command line.
-pub const REQUIRED_INSTALLER_PARAMS: [&str; 4] = [
-    "console=tty0",
-    "kern_guid=%U",
-    "module_blacklist=snd,snd_sof_mt8186",
-    "modprobe.blacklist=snd,snd_sof_mt8186",
-];
+pub const REQUIRED_INSTALLER_PARAMS: [&str; 2] = ["console=tty0", "kern_guid=%U"];
 
 /// Installer-only diagnostic options, matched by parameter name.
 pub(crate) fn has_installer_diagnostics(cmdline: &str) -> bool {
@@ -179,6 +173,13 @@ mod tests {
             assert!(has_installer_diagnostics(cmdline));
         }
         assert!(!has_installer_diagnostics("other=tillyos.log"));
+    }
+
+    #[test]
+    fn signed_command_lines_block_no_modules() {
+        for cmdline in [SIGNED_CMDLINE, DIAGNOSTIC_CMDLINE] {
+            assert!(!cmdline.contains("blacklist"), "{cmdline}");
+        }
     }
 
     #[test]

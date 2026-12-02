@@ -62,9 +62,8 @@ fn preseed_has_no_account_disk_or_confirmation_answers() -> Result<()> {
     }
     assert_eq!(preseed.matches("method{ cros }").count(), 2);
     repo().firmware_lock()?;
-    let audio = overlay_file("etc/modprobe.d/magneton-audio-disabled.conf")?;
-    assert!(audio.contains("install snd /bin/false"));
-    assert!(audio.contains("install snd_sof_mt8186 /bin/false"));
+    // Audio defects are fixed in place, never hidden behind a module block.
+    assert!(!repo().overlay().join("etc/modprobe.d").exists());
     Ok(())
 }
 
@@ -405,18 +404,12 @@ fn partman_discards_only_the_readonly_medium() -> Result<()> {
 }
 
 #[test]
-fn target_hook_installs_pinned_local_firmware_and_audio_policy() -> Result<()> {
-    let original = overlay_file("usr/lib/post-base-installer.d/05tillyos-audio.sh")?;
+fn target_hook_installs_pinned_local_firmware() -> Result<()> {
+    let original = overlay_file("usr/lib/post-base-installer.d/05tillyos-firmware.sh")?;
     for fail in [false, true] {
         let dir = TempDir::new("tillyos-target-hook-")?;
         let root = dir.path();
-        mkdirs(
-            root,
-            &["target/tmp", "installer/etc/modprobe.d", "firmware", "bin"],
-        )?;
-        let policy = "install snd /bin/false\n";
-        let installer_policy = root.join("installer/etc/modprobe.d/magneton-audio-disabled.conf");
-        write(&installer_policy, policy)?;
+        mkdirs(root, &["target/tmp", "firmware", "bin"])?;
         write(
             &root.join("firmware/firmware-mediatek_fixture_all.deb"),
             "pinned package fixture",
@@ -432,10 +425,6 @@ fn target_hook_installs_pinned_local_firmware_and_audio_policy() -> Result<()> {
         let r = root.display().to_string();
         let script = original
             .replace("/target", &format!("{r}/target"))
-            .replace(
-                "/etc/modprobe.d/magneton-audio-disabled.conf",
-                &installer_policy.display().to_string(),
-            )
             .replace("/firmware/", &format!("{r}/firmware/"));
         let path = format!("{r}/bin:{}", std::env::var("PATH").unwrap_or_default());
         let (code, stderr) = run(
@@ -448,10 +437,7 @@ fn target_hook_installs_pinned_local_firmware_and_audio_policy() -> Result<()> {
             ],
         )?;
         assert_eq!(code, if fail { 9 } else { 0 }, "{stderr}");
-        assert_eq!(
-            read_text(&root.join("target/etc/modprobe.d/magneton-audio-disabled.conf"))?,
-            policy
-        );
+        assert!(!root.join("target/etc/modprobe.d").exists());
         let leftovers = fs::read_dir(root.join("target/tmp"))
             .map_err(io(root))?
             .count();
@@ -555,12 +541,59 @@ fn target_gets_steelix_override_and_installed_kernel_command_line() -> Result<()
     let cmdline = read_text(&dir.path().join("target/etc/kernel/cmdline"))?;
     assert_eq!(
         cmdline.split_whitespace().collect::<Vec<_>>(),
-        [
-            "console=tty0",
-            "quiet",
-            "module_blacklist=snd,snd_sof_mt8186",
-            "modprobe.blacklist=snd,snd_sof_mt8186",
-        ]
+        ["console=tty0", "quiet"]
     );
+    Ok(())
+}
+
+#[test]
+fn audio_hook_installs_the_reviewed_ucm_profile_and_conf_link() -> Result<()> {
+    let hook = overlay_file("usr/lib/post-base-installer.d/08tillyos-audio.sh")?;
+    let profile = "MediaTek/mt8186-sof/mt6366-rt1019-rt5682s";
+    let source = repo().overlay().join("usr/share/tillyos/ucm2");
+    let dir = TempDir::new("tillyos-ucm-")?;
+    let r = dir.path().display().to_string();
+    let script = hook.replace("/target/", &format!("{r}/target/")).replace(
+        "/usr/share/tillyos/",
+        &format!(
+            "{}/",
+            source
+                .parent()
+                .ok_or_else(|| Error::invalid("no parent"))?
+                .display()
+        ),
+    );
+    // Twice: a repeated hook run must not nest or fail.
+    for _ in 0..2 {
+        let (code, stderr) = run("sh", &script, &[])?;
+        assert_eq!(code, 0, "{stderr}");
+    }
+    let ucm = dir.path().join("target/usr/share/alsa/ucm2");
+    for name in [
+        "HiFi.conf",
+        "init.conf",
+        "sof-mt8186-mt6366-rt1019-rt5682s.conf",
+    ] {
+        assert_eq!(
+            read_text(&ucm.join(profile).join(name))?,
+            read_text(&source.join(profile).join(name))?
+        );
+    }
+    assert_eq!(
+        fs::read_dir(ucm.join(profile)).map_err(io(&ucm))?.count(),
+        3
+    );
+    let link = ucm.join("conf.d/sof-mt8186_rt10/sof-mt8186_rt1019_rt5682s.conf");
+    assert_eq!(
+        fs::read_link(&link).map_err(io(&link))?,
+        Path::new(
+            "../../MediaTek/mt8186-sof/mt6366-rt1019-rt5682s/sof-mt8186-mt6366-rt1019-rt5682s.conf"
+        )
+    );
+    assert!(read_text(&link)?.contains("init.conf"));
+    let speaker = read_text(&source.join(profile).join("HiFi.conf"))?;
+    // The speaker is enabled only when its UCM device is selected.
+    let boot = read_text(&source.join(profile).join("init.conf"))?;
+    assert!(!boot.contains("Speakers Switch") && speaker.contains("Speakers Switch' on"));
     Ok(())
 }

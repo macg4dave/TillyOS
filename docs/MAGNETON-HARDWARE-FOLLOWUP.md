@@ -176,7 +176,13 @@ follow-up.
 
 ### Second pass: what blocks audio and what a safe trial needs
 
-The block has three layers, all deliberate TillyOS policy:
+**Update, same day:** the owner removed the block so that audio defects are
+fixed rather than hidden. The repository no longer carries any of the three
+layers below, and it installs the reviewed PR #814 profile into the target
+(`08tillyos-audio.sh`). The staged order below still applies to physical
+testing.
+
+The block had three layers, all deliberate TillyOS policy:
 
 1. The signed installed command line
    (`systems/chromebook_corsola/installer/overlay/usr/share/tillyos/target-kernel-cmdline`)

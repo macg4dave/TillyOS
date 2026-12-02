@@ -20,7 +20,7 @@ and recovery media until it passes.
 | Firmware | Debian backports `firmware-mediatek 20260916-1~bpo13+1` | SHA256-pinned in [firmware.lock.json](../systems/chromebook_corsola/installer/firmware.lock.json); copied into the installer initrd and installed in the target |
 | ChromeOS partitioning | Debian `partman-cros` (from the mirror) | Overlay offers a `tillyos` recipe: two 512 MB kernel slots + ext4 root |
 | Target boot and kernel updates | Debian `depthcharge-tools-installer` / `depthcharge-tools` | Signed with the public ChromeOS developer keys, as Debian does |
-| Audio restriction | TillyOS overlay | Blocks `snd` and `snd_sof_mt8186` in installer and target until speaker safety is tested |
+| Audio UCM | TillyOS overlay | Installs the reviewed alsa-ucm-conf PR #814 MT8186 SOF profile into the target until Debian ships it; no audio module is blocked |
 | Medium protection | TillyOS overlay (two partman hooks) | Installation medium is made read-only and hidden from partitioning |
 
 Nothing else is preseeded: language, keyboard, network, hostname, user account
@@ -52,7 +52,7 @@ installer initrd's `modules.alias` and Debian's kernel config
   domains, timers, UART, `pwrseq-simple`, Cr50 TPM.
 - Modules in the installed kernel: Panfrost (Mali-G52), MT7921S Bluetooth
   (`btmtksdio`), SBS battery, cros-ec charger/Type-C, LVTS thermal, SCP, video
-  codecs, MT8186 audio (blocked by policy).
+  codecs, MT8186 audio (SOF).
 
 This shows driver presence only; it does not show the hardware works.
 
@@ -91,7 +91,7 @@ Native ARM64 CI builds and tests the same way; see [DEVELOPMENT.md](DEVELOPMENT.
 
 ### Signed kernel command line
 
-`kern_guid=%U console=tty0 --- quiet module_blacklist=snd,snd_sof_mt8186 modprobe.blacklist=snd,snd_sof_mt8186`
+`kern_guid=%U console=tty0 --- quiet`
 (defined once in [policy.rs](../crates/tillyos/src/policy.rs)).
 
 - `console=tty0` is required. Magneton's DTB sets `stdout-path = "serial0:115200n8"`;
@@ -100,8 +100,7 @@ Native ARM64 CI builds and tests the same way; see [DEVELOPMENT.md](DEVELOPMENT.
   the physical Chromebook with the first images (see [HARDWARE.md](../HARDWARE.md)).
   The post-base hook writes the target's `/etc/kernel/cmdline` before
   depthcharge-tools builds the first kernel image. Debian's update hooks reuse
-  that file. It provides the internal console, quiet logging and the audio
-  block. The boot tools add the root and slot identifiers.
+  that file. It provides the internal console and quiet logging. The boot tools add the root and slot identifiers.
 - The validator rejects media whose signed command line lacks any required
   parameter.
 
@@ -255,7 +254,8 @@ first failure and report it.
 10. Record: `uname -r`, `tr -d '\0' </proc/device-tree/model`,
     `sudo depthchargectl list`, `ls /dev/dri`, `glxinfo -B` (package `mesa-utils`),
     touchpad, brightness keys, battery (`upower -d`), Bluetooth and
-    suspend/resume. No audio devices are expected.
+    suspend/resume. Audio: `aplay -l` lists `sof-mt8186_rt1019_rt5682s`; test
+    headphones first and speakers attended at low volume.
 
 **C. Kernel update and fallback (spare disk)**
 
@@ -278,7 +278,7 @@ media, and an explicit decision to replace the current internal installation.
   packages still require the Debian mirror and backports kernel availability.
 - Uses Debian's pinned 7.3.4 backports kernel. Magneton display, Wi-Fi, suspend,
   power and GPU behaviour need new physical evidence for this candidate.
-- Audio is disabled in the installer and the target by policy.
+- Audio is enabled but physically unverified (speaker noise was reported downstream).
 - ChromeOS developer-key signing provides boot compatibility, not authenticity.
 - Only the `tillyos` recipe (or manual partitioning that includes ChromeOS
   kernel partitions) produces a bootable target.

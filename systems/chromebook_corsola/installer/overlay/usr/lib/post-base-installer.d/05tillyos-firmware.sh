@@ -1,8 +1,6 @@
 #!/bin/sh
 # Debian runs this after debootstrap and before installing the target kernel.
 set -eu
-mkdir -p /target/etc/modprobe.d
-cp /etc/modprobe.d/magneton-audio-disabled.conf /target/etc/modprobe.d/
 # base-installer's temporary APT source has only main. Use the already verified
 # Debian package via apt-install's standard local-package support, before the
 # first target initramfs is generated. apt-setup enables updates afterwards.

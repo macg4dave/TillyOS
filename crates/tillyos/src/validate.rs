@@ -219,7 +219,7 @@ fn check_overlay(overlay: &Path, entries: &BTreeMap<String, Entry>) -> Result<()
     Ok(())
 }
 
-/// Module ABI, audio-not-built-in and driver-declared MT7921 firmware.
+/// Module ABI and driver-declared MT7921 firmware.
 fn check_modules(entries: &BTreeMap<String, Entry>, abi: &str) -> Result<usize> {
     let vermagic = format!("vermagic={abi} ");
     let tree = format!("usr/lib/modules/{abi}/");
@@ -242,15 +242,6 @@ fn check_modules(entries: &BTreeMap<String, Entry>, abi: &str) -> Result<usize> 
         modules += 1;
     }
     ensure(modules > 0, || "no installer modules".into())?;
-    for (name, entry) in entries
-        .iter()
-        .filter(|(n, _)| n.ends_with("/modules.builtin"))
-    {
-        let builtin = contains(&entry.data, b"snd-sof-mt8186") || contains(&entry.data, b"/snd.ko");
-        ensure(!builtin, || {
-            format!("{name}: audio driver is built in; the module block cannot protect speakers")
-        })?;
-    }
     ensure(!required_firmware.is_empty(), || {
         "MT7921 driver firmware declarations missing".into()
     })?;

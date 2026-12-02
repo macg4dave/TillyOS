@@ -12,7 +12,7 @@ HANDOFF.md; implementation alone is not a passing result.
   documentation links.
 - `tests/artifact-reports-test.py` (7) and `tests/images-test.py` (3): range
   download transport, checksum corruption, path escape and empty directories.
-- `cargo test --workspace` (59 library unit, 1 CLI and 10 integration): GPT primary/backup header and table corruption
+- `cargo test --workspace` (60 library unit, 1 CLI and 11 integration): GPT primary/backup header and table corruption
   and overlap; FDT round trip, property replacement and malformed blobs; newc
   overlay order, modes and truncation; required hashes on every FIT payload, hash recomputation and unsupported
   algorithms; reproducible overlay mtimes and modes; pinned d-i acquisition and
@@ -22,7 +22,8 @@ HANDOFF.md; implementation alone is not a passing result.
   Magneton compatibles; target account/package parsing; and the d-i hooks run
   under sh/bash with mocked commands: boot-medium guard (four cases, uppercase
   `kern_guid`), protected-medium exclusion through Debian's partman API, target
-  firmware/audio hook, the depthcharge-tools Steelix and target command-line
+  firmware hook, UCM profile hook (byte-identical files, `conf.d` link, rerun),
+  the depthcharge-tools Steelix and target command-line
   hook, and the diagnostic
   log writer (writes only to the booted medium's `TILLYOSLOG`, records blocked
   process stacks, stops cleanly when the guard protects the medium, never
@@ -41,7 +42,7 @@ HANDOFF.md; implementation alone is not a passing result.
   on broken input pipes, large bidirectional streams and missing commands;
   required firmware must be nonempty regular data at its actual kernel search
   path (empty files, directories, dangling links and wrong-prefix entries fail);
-  smoke command-line/audio policy, menu/log evidence and exact expected exit
+  smoke command lines carrying no module block, menu/log evidence and exact expected exit
   status. Nothing touches devices.
 
 Focused lint: `shellcheck -x tools/*.sh` plus the overlay hooks (see
@@ -90,11 +91,10 @@ must pass the same Tier 2 checks as the code it replaces.
   logger separately with a USB-storage boot and FAT readback.
 - `tillyos installer inspect-target <test dir> <reports>`: inspects the target
   without mounting: only the requested account, locked root, matching password
-  hash, Debian kernel with modular sound, audio restriction, Steelix override,
+  hash, Debian kernel, MT8186 UCM profile, Steelix override,
   pinned firmware, depthcharge-tools update hooks, fstab root UUID and a signed
   kernel slot whose command line names the new root and carries the installed
-  command-line policy, including `console=tty0`, quiet logging and the audio
-  block. It rejects inherited diagnostic arguments.
+  command-line policy, including `console=tty0` and quiet logging. It rejects inherited diagnostic arguments.
 - `tillyos test kernel-update <test dir>`: boots a copy of the installed system
   (QEMU virt) with slot 1 as the booted `kern_guid`, checks
   `depthcharge-tools.service` is enabled and runs `depthchargectl bless` as that
