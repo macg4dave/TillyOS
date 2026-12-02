@@ -246,9 +246,11 @@ The pinned series is built with DKMS from `usr/share/tillyos/dkms/tillyos-it6505
   The owner heard clean output each time they listened, with no noise.
   `EN_SPKR` (GPIO 150) went high only during playback and dropped once
   PipeWire suspended the device. No oops or hang occurred.
+- The installer registers both with DKMS (`08tillyos-audio.sh`). The native
+  ARM64 candidate workflow verified registration and both built modules on
+  the emulated target. See [the verification record](../HANDOFF.md#verification-record).
 - *Not yet done:*
-  - The installer registers both with DKMS (`08tillyos-audio.sh`). No emulated
-    or physical installation has verified it.
+  - Verify speaker playback after an attended fresh physical install.
   - Sustained loud playback is untested.
   - Microphone and headphones are untested; the owner deferred headphones.
   - WirePlumber triggers `UBSAN: shift-out-of-bounds` in

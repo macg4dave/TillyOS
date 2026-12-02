@@ -350,8 +350,10 @@ its failed assertion. `make test`: 56 Rust tests plus 7+3 Python tests;
 native checks for this admission change are pending.
 
 Native development run **46802981040** (`a8a367f`) passed both architectures,
-including all 56 Rust tests and Debian package lifecycles. The final installer
-workflow is **46803016271** on that same source; it is in progress. A matching
+including all 56 Rust tests and Debian package lifecycles. Installer run
+**46803016271** on that same source passed construction, diskless smoke,
+emulated installation and target inspection, the one-shot kernel update, and
+candidate upload. A matching
 clean local diagnostic build is in
 `build/images/magneton-final-diagnostic-a8a367f/`; structural validation passed
 140 FIT hashes and 1547 modules, including the wireless prerequisite gate.

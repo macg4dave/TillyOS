@@ -60,8 +60,8 @@ success, lid wake and idle drain. Exit evidence: suspend/resume and lid
 close/open keep the session, and the report shows a firmware wake with no reset.
 
 Audio: the speaker works on the owner's installed system (2026-12-02) with two
-pinned DKMS kernel fixes, which the installer now registers. Check DKMS
-registration and module builds in emulation, then check attended speaker
+pinned DKMS kernel fixes. Native ARM64 run 46978570363 verified their
+registration and both module builds in emulation. Check attended speaker
 playback and microphone capture after a fresh physical install. Headphones are
 deferred by the owner. Touchpad measurements found
 clean hardware data, so no quirk is justified. The remaining work is the owner's GNOME settings trial.
