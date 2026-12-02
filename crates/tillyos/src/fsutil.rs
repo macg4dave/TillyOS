@@ -143,6 +143,18 @@ pub fn write(path: &Path, data: impl AsRef<[u8]>) -> Result<()> {
     fs::write(path, data).at(path)
 }
 
+/// Publish a complete replacement by renaming a staged file on the same filesystem.
+pub fn replace_file(path: &Path, data: impl AsRef<[u8]>) -> Result<()> {
+    let parent = path
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let staging = TempDir::new_in(parent, ".replace-")?;
+    let staged = staging.path().join("file");
+    write(&staged, data)?;
+    fs::rename(&staged, path).at(path)
+}
+
 /// Copy a directory tree into `to` (merging), following symlinks so the copy
 /// holds regular files and directories only. A dangling symlink is an error.
 pub fn copy_tree(from: &Path, to: &Path) -> Result<()> {
@@ -231,6 +243,25 @@ mod tests {
         assert_eq!(copied.len(), 1024);
         assert_eq!(copied[512], 7);
         assert!(copy_sectors(&image, 3, 2, &out).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn replace_file_publishes_complete_data_and_cleans_failed_staging() -> Result<()> {
+        let dir = TempDir::new("tillyos-replace-")?;
+        let path = dir.path().join("lock");
+        replace_file(&path, b"original")?;
+        let mut original = File::open(&path).at(&path)?;
+        replace_file(&path, b"replacement")?;
+        let mut contents = Vec::new();
+        original.read_to_end(&mut contents).at(&path)?;
+        assert_eq!(contents, b"original");
+        assert_eq!(read(&path)?, b"replacement");
+        let occupied = dir.path().join("occupied");
+        fs::create_dir(&occupied).at(&occupied)?;
+        assert!(replace_file(&occupied, b"cannot publish").is_err());
+        assert!(occupied.is_dir());
+        assert_eq!(fs::read_dir(dir.path()).at(dir.path())?.count(), 2);
         Ok(())
     }
 }

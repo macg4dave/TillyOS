@@ -191,7 +191,9 @@ It also verifies the `main/binary-arm64` index and pins `linux-modules-<abi>`,
 which must have the udebs' version; the build copies only
 `EXTRA_INSTALLER_MODULES` ([policy.rs](../crates/tillyos/src/policy.rs)) from it
 and fails if a udeb starts shipping one of them (then remove it from the list).
-Review the generated lock, rebuild and repeat emulated and physical tests.
+The command replaces the lockfile atomically after generating the complete
+replacement. Review the generated lock, rebuild and repeat emulated and physical
+tests.
 
 The installed system uses Debian's `depthcharge-tools` 0.6.2-2 (source reviewed):
 

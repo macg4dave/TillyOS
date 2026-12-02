@@ -83,7 +83,7 @@ fn dispatch(args: &[String]) -> Result<String> {
             let repo = repo()?;
             let lock = pin::pin_kernel(pin::MIRROR, pin::SUITE, abi, &Curl)?;
             let path = repo.kernel_lock_path();
-            fsutil::write(&path, to_json(&lock)?)?;
+            fsutil::replace_file(&path, to_json(&lock)?)?;
             format!(
                 "Pinned {} udebs and {} for {} ({}) from {}: {}",
                 lock.udebs.len(),
