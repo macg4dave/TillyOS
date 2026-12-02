@@ -1,5 +1,6 @@
 //! `tillyos` command-line entry point.
 
+use std::ffi::OsString;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -37,8 +38,7 @@ Usage:
       Boot the installed copy in QEMU, bless slot 1, update, check slot 2.";
 
 fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    match run(&args) {
+    match run(std::env::args_os().skip(1)) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("tillyos: {error}");
@@ -47,8 +47,16 @@ fn main() -> ExitCode {
     }
 }
 
-fn run(args: &[String]) -> Result<()> {
-    let message = dispatch(args)?;
+fn run(args: impl IntoIterator<Item = OsString>) -> Result<()> {
+    let args = args
+        .into_iter()
+        .enumerate()
+        .map(|(index, arg)| {
+            arg.into_string()
+                .map_err(|_| Error::invalid(format!("argument {} is not valid UTF-8", index + 1)))
+        })
+        .collect::<Result<Vec<_>>>()?;
+    let message = dispatch(&args)?;
     // A reader closing the pipe early (e.g. `| head`) is not an error.
     match writeln!(std::io::stdout(), "{message}") {
         Err(e) if e.kind() != std::io::ErrorKind::BrokenPipe => Err(Error::Io {
@@ -153,6 +161,21 @@ fn absolute(path: &str) -> Result<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::os::unix::ffi::OsStringExt;
+
+    #[test]
+    fn invalid_utf8_fails_before_dispatch() -> Result<()> {
+        let result = run([
+            OsString::from("hardware"),
+            OsString::from("report"),
+            OsString::from_vec(vec![0xff]),
+        ]);
+        let error = result
+            .err()
+            .ok_or_else(|| Error::invalid("invalid UTF-8 was accepted"))?;
+        assert_eq!(error.to_string(), "argument 3 is not valid UTF-8");
+        Ok(())
+    }
 
     #[test]
     fn hardware_help_and_invalid_arguments_do_not_collect_hardware() -> Result<()> {
