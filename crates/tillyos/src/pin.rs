@@ -171,10 +171,13 @@ fn resolve(
         let stanza = packages
             .get(&name)
             .ok_or_else(|| Error::invalid(format!("{name} is not in {suite}")))?;
-        let this = stanza.get("Version").cloned().unwrap_or_default();
-        match &version {
+        let this = stanza
+            .get("Version")
+            .filter(|value| !value.trim().is_empty())
+            .ok_or_else(|| Error::invalid(format!("{name} has no Version")))?;
+        match version {
             None => version = Some(this),
-            Some(v) => ensure(*v == this, || {
+            Some(v) => ensure(v == this, || {
                 format!("{name} has version {this}, expected {v}")
             })?,
         }
@@ -210,17 +213,19 @@ fn resolve(
                 .cloned()
                 .ok_or_else(|| Error::invalid(format!("{name} has no {k}")))
         };
-        udebs.push(PinnedUdeb {
+        let udeb = PinnedUdeb {
             package: name.clone(),
             filename: get("Filename")?,
             size: get("Size")?
                 .parse()
                 .map_err(|_| Error::invalid(format!("{name}: bad Size")))?,
             sha256: get("SHA256")?,
-        });
+        };
+        udeb.file_name()?;
+        udebs.push(udeb);
     }
     let version = version.ok_or_else(|| Error::invalid("no kernel udebs selected"))?;
-    Ok((version, udebs))
+    Ok((version.to_owned(), udebs))
 }
 
 /// Download (or reuse) every pinned udeb into `cache`, verifying size and hash.
@@ -443,5 +448,18 @@ mod tests {
             stanza.remove("Kernel-Version");
         }
         assert!(resolve(&undeclared, abi, "s").is_err());
+    }
+
+    #[test]
+    fn kernel_udebs_need_a_nonempty_version_and_valid_filename() {
+        let abi = "9.9+deb13-arm64";
+        let packages = index(abi, None);
+        for malformed in [
+            packages.replace("Version: 1-1\n", ""),
+            packages.replace("Version: 1-1\n", "Version: \n"),
+            packages.replace(".udeb\n", ".deb\n"),
+        ] {
+            assert!(resolve(&parse_packages(&malformed), abi, "s").is_err());
+        }
     }
 }

@@ -192,6 +192,7 @@ told not to download kernel modules from trixie's different ABI.
 Regenerate the kernel pin deliberately with `tillyos installer pin-kernel <abi>`.
 It verifies Debian's InRelease using `gpgv` and the archive keyring, then verifies
 the installer package index hash and resolves the module set and dependencies.
+Each selected udeb must declare a version and a valid `.udeb` filename.
 It also verifies the `main/binary-arm64` index and pins `linux-modules-<abi>`,
 which must have the udebs' version; the build copies only
 `EXTRA_INSTALLER_MODULES` ([policy.rs](../crates/tillyos/src/policy.rs)) from it
