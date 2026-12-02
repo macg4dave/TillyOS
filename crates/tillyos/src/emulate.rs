@@ -17,7 +17,7 @@ use crate::error::{Error, IoContext, Result, ensure};
 use crate::fsutil::{self, hex, sha256_file, write};
 use crate::gpt;
 use crate::kernel;
-use crate::policy::IMAGE_NAME;
+use crate::policy::{IMAGE_NAME, Variant};
 use crate::process::Cmd;
 
 const HTTP_PORT: u16 = 18080;
@@ -52,6 +52,15 @@ pub fn install(media: &Path, test_dir: &Path) -> Result<()> {
     ensure(!test_dir.exists(), || {
         "preserve the previous test; choose a new test directory".into()
     })?;
+    let signed = kernel::signed_cmdline(&fsutil::read_text(
+        &reports.join("kernel-verification.txt"),
+    )?)?;
+    ensure(
+        Variant::from_cmdline(&signed) == Some(Variant::Standard),
+        || {
+            "immutable-medium installation test requires standard media; diagnostic logging intentionally writes its FAT partition".into()
+        },
+    )?;
     if let Some(parent) = test_dir.parent() {
         fs::create_dir_all(parent).at(parent)?;
     }
@@ -79,9 +88,6 @@ pub fn install(media: &Path, test_dir: &Path) -> Result<()> {
         .ok_or_else(|| Error::invalid("medium has no kernel partition"))?
         .partuuid()
         .to_uppercase();
-    let signed = kernel::signed_cmdline(&fsutil::read_text(
-        &reports.join("kernel-verification.txt"),
-    )?)?;
     let append = installer_append(&signed, &guid)?;
 
     let preseed = preseed(test_dir)?;
@@ -431,6 +437,30 @@ fn file_nonempty(path: &Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn writable_or_unknown_media_is_refused_before_test_files_are_created() -> Result<()> {
+        let dir = fsutil::TempDir::new("tillyos-media-admission-")?;
+        let media = dir.path().join("media");
+        fs::create_dir_all(media.join("reports")).at(&media)?;
+        write(&media.join(IMAGE_NAME), b"not needed for admission")?;
+        for (index, cmdline) in [crate::policy::DIAGNOSTIC_CMDLINE, "kern_guid=%U unknown"]
+            .into_iter()
+            .enumerate()
+        {
+            write(
+                &media.join("reports/kernel-verification.txt"),
+                format!("Config:\n{cmdline}\n"),
+            )?;
+            let test_dir = dir.path().join(format!("test-{index}"));
+            let error = install(&media, &test_dir)
+                .err()
+                .ok_or_else(|| Error::invalid("unsafe test medium accepted"))?;
+            assert!(error.to_string().contains("standard"));
+            assert!(!test_dir.exists());
+        }
+        Ok(())
+    }
 
     #[test]
     fn append_keeps_signed_parameters_and_puts_test_ones_before_separator() -> Result<()> {

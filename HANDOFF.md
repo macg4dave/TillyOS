@@ -223,6 +223,15 @@ implementation and passes with the fix. x86-64 `make test`: 55 Rust tests
 (44 library, 1 CLI, 10 integration), plus 7+3 existing Python tests; fmt/Clippy
 and documentation checks passed. Native checks for this later fix remain pending.
 
+The immutable-medium installation harness now refuses diagnostic and unknown
+signed command lines before creating its test directory or any disk files.
+It uses the shared variant policy. Its new regression fails against the old
+code; the unchanged-medium assertion is retained. The valid standard-media
+path still uses the same QEMU arguments and disk safety constraints. This
+addresses the earlier local diagnostic test's wrong input rather than hiding
+its failed assertion. `make test`: 56 Rust tests plus 7+3 Python tests;
+native checks for this admission change are pending.
+
 Overnight session: the only supplied physical log is still the 6.12 boot-1
 capture. It records SDIO mt7921s firmware load and wlan0 detection followed by
 startup timeout; no new 7.3.4 physical evidence has been supplied. The strengthened

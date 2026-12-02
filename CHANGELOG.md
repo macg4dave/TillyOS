@@ -1,6 +1,7 @@
 # TillyOS changelog
 
 ## Unreleased
+- Refuse diagnostic or unknown media before creating emulated installation disks: that test requires immutable standard media, while diagnostic logging intentionally writes FAT.
 - Reject a FIT with any unhashed payload, even when other payloads have valid hashes; retain hash recomputation and algorithm checks.
 - Replace the shell hardware report with Rust `tillyos hardware report`, correct the missing SDIO Wi-Fi diagnostics and add privacy-tested SDIO/RFKill/link-state inventory; package the command as `tillyos-tools` using Debian's standard tools.
 - Validate the Magneton SDIO wireless driver and its complete kmod dependency chain, executable WPA support, signed regulatory database and all three DTB host/power-sequence links; publish a separate wireless prerequisite report without claiming physical Wi-Fi success.

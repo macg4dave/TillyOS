@@ -11,14 +11,14 @@ observations, not independently collected diagnostic results.
 | Component | Previous Velvet-based image (owner-reported) | TillyOS d-i image | Test |
 |---|---|---|---|
 | Board and memory | Not recorded | Not run | Device tree model, lscpu, free -h |
-| External boot | Booted from USB M.2 SSD | **Partial (2026-12-02):** kernel boots from USB; no installer UI (fixed, retest) | Ctrl+U reaches d-i language screen |
+| External boot | Booted from USB M.2 SSD | **Partial (2026-12-02):** 6.12 boots d-i on internal display; 7.3.4 candidate not physically tested | Ctrl+U reaches d-i language screen |
 | Internal eMMC boot | Installed and booted after retries and a reboot | Not run | Only after spare-disk install passes |
 | Display, keyboard in installer | n/a | **Partial (2026-12-02, image `38b0889c…`):** d-i on internal display, keyboard selects language/country; then stalls on blue screen after country (under diagnosis). Earlier image `52507d86…`: cursor only (serial console, fixed) | Physical test plan A1–A3 |
-| Installation-medium protection | n/a | Emulated pass pending (see HANDOFF.md) | Physical test plan A5 |
+| Installation-medium protection | n/a | Emulated pass: native ARM64 run 46795263201, standard medium byte-for-byte unchanged; physical not run | Physical test plan A5 |
 | Panfrost GPU | Not recorded | Not run | DRM nodes, kernel log, glxinfo -B; confirm non-software renderer |
 | Wayland / Vulkan | Not recorded | Not run | Session type; vulkaninfo --summary |
 | Video decoding | Not recorded | Not run | V4L2 capabilities and playback |
-| Wi-Fi, Bluetooth | Not recorded | Not run | Connect and reconnect; IPv4 and IPv6 |
+| Wi-Fi, Bluetooth | Not recorded | **6.12 boot-1 log:** MT7921S firmware loads and wlan0 appears, then startup times out and netcfg stalls. 7.3.4 Wi-Fi and Bluetooth not physically tested | Record actual SDIO IDs/RFKill; scan, connect and reconnect; IPv4 and IPv6 |
 | Keyboard, touchpad, USB-C | Not recorded | Not run | Manual functional tests |
 | Audio | Disabled by policy | Disabled by policy (`snd` blocked) | Investigate speaker noise before enabling |
 | Webcam | Not recorded | Not run | Capture test |

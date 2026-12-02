@@ -12,13 +12,13 @@ HANDOFF.md; implementation alone is not a passing result.
   documentation links.
 - `tests/artifact-reports-test.py` (7) and `tests/images-test.py` (3): range
   download transport, checksum corruption, path escape and empty directories.
-- `cargo test --workspace` (55: 44 library unit, 1 CLI and 10 integration): GPT primary/backup header and table corruption
+- `cargo test --workspace` (56: 45 library unit, 1 CLI and 10 integration): GPT primary/backup header and table corruption
   and overlap; FDT round trip, property replacement and malformed blobs; newc
   overlay order, modes and truncation; required hashes on every FIT payload, hash recomputation and unsupported
   algorithms; reproducible overlay mtimes and modes; pinned d-i acquisition and
   firmware cache/pin/network/non-HTTPS failures (mocked, nothing published);
   signed command line (including the missing `console=tty0` regression);
-  emulation command line and kernel-update acceptance rules;
+  emulation command line, early diagnostic/unknown-medium refusal and kernel-update acceptance rules;
   Magneton compatibles; target account/package parsing; and the d-i hooks run
   under sh/bash with mocked commands: boot-medium guard (four cases, uppercase
   `kern_guid`), protected-medium exclusion through Debian's partman API, target
@@ -68,8 +68,8 @@ must pass the same Tier 2 checks as the code it replaces.
   byte-identical afterwards. The QEMU command line is the image's signed one
   (real `kern_guid` substituted) plus test parameters, so the target inherits
   exactly what it would on hardware.
-  Use the standard variant for this test: diagnostic media deliberately write
-  to TILLYOSLOG and therefore fail the unchanged-medium assertion. Test their
+  Only the standard variant is accepted, before any test files are created:
+  diagnostic media deliberately write to TILLYOSLOG. Test their
   logger separately with a USB-storage boot and FAT readback.
 - `tillyos installer inspect-target <test dir> <reports>`: inspects the target
   without mounting: only the requested account, locked root, matching password
