@@ -171,9 +171,11 @@ protection stays as a second safeguard.
 
 The installer and initial target kernel use Debian trixie-backports. Owner logs
 from the 6.12.117 image show netcfg blocked in MT7921S startup; that kernel lacks
-upstream fix `fbce6136da0a` (firmware freeze during startup). The newer kernel
-is a candidate fix; Wi-Fi must be retested on Magneton before claiming success.
-The original hardware coverage audit above is historical, not a 7.3.4 hardware test.
+upstream fix `fbce6136da0a` (firmware freeze during startup). The 7.3.4
+diagnostic image also needed the separately bundled `reset-gpio` module before
+its Wi-Fi card appeared. With both changes it reached the Debian mirror on
+Magneton. The [fourth physical boot record](../HARDWARE.md#tillyos-d-i-image-fourth-physical-boot-and-emmc-install-2026-12-02)
+identifies the tested image.
 
 The post-base-installer hook enables `trixie-backports` on the target's Debian
 mirror and pins `linux-*` packages to priority 990. The initial target inspection
@@ -313,8 +315,9 @@ media, and an explicit decision to replace the current internal installation.
 - Considered and not adopted: Cadmium (separate kernel/loader trees, no Magneton
   evidence), live-build (adds a live root to maintain; not needed for netboot),
   Calamares (no evidence that d-i is unsuitable).
-- No third-party code was copied. Firmware keeps Debian's redistribution terms;
-  the project GPL does not relicense it.
+- The overlay contains upstream Linux sources for its DKMS modules and upstream
+  ALSA UCM files. The respective overlay directories include provenance and
+  licensing notices. Firmware retains its original redistribution terms.
 
 ## Input evidence
 

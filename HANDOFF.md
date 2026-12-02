@@ -58,14 +58,24 @@ Installer. `main` is the development branch.
 
 ## Verification record
 
+- Concurrent package cache (2026-12-02, `99baba3`): Debian 13 ARM64
+  `make build` and `make test` passed with Rust 1.85.1, including 83 Rust
+  and 10 artifact tests. The parallel firmware regression failed against
+  the previous shared partial pathname. Firmware, kernel udebs and the
+  kernel modules package now share per-download staging and publish only
+  after verification. The change touches acquisition and leaves image
+  contents and input pins unchanged.
+
 - Guided-swap update harness (2026-12-02, `a87d7f6`): `make test` on
   Debian 13 ARM64 with Rust 1.85.1 and kernel `7.3.4+deb13-arm64`
   passed fmt, Clippy, 82 Rust tests and 10 artifact tests. The kernel-update
   harness had still required exactly three partitions after the guided
   recipe gained swap. The regression covers layouts with and without swap
   and rejects misplaced entries. Fresh target inspection still requires
-  swap. Native [development checks][swap-dev-ci] and [candidate build and
-  emulated install/update][swap-image-ci] were dispatched from that commit.
+  swap. Native [development checks][swap-dev-ci] passed on ARM64 and x86-64.
+  The [candidate workflow][swap-image-ci] passed structural construction and
+  diskless QEMU smoke. Full emulated installation and update were in progress
+  at the last check.
 
 [swap-dev-ci]: https://github.com/macg4dave/TillyOS/actions/runs/46978570517
 [swap-image-ci]: https://github.com/macg4dave/TillyOS/actions/runs/46978570363
