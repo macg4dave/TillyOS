@@ -194,6 +194,27 @@ been written: the session's permission policy refused `depthchargectl write`.
 Blessed slot 1 still carries the block, so audio stays off until slot 2 is
 written and booted. That write also drops the inherited diagnostic arguments.
 
+**After booting the unblocked kernel (slot 2, blessed):** every sound module
+loads (SOF firmware 2:0:0, ABI 3:22:1), but no card registers. `aplay -l`
+shows none, and the card stays in `devices_deferred` with
+`sound: mt8186_mt6366: I2S3: codec dai not found`. Root cause, a kernel/DT
+mismatch: the Corsola DT lists the IT6505 DP bridge (`dp-bridge@5c`) and the
+RT1019P as the two I2S3 codecs. Kernel 7.3.4's `ite-it6505.c` leaves all its
+audio code `__maybe_unused` and registers no `hdmi-codec` DAI, so ASoC waits
+forever. The module block had hidden this defect. Dropping the IT6505 from the
+DT link is no workaround: the I2S3 init calls `snd_soc_component_set_jack()`
+on codec 0, which the RT1019P does not implement.
+
+Upstream fix, unmerged: Daniel Golle, "drm/bridge: it6505: DP audio support +
+shared-DAI hw_params fix". Patch 12 adds audio; patch 13 accepts hw_params
+without an encoder (the shared Steelix I2S3). v6 has Angelo Del Regno's
+Reviewed-by and Tested-by on Steelix (sound card, speakers, mic, headset).
+Latest is v9 (2026-11-19). `CONFIG_DRM_ITE_IT6505=m`,
+`CONFIG_SND_SOC_HDMI_CODEC=m` and no `MODULE_SIG_FORCE`, so the
+patched driver can be built as a DKMS module until the series is merged.
+[v6 thread](https://ratatoskr.run/lkml/2026/07/17317680/t) ·
+[v9](https://ratatoskr.run/dri-devel/2026/11/17988475/t#m17988475)
+
 Installer finding: Debian Installer copied module-style kernel arguments into
 the target. `/etc/modprobe.d/blacklist.local.conf` held `blacklist modprobe`,
 from `modprobe.blacklist=…` parsed as a parameter of a module named
