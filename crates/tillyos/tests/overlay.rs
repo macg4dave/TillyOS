@@ -3,7 +3,7 @@
 
 use std::fs;
 use std::os::unix::fs::{PermissionsExt, symlink};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 
 use tillyos::fsutil::{TempDir, read_text, write};
@@ -78,92 +78,118 @@ fn overlay_does_not_replace_usrmerge_symlinks() {
     }
 }
 
-#[test]
-fn medium_guard_protects_only_the_identified_medium() -> Result<()> {
-    let original = overlay_file("usr/lib/partman/init.d/01tillyos-media.sh")?;
-    for case in ["valid", "missing", "ambiguous", "probe-failed"] {
-        let dir = TempDir::new("tillyos-guard-")?;
-        let root = dir.path();
-        mkdirs(
-            root,
-            &[
-                "dev",
-                "sys/class/block",
-                "sys/block",
-                "devices/block/sda/sda1",
-                "devices/block/sda/sda2",
-                "devices/block/sdb",
-            ],
-        )?;
-        for name in ["sda", "sda1", "sda2", "sdb"] {
-            write(&root.join("dev").join(name), b"")?;
+/// Fake /dev, /sys and /proc under `root`: disk sda with `parts`, disk sdb with sdb1.
+fn fake_system(root: &Path, parts: &[&str], cmdline: &str) -> Result<()> {
+    mkdirs(
+        root,
+        &[
+            "dev",
+            "sys/class/block",
+            "sys/block",
+            "proc",
+            "run",
+            "var/log",
+        ],
+    )?;
+    let mut devices = vec![("sda", None), ("sdb", None), ("sdb1", Some("sdb"))];
+    devices.extend(parts.iter().map(|p| (*p, Some("sda"))));
+    for (name, parent) in devices {
+        let target = match parent {
+            Some(disk) => root.join("devices/block").join(disk).join(name),
+            None => root.join("devices/block").join(name),
+        };
+        fs::create_dir_all(&target).map_err(io(&target))?;
+        if parent.is_some() {
+            write(&target.join("partition"), b"1")?;
         }
-        for name in ["sda1", "sda2"] {
-            write(
-                &root.join("devices/block/sda").join(name).join("partition"),
-                b"1",
-            )?;
-        }
-        for name in ["sda", "sda1", "sda2", "sdb"] {
-            let target: PathBuf = if name.starts_with("sda") && name.len() == 4 {
-                root.join("devices/block/sda").join(name)
-            } else {
-                root.join("devices/block").join(name)
-            };
-            let link = root.join("sys/class/block").join(name);
+        write(&root.join("dev").join(name), b"")?;
+        let link = root.join("sys/class/block").join(name);
+        symlink(&target, &link).map_err(io(&link))?;
+        if parent.is_none() {
+            let link = root.join("sys/block").join(name);
             symlink(&target, &link).map_err(io(&link))?;
         }
-        for name in ["sda", "sdb"] {
-            let link = root.join("sys/block").join(name);
-            symlink(root.join("devices/block").join(name), &link).map_err(io(&link))?;
-        }
-        let cmdline = if case == "missing" {
-            "quiet"
-        } else {
-            "kern_guid=ABCDEF01-2345-6789-ABCD-0123456789AB quiet"
-        };
-        write(&root.join("cmdline"), cmdline)?;
-        let r = root.display().to_string();
-        let script = original
-            .replace("/proc/cmdline", &format!("{r}/cmdline"))
-            .replace("/run/tillyos-install-medium", &format!("{r}/medium"))
-            .replace("/sys/class/block", &format!("{r}/sys/class/block"))
-            .replace("/sys/block", &format!("{r}/sys/block"))
-            .replace("/dev/", &format!("{r}/dev/"));
-        write(&root.join("guard.sh"), script)?;
-        let mut matches = format!("{r}/dev/sda1");
-        if case == "ambiguous" {
-            matches += &format!("\n{r}/dev/sdb");
-        }
-        // Every command that could write is mocked.
-        let harness = r#"set -eu
+    }
+    write(&root.join("proc/cmdline"), cmdline)
+}
+
+/// Inline the shared medium helper and move absolute paths under `root`.
+fn localise(script: &str, root: &Path) -> Result<String> {
+    let helper = overlay_file("usr/lib/tillyos/medium.sh")?;
+    let r = root.display().to_string();
+    let mut out = script.replace(". /usr/lib/tillyos/medium.sh", &helper);
+    for prefix in ["/proc/", "/sys/", "/dev/", "/run/", "/var/log/"] {
+        out = out.replace(prefix, &format!("{r}{prefix}"));
+    }
+    Ok(out)
+}
+
+/// Mocks for every command that could write to a device.
+const MOCKS: &str = r#"set -eu
 function [ { if [[ $1 == -b ]]; then test -f "$2"; else builtin [ "$@"; fi; }
 udevadm() { :; }
 logger() { :; }
 blkid() {
+    if [[ $2 == LABEL=TILLYOSLOG ]]; then printf '%s\n' "$LABELLED"; return 0; fi
     if [[ $CASE == probe-failed || $2 != PARTUUID=abcdef01-2345-6789-abcd-0123456789ab ]]; then return 2; fi
     printf '%s\n' "$MATCHES"
 }
 blockdev() { if [[ $1 == --getro ]]; then echo 1; else printf '%s\n' "$2" >>"$LOG"; fi; }
-source "$GUARD"
+kill() { printf '%s\n' "$*" >>"$LOG.kill"; rm -f "$PIDFILE"; }
+mount() { printf '%s\n' "$*" >>"$LOG.mount"; }
+umount() { printf '%s\n' "$*" >>"$LOG.umount"; }
+dmesg() { echo 'fake kernel log'; }
+ps() { echo 'PID USER STAT COMMAND'; }
+sync() { :; }
 "#;
-        let (code, stderr) = run(
-            "bash",
-            harness,
-            &[
-                ("CASE", case.into()),
-                ("MATCHES", matches),
-                ("LOG", format!("{r}/writes")),
-                ("GUARD", format!("{r}/guard.sh")),
-            ],
-        )?;
-        assert_eq!(
-            code,
-            if case == "valid" { 0 } else { 1 },
-            "{case}: {stderr}"
-        );
+
+const GUID: &str = "kern_guid=ABCDEF01-2345-6789-ABCD-0123456789AB";
+
+fn mock_env(root: &Path, case: &str, matches: String) -> Vec<(&'static str, String)> {
+    let r = root.display().to_string();
+    vec![
+        ("CASE", case.into()),
+        ("MATCHES", matches),
+        ("LABELLED", format!("{r}/dev/sdb1\n{r}/dev/sda3")),
+        ("LOG", format!("{r}/writes")),
+        ("PIDFILE", format!("{r}/run/tillyos-log.pid")),
+    ]
+}
+
+#[test]
+fn medium_guard_protects_only_the_identified_medium() -> Result<()> {
+    let original = overlay_file("usr/lib/partman/init.d/01tillyos-media.sh")?;
+    for case in [
+        "valid",
+        "missing",
+        "ambiguous",
+        "probe-failed",
+        "with-log-writer",
+    ] {
+        let dir = TempDir::new("tillyos-guard-")?;
+        let root = dir.path();
+        let cmdline = if case == "missing" {
+            "quiet".to_owned()
+        } else {
+            format!("{GUID} quiet")
+        };
+        fake_system(root, &["sda1", "sda2"], &cmdline)?;
+        let r = root.display().to_string();
+        if case == "with-log-writer" {
+            write(&root.join("run/tillyos-log.pid"), "4242\n")?;
+        }
+        write(&root.join("guard.sh"), localise(&original, root)?)?;
+        let mut matches = format!("{r}/dev/sda1");
+        if case == "ambiguous" {
+            matches += &format!("\n{r}/dev/sdb");
+        }
+        let mut env = mock_env(root, case, matches);
+        env.push(("GUARD", format!("{r}/guard.sh")));
+        let (code, stderr) = run("bash", &format!("{MOCKS}source \"$GUARD\"\n"), &env)?;
+        let ok = matches!(case, "valid" | "with-log-writer");
+        assert_eq!(code, if ok { 0 } else { 1 }, "{case}: {stderr}");
         let protected = read_text(&root.join("writes")).unwrap_or_default();
-        let expected: Vec<String> = if case == "valid" {
+        let expected: Vec<String> = if ok {
             ["sda", "sda1", "sda2"]
                 .iter()
                 .map(|n| format!("{r}/dev/{n}"))
@@ -172,12 +198,146 @@ source "$GUARD"
             vec![]
         };
         assert_eq!(protected.lines().collect::<Vec<_>>(), expected, "{case}");
-        if case == "valid" {
+        if ok {
             assert_eq!(
-                read_text(&root.join("medium"))?.trim(),
+                read_text(&root.join("run/tillyos-install-medium"))?.trim(),
                 format!("{r}/dev/sda")
             );
         }
+        let killed = read_text(&root.join("writes.kill")).ok();
+        if case == "with-log-writer" {
+            assert_eq!(
+                killed.as_deref(),
+                Some("-TERM 4242\n"),
+                "log writer not stopped"
+            );
+        } else {
+            assert!(killed.is_none(), "{case}: unexpected kill");
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn diagnostic_log_writer_copies_state_to_the_medium_partition_and_stops() -> Result<()> {
+    let dir = TempDir::new("tillyos-logwriter-")?;
+    let root = dir.path();
+    fake_system(
+        root,
+        &["sda1", "sda2", "sda3"],
+        &format!("{GUID} tillyos.log"),
+    )?;
+    write(&root.join("var/log/syslog"), "fake installer syslog\n")?;
+    write(&root.join("proc/modules"), "mtk_sd 1 0\n")?;
+    write(&root.join("proc/uptime"), "12.0 30.0\n")?;
+    mkdirs(root, &["proc/123", "proc/456"])?;
+    write(
+        &root.join("proc/123/status"),
+        "Name:\tmodprobe\nState:\tD (disk sleep)\n",
+    )?;
+    write(&root.join("proc/123/comm"), "modprobe\n")?;
+    write(&root.join("proc/123/stack"), "[<0>] fake_probe+0x10\n")?;
+    write(
+        &root.join("proc/456/status"),
+        "Name:\tsh\nState:\tS (sleeping)\n",
+    )?;
+    let script = localise(&overlay_file("usr/lib/tillyos/diagnostic-log.sh")?, root)?;
+    write(&root.join("writer.sh"), script)?;
+    let r = root.display().to_string();
+    let mut env = mock_env(root, "valid", format!("{r}/dev/sda1"));
+    env.push(("WRITER", format!("{r}/writer.sh")));
+    env.push(("DONE", format!("{r}/run/tillyos-log/boot-1/uptime.txt")));
+    // Start the writer, wait for its first snapshot, then stop it as the guard does.
+    let harness = format!(
+        "{MOCKS}unset -f kill\n(source \"$WRITER\") & writer=$!\n\
+         for _ in $(seq 1 50); do [ -s \"$DONE\" ] && break; sleep 0.2; done\n\
+         kill -TERM \"$writer\"; wait \"$writer\"\n"
+    );
+    let (code, stderr) = run("bash", &harness, &env)?;
+    assert_eq!(code, 0, "{stderr}");
+    let boot = root.join("run/tillyos-log/boot-1");
+    assert_eq!(
+        read_text(&boot.join("syslog.txt"))?,
+        "fake installer syslog\n"
+    );
+    assert!(read_text(&boot.join("dmesg.txt"))?.contains("fake kernel log"));
+    assert_eq!(read_text(&boot.join("modules.txt"))?, "mtk_sd 1 0\n");
+    let blocked = read_text(&boot.join("blocked.txt"))?;
+    assert!(
+        blocked.contains("== 123 modprobe") && blocked.contains("fake_probe"),
+        "{blocked}"
+    );
+    assert!(
+        !blocked.contains("456"),
+        "sleeping process reported as blocked"
+    );
+    assert!(read_text(&root.join("run/tillyos-log/README.TXT"))?.contains("boot-N"));
+    // Only the medium's partition is used, never another disk's TILLYOSLOG.
+    let mounted = read_text(&root.join("writes.mount"))?;
+    assert!(
+        mounted.contains(&format!("{r}/dev/sda3")) && !mounted.contains("sdb1"),
+        "{mounted}"
+    );
+    assert!(
+        read_text(&root.join("writes.umount")).is_ok(),
+        "not unmounted"
+    );
+    assert!(
+        !root.join("run/tillyos-log.pid").exists(),
+        "pid file left behind"
+    );
+    Ok(())
+}
+
+#[test]
+fn log_writer_never_writes_after_the_medium_is_protected() -> Result<()> {
+    let dir = TempDir::new("tillyos-logwriter-")?;
+    let root = dir.path();
+    fake_system(
+        root,
+        &["sda1", "sda2", "sda3"],
+        &format!("{GUID} tillyos.log"),
+    )?;
+    write(&root.join("run/tillyos-install-medium"), "/dev/sda\n")?;
+    let script = localise(&overlay_file("usr/lib/tillyos/diagnostic-log.sh")?, root)?;
+    write(&root.join("writer.sh"), script)?;
+    let r = root.display().to_string();
+    let mut env = mock_env(root, "valid", format!("{r}/dev/sda1"));
+    env.push(("WRITER", format!("{r}/writer.sh")));
+    let (code, stderr) = run("bash", &format!("{MOCKS}(source \"$WRITER\")\n"), &env)?;
+    assert_eq!(code, 0, "{stderr}");
+    assert!(
+        !root.join("writes.mount").exists(),
+        "mounted a protected medium"
+    );
+    Ok(())
+}
+
+#[test]
+fn log_writer_starts_only_with_the_diagnostic_parameter() -> Result<()> {
+    let hook = overlay_file("usr/lib/debian-installer-startup.d/S12tillyos-log")?;
+    for (cmdline, expected) in [("quiet", false), ("console=tty0 tillyos.log ---", true)] {
+        let dir = TempDir::new("tillyos-startup-")?;
+        let root = dir.path();
+        mkdirs(root, &["proc"])?;
+        write(&root.join("proc/cmdline"), cmdline)?;
+        let marker = root.join("started");
+        let fake = root.join("writer.sh");
+        write(&fake, format!("#!/bin/sh\ntouch {}\n", marker.display()))?;
+        fs::set_permissions(&fake, fs::Permissions::from_mode(0o755)).map_err(io(&fake))?;
+        let script = hook
+            .replace(
+                "/proc/cmdline",
+                &root.join("proc/cmdline").display().to_string(),
+            )
+            .replace(
+                "/usr/lib/tillyos/diagnostic-log.sh",
+                &fake.display().to_string(),
+            );
+        // Sourced, as debian-installer-startup does for non-executable hooks.
+        let (code, stderr) = run("sh", &format!("{script}\nwait\n"), &[])?;
+        assert_eq!(code, 0, "{stderr}");
+        assert_eq!(marker.exists(), expected, "{cmdline}");
     }
     Ok(())
 }

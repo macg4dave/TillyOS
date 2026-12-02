@@ -24,6 +24,15 @@ jobs:
           tags: magneton-dev:trixie
           cache-from: type=gha,scope=magneton-installer-tools-arm64
           cache-to: type=gha,mode=min,scope=magneton-installer-tools-arm64
+      # Same Debian base plus QEMU; runs the emulated tests with the tillyos binary.
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8
+        with:
+          context: .
+          file: docker/Dockerfile
+          target: vm
+          load: true
+          tags: magneton-vm:trixie
+          cache-from: type=gha,scope=magneton-installer-tools-arm64
       - uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809
         with:
           path: |
@@ -49,10 +58,10 @@ jobs:
       # Throwaway regular-file disks only; random credentials stay in the runner.
       - name: Emulated full d-i installation, target inspection and kernel update
         run: |
-          sudo apt-get install -y --no-install-recommends cgpt e2fsprogs openssl
-          bash tests/installer-install.sh build/images/tillyos-installer "$RUNNER_TEMP/install"
-          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/workspace" -v "$RUNNER_TEMP/install:/install:ro" magneton-dev:trixie build/target/release/tillyos installer inspect-target /install build/images/tillyos-installer/reports/target
-          bash tests/installer-update.sh "$RUNNER_TEMP/install"
+          vm() { docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/workspace" -v "$RUNNER_TEMP:/runner" magneton-vm:trixie build/target/release/tillyos "$@"; }
+          vm test install build/images/tillyos-installer /runner/install
+          vm installer inspect-target /runner/install build/images/tillyos-installer/reports/target
+          vm test kernel-update /runner/install
           cp "$RUNNER_TEMP/install/update/result.txt" build/images/tillyos-installer/reports/target/update-result.txt
       - name: Collect emulated installation logs (password lines removed)
         if: always()

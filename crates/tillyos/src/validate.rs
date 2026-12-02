@@ -12,7 +12,7 @@ use crate::fsutil::{self, TempDir, sha256_file, write};
 use crate::gpt::{self, Partition};
 use crate::kernel;
 use crate::newc::{self, Entry};
-use crate::policy::{KERNEL_ABI, REQUIRED_INSTALLER_PARAMS, missing_params};
+use crate::policy::{KERNEL_ABI, LOG_LABEL, REQUIRED_INSTALLER_PARAMS, Variant, missing_params};
 use crate::process::Cmd;
 use crate::repo::{Repo, to_json};
 
@@ -42,7 +42,7 @@ pub fn validate(repo: &Repo, image: &Path, reports: &Path) -> Result<Summary> {
     let meta = fs::metadata(image).at(image)?;
     ensure(meta.is_file(), || "expected a regular image file".into())?;
     let parts = gpt::read(image)?;
-    ensure(parts.len() == 2 && parts[0].is_chromeos_kernel(), || {
+    ensure(parts.len() >= 2 && parts[0].is_chromeos_kernel(), || {
         "expected a ChromeOS kernel partition followed by a data partition".into()
     })?;
     ensure(
@@ -59,6 +59,23 @@ pub fn validate(repo: &Repo, image: &Path, reports: &Path) -> Result<Summary> {
     ensure(missing.is_empty(), || {
         format!("signed boot parameters missing: {}", missing.join(" "))
     })?;
+    let variant = Variant::from_cmdline(&kernel.cmdline).ok_or_else(|| {
+        Error::invalid(format!(
+            "signed command line matches no TillyOS variant: {}",
+            kernel.cmdline
+        ))
+    })?;
+    match variant {
+        Variant::Standard => ensure(parts.len() == 2, || {
+            "standard media must have exactly two partitions".into()
+        })?,
+        Variant::Diagnostic => {
+            ensure(parts.len() == 3, || {
+                "diagnostic media must have a third (log) partition".into()
+            })?;
+            check_log_partition(image, &parts[2])?;
+        }
+    }
     let fit_hashes = check_fit_hashes(&kernel.fit)?;
 
     let ramdisk = kernel.fit.require_prop("/images/ramdisk-1", "data")?;
@@ -98,6 +115,33 @@ pub fn validate(repo: &Repo, image: &Path, reports: &Path) -> Result<Summary> {
     Ok(Summary {
         modules,
         fit_hashes,
+    })
+}
+
+/// Microsoft basic data partition holding a FAT32 file system labelled LOG_LABEL.
+fn check_log_partition(image: &Path, part: &Partition) -> Result<()> {
+    // EBD0A0A2-B9E5-4433-87C0-68B6B72699C7 in on-disk byte order.
+    const BASIC_DATA: [u8; 16] = [
+        0xa2, 0xa0, 0xd0, 0xeb, 0xe5, 0xb9, 0x33, 0x44, 0x87, 0xc0, 0x68, 0xb6, 0xb7, 0x26, 0x99,
+        0xc7,
+    ];
+    ensure(part.type_guid == BASIC_DATA, || {
+        "log partition is not a Microsoft basic data partition".into()
+    })?;
+    let work = TempDir::new("tillyos-logpart-")?;
+    let boot = work.path().join("boot");
+    fsutil::copy_sectors(image, part.first, 1, &boot)?;
+    check_fat32_label(&fsutil::read(&boot)?)
+}
+
+/// FAT32 boot sector with the expected volume label.
+fn check_fat32_label(sector: &[u8]) -> Result<()> {
+    let ok = sector.len() >= 512
+        && sector[510..512] == [0x55, 0xaa]
+        && &sector[82..90] == b"FAT32   "
+        && sector[71..82] == *format!("{LOG_LABEL:<11}").as_bytes();
+    ensure(ok, || {
+        format!("log partition is not FAT32 labelled {LOG_LABEL}")
     })
 }
 
@@ -224,6 +268,21 @@ fn modinfo_values(module: &[u8], key: &str) -> Vec<String> {
 mod tests {
     use super::*;
     use crate::fdt::Node;
+
+    #[test]
+    fn fat32_log_label_is_checked() {
+        let mut sector = vec![0u8; 512];
+        sector[510] = 0x55;
+        sector[511] = 0xaa;
+        sector[82..90].copy_from_slice(b"FAT32   ");
+        sector[71..82].copy_from_slice(b"TILLYOSLOG ");
+        assert!(check_fat32_label(&sector).is_ok());
+        sector[71..82].copy_from_slice(b"NO NAME    ");
+        assert!(check_fat32_label(&sector).is_err());
+        sector[71..82].copy_from_slice(b"TILLYOSLOG ");
+        sector[82..90].copy_from_slice(b"FAT16   ");
+        assert!(check_fat32_label(&sector).is_err());
+    }
 
     #[test]
     fn modinfo_firmware_values_are_found() {

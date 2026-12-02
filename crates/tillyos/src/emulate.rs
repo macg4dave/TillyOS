@@ -1,0 +1,475 @@
+//! Emulated installation tests on QEMU's generic `virt` machine.
+//!
+//! Only newly created regular files are attached to QEMU. These tests do not
+//! emulate Depthcharge or Magneton hardware; see TESTING.md for what they prove.
+
+use std::fs::{self, File};
+use std::io::{Read, Write};
+use std::net::{TcpListener, UdpSocket};
+use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+use std::path::Path;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::thread::{self, JoinHandle};
+use std::time::Duration;
+
+use crate::error::{Error, IoContext, Result, ensure};
+use crate::fsutil::{self, hex, sha256_file, write};
+use crate::gpt;
+use crate::kernel;
+use crate::policy::IMAGE_NAME;
+use crate::process::Cmd;
+
+const HTTP_PORT: u16 = 18080;
+const SYSLOG_PORT: u16 = 5514;
+const INSTALL_TIMEOUT: &str = "3600";
+const UPDATE_TIMEOUT: &str = "2400";
+const TARGET_BYTES: u64 = 12 * 1024 * 1024 * 1024;
+
+fn qemu(timeout: &str) -> Cmd {
+    Cmd::new("timeout")
+        .args(["--kill-after=10", timeout, "qemu-system-aarch64"])
+        .args([
+            "-machine",
+            "virt",
+            "-cpu",
+            "cortex-a72",
+            "-accel",
+            "tcg,thread=multi",
+        ])
+        .args([
+            "-smp", "4", "-m", "2048", "-display", "none", "-monitor", "none",
+        ])
+        .args(["-no-reboot", "-serial", "stdio"])
+}
+
+/// Run an unattended d-i installation from a copy of `media`'s image onto a
+/// new 12 GiB regular-file disk in `test_dir` (which must not exist).
+pub fn install(media: &Path, test_dir: &Path) -> Result<()> {
+    let image = media.join(IMAGE_NAME);
+    let reports = media.join("reports");
+    ensure(image.is_file(), || format!("{} missing", image.display()))?;
+    ensure(!test_dir.exists(), || {
+        "preserve the previous test; choose a new test directory".into()
+    })?;
+    if let Some(parent) = test_dir.parent() {
+        fs::create_dir_all(parent).at(parent)?;
+    }
+    fs::DirBuilder::new()
+        .mode(0o700)
+        .create(test_dir)
+        .at(test_dir)?;
+    let medium = test_dir.join("medium.img");
+    Cmd::new("cp")
+        .args(["--reflink=auto", "--sparse=always"])
+        .arg(&image)
+        .arg(&medium)
+        .run()?;
+    let target = test_dir.join("target.img");
+    File::create(&target)
+        .at(&target)?
+        .set_len(TARGET_BYTES)
+        .at(&target)?;
+    let before = sha256_file(&medium)?;
+
+    // Depthcharge passes kern_guid in upper case; keep exercising that path.
+    let parts = gpt::read(&medium)?;
+    let guid = parts
+        .first()
+        .ok_or_else(|| Error::invalid("medium has no kernel partition"))?
+        .partuuid()
+        .to_uppercase();
+    let signed = kernel::signed_cmdline(&fsutil::read_text(
+        &reports.join("kernel-verification.txt"),
+    )?)?;
+    let append = installer_append(&signed, &guid)?;
+
+    let preseed = preseed(test_dir)?;
+    let stop = Arc::new(AtomicBool::new(false));
+    let http = serve_preseed(preseed, stop.clone())?;
+    let syslog = capture_syslog(&test_dir.join("syslog.log"), stop.clone())?;
+    let result = qemu(INSTALL_TIMEOUT)
+        .args(["-kernel"])
+        .arg(reports.join("linux"))
+        .arg("-initrd")
+        .arg(reports.join("installer-initrd.xz"))
+        .arg("-append")
+        .arg(&append)
+        .arg("-drive")
+        .arg(format!("if=virtio,format=raw,file={}", medium.display()))
+        .arg("-drive")
+        .arg(format!("if=virtio,format=raw,file={}", target.display()))
+        .args([
+            "-netdev",
+            "user,id=net",
+            "-device",
+            "virtio-net-pci,netdev=net,romfile=",
+        ])
+        .stdout_to(&test_dir.join("console.log"));
+    stop.store(true, Ordering::Relaxed);
+    join(http)?;
+    join(syslog)?;
+    write(
+        &test_dir.join("result.txt"),
+        format!("qemu={}\nappend={append}\n", status_text(&result)),
+    )?;
+    ensure(sha256_file(&medium)? == before, || {
+        "installation medium copy changed during installation".into()
+    })?;
+    result.map_err(|e| {
+        Error::invalid(format!(
+            "installation did not complete ({e}); inspect {}/console.log and syslog.log",
+            test_dir.display()
+        ))
+    })?;
+    let console = fs::read(test_dir.join("console.log")).at(test_dir)?;
+    ensure(contains(&console, b"Power down"), || {
+        format!("no power-off in {}/console.log", test_dir.display())
+    })
+}
+
+/// The signed installer command line with the real GUID substituted, plus
+/// test-only parameters before `---`. The last console is the serial port so
+/// QEMU's log shows d-i; the target inherits console=tty0 from the signed part.
+pub fn installer_append(signed: &str, guid: &str) -> Result<String> {
+    ensure(signed.contains("kern_guid=%U"), || {
+        "signed command line lacks kern_guid=%U".into()
+    })?;
+    let signed = signed.replace("kern_guid=%U", &format!("kern_guid={guid}"));
+    let test = format!(
+        "console=ttyAMA0 auto=true priority=critical url=http://10.0.2.2:{HTTP_PORT}/preseed.cfg \
+         log_host=10.0.2.2 log_port={SYSLOG_PORT} cros_secure"
+    );
+    Ok(match signed.split_once(" --- ") {
+        Some((before, after)) => format!("{before} {test} --- {after}"),
+        None => format!("{signed} {test}"),
+    })
+}
+
+/// Test-only preseed with random credentials kept in the private test directory.
+fn preseed(test_dir: &Path) -> Result<Vec<u8>> {
+    let mut random = [0u8; 32];
+    File::open("/dev/urandom")
+        .and_then(|mut f| f.read_exact(&mut random))
+        .at(Path::new("/dev/urandom"))?;
+    let hash = Cmd::new("openssl")
+        .args(["passwd", "-6", "-stdin"])
+        .stdin(format!("{}\n", hex(&random)).into_bytes())
+        .text()?
+        .trim()
+        .to_owned();
+    ensure(hash.starts_with("$6$"), || {
+        "openssl did not produce a SHA-512 crypt hash".into()
+    })?;
+    let expected = test_dir.join("expected-password-hash");
+    write(&expected, format!("{hash}\n"))?;
+    fs::set_permissions(&expected, fs::Permissions::from_mode(0o600)).at(&expected)?;
+    Ok(format!(
+        "d-i debian-installer/locale string en_GB.UTF-8
+d-i keyboard-configuration/xkb-keymap select gb
+d-i netcfg/choose_interface select auto
+d-i netcfg/get_hostname string tillyos-vm-test
+d-i netcfg/get_domain string test.invalid
+d-i mirror/country string manual
+d-i mirror/http/hostname string deb.debian.org
+d-i mirror/http/directory string /debian
+d-i mirror/http/proxy string
+d-i passwd/root-login boolean false
+d-i passwd/user-fullname string Disposable VM Test
+d-i passwd/username string vmtest
+d-i passwd/user-password-crypted password {hash}
+d-i clock-setup/utc boolean true
+d-i time/zone string Europe/London
+d-i clock-setup/ntp boolean false
+d-i partman-auto/disk string /dev/vdb
+d-i partman-auto/method string regular
+d-i partman-auto/choose_recipe select tillyos
+d-i partman-partitioning/confirm_write_new_label boolean true
+d-i partman/choose_partition select finish
+d-i partman/confirm boolean true
+d-i partman/confirm_nooverwrite boolean true
+d-i partman-basicfilesystems/no_swap boolean false
+d-i depthcharge-tools-installer/board string magneton
+tasksel tasksel/first multiselect standard
+d-i pkgsel/upgrade select none
+popularity-contest popularity-contest/participate boolean false
+d-i finish-install/reboot_in_progress note
+d-i debian-installer/exit/poweroff boolean true
+"
+    )
+    .into_bytes())
+}
+
+/// Serve `body` to every HTTP request on 127.0.0.1 (QEMU user networking maps
+/// the guest's 10.0.2.2 there) until `stop` is set. The accept loop polls so
+/// it can notice `stop`; the poll interval is not a retry of a failure.
+fn serve_preseed(body: Vec<u8>, stop: Arc<AtomicBool>) -> Result<JoinHandle<Result<()>>> {
+    let listener = TcpListener::bind(("127.0.0.1", HTTP_PORT)).at(Path::new("tcp:18080"))?;
+    listener.set_nonblocking(true).at(Path::new("tcp:18080"))?;
+    Ok(thread::spawn(move || {
+        while !stop.load(Ordering::Relaxed) {
+            match listener.accept() {
+                Ok((mut stream, _)) => {
+                    stream.set_nonblocking(false).at(Path::new("tcp:18080"))?;
+                    let mut request = [0u8; 4096];
+                    let _ = stream.read(&mut request);
+                    let header = format!(
+                        "HTTP/1.0 200 OK\r\nContent-Type: text/plain\r\nContent-Length: {}\r\n\r\n",
+                        body.len()
+                    );
+                    stream
+                        .write_all(header.as_bytes())
+                        .and_then(|()| stream.write_all(&body))
+                        .at(Path::new("tcp:18080"))?;
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                    thread::sleep(Duration::from_millis(200));
+                }
+                Err(e) => return Err(e).at(Path::new("tcp:18080")),
+            }
+        }
+        Ok(())
+    }))
+}
+
+/// Append d-i's remote syslog datagrams to `log` until `stop` is set.
+fn capture_syslog(log: &Path, stop: Arc<AtomicBool>) -> Result<JoinHandle<Result<()>>> {
+    let socket = UdpSocket::bind(("127.0.0.1", SYSLOG_PORT)).at(Path::new("udp:5514"))?;
+    socket
+        .set_read_timeout(Some(Duration::from_millis(500)))
+        .at(Path::new("udp:5514"))?;
+    let path = log.to_path_buf();
+    let mut file = File::create(&path).at(&path)?;
+    Ok(thread::spawn(move || {
+        let mut buffer = vec![0u8; 65536];
+        while !stop.load(Ordering::Relaxed) {
+            match socket.recv(&mut buffer) {
+                Ok(n) => {
+                    let line = buffer[..n].strip_suffix(b"\n").unwrap_or(&buffer[..n]);
+                    file.write_all(line)
+                        .and_then(|()| file.write_all(b"\n"))
+                        .at(&path)?;
+                }
+                Err(e)
+                    if matches!(
+                        e.kind(),
+                        std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+                    ) => {}
+                Err(e) => return Err(e).at(&path),
+            }
+        }
+        Ok(())
+    }))
+}
+
+fn join(handle: JoinHandle<Result<()>>) -> Result<()> {
+    handle
+        .join()
+        .map_err(|_| Error::invalid("test helper thread panicked"))?
+}
+
+fn status_text(result: &Result<()>) -> String {
+    match result {
+        Ok(()) => "exit 0".into(),
+        Err(e) => e.to_string(),
+    }
+}
+
+fn contains(haystack: &[u8], needle: &[u8]) -> bool {
+    haystack.windows(needle.len()).any(|w| w == needle)
+}
+
+#[derive(Debug, PartialEq, Eq)]
+struct Slot {
+    successful: bool,
+    priority: u64,
+    tries: u64,
+    sha256: String,
+}
+
+fn slots(image: &Path) -> Result<Vec<Slot>> {
+    let parts = gpt::read(image)?;
+    let work = fsutil::TempDir::new("tillyos-slot-")?;
+    let mut slots = Vec::new();
+    for (index, part) in parts.iter().take(2).enumerate() {
+        let copy = work.path().join(format!("slot-{index}"));
+        fsutil::copy_sectors(image, part.first, part.sectors(), &copy)?;
+        slots.push(Slot {
+            successful: part.successful(),
+            priority: part.priority(),
+            tries: part.tries(),
+            sha256: sha256_file(&copy)?,
+        });
+    }
+    ensure(slots.len() == 2, || {
+        "target has fewer than two kernel slots".into()
+    })?;
+    Ok(slots)
+}
+
+/// Boot a copy of the installed target with slot 1 as the booted partition,
+/// do what `depthcharge-tools.service` does after a completed boot (`bless`),
+/// then run Debian's `update-initramfs`, and check offline that slot 2 holds a
+/// one-shot try preferred over the still-successful slot 1. Firmware fallback
+/// after a failed boot is not emulated.
+pub fn kernel_update(test_dir: &Path) -> Result<()> {
+    let dir = test_dir.join("update");
+    ensure(!dir.exists(), || {
+        format!("{} exists; run once per install", dir.display())
+    })?;
+    fs::DirBuilder::new().mode(0o700).create(&dir).at(&dir)?;
+    let image = dir.join("target.img");
+    Cmd::new("cp")
+        .args(["--reflink=auto", "--sparse=always"])
+        .arg(test_dir.join("target.img"))
+        .arg(&image)
+        .run()?;
+    let parts = gpt::read(&image)?;
+    ensure(parts.len() == 3, || {
+        "expected two kernel slots and a root".into()
+    })?;
+    let root = format!("{}?offset={}", image.display(), parts[2].first * 512);
+    let debugfs = |request: String| Cmd::new("debugfs").arg("-R").arg(request).arg(&root).text();
+    let releases: Vec<String> = debugfs("ls /boot".into())?
+        .split_whitespace()
+        .filter_map(|w| w.strip_prefix("vmlinuz-").map(str::to_owned))
+        .collect();
+    ensure(releases.len() == 1, || {
+        format!("expected one installed kernel, found {releases:?}")
+    })?;
+    let release = &releases[0];
+    let vmlinuz = dir.join("vmlinuz");
+    let initrd = dir.join("initrd.img");
+    debugfs(format!(
+        "dump /boot/vmlinuz-{release} {}",
+        vmlinuz.display()
+    ))?;
+    debugfs(format!(
+        "dump /boot/initrd.img-{release} {}",
+        initrd.display()
+    ))?;
+    ensure(file_nonempty(&vmlinuz) && file_nonempty(&initrd), || {
+        "cannot read the target kernel/initrd".into()
+    })?;
+    let root_uuid = debugfs("stats".into())?
+        .lines()
+        .find_map(|l| {
+            l.strip_prefix("Filesystem UUID:")
+                .map(|u| u.trim().to_owned())
+        })
+        .ok_or_else(|| Error::invalid("cannot read the target root UUID"))?;
+    let current = parts[0].partuuid();
+    let before = slots(&image)?;
+
+    let script = format!(
+        "/bin/sh -c 'set -x; systemctl is-enabled depthcharge-tools.service && echo TILLYOS_BLESS_ENABLED; \
+         depthchargectl bless; echo TILLYOS_BLESS_STATUS=$?; depthchargectl list; \
+         update-initramfs -u -k {release}; echo TILLYOS_UPDATE_STATUS=$?; depthchargectl list'"
+    );
+    let append = format!(
+        "console=ttyAMA0 root=UUID={root_uuid} ro cros_secure kern_guid={current} \
+         module_blacklist=snd,snd_sof_mt8186 systemd.run=\"{script}\" \
+         systemd.run_success_action=poweroff systemd.run_failure_action=poweroff"
+    );
+    let console = dir.join("console.log");
+    let result = qemu(UPDATE_TIMEOUT)
+        .arg("-kernel")
+        .arg(&vmlinuz)
+        .arg("-initrd")
+        .arg(&initrd)
+        .arg("-append")
+        .arg(&append)
+        .arg("-drive")
+        .arg(format!("if=virtio,format=raw,file={}", image.display()))
+        .args(["-nic", "none"])
+        .stdout_to(&console);
+    let after = slots(&image)?;
+    write(
+        &dir.join("result.txt"),
+        format!(
+            "release={release} root={root_uuid} current={current}\nqemu={}\nbefore={before:?}\nafter={after:?}\n",
+            status_text(&result)
+        ),
+    )?;
+    let log = fs::read(&console).at(&console)?;
+    let fail = |what: &str| Error::invalid(format!("{what}; inspect {}", console.display()));
+    result.map_err(|e| fail(&format!("emulated boot failed: {e}")))?;
+    check_update(&log, &before, &after).map_err(|e| fail(&e.to_string()))
+}
+
+fn check_update(log: &[u8], before: &[Slot], after: &[Slot]) -> Result<()> {
+    ensure(contains(log, b"TILLYOS_BLESS_ENABLED"), || {
+        "depthcharge-tools.service (boot success marking) is not enabled".into()
+    })?;
+    ensure(contains(log, b"TILLYOS_BLESS_STATUS=0"), || {
+        "depthchargectl bless failed".into()
+    })?;
+    ensure(contains(log, b"TILLYOS_UPDATE_STATUS=0"), || {
+        "update-initramfs or the depthcharge-tools hook failed".into()
+    })?;
+    ensure(after[0].sha256 == before[0].sha256, || {
+        "booted slot 1 was overwritten".into()
+    })?;
+    ensure(after[1].sha256 != before[1].sha256, || {
+        "update did not write slot 2".into()
+    })?;
+    ensure(!after[1].successful && after[1].tries == 1, || {
+        "updated slot is not a one-shot unverified try".into()
+    })?;
+    ensure(after[1].priority > after[0].priority, || {
+        "updated slot is not preferred over the fallback".into()
+    })?;
+    ensure(after[0].successful, || {
+        "fallback slot 1 is not marked successful".into()
+    })
+}
+
+fn file_nonempty(path: &Path) -> bool {
+    fs::metadata(path).map(|m| m.len() > 0).unwrap_or(false)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn append_keeps_signed_parameters_and_puts_test_ones_before_separator() -> Result<()> {
+        let signed = "console=tty0 kern_guid=%U --- quiet module_blacklist=snd";
+        let append = installer_append(signed, "ABCD")?;
+        assert_eq!(
+            append,
+            format!(
+                "console=tty0 kern_guid=ABCD console=ttyAMA0 auto=true priority=critical \
+                 url=http://10.0.2.2:{HTTP_PORT}/preseed.cfg log_host=10.0.2.2 \
+                 log_port={SYSLOG_PORT} cros_secure --- quiet module_blacklist=snd"
+            )
+        );
+        assert!(installer_append("console=tty0 --- quiet", "ABCD").is_err());
+        Ok(())
+    }
+
+    fn slot(successful: bool, priority: u64, tries: u64, sha: &str) -> Slot {
+        Slot {
+            successful,
+            priority,
+            tries,
+            sha256: sha.into(),
+        }
+    }
+
+    #[test]
+    fn update_requires_bless_one_shot_try_and_successful_fallback() {
+        let log = b"TILLYOS_BLESS_ENABLED\nTILLYOS_BLESS_STATUS=0\nTILLYOS_UPDATE_STATUS=0\n";
+        let before = [slot(false, 1, 1, "a"), slot(false, 0, 0, "b")];
+        let good = [slot(true, 1, 1, "a"), slot(false, 2, 1, "c")];
+        assert!(check_update(log, &before, &good).is_ok());
+        // The b5cb20a emulation result: bless never ran, slot 1 not successful.
+        let unblessed = [slot(false, 1, 1, "a"), slot(false, 2, 1, "c")];
+        assert!(check_update(log, &before, &unblessed).is_err());
+        assert!(check_update(b"TILLYOS_UPDATE_STATUS=0", &before, &good).is_err());
+        let overwritten = [slot(true, 1, 1, "x"), slot(false, 2, 1, "c")];
+        assert!(check_update(log, &before, &overwritten).is_err());
+        let not_preferred = [slot(true, 3, 1, "a"), slot(false, 2, 1, "c")];
+        assert!(check_update(log, &before, &not_preferred).is_err());
+    }
+}

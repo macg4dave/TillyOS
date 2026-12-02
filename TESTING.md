@@ -15,17 +15,20 @@ HANDOFF.md; implementation alone is not a passing result.
   other SKUs and malformed strings rejected.
 - `tests/artifact-reports-test.py` (7) and `tests/images-test.py` (3): range
   download transport, checksum corruption, path escape and empty directories.
-- `cargo test --workspace` (31): GPT primary/backup header and table corruption
+- `cargo test --workspace` (37): GPT primary/backup header and table corruption
   and overlap; FDT round trip, property replacement and malformed blobs; newc
   overlay order, modes and truncation; FIT hash recomputation and unsupported
   algorithms; reproducible overlay mtimes and modes; pinned d-i acquisition and
   firmware cache/pin/network/non-HTTPS failures (mocked, nothing published);
   signed command line (including the missing `console=tty0` regression);
+  emulation command line and kernel-update acceptance rules;
   Magneton compatibles; target account/package parsing; and the d-i hooks run
   under sh/bash with mocked commands: boot-medium guard (four cases, uppercase
   `kern_guid`), protected-medium exclusion through Debian's partman API, target
-  firmware/audio hook and the depthcharge-tools Steelix override. Nothing touches
-  devices.
+  firmware/audio hook, the depthcharge-tools Steelix override, and the diagnostic
+  log writer (writes only to the booted medium's `TILLYOSLOG`, records blocked
+  process stacks, stops cleanly when the guard protects the medium, never
+  starts without `tillyos.log` or after protection). Nothing touches devices.
 
 Focused lint: `shellcheck -x tools/*.sh tests/*.sh` plus the overlay hooks (see
 `.github/workflows/magneton-checks.yml`). Windows: `powershell -File
@@ -55,18 +58,23 @@ must pass the same Tier 2 checks as the code it replaces.
   overlay content/modes.
 - `tests/installer-smoke.sh <dir>`: diskless, networkless generic ARM64 QEMU boot
   reaches the d-i main menu. Proves userspace startup only.
-- `tests/installer-install.sh <dir> <new test dir>`: unattended d-i installation
+- `tillyos test install <dir> <new test dir>`: unattended d-i installation
   (test-only preseed with random credentials) from a copy of the medium onto a
-  new 12 GiB regular-file disk; the medium copy must be byte-identical afterwards.
+  new 12 GiB regular-file disk; d-i syslog is captured; the medium copy must be
+  byte-identical afterwards. The QEMU command line is the image's signed one
+  (real `kern_guid` substituted) plus test parameters, so the target inherits
+  exactly what it would on hardware.
 - `tillyos installer inspect-target <test dir> <reports>`: inspects the target
   without mounting: only the requested account, locked root, matching password
   hash, Debian kernel with modular sound, audio restriction, Steelix override,
   pinned firmware, depthcharge-tools update hooks, fstab root UUID and a signed
   kernel slot whose command line names the new root and includes `console=tty0`.
-- `tests/installer-update.sh <test dir>`: boots the installed system (QEMU virt)
-  with slot 1 as the booted `kern_guid`, runs Debian's `update-initramfs`, and
-  checks offline that depthcharge-tools wrote slot 2 as a one-shot try with higher
-  priority while slot 1 remains the successful fallback.
+- `tillyos test kernel-update <test dir>`: boots a copy of the installed system
+  (QEMU virt) with slot 1 as the booted `kern_guid`, checks
+  `depthcharge-tools.service` is enabled and runs `depthchargectl bless` as that
+  service does after a completed boot, runs Debian's `update-initramfs`, then
+  checks offline that slot 2 is a one-shot try with higher priority while slot 1
+  is unchanged and marked successful.
 
 None of these emulate Depthcharge or Magneton devices. Firmware fallback after a
 failed boot, display, keyboard, Wi-Fi and storage on the real machine are Tier 3.

@@ -13,6 +13,9 @@ for other Corsola devices.
   restriction, two installation-medium protection hooks, the hook that copies
   the audio restriction and firmware package into the target, and the hook that
   installs the upstream depthcharge-tools Steelix `dt-compatible` fix.
+  `usr/lib/tillyos/medium.sh` identifies the booted medium for the hooks; on
+  diagnostic media `S12tillyos-log` starts `diagnostic-log.sh`, which writes
+  logs to the medium's `TILLYOSLOG` partition until partitioning starts.
 - `magneton-compatibles.txt`: root DT compatibles that identify Magneton, shared
   by the Rust tool and the shell diagnostics.
 

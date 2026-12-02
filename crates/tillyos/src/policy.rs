@@ -18,6 +18,46 @@ pub const SOURCE_DATE_EPOCH: u64 = 1_754_179_200;
 pub const SIGNED_CMDLINE: &str = "console=tty0 kern_guid=%U --- quiet \
 module_blacklist=snd,snd_sof_mt8186 modprobe.blacklist=snd,snd_sof_mt8186";
 
+/// Diagnostic variant: every kernel message is printed over the installer
+/// screen, and `tillyos.log` starts the overlay's log writer, which copies
+/// installer and kernel state to the medium's FAT partition (`LOG_LABEL`).
+pub const DIAGNOSTIC_CMDLINE: &str = "console=tty0 kern_guid=%U tillyos.log --- loglevel=7 \
+ignore_loglevel module_blacklist=snd,snd_sof_mt8186 modprobe.blacklist=snd,snd_sof_mt8186";
+
+/// FAT volume label of the diagnostic log partition (read by Windows and by
+/// the overlay's diagnostic-log.sh).
+pub const LOG_LABEL: &str = "TILLYOSLOG";
+
+/// Which signed command line the media carries.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Variant {
+    Standard,
+    Diagnostic,
+}
+
+impl Variant {
+    pub fn cmdline(self) -> &'static str {
+        match self {
+            Variant::Standard => SIGNED_CMDLINE,
+            Variant::Diagnostic => DIAGNOSTIC_CMDLINE,
+        }
+    }
+
+    /// The variant whose signed command line is exactly `cmdline`.
+    pub fn from_cmdline(cmdline: &str) -> Option<Variant> {
+        [Variant::Standard, Variant::Diagnostic]
+            .into_iter()
+            .find(|v| v.cmdline() == cmdline.trim())
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Variant::Standard => "standard",
+            Variant::Diagnostic => "DIAGNOSTIC (verbose kernel log, TILLYOSLOG log partition)",
+        }
+    }
+}
+
 /// Parameters the validator requires in the signed installer command line.
 pub const REQUIRED_INSTALLER_PARAMS: [&str; 4] = [
     "console=tty0",
@@ -48,8 +88,28 @@ mod tests {
 
     #[test]
     fn signed_cmdline_has_every_required_parameter() {
-        assert!(missing_params(SIGNED_CMDLINE, &REQUIRED_INSTALLER_PARAMS).is_empty());
-        assert!(missing_params(SIGNED_CMDLINE, &REQUIRED_TARGET_PARAMS).is_empty());
+        for variant in [Variant::Standard, Variant::Diagnostic] {
+            let cmdline = variant.cmdline();
+            assert!(missing_params(cmdline, &REQUIRED_INSTALLER_PARAMS).is_empty());
+            assert!(missing_params(cmdline, &REQUIRED_TARGET_PARAMS).is_empty());
+        }
+        let diagnostic: Vec<_> = DIAGNOSTIC_CMDLINE.split_whitespace().collect();
+        assert!(!diagnostic.contains(&"quiet") && diagnostic.contains(&"loglevel=7"));
+        assert!(diagnostic.contains(&"tillyos.log"));
+        assert!(
+            !SIGNED_CMDLINE
+                .split_whitespace()
+                .any(|w| w == "tillyos.log")
+        );
+        assert_eq!(
+            Variant::from_cmdline(SIGNED_CMDLINE),
+            Some(Variant::Standard)
+        );
+        assert_eq!(
+            Variant::from_cmdline(DIAGNOSTIC_CMDLINE),
+            Some(Variant::Diagnostic)
+        );
+        assert_eq!(Variant::from_cmdline("kern_guid=%U --- quiet"), None);
     }
 
     #[test]

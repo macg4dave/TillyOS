@@ -34,10 +34,10 @@ overlay described in [DEBIAN-INSTALLER.md](docs/DEBIAN-INSTALLER.md).
 | --- | --- | --- |
 | Debian kernel, udebs and modules share one ABI; Magneton DT drivers present | Validator ABI check; DT-compatible-to-module audit | Done (structural) |
 | Signed FIT, three Magneton DTBs, GPT kernel attributes, command line, medium protection | `tillyos installer validate`, `cargo test` | Done (structural) |
-| Unattended install onto a throwaway virtual disk; medium unchanged | `tests/installer-install.sh`, `tillyos installer inspect-target` | Passed in emulation (HANDOFF.md) |
-| Debian kernel update writes the other slot as a one-shot try | `tests/installer-update.sh` (emulated, no Depthcharge) | See HANDOFF.md |
+| Unattended install onto a throwaway virtual disk; medium unchanged | `tillyos test install`, `tillyos installer inspect-target` | Passed in emulation (HANDOFF.md) |
+| Debian kernel update writes the other slot as a one-shot try | `tillyos test kernel-update` (emulated, no Depthcharge) | Passed in emulation (HANDOFF.md) |
 | Native ARM64 Actions build running the same checks | `magneton-installer.yml` run | See HANDOFF.md |
-| External boot reaches d-i; display, keyboard, Wi-Fi, storage | Owner, physical test plan A | First attempt: kernel boots, no installer UI (serial console); fixed, retest |
+| External boot reaches d-i; display, keyboard, Wi-Fi, storage | Owner, physical test plan A | d-i shows on screen, keyboard works; stalls after country selection. Diagnosing with the `TILLYOSLOG` diagnostic image |
 | Interactive install to a spare external disk, login, cold boot | Owner, physical test plan B | Not run |
 | Kernel update, firmware fallback; then internal eMMC | Owner, physical test plan C–D | Not run |
 

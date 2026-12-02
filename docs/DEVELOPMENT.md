@@ -42,14 +42,14 @@ regular-file disks inside the `vm` container's Docker volume:
 
 ```
 docker compose run --rm -T vm bash tests/installer-smoke.sh build/images/tillyos-installer
-docker compose run --rm -T vm bash tests/installer-install.sh build/images/tillyos-installer /vm/install-1
+docker compose run --rm -T vm build/target/release/tillyos test install build/images/tillyos-installer /vm/install-1
 docker compose run --rm -T vm build/target/release/tillyos installer inspect-target /vm/install-1 /vm/install-1/reports
-docker compose run --rm -T vm bash tests/installer-update.sh /vm/install-1
+docker compose run --rm -T vm build/target/release/tillyos test kernel-update /vm/install-1
 ```
 
 The `tillyos` binary used here is the one `make installer-build` compiled in
 the dev container (the `vm` container mounts the checkout read-only).
-`installer-install.sh` needs network access to deb.debian.org and takes roughly
+`tillyos test install` needs network access to deb.debian.org and takes roughly
 30–90 minutes under TCG emulation. It uses a random password whose hash stays in
 the private test directory. See TESTING.md for what each test does and does not prove.
 

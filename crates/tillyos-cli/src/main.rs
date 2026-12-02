@@ -1,22 +1,29 @@
 //! `tillyos` command-line entry point.
 
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use tillyos::fetch::Curl;
+use tillyos::policy::Variant;
 use tillyos::repo::Repo;
-use tillyos::{Error, Result, acquire, media, target, validate};
+use tillyos::{Error, Result, acquire, emulate, media, target, validate};
 
 const USAGE: &str = "\
 Usage:
   tillyos installer acquire
       Download (or re-verify) the pinned official Debian Installer image.
-  tillyos installer build <new-output-dir>
+  tillyos installer build [--diagnostic] <new-output-dir>
       Build and validate TillyOS installer media from regular files only.
+      --diagnostic: verbose kernel log on screen and a TILLYOSLOG FAT log partition.
   tillyos installer validate <image> <report-dir>
       Structurally validate installer media.
   tillyos installer inspect-target <install-test-dir> <report-dir>
-      Inspect the disk produced by tests/installer-install.sh.";
+      Inspect the disk produced by `tillyos test install`.
+  tillyos test install <media-dir> <new-test-dir>
+      Unattended d-i install in QEMU onto a new regular-file disk (needs network).
+  tillyos test kernel-update <install-test-dir>
+      Boot the installed copy in QEMU, bless slot 1, update, check slot 2.";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -30,6 +37,19 @@ fn main() -> ExitCode {
 }
 
 fn run(args: &[String]) -> Result<()> {
+    let message = dispatch(args)?;
+    // A reader closing the pipe early (e.g. `| head`) is not an error.
+    match writeln!(std::io::stdout(), "{message}") {
+        Err(e) if e.kind() != std::io::ErrorKind::BrokenPipe => Err(Error::Io {
+            path: PathBuf::from("<stdout>"),
+            source: e,
+        }),
+        _ => Ok(()),
+    }
+}
+
+/// Run one command and return its report for stdout.
+fn dispatch(args: &[String]) -> Result<String> {
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
     let repo = || {
         let cwd = std::env::current_dir().map_err(|source| Error::Io {
@@ -38,39 +58,55 @@ fn run(args: &[String]) -> Result<()> {
         })?;
         Repo::discover(&cwd)
     };
-    match words.as_slice() {
-        ["installer", "acquire"] => {
-            println!("{}", acquire::installer(&repo()?, &Curl)?.display());
-            println!("Unmodified Debian input only; see docs/DEBIAN-INSTALLER.md.");
-        }
-        ["installer", "build", output] => {
+    let unrecognised = || Error::invalid(format!("unrecognised arguments\n{USAGE}"));
+    Ok(match words.as_slice() {
+        ["installer", "acquire"] => format!(
+            "{}\nUnmodified Debian input only; see docs/DEBIAN-INSTALLER.md.",
+            acquire::installer(&repo()?, &Curl)?.display()
+        ),
+        ["installer", "build", rest @ ..] => {
+            let (variant, output) = match rest {
+                ["--diagnostic", output] => (Variant::Diagnostic, output),
+                [output] => (Variant::Standard, output),
+                _ => return Err(unrecognised()),
+            };
             let output = absolute(output)?;
-            let summary = media::build(&repo()?, &output, &Curl)?;
-            println!(
-                "PASS structural validation: GPT, signature, signed command line, Magneton DTBs, \
-                 {} FIT hashes, policy, {} matched modules and firmware",
-                summary.fit_hashes, summary.modules
-            );
-            println!("{}", output.display());
+            let summary = media::build(&repo()?, &output, variant, &Curl)?;
+            format!(
+                "PASS structural validation ({}): GPT, signature, signed command line, \
+                 Magneton DTBs, {} FIT hashes, policy, {} matched modules and firmware\n{}",
+                variant.label(),
+                summary.fit_hashes,
+                summary.modules,
+                output.display()
+            )
         }
         ["installer", "validate", image, reports] => {
             let summary = validate::validate(&repo()?, &absolute(image)?, &absolute(reports)?)?;
-            println!(
+            format!(
                 "PASS structural validation: {} FIT hashes, {} matched modules",
                 summary.fit_hashes, summary.modules
-            );
+            )
         }
         ["installer", "inspect-target", test_dir, reports] => {
             target::inspect(&repo()?, &absolute(test_dir)?, &absolute(reports)?)?;
-            println!(
-                "PASS: account/credentials, root/fstab, firmware, audio, console, \
-                 update hooks and signed boot metadata"
-            );
+            "PASS: account/credentials, root/fstab, firmware, audio, console, \
+             update hooks and signed boot metadata"
+                .into()
         }
-        ["help" | "--help" | "-h"] => println!("{USAGE}"),
-        _ => return Err(Error::invalid(format!("unrecognised arguments\n{USAGE}"))),
-    }
-    Ok(())
+        ["test", "install", media_dir, test_dir] => {
+            emulate::install(&absolute(media_dir)?, &absolute(test_dir)?)?;
+            "PASS: emulated d-i installation powered off; medium unchanged".into()
+        }
+        ["test", "kernel-update", test_dir] => {
+            emulate::kernel_update(&absolute(test_dir)?)?;
+            "PASS (emulated): slot 1 blessed; Debian hook wrote slot 2 as a one-shot try.\n\
+             NOT TESTED: Depthcharge fallback after a failed boot."
+                .into()
+        }
+        ["help" | "--help" | "-h"] => USAGE.into(),
+        _ => return Err(unrecognised()),
+    })
 }
 
 fn absolute(path: &str) -> Result<PathBuf> {

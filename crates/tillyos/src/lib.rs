@@ -4,6 +4,7 @@
 
 pub mod acquire;
 pub mod board;
+pub mod emulate;
 pub mod error;
 pub mod fdt;
 pub mod fetch;

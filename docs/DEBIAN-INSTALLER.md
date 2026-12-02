@@ -88,6 +88,37 @@ Native ARM64 CI builds and tests the same way; see [DEVELOPMENT.md](DEVELOPMENT.
 - The validator rejects media whose signed command line lacks any required
   parameter.
 
+### Diagnostic image
+
+`tillyos installer build --diagnostic <dir>` builds the same media with two
+additions, for diagnosing problems on the device:
+
+- The signed command line has `loglevel=7 ignore_loglevel` instead of `quiet`
+  (every kernel message prints over the installer screen) and `tillyos.log`.
+- A third partition: 128 MiB FAT32, Microsoft basic data type, label
+  `TILLYOSLOG`, which Windows mounts like a USB stick partition.
+
+`tillyos.log` makes [S12tillyos-log](../systems/chromebook_corsola/installer/overlay/usr/lib/debian-installer-startup.d/S12tillyos-log)
+start [diagnostic-log.sh](../systems/chromebook_corsola/installer/overlay/usr/lib/tillyos/diagnostic-log.sh)
+in the background. It waits for `TILLYOSLOG` on the same disk as the booted
+medium (identified by `kern_guid`, with the helper shared with the medium guard;
+another disk's `TILLYOSLOG` is ignored), then every 3 seconds writes a new
+`boot-N` folder with `syslog.txt` (installer and kernel messages), `dmesg.txt`,
+`modules.txt`, `ps.txt`, `blocked.txt` (kernel stacks of processes stuck in
+uninterruptible sleep) and `uptime.txt`, syncing after each copy. When
+partitioning starts, the medium guard stops it (final copy, unmount) before
+making the medium read-only; it never writes after that. d-i itself saves the
+complete installer logs to `/var/log/installer` in the installed system.
+
+The validator identifies the variant from the exact signed command line and
+requires the log partition (FAT32, label `TILLYOSLOG`) only on diagnostic media.
+`reports/build-report.txt` says `DIAGNOSTIC`. An installation made from it
+inherits the verbose command line.
+
+Reading the logs: after a failed attempt, plug the drive into Windows and open
+the `TILLYOSLOG` drive. Windows may offer to format the other (Linux)
+partitions: choose **Cancel**. Copy the newest `boot-N` folder.
+
 ## Installation-medium protection
 
 [01tillyos-media.sh](../systems/chromebook_corsola/installer/overlay/usr/lib/partman/init.d/01tillyos-media.sh)
@@ -116,7 +147,7 @@ The installed system uses Debian's `depthcharge-tools` 0.6.2-2 (source reviewed)
   back to the previous slot, which is still marked successful.
 
 Initially only one slot is populated; the first kernel update fills the second.
-`tests/installer-update.sh` checks the write/priority half in emulation. The
+`tillyos test kernel-update` checks the bless/write/priority half in emulation. The
 firmware fallback itself can only be tested on the device.
 
 ## Write the image (Windows, Rufus)

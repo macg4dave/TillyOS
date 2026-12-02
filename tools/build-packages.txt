@@ -5,6 +5,7 @@ cgpt
 coreutils
 cpio
 curl
+dosfstools
 e2fsprogs
 file
 findutils

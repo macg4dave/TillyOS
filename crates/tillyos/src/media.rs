@@ -16,7 +16,7 @@ use crate::fetch::Fetch;
 use crate::fsutil::{self, TempDir, sha256_file, write};
 use crate::gpt;
 use crate::kernel;
-use crate::policy::{IMAGE_NAME, KERNEL_ABI, SIGNED_CMDLINE, SOURCE_DATE_EPOCH};
+use crate::policy::{IMAGE_NAME, KERNEL_ABI, LOG_LABEL, SOURCE_DATE_EPOCH, Variant};
 use crate::process::Cmd;
 use crate::repo::{FirmwareLock, InstallerLock, Repo, to_json};
 use crate::validate;
@@ -24,6 +24,7 @@ use crate::validate;
 const KERNEL_FIRST: u64 = 2048;
 const KERNEL_SECTORS: u64 = 524_288; // 256 MiB
 const IMAGE_BYTES: u64 = 1280 * 1024 * 1024;
+const LOG_SECTORS: u64 = 262_144; // 128 MiB
 const DEVKEYS: &str = "/usr/share/vboot/devkeys/";
 
 #[derive(Serialize)]
@@ -37,7 +38,12 @@ struct Source<'a> {
 
 /// Build into `destination`, which must not exist. Published only after
 /// validation passes; a failed build leaves no output directory.
-pub fn build(repo: &Repo, destination: &Path, fetch: &dyn Fetch) -> Result<validate::Summary> {
+pub fn build(
+    repo: &Repo,
+    destination: &Path,
+    variant: Variant,
+    fetch: &dyn Fetch,
+) -> Result<validate::Summary> {
     ensure(!destination.exists(), || {
         format!(
             "{} already exists; preserve it or choose a new directory",
@@ -96,9 +102,13 @@ pub fn build(repo: &Repo, destination: &Path, fetch: &dyn Fetch) -> Result<valid
         || "kernel changed while rebuilding the FIT".into(),
     )?;
 
-    let candidate = sign(&itb, w)?;
+    let candidate = sign(&itb, variant.cmdline(), w)?;
     let image = w.join(IMAGE_NAME);
     assemble(&upstream, &upstream_parts[1], &candidate, &image)?;
+    if variant == Variant::Diagnostic {
+        let data_end = KERNEL_FIRST + KERNEL_SECTORS + upstream_parts[1].sectors();
+        add_log_partition(&image, data_end, w)?;
+    }
 
     let reports = w.join("reports");
     kernel::inspect(&candidate, &reports)?;
@@ -134,10 +144,14 @@ pub fn build(repo: &Repo, destination: &Path, fetch: &dyn Fetch) -> Result<valid
         format!(
             "TillyOS Debian Installer candidate; source {commit}; dirty={dirty}\n\
              Debian d-i {}; kernel/module ABI {KERNEL_ABI}; {} {}\n\
-             Signed command line: {SIGNED_CMDLINE}\n\
+             Variant: {}; signed command line: {}\n\
              Signed FIT and Magneton DTBs checked. No physical hardware validation.\n\
              Installation and kernel-update acceptance: see docs/DEBIAN-INSTALLER.md and HANDOFF.md.\n",
-            debian.version, firmware_lock.package, firmware_lock.version
+            debian.version,
+            firmware_lock.package,
+            firmware_lock.version,
+            variant.label(),
+            variant.cmdline()
         ),
     )?;
     publish(repo, destination, &image, &compressed, &reports)
@@ -265,9 +279,9 @@ pub fn append_cpio(overlay: &Path, archive: &Path) -> Result<()> {
 }
 
 /// Sign the FIT with the public ChromeOS developer keys, as Debian does.
-fn sign(itb: &Path, work: &Path) -> Result<PathBuf> {
+fn sign(itb: &Path, cmdline: &str, work: &Path) -> Result<PathBuf> {
     let config = work.join("cmdline");
-    write(&config, format!("{SIGNED_CMDLINE}\n"))?;
+    write(&config, format!("{cmdline}\n"))?;
     // Same unused 512-byte stub as Debian's mkdepthcharge FIT packer.
     let bootloader = work.join("bootloader");
     write(&bootloader, [0u8; 512])?;
@@ -351,6 +365,37 @@ fn assemble(upstream: &Path, data: &gpt::Partition, candidate: &Path, image: &Pa
     let kernel_len = fs::metadata(candidate).at(candidate)?.len();
     fsutil::copy_range(candidate, 0, kernel_len, image, KERNEL_FIRST * 512)?;
     Ok(())
+}
+
+/// Diagnostic media: a FAT32 partition (Microsoft basic data, readable on
+/// Windows) after Debian's data partition, 1 MiB aligned, for the overlay's
+/// log writer. Formatted reproducibly by Debian's mkfs.fat.
+fn add_log_partition(image: &Path, data_end: u64, work: &Path) -> Result<()> {
+    let first = data_end.div_ceil(2048) * 2048;
+    let image_sectors = IMAGE_BYTES / 512;
+    ensure(first + LOG_SECTORS + 34 <= image_sectors, || {
+        "diagnostic log partition does not fit in the image".into()
+    })?;
+    Cmd::new("cgpt")
+        .args([
+            "add",
+            "-i",
+            "3",
+            "-b",
+            &first.to_string(),
+            "-s",
+            &LOG_SECTORS.to_string(),
+        ])
+        .args(["-t", "basicdata", "-l", "TillyOS diagnostic logs"])
+        .arg(image)
+        .run()?;
+    let fat = work.join("log.fat");
+    Cmd::new("mkfs.fat")
+        .args(["--invariant", "-F", "32", "-n", LOG_LABEL, "-C"])
+        .arg(&fat)
+        .arg((LOG_SECTORS / 2).to_string())
+        .run()?;
+    fsutil::copy_range(&fat, 0, LOG_SECTORS * 512, image, first * 512)
 }
 
 fn publish(

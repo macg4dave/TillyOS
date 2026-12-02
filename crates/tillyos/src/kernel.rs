@@ -90,7 +90,7 @@ fn magneton_dtbs(fit: &Fdt) -> Result<Vec<String>> {
 }
 
 /// The command line printed after `Config:` by `vbutil_kernel --verify --verbose`.
-fn signed_cmdline(verification: &str) -> Result<String> {
+pub fn signed_cmdline(verification: &str) -> Result<String> {
     let mut lines = verification.lines();
     lines
         .by_ref()

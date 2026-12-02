@@ -13,7 +13,7 @@ observations, not independently collected diagnostic results.
 | Board and memory | Not recorded | Not run | Device tree model, lscpu, free -h |
 | External boot | Booted from USB M.2 SSD | **Partial (2026-12-02):** kernel boots from USB; no installer UI (fixed, retest) | Ctrl+U reaches d-i language screen |
 | Internal eMMC boot | Installed and booted after retries and a reboot | Not run | Only after spare-disk install passes |
-| Display, keyboard in installer | n/a | **Fail (2026-12-02, image `52507d86…`):** framebuffer shows kernel text and a blinking cursor only; Alt+F4 no response. Cause: console on serial UART; fix `console=tty0` awaiting retest | Physical test plan A1–A3 |
+| Display, keyboard in installer | n/a | **Partial (2026-12-02, image `38b0889c…`):** d-i on internal display, keyboard selects language/country; then stalls on blue screen after country (under diagnosis). Earlier image `52507d86…`: cursor only (serial console, fixed) | Physical test plan A1–A3 |
 | Installation-medium protection | n/a | Emulated pass pending (see HANDOFF.md) | Physical test plan A5 |
 | Panfrost GPU | Not recorded | Not run | DRM nodes, kernel log, glxinfo -B; confirm non-software renderer |
 | Wayland / Vulkan | Not recorded | Not run | Session type; vulkaninfo --summary |
@@ -70,8 +70,27 @@ both treat the missing `extcon` property as fatal for that bridge only, so it is
 not the failure. The Magneton DTB sets `stdout-path = "serial0:115200n8"` and the
 signed command line had no `console=`, so Linux made the internal UART the system
 console and Debian Installer ran there. Fix: signed command line now starts with
-`console=tty0` (validator and target inspection require it). Not yet retested on
-the device.
+`console=tty0` (validator and target inspection require it).
+
+## TillyOS d-i image: second physical boot, 2026-12-02
+
+Owner report, image source `1d3aad7` (raw SHA256
+`38b0889cfd3c7b177afd3703c163100887fc21027b7c2debe938427cdd6b4b72`), same media
+route:
+
+- **Pass:** the `console=tty0` fix works. Debian Installer appears on the
+  internal display; the built-in keyboard selects language and country.
+- **Fail:** right after the country question a progress box with a red bar
+  appears briefly, then the screen stays on the blue d-i background. The owner
+  cannot switch to a console. It does not reboot.
+
+In the emulated install the steps after country are keyboard setup
+(`console-setup-udeb`) and network-hardware detection (`hw-detect`, which loads
+further drivers); both pass on QEMU's virtual hardware. The stall on Magneton is
+therefore most likely a Magneton driver or firmware load during those steps, but
+this is not established. Next step: the diagnostic image (`--diagnostic`, no
+`quiet`, `loglevel=7`) prints kernel messages over the installer screen; record
+the last messages shown at the stall.
 
 ## Previous image: user-reported installation, 2026-12-01
 

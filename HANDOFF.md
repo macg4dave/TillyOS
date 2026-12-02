@@ -80,6 +80,25 @@ Installer. `main` is the development branch.
   validator; kernel, udeb status and initrd entry metadata are identical to the
   Python build apart from the command line and overlay entry order.
 
+- Emulated install of 1d3aad7 media (console fix; Rust migration), same
+  environment, run with the Rust `tillyos test install`, `installer
+  inspect-target` and `test kernel-update`, 2026-12-02: all PASSED. Install
+  powered off, medium unchanged. Target inspection passed including
+  `console=tty0` in the installed signed kernel (316 packages, kernel
+  6.12.117+deb13-arm64, firmware-mediatek 20250410-2, only `vmtest`). Kernel
+  update: `depthcharge-tools.service` enabled; `bless` marked slot 1 successful
+  (contents unchanged); the update hook wrote slot 2 with priority 2, tries 1,
+  successful 0. Firmware fallback after a failed boot is not emulated.
+- Second physical boot (owner, 1d3aad7): d-i on screen, keyboard selects
+  language and country, then stalls on the blue screen (HARDWARE.md).
+- Diagnostic media with a `TILLYOSLOG` FAT32 log partition: QEMU boot of the
+  diagnostic image with the medium attached as USB storage (no network),
+  240 s: the medium appeared at ~10 s, the writer mounted `/dev/sda3` at ~3 s
+  after that and kept `boot-1/` current until power-off (293 dmesg lines,
+  syslog, modules, processes); read back with mtools in a separate container.
+  On virtio the writer cannot work before d-i downloads virtio-blk, so the
+  USB attachment is the relevant emulation.
+
 ## Next work
 
 1. Owner: physical test plan A–C in docs/DEBIAN-INSTALLER.md, using removable

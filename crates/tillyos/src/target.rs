@@ -172,7 +172,7 @@ pub fn inspect(repo: &Repo, test_dir: &Path, reports: &Path) -> Result<()> {
         signed_populated_slots: populated,
         personal_accounts: &personal,
         physical_boot: "NOT RUN",
-        kernel_upgrade_and_rollback: "see installer-update.sh result",
+        kernel_upgrade_and_rollback: "see `tillyos test kernel-update`",
     };
     write(&reports.join("result.json"), to_json(&result)?)?;
     Ok(())
