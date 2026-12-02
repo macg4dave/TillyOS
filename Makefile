@@ -1,12 +1,15 @@
-.PHONY: help check rust-check test docker-build hardware-report candidate-download images image-verify image-decompress installer-download installer-build
+.PHONY: help build check rust-check test docker-build docker-test hardware-report candidate-download images image-verify image-decompress installer-download installer-build
 .DEFAULT_GOAL := help
 PYTHON ?= python3
 TILLYOS = cargo run --quiet --release --bin tillyos --
 
 help:
-	@printf '%s\n' 'make check / test    Safe static and regression checks (includes cargo fmt/clippy/test)' 'make docker-build    Build unprivileged Debian development container' 'make hardware-report Read-only hardware summary (review before sharing)'
+	@printf '%s\n' 'make build           Build the release CLI for the current architecture' 'make check / test    Safe static and regression checks (includes cargo fmt/clippy/test)' 'make docker-build    Build the Debian development container' 'make docker-test     Run the safe checks in the development container' 'make hardware-report Read-only hardware summary (review before sharing)'
 	@printf '%s\n' 'make installer-download  Acquire pinned official Debian d-i input' 'make installer-build OUTPUT=build/images/tillyos-installer  Build and validate installer media'
 	@printf '%s\n' 'make candidate-download / images' 'make image-verify / image-decompress DIRECTORY=build/images/<candidate>' 'Windows: python tools/images.py --help'
+
+build:
+	cargo build --release --workspace --locked
 
 check:
 	bash tools/check.sh
@@ -22,6 +25,9 @@ test: check rust-check
 
 docker-build:
 	docker compose build dev
+
+docker-test:
+	docker compose run --rm -T dev make test
 
 hardware-report:
 	@$(TILLYOS) hardware report

@@ -30,6 +30,8 @@ jobs:
           shellcheck -s sh systems/chromebook_corsola/installer/overlay/usr/lib/debian-installer-startup.d/S12tillyos-log
       - name: Compose tools and VM use the same architecture
         run: |
+          DEV_PLATFORM= docker compose config --format json |
+            jq -e '.services.dev.platform == null and .services.vm.platform == null'
           for platform in linux/amd64 linux/arm64; do
             DEV_PLATFORM="$platform" docker compose config --format json |
               jq -e --arg platform "$platform" '.services.dev.platform == $platform and .services.vm.platform == $platform'
@@ -58,7 +60,7 @@ jobs:
             build/cargo/git
             build/target
           key: cargo-${{ runner.arch }}-${{ hashFiles('Cargo.lock') }}
-      - run: docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/workspace" magneton-dev:trixie make test
+      - run: docker compose run --rm -T --user "$(id -u):$(id -g)" dev make build test
       - name: Confirm native ARM64 kernel identity interface
         if: matrix.runner == 'ubuntu-24.04-arm'
         run: docker run --rm magneton-dev:trixie test -r /sys/devices/system/cpu/cpu0/regs/identification/midr_el1

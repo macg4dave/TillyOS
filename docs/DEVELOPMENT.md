@@ -12,22 +12,41 @@ need a functional change. The development container provides Debian trixie's
 `rustc`, `cargo`, `clippy` and `rustfmt`; Cargo downloads and build output go
 to ignored `build/cargo` and `build/target`.
 
-## Local development (Windows, WSL2 or Linux)
+## Native development on Debian 13 ARM64
+
+Install the repository's Debian toolchain and build dependencies from the
+checkout root on a development box:
+
+```
+sudo apt-get update
+xargs -r sudo apt-get install --no-install-recommends build-essential < tools/build-packages.txt
+make build
+make test
+```
+
+`make build` compiles the release CLI to `target/release/tillyos` with the
+locked Cargo dependencies. Use the container workflow below to construct
+installer media or run emulated installations.
+
+## Docker development on ARM64 and x86-64
 
 Use Docker Desktop's Linux engine on Windows/WSL2, or Docker Engine + Compose on
 Linux. From the repository root:
 
 ```
 docker compose build dev vm
-docker compose run --rm -T dev make test
+make docker-test
 docker compose run --rm -T dev make installer-build OUTPUT=build/images/tillyos-installer
 ```
 
 The Debian 13 base is pinned by digest in docker/Dockerfile; tool packages are
 listed in tools/build-packages.txt and their installed versions are recorded in
-each build's `reports/host-packages.tsv`. Set `DEV_PLATFORM=linux/arm64` on an
-ARM64 host (default `linux/amd64`); both `dev` and `vm` follow this setting so
-the VM harness can execute the binary compiled by `dev`. The development container runs as UID 1000,
+each build's `reports/host-packages.tsv`. Compose defaults to the Docker
+engine's architecture for both `dev` and `vm`, producing ARM64 tool containers
+on ARM64 and x86-64 tool containers on x86-64. The installer target is always
+Magneton ARM64. If you set `DEV_PLATFORM` explicitly, use the same value for
+both build and run so the VM harness can execute the CLI built by `dev`.
+The development container runs as UID 1000,
 drops all capabilities and mounts no devices or Docker socket.
 
 Pinned Debian inputs are cached under ignored `build/images/` (the official d-i

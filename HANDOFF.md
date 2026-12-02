@@ -58,6 +58,14 @@ Installer. `main` is the development branch.
 
 ## Verification record
 
+- Local architecture defaults (2026-12-02, `f854f7f` plus the development
+  workflow changes): Debian 13 ARM64 on Magneton, kernel `7.3.4+deb13-arm64`,
+  Rust 1.85.1 and Docker Compose 2.26.1. `make build test` produced an AArch64
+  CLI and passed 77 Rust and 10 Python tests. With `DEV_PLATFORM` unset,
+  `docker compose build dev vm` produced two ARM64 images and `make docker-test`
+  passed the same 87 tests. Compose configuration checks passed for the
+  engine default and both explicit overrides. Runtime checks on x86-64 are
+  covered by the CI matrix and were not run locally.
 - First native construction: source 19b3ee37, runs 46757341146/46757341255.
   Medium-guard and partman-exclusion fixes followed (2ab3d372, 27011dc0; runs
   46759148973, 46759969498). Those artifacts predate the full-install test and

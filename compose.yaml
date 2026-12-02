@@ -5,7 +5,7 @@ services:
       context: .
       dockerfile: docker/Dockerfile
       target: dev
-    platform: ${DEV_PLATFORM:-linux/amd64}
+    platform: ${DEV_PLATFORM:-}
     init: true
     security_opt:
       - no-new-privileges:true
@@ -18,7 +18,7 @@ services:
       context: .
       dockerfile: docker/Dockerfile
       target: vm
-    platform: ${DEV_PLATFORM:-linux/amd64}
+    platform: ${DEV_PLATFORM:-}
     init: true
     security_opt: [no-new-privileges:true]
     cap_drop: [ALL]

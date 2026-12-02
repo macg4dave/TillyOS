@@ -57,8 +57,9 @@ The following screenshots show standard Debian 13 with GNOME. They are temporary
 | [docs/](docs/) | Installer, development and recovery documentation |
 | [images/](images/) | Logos, icons, wallpapers and other artwork |
 
-Build locally with `docker compose run --rm -T dev make installer-build OUTPUT=build/images/tillyos-installer`;
-run the safe checks with `make test`. Details are in [TESTING.md](TESTING.md).
+On Debian 13 ARM64, use `make build` for the native CLI and `make test` for the
+safe checks. Docker supports ARM64 and x86-64 development hosts, including
+installer media construction and emulated tests. See [Development](docs/DEVELOPMENT.md).
 
 ## Contributing
 

@@ -6,7 +6,9 @@ HANDOFF.md; implementation alone is not a passing result.
 
 ## Tier 0/1: safe local gate (no root, no devices, no network)
 
-`make test` (CI uses the same command; in Docker: `docker compose run --rm -T dev make test`):
+Run `make test` on Debian 13 ARM64 with the [native build tools](docs/DEVELOPMENT.md#native-development-on-debian-13-arm64),
+or run `make docker-test` with the development container on ARM64 or x86-64.
+CI runs the same test target.
 
 - `tools/check.sh`: parses every shell script, checks required files and local
   documentation links.
