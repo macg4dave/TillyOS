@@ -1,0 +1,177 @@
+{
+  "suite": "trixie-backports",
+  "abi": "7.3.4+deb13-arm64",
+  "version": "7.3.4-1~bpo13+1",
+  "base_url": "https://deb.debian.org/debian/",
+  "index_sha256": "c2e9fe123626d55fb9afd2117359196e0c5e81f61d4aedc57b13db5264e2ec45",
+  "udebs": [
+    {
+      "package": "ata-modules-7.3.4+deb13-arm64-di",
+      "filename": "pool/main/l/linux/ata-modules-7.3.4+deb13-arm64-di_7.3.4-1~bpo13+1_arm64.udeb",
+      "size": 154836,
+      "sha256": "c68847211c8ba2ad14a8d65d73312755f27782dea51e2f247e78cdba47487dd3"
+    },
+    {
+      "package": "base-modules-7.3.4+deb13-arm64-di",
+      "filename": "pool/main/l/linux/base-modules-7.3.4+deb13-arm64-di_7.3.4-1~bpo13+1_arm64.udeb",
+      "size": 3190084,
+      "sha256": "8924b3b3167a3d953ee83f30b53132e3eed55d948ee20bbbd143638547bb417f"
+    },
+    {
+      "package": "btrfs-modules-7.3.4+deb13-arm64-di",
+      "filename": "pool/main/l/linux/btrfs-modules-7.3.4+deb13-arm64-di_7.3.4-1~bpo13+1_arm64.udeb",
+      "size": 708360,
+      "sha256": "3d04e69edea2cc9ff2c43f820b7ed8186ed4eb20d961cfe3cbb1c6083cde3432"
+    },
+    {
+      "package": "cdrom-core-modules-7.3.4+deb13-arm64-di",
+      "filename": "pool/main/l/linux/cdrom-core-modules-7.3.4+deb13-arm64-di_7.3.4-1~bpo13+1_arm64.udeb",
+      "size": 43524,
+      "sha256": "e1f68d04dbe0916e7d16e9611592e25137a612f00d1a4b57bad580f8d440aaf8"
+    },
+    {
+      "package": "crypto-modules-7.3.4+deb13-arm64-di",
+      "filename": "pool/main/l/linux/crypto-modules-7.3.4+deb13-arm64-di_7.3.4-1~bpo13+1_arm64.udeb",
+      "size": 80124,
+      "sha256": "59587343cf75d7c956a622f456ba7eb40236aae7564ffdaddf468af5c3d7a4ed"
+    },
+    {
+      "package": "ext4-modules-7.3.4+deb13-arm64-di",
+      "filename": "pool/main/l/linux/ext4-modules-7.3.4+deb13-arm64-di_7.3.4-1~bpo13+1_arm64.udeb",
+      "size": 409804,
+      "sha256": "761147f8971b35f94389b14847b27464495d5e997e013ef9669f6baf098af279"
+    },
+    {
+      "package": "fat-modules-7.3.4+deb13-arm64-di",
+      "filename": "pool/main/l/linux/fat-modules-7.3.4+deb13-arm64-di_7.3.4-1~bpo13+1_arm64.udeb",
+      "size": 55832,
+      "sha256": "6ac01130d29e587aa34d21fc48b13fcc7b96e054b10072244d4e7483a5c4c9cd"
+    },
+    {
+      "package": "fb-modules-7.3.4+deb13-arm64-di",
+      "filename": "pool/main/l/linux/fb-modules-7.3.4+deb13-arm64-di_7.3.4-1~bpo13+1_arm64.udeb",
+      "size": 1937380,
+      "sha256": "85b40b3d21bbcc3d30250f8999789ae69cd2cf43fe8614a8ea4cfb08954d15f8"
+    },
+    {
+      "package": "input-modules-7.3.4+deb13-arm64-di",
+      "filename": "pool/main/l/linux/input-modules-7.3.4+deb13-arm64-di_7.3.4-1~bpo13+1_arm64.udeb",
+      "size": 766640,
+      "sha256": "11d1366414ce8683f03af58c6ae0caa3882f7a6d3977fe10db00cc40e19f151e"
+    },
+    {
+      "package": "isofs-modules-7.3.4+deb13-arm64-di",
+      "filename": "pool/main/l/linux/isofs-modules-7.3.4+deb13-arm64-di_7.3.4-1~bpo13+1_arm64.udeb",
+      "size": 22148,
+      "sha256": "ea1d2be19262e9c5fc3e7de2d90ec50a799f1faef3db46629cb4e17cd90d09ae"
+    },
+    {
+      "package": "jfs-modules-7.3.4+deb13-arm64-di",
+      "filename": "pool/main/l/linux/jfs-modules-7.3.4+deb13-arm64-di_7.3.4-1~bpo13+1_arm64.udeb",
+      "size": 115008,
+      "sha256": "b5003ce98b5bc7b347858054a04f1887b48b43031c435445268f011dbf803bde"
+    },
+    {
+      "package": "linux-base-7.3.4+deb13-arm64-di",
+      "filename": "pool/main/l/linux/linux-base-7.3.4+deb13-arm64-di_7.3.4-1~bpo13+1_arm64.udeb",
+      "size": 3492820,
+      "sha256": "fa9ab8d2ddec2046dce06cec158270cf4348dd84a2bff19fb5c36ad1c0889bfa"
+    },
+    {
+      "package": "linux-binary-7.3.4+deb13-arm64-di",
+      "filename": "pool/main/l/linux-signed-arm64/linux-binary-7.3.4+deb13-arm64-di_7.3.4-1~bpo13+1_arm64.udeb",
+      "size": 12228632,
+      "sha256": "d528978cce5acd2c2484d80ce9a5e4fb33a790e3161b3d50648c5c0d9ccfa070"
+    },
+    {
+      "package": "loop-modules-7.3.4+deb13-arm64-di",
+      "filename": "pool/main/l/linux/loop-modules-7.3.4+deb13-arm64-di_7.3.4-1~bpo13+1_arm64.udeb",
+      "size": 16424,
+      "sha256": "f5813862a0bb61ea2d8abec47c658def2a4d2c00e0c49637f4c98d0fc04f33c5"
+    },
+    {
+      "package": "md-modules-7.3.4+deb13-arm64-di",
+      "filename": "pool/main/l/linux/md-modules-7.3.4+deb13-arm64-di_7.3.4-1~bpo13+1_arm64.udeb",
+      "size": 705972,
+      "sha256": "8416c6182b12bce2658148b1c509d913427246877adacaa4df0056b515f3f983"
+    },
+    {
+      "package": "mmc-modules-7.3.4+deb13-arm64-di",
+      "filename": "pool/main/l/linux/mmc-modules-7.3.4+deb13-arm64-di_7.3.4-1~bpo13+1_arm64.udeb",
+      "size": 531664,
+      "sha256": "5895f1eb633bb6ae1d6a967a0147055d4b4e6f307cc30ac74aa75cab82a7d69d"
+    },
+    {
+      "package": "nic-modules-7.3.4+deb13-arm64-di",
+      "filename": "pool/main/l/linux/nic-modules-7.3.4+deb13-arm64-di_7.3.4-1~bpo13+1_arm64.udeb",
+      "size": 9223632,
+      "sha256": "62382284a09b0bbac1f22b96a62cbef8fc295515ed289bad0a78c798fb8e660c"
+    },
+    {
+      "package": "nic-shared-modules-7.3.4+deb13-arm64-di",
+      "filename": "pool/main/l/linux/nic-shared-modules-7.3.4+deb13-arm64-di_7.3.4-1~bpo13+1_arm64.udeb",
+      "size": 390852,
+      "sha256": "ab0a01c64c33e7508b060fa908a0f8c052d80576e2199164091cfaa9fe38690c"
+    },
+    {
+      "package": "nic-usb-modules-7.3.4+deb13-arm64-di",
+      "filename": "pool/main/l/linux/nic-usb-modules-7.3.4+deb13-arm64-di_7.3.4-1~bpo13+1_arm64.udeb",
+      "size": 324236,
+      "sha256": "ec41cd0084f09652df60269a6692663de7b50a644a73db88ae43cbe8a5d5b36b"
+    },
+    {
+      "package": "nic-wireless-modules-7.3.4+deb13-arm64-di",
+      "filename": "pool/main/l/linux/nic-wireless-modules-7.3.4+deb13-arm64-di_7.3.4-1~bpo13+1_arm64.udeb",
+      "size": 11286472,
+      "sha256": "3ae0edf819bfe77b10b50278ffb8584b6f38099607a136473014297aee67e59c"
+    },
+    {
+      "package": "sata-modules-7.3.4+deb13-arm64-di",
+      "filename": "pool/main/l/linux/sata-modules-7.3.4+deb13-arm64-di_7.3.4-1~bpo13+1_arm64.udeb",
+      "size": 528200,
+      "sha256": "b5b9a7c8e7c328f7c5472a77f581c109e3ed33854c9696f31c743bdd0f0ef925"
+    },
+    {
+      "package": "scsi-core-modules-7.3.4+deb13-arm64-di",
+      "filename": "pool/main/l/linux/scsi-core-modules-7.3.4+deb13-arm64-di_7.3.4-1~bpo13+1_arm64.udeb",
+      "size": 176700,
+      "sha256": "26710cabc743a80b10bb84fedd31bc35a6063666927b06683e4f8f4bf1c1a23b"
+    },
+    {
+      "package": "scsi-modules-7.3.4+deb13-arm64-di",
+      "filename": "pool/main/l/linux/scsi-modules-7.3.4+deb13-arm64-di_7.3.4-1~bpo13+1_arm64.udeb",
+      "size": 3974548,
+      "sha256": "19b18408e293aa796494bdcc03326b765d4250d60141b055411419dfa449da64"
+    },
+    {
+      "package": "uinput-modules-7.3.4+deb13-arm64-di",
+      "filename": "pool/main/l/linux/uinput-modules-7.3.4+deb13-arm64-di_7.3.4-1~bpo13+1_arm64.udeb",
+      "size": 9584,
+      "sha256": "9b9dbb7afd925c2e572b5728f48b205c6a50c3b99eb801283dddff85c861c4c4"
+    },
+    {
+      "package": "usb-modules-7.3.4+deb13-arm64-di",
+      "filename": "pool/main/l/linux/usb-modules-7.3.4+deb13-arm64-di_7.3.4-1~bpo13+1_arm64.udeb",
+      "size": 1255976,
+      "sha256": "9c376d7799180bc1908e1e5ad2491a1741977055af3226670db09fd03aa76a11"
+    },
+    {
+      "package": "usb-serial-modules-7.3.4+deb13-arm64-di",
+      "filename": "pool/main/l/linux/usb-serial-modules-7.3.4+deb13-arm64-di_7.3.4-1~bpo13+1_arm64.udeb",
+      "size": 325808,
+      "sha256": "727c9d992360b548ca11855de8a0d2564b9d9b9b7f9bcbf02816ce2a62a75b12"
+    },
+    {
+      "package": "usb-storage-modules-7.3.4+deb13-arm64-di",
+      "filename": "pool/main/l/linux/usb-storage-modules-7.3.4+deb13-arm64-di_7.3.4-1~bpo13+1_arm64.udeb",
+      "size": 186524,
+      "sha256": "7f8b82ecfe1cfab677e18cad30ee4291a7038a362f10514226b4f5282f58d928"
+    },
+    {
+      "package": "xfs-modules-7.3.4+deb13-arm64-di",
+      "filename": "pool/main/l/linux/xfs-modules-7.3.4+deb13-arm64-di_7.3.4-1~bpo13+1_arm64.udeb",
+      "size": 993472,
+      "sha256": "492adfe14c5bbb3921733ed1516ed2ea002ce755fe84fc6b478d847364a9c892"
+    }
+  ]
+}

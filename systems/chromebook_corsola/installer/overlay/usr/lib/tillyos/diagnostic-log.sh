@@ -41,9 +41,12 @@ echo $$ >"$pidfile"
 logger -t tillyos-log "Writing diagnostics to $part ($dir)"
 
 snapshot() {
+    # Cheapest first, so a later step that blocks still leaves a heartbeat.
+    # /sys/module instead of /proc/modules, which needs the module mutex.
+    cat /proc/uptime >"$dir/uptime.txt" 2>&1
+    ls /sys/module >"$dir/modules.txt" 2>&1
     cp /var/log/syslog "$dir/syslog.txt" 2>/dev/null
     dmesg >"$dir/dmesg.txt" 2>&1
-    cat /proc/modules >"$dir/modules.txt" 2>&1
     ps >"$dir/ps.txt" 2>&1
     : >"$dir/blocked.txt"
     for status in /proc/[0-9]*/status; do
@@ -52,7 +55,6 @@ snapshot() {
         { echo "== ${proc#/proc/} $(cat "$proc/comm" 2>/dev/null)"; cat "$proc/stack" 2>/dev/null; } \
             >>"$dir/blocked.txt"
     done
-    cat /proc/uptime >"$dir/uptime.txt" 2>&1
     sync
 }
 finish() {

@@ -12,7 +12,7 @@ use crate::fsutil::{self, TempDir, sha256_file, write};
 use crate::gpt::{self, Partition};
 use crate::kernel;
 use crate::newc::{self, Entry};
-use crate::policy::{KERNEL_ABI, LOG_LABEL, REQUIRED_INSTALLER_PARAMS, Variant, missing_params};
+use crate::policy::{LOG_LABEL, REQUIRED_INSTALLER_PARAMS, Variant, missing_params};
 use crate::process::Cmd;
 use crate::repo::{Repo, to_json};
 
@@ -86,7 +86,8 @@ pub fn validate(repo: &Repo, image: &Path, reports: &Path) -> Result<Summary> {
     let entries = newc::parse(&cpio)?;
     check_usrmerge(&entries)?;
     check_overlay(&repo.overlay(), &entries)?;
-    let modules = check_modules(&entries)?;
+    let abi = repo.kernel_lock()?.abi;
+    let modules = check_modules(&entries, &abi)?;
     for name in ["usr/sbin/blockdev", "usr/sbin/blkid", "usr/bin/udevadm"] {
         ensure(entries.contains_key(name), || {
             format!("missing media guard dependency: {name}")
@@ -103,7 +104,7 @@ pub fn validate(repo: &Repo, image: &Path, reports: &Path) -> Result<Summary> {
         size: meta.len(),
         gpt_partitions: &parts,
         signed_cmdline: &kernel.cmdline,
-        module_abi: KERNEL_ABI,
+        module_abi: &abi,
         modules_checked: modules,
         fit_hashes_checked: fit_hashes,
         firmware_entries,
@@ -210,11 +211,15 @@ fn check_overlay(overlay: &Path, entries: &BTreeMap<String, Entry>) -> Result<()
 }
 
 /// Module ABI, audio-not-built-in and driver-declared MT7921 firmware.
-fn check_modules(entries: &BTreeMap<String, Entry>) -> Result<usize> {
-    let vermagic = format!("vermagic={KERNEL_ABI} ");
+fn check_modules(entries: &BTreeMap<String, Entry>, abi: &str) -> Result<usize> {
+    let vermagic = format!("vermagic={abi} ");
+    let tree = format!("usr/lib/modules/{abi}/");
     let mut modules = 0;
     let mut required_firmware = BTreeSet::new();
     for (name, entry) in entries.iter().filter(|(n, _)| n.ends_with(".ko.xz")) {
+        ensure(name.starts_with(&tree), || {
+            format!("module outside the {abi} tree: {name}")
+        })?;
         let module = Cmd::new("xz")
             .args(["-dc", "-T1"])
             .stdin(entry.data.clone())

@@ -84,13 +84,20 @@ route:
   appears briefly, then the screen stays on the blue d-i background. The owner
   cannot switch to a console. It does not reboot.
 
-In the emulated install the steps after country are keyboard setup
-(`console-setup-udeb`) and network-hardware detection (`hw-detect`, which loads
-further drivers); both pass on QEMU's virtual hardware. The stall on Magneton is
-therefore most likely a Magneton driver or firmware load during those steps, but
-this is not established. Next step: the diagnostic image (`--diagnostic`, no
-`quiet`, `loglevel=7`) prints kernel messages over the installer screen; record
-the last messages shown at the stall.
+The owner's diagnostic logs (`installer_output/boot-1/`, private and ignored)
+locate the stall in netcfg bringing up wlan0: MT7921S reports message
+`000046ed` timeout at 29.4 seconds. netcfg holds rtnl_lock in mt7921_start;
+mt76-sdio-txrx is blocked in mmc_wait_for_req_done and the reset worker is stuck.
+The handover's source investigation found upstream startup firmware-freeze fix
+`fbce6136da0a` absent from Debian 6.12.117. The owner reports Wi-Fi works on
+their existing 6.18 installation. These observations motivate the pinned
+7.3.4 backports candidate; they do not prove that candidate fixes the device.
+
+Next physical evidence: repeat plan A with the new diagnostic candidate, record
+display/keyboard and Wi-Fi behaviour through network setup, and copy the newest
+TILLYOSLOG boot-N folder. No physical installation is needed for this test.
+The last original log snapshot was uptime 73 seconds; why logging stopped is
+unresolved. Audio remains disabled and the internal installation is preserved.
 
 ## Previous image: user-reported installation, 2026-12-01
 

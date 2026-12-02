@@ -14,9 +14,9 @@ and recovery media until it passes.
 
 | Component | Source | Notes |
 | --- | --- | --- |
-| Installer kernel, initrd, udebs | Debian d-i `20250803+deb13u8` netboot/depthcharge image | Kernel `6.12.117+deb13-arm64`; all module udebs share this ABI. Pins in [installer.lock.json](../systems/chromebook_corsola/installer.lock.json) |
-| Device trees | Debian's FIT | Magneton `mt8186-corsola-magneton-sku393216/7/8` |
-| Firmware | Debian `firmware-mediatek 20250410-2` | SHA256-pinned in [firmware.lock.json](../systems/chromebook_corsola/installer/firmware.lock.json); copied into the installer initrd and installed in the target |
+| Installer userland | Debian d-i `20250803+deb13u8` netboot/depthcharge image | Pinned in [installer.lock.json](../systems/chromebook_corsola/installer.lock.json); original kernel modules and udeb records removed |
+| Kernel, module udebs and device trees | Debian trixie-backports `7.3.4-1~bpo13+1` | ABI `7.3.4+deb13-arm64`; 28 udebs pinned in [kernel.lock.json](../systems/chromebook_corsola/installer/kernel.lock.json), including Magneton `sku393216/7/8` DTBs |
+| Firmware | Debian backports `firmware-mediatek 20260916-1~bpo13+1` | SHA256-pinned in [firmware.lock.json](../systems/chromebook_corsola/installer/firmware.lock.json); copied into the installer initrd and installed in the target |
 | ChromeOS partitioning | Debian `partman-cros` (from the mirror) | Overlay offers a `tillyos` recipe: two 512 MB kernel slots + ext4 root |
 | Target boot and kernel updates | Debian `depthcharge-tools-installer` / `depthcharge-tools` | Signed with the public ChromeOS developer keys, as Debian does |
 | Audio restriction | TillyOS overlay | Blocks `snd` and `snd_sof_mt8186` in installer and target until speaker safety is tested |
@@ -28,12 +28,13 @@ standard d-i prompts. There are no predefined users, passwords or autologin.
 
 Media layout: GPT; partition 1 is a 256 MiB ChromeOS kernel partition (priority 1,
 tries 1, successful 1) holding Debian's signed FIT with the TillyOS initrd;
-partition 2 is Debian's original data partition. Raw size 1,342,177,280 bytes.
+partition 2 is Debian's original data partition, with GPT bit 63 set so Windows
+does not assign it a drive letter. Raw size 1,342,177,280 bytes.
 No UEFI or GRUB boot path. The image is netboot: packages come from
 deb.debian.org during installation, so **a network connection is required**
 (Wi-Fi via the built-in MT7921 or a USB Ethernet adapter).
 
-### Hardware coverage audit
+### Hardware coverage audit (original 6.12 baseline)
 
 Every enabled node in the Magneton DTB (`sku393216`) was matched against the
 installer initrd's `modules.alias` and Debian's kernel config
@@ -62,11 +63,12 @@ docker compose run --rm -T dev make installer-build OUTPUT=build/images/tillyos-
 ```
 
 The `tillyos installer build` command ([crates/tillyos](../crates/tillyos/src/media.rs))
-acquires the pinned Debian image (see [input evidence](#input-evidence)), keeps
-Debian's kernel, udebs and every FIT device tree/configuration unchanged,
-appends the overlay to the initrd with standard `cpio`, has `mkimage` recompute
-FIT hashes and signs with the same public developer keys and the TillyOS command
-line (below). Outputs: `tillyos-magneton-debian13-installer-arm64.img`,
+acquires the pinned Debian image (see [input evidence](#input-evidence)), replaces
+its kernel modules and udeb status records with the pinned backports udebs,
+runs `depmod`, appends the overlay with standard `cpio` and compresses with xz
+CRC32. Debian's `depthchargectl build --board arm64-generic` builds the FIT
+and signs with the public developer keys and the TillyOS command line (below).
+Outputs: `tillyos-magneton-debian13-installer-arm64.img`,
 `.img.zst`, `SHA256SUMS` and `reports/` (source identity, input pins, initrd file
 list, d-i udeb status, host tool versions, FIT description, kernel verification,
 validation JSON). Every build passes `tillyos installer validate`
@@ -75,7 +77,7 @@ Native ARM64 CI builds and tests the same way; see [DEVELOPMENT.md](DEVELOPMENT.
 
 ### Signed kernel command line
 
-`console=tty0 kern_guid=%U --- quiet module_blacklist=snd,snd_sof_mt8186 modprobe.blacklist=snd,snd_sof_mt8186`
+`kern_guid=%U console=tty0 --- quiet module_blacklist=snd,snd_sof_mt8186 modprobe.blacklist=snd,snd_sof_mt8186`
 (defined once in [policy.rs](../crates/tillyos/src/policy.rs)).
 
 - `console=tty0` is required. Magneton's DTB sets `stdout-path = "serial0:115200n8"`;
@@ -133,6 +135,24 @@ from partman's device list, because libparted still lists read-only disks and
 protection stays as a second safeguard.
 
 ## Kernel updates and rollback
+
+The installer and initial target kernel use Debian trixie-backports. Owner logs
+from the 6.12.117 image show netcfg blocked in MT7921S startup; that kernel lacks
+upstream fix `fbce6136da0a` (firmware freeze during startup). The newer kernel
+is a candidate fix; Wi-Fi must be retested on Magneton before claiming success.
+The original hardware coverage audit above is historical, not a 7.3.4 hardware test.
+
+The post-base-installer hook enables `trixie-backports` on the target's Debian
+mirror and pins `linux-*` packages to priority 990. The initial target inspection
+requires the kernel lock ABI and an exact copy of the APT preference file.
+Normal APT kernel updates then follow backports; the owner's existing internal
+installation is unaffected. Installer kernel modules are bundled, so anna is
+told not to download kernel modules from trixie's different ABI.
+
+Regenerate the kernel pin deliberately with `tillyos installer pin-kernel <abi>`.
+It verifies Debian's InRelease using `gpgv` and the archive keyring, then verifies
+the installer package index hash and resolves the module set and dependencies.
+Review the generated lock, rebuild and repeat emulated and physical tests.
 
 The installed system uses Debian's `depthcharge-tools` 0.6.2-2 (source reviewed):
 
@@ -213,11 +233,10 @@ media, and an explicit decision to replace the current internal installation.
 
 - Text installer only. Debian publishes a GTK depthcharge variant; it has not
   been evaluated.
-- Netboot: no offline installation. If Debian moves trixie to a new kernel ABI,
-  this pinned installer may no longer find matching module udebs on the mirror;
-  the pin must then be updated and re-tested.
-- Uses Debian's 6.12 kernel, not the Velvet 6.18 kernel of the previous image.
-  Magneton behaviour (display, suspend, power, GPU) may differ and is untested.
+- Netboot: no offline installation. Kernel module udebs are bundled, but target
+  packages still require the Debian mirror and backports kernel availability.
+- Uses Debian's pinned 7.3.4 backports kernel. Magneton display, Wi-Fi, suspend,
+  power and GPU behaviour need new physical evidence for this candidate.
 - Audio is disabled in the installer and the target by policy.
 - ChromeOS developer-key signing provides boot compatibility, not authenticity.
 - Only the `tillyos` recipe (or manual partitioning that includes ChromeOS
@@ -238,6 +257,14 @@ media, and an explicit decision to replace the current internal installation.
   the project GPL does not relicense it.
 
 ## Input evidence
+
+- Backports kernel pins record the SHA256 of the archive-signed installer index.
+  The firmware pin was updated to `20260916-1~bpo13+1` because the new MT7921
+  driver declares MT7902 firmware absent from `20250410-2`; the unchanged
+  validator rejected that combination. The replacement package digest was
+  checked against `non-free-firmware/binary-arm64/Packages.xz`, whose SHA256
+  was verified against trixie-backports InRelease with Debian's archive keyring
+  (2026-12-02). Firmware copyright notices remain copied into the initrd.
 
 - Debian trixie InRelease verified with gpgv and the Debian archive keyring
   (archive key B8E5F13176D2A7A75220028078DBA3BC47EF2265, stable-release key

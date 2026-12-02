@@ -66,6 +66,10 @@ pub fn inspect(repo: &Repo, test_dir: &Path, reports: &Path) -> Result<()> {
             "/etc/depthcharge-tools/config.d/tillyos-steelix",
             "usr/share/tillyos/depthcharge-tools-steelix.conf",
         ),
+        (
+            "/etc/apt/preferences.d/tillyos-kernel-backports",
+            "usr/share/tillyos/kernel-backports.pref",
+        ),
     ] {
         ensure(
             read(target)? == fsutil::read_text(&overlay.join(source))?,
@@ -74,6 +78,13 @@ pub fn inspect(repo: &Repo, test_dir: &Path, reports: &Path) -> Result<()> {
     }
 
     let packages = installed_packages(&read("/var/lib/dpkg/status")?);
+    let sources = read("/etc/apt/sources.list.d/tillyos-kernel-backports.sources")?;
+    ensure(
+        sources
+            .lines()
+            .any(|line| line == "Suites: trixie-backports"),
+        || "target backports source is missing the required suite".into(),
+    )?;
     let firmware = repo.firmware_lock()?;
     ensure(
         packages.get("firmware-mediatek").map(String::as_str) == Some(firmware.version.as_str()),
@@ -92,6 +103,8 @@ pub fn inspect(repo: &Repo, test_dir: &Path, reports: &Path) -> Result<()> {
         format!("expected one initial Debian kernel package, found {kernels:?}")
     })?;
     let release = kernels[0];
+    let kernel_lock = repo.kernel_lock()?;
+    check_kernel_abi(release, &kernel_lock.abi)?;
     ensure(
         read(&format!("/boot/config-{release}"))?.contains("CONFIG_SND=m\n"),
         || "target sound core is not modular, so the block cannot apply".into(),
@@ -178,6 +191,12 @@ pub fn inspect(repo: &Repo, test_dir: &Path, reports: &Path) -> Result<()> {
     Ok(())
 }
 
+fn check_kernel_abi(release: &str, expected: &str) -> Result<()> {
+    ensure(release == expected, || {
+        format!("target kernel {release} differs from pinned ABI {expected}")
+    })
+}
+
 /// Exactly the requested personal account, with the requested password hash,
 /// a locked root and no legacy default account.
 fn check_accounts(passwd: &str, shadow: &str, test_dir: &Path) -> Result<Vec<String>> {
@@ -240,6 +259,13 @@ fn installed_packages(status: &str) -> BTreeMap<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn initial_kernel_must_match_the_installer_pin() -> Result<()> {
+        check_kernel_abi("7.3.4+deb13-arm64", "7.3.4+deb13-arm64")?;
+        assert!(check_kernel_abi("6.12.117+deb13-arm64", "7.3.4+deb13-arm64").is_err());
+        Ok(())
+    }
 
     #[test]
     fn only_installed_packages_are_listed() {

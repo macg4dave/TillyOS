@@ -15,23 +15,25 @@ use crate::fdt::Fdt;
 use crate::fetch::Fetch;
 use crate::fsutil::{self, TempDir, sha256_file, write};
 use crate::gpt;
+use crate::initrd;
 use crate::kernel;
-use crate::policy::{IMAGE_NAME, KERNEL_ABI, LOG_LABEL, SOURCE_DATE_EPOCH, Variant};
+use crate::pin;
+use crate::policy::{IMAGE_NAME, LOG_LABEL, SOURCE_DATE_EPOCH, Variant, mkdepthcharge_cmdline};
 use crate::process::Cmd;
-use crate::repo::{FirmwareLock, InstallerLock, Repo, to_json};
+use crate::repo::{FirmwareLock, InstallerLock, KernelLock, Repo, to_json};
 use crate::validate;
 
 const KERNEL_FIRST: u64 = 2048;
 const KERNEL_SECTORS: u64 = 524_288; // 256 MiB
 const IMAGE_BYTES: u64 = 1280 * 1024 * 1024;
 const LOG_SECTORS: u64 = 262_144; // 128 MiB
-const DEVKEYS: &str = "/usr/share/vboot/devkeys/";
 
 #[derive(Serialize)]
 struct Source<'a> {
     commit: &'a str,
     dirty: bool,
     debian: &'a InstallerLock,
+    kernel: &'a KernelLock,
     firmware: &'a FirmwareLock,
     overlay_sha256: &'a BTreeMap<String, String>,
 }
@@ -54,7 +56,14 @@ pub fn build(
     let debian = repo.installer_lock()?;
     let upstream = acquire::installer(repo, fetch)?.join(acquire::INSTALLER_RAW);
     let firmware_lock = repo.firmware_lock()?;
-    let archive = acquire::firmware(&repo.output().join("dependencies"), &firmware_lock, fetch)?;
+    let dependencies = repo.output().join("dependencies");
+    let archive = acquire::firmware(&dependencies, &firmware_lock, fetch)?;
+    let kernel_lock = repo.kernel_lock()?;
+    let udebs = pin::fetch_udebs(
+        &kernel_lock,
+        &dependencies.join(format!("kernel-{}", kernel_lock.abi)),
+        fetch,
+    )?;
 
     let work = TempDir::new("tillyos-installer-")?;
     let w = work.path();
@@ -62,6 +71,7 @@ pub fn build(
     ensure(upstream_parts.len() == 2, || {
         "official installer image must have kernel and data partitions".into()
     })?;
+    // Debian's installer userland comes from the official image's initrd.
     let packed = w.join("upstream.kernel");
     fsutil::copy_sectors(
         &upstream,
@@ -76,33 +86,16 @@ pub fn build(
         .arg("--vmlinuz-out")
         .arg(&itb)
         .run()?;
-    let mut fit = Fdt::parse(&fsutil::read(&itb)?)?;
-    let original_kernel = fit.require_prop("/images/kernel-1", "data")?.to_vec();
-    let ramdisk = fit.require_prop("/images/ramdisk-1", "data")?.to_vec();
+    let fit = Fdt::parse(&fsutil::read(&itb)?)?;
+    let ramdisk = fit.require_prop("/images/ramdisk-1", "data")?;
 
     let overlay = w.join("overlay");
     fsutil::copy_tree(&repo.overlay(), &overlay)?;
     let overlay_sha256 = file_hashes(&overlay)?;
     stage_firmware(&archive, &overlay, w)?;
-    let initrd = append_overlay(&overlay, &ramdisk, w)?;
+    let kernel = initrd::assemble(ramdisk, &kernel_lock.abi, &udebs, &overlay, w)?;
 
-    fit.node_mut("/images/ramdisk-1")
-        .ok_or_else(|| Error::invalid("FIT ramdisk node missing"))?
-        .set_prop("data", initrd.clone());
-    write(&itb, fit.to_bytes()?)?;
-    Cmd::new("mkimage")
-        .arg("-F")
-        .arg(&itb)
-        .env("SOURCE_DATE_EPOCH", SOURCE_DATE_EPOCH.to_string())
-        .run()?;
-    // The kernel and every DTB/configuration stay exactly as Debian built them.
-    let rebuilt = Fdt::parse(&fsutil::read(&itb)?)?;
-    ensure(
-        rebuilt.require_prop("/images/kernel-1", "data")? == original_kernel,
-        || "kernel changed while rebuilding the FIT".into(),
-    )?;
-
-    let candidate = sign(&itb, variant.cmdline(), w)?;
+    let candidate = depthcharge_image(&kernel, &kernel_lock.abi, variant, w)?;
     let image = w.join(IMAGE_NAME);
     assemble(&upstream, &upstream_parts[1], &candidate, &image)?;
     if variant == Variant::Diagnostic {
@@ -116,8 +109,8 @@ pub fn build(
         .arg("show")
         .arg(&image)
         .stdout_to(&reports.join("gpt.txt"))?;
-    write(&reports.join("installer-initrd.xz"), &initrd)?;
-    write(&reports.join("linux"), &original_kernel)?;
+    fs::copy(&kernel.initrd, reports.join("installer-initrd.xz")).at(&kernel.initrd)?;
+    fs::copy(&kernel.vmlinuz, reports.join("linux")).at(&kernel.vmlinuz)?;
     Cmd::new("dpkg-query")
         .arg("-W")
         .stdout_to(&reports.join("host-packages.tsv"))?;
@@ -135,6 +128,7 @@ pub fn build(
         commit: &commit,
         dirty,
         debian: &debian,
+        kernel: &kernel_lock,
         firmware: &firmware_lock,
         overlay_sha256: &overlay_sha256,
     };
@@ -142,12 +136,16 @@ pub fn build(
     write(
         &reports.join("build-report.txt"),
         format!(
-            "TillyOS Debian Installer candidate; source {commit}; dirty={dirty}\n\
-             Debian d-i {}; kernel/module ABI {KERNEL_ABI}; {} {}\n\
-             Variant: {}; signed command line: {}\n\
-             Signed FIT and Magneton DTBs checked. No physical hardware validation.\n\
-             Installation and kernel-update acceptance: see docs/DEBIAN-INSTALLER.md and HANDOFF.md.\n",
+            "TillyOS Debian Installer candidate; source {commit}; dirty={dirty}
+             Debian d-i {} userland; kernel {} {} ({}); {} {}
+             Variant: {}; signed command line: {}
+             Signed FIT and Magneton DTBs checked. No physical hardware validation.
+             Installation and kernel-update acceptance: see docs/DEBIAN-INSTALLER.md and HANDOFF.md.
+",
             debian.version,
+            kernel_lock.abi,
+            kernel_lock.version,
+            kernel_lock.suite,
             firmware_lock.package,
             firmware_lock.version,
             variant.label(),
@@ -155,6 +153,43 @@ pub fn build(
         ),
     )?;
     publish(repo, destination, &image, &compressed, &reports)
+}
+
+/// Build and sign the boot image the way Debian's installer build does
+/// (`depthchargectl build`, ChromeOS developer keys), for every Chromebook
+/// DTB of the kernel (`arm64-generic` board), with the policy command line.
+fn depthcharge_image(
+    kernel: &initrd::Kernel,
+    abi: &str,
+    variant: Variant,
+    work: &Path,
+) -> Result<PathBuf> {
+    let cmdline = mkdepthcharge_cmdline(variant.cmdline())
+        .ok_or_else(|| Error::invalid("signed command line must start with kern_guid=%U"))?;
+    let output = work.join("candidate.kernel");
+    Cmd::new("depthchargectl")
+        .args([
+            "build",
+            "--board",
+            "arm64-generic",
+            "--kernel-release",
+            abi,
+            "--kernel",
+        ])
+        .arg(&kernel.vmlinuz)
+        .arg("--initramfs")
+        .arg(&kernel.initrd)
+        .arg("--fdtdir")
+        .arg(&kernel.fdtdir)
+        .args(["--root", "none", "--kernel-cmdline", cmdline, "--output"])
+        .arg(&output)
+        .env("SOURCE_DATE_EPOCH", SOURCE_DATE_EPOCH.to_string())
+        .run()?;
+    let size = fs::metadata(&output).at(&output)?.len();
+    ensure(size <= KERNEL_SECTORS * 512, || {
+        format!("signed kernel ({size} bytes) exceeds the 256 MiB slot")
+    })?;
+    Ok(output)
 }
 
 fn source_identity(root: &Path) -> Result<(String, bool)> {
@@ -214,22 +249,6 @@ fn stage_firmware(archive: &Path, overlay: &Path, work: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Normalise modes and mtimes, append the overlay to Debian's initrd with
-/// cpio (keeping its device nodes) and recompress for the kernel (CRC32 check).
-pub fn append_overlay(overlay: &Path, ramdisk_xz: &[u8], work: &Path) -> Result<Vec<u8>> {
-    let archive = work.join("initrd.cpio");
-    let cpio = Cmd::new("xz")
-        .args(["-dc", "-T1"])
-        .stdin(ramdisk_xz.to_vec())
-        .output()?;
-    write(&archive, cpio)?;
-    append_cpio(overlay, &archive)?;
-    Cmd::new("xz")
-        .args(["-c", "-6", "-T1", "--check=crc32"])
-        .stdin(fsutil::read(&archive)?)
-        .output()
-}
-
 /// Append `overlay` to an existing newc archive reproducibly.
 pub fn append_cpio(overlay: &Path, archive: &Path) -> Result<()> {
     let paths = fsutil::walk(overlay)?;
@@ -278,36 +297,6 @@ pub fn append_cpio(overlay: &Path, archive: &Path) -> Result<()> {
         .run()
 }
 
-/// Sign the FIT with the public ChromeOS developer keys, as Debian does.
-fn sign(itb: &Path, cmdline: &str, work: &Path) -> Result<PathBuf> {
-    let config = work.join("cmdline");
-    write(&config, format!("{cmdline}\n"))?;
-    // Same unused 512-byte stub as Debian's mkdepthcharge FIT packer.
-    let bootloader = work.join("bootloader");
-    write(&bootloader, [0u8; 512])?;
-    let candidate = work.join("candidate.kernel");
-    Cmd::new("vbutil_kernel")
-        .arg("--pack")
-        .arg(&candidate)
-        .args(["--keyblock", &format!("{DEVKEYS}kernel.keyblock")])
-        .args([
-            "--signprivate",
-            &format!("{DEVKEYS}kernel_data_key.vbprivk"),
-        ])
-        .args(["--version", "1", "--arch", "arm", "--vmlinuz"])
-        .arg(itb)
-        .arg("--config")
-        .arg(&config)
-        .arg("--bootloader")
-        .arg(&bootloader)
-        .run()?;
-    let size = fs::metadata(&candidate).at(&candidate)?.len();
-    ensure(size <= KERNEL_SECTORS * 512, || {
-        format!("signed kernel ({size} bytes) exceeds the 256 MiB slot")
-    })?;
-    Ok(candidate)
-}
-
 /// New GPT: 256 MiB kernel slot (priority 1, tries 1, successful 1), then
 /// Debian's unchanged data partition.
 fn assemble(upstream: &Path, data: &gpt::Partition, candidate: &Path, image: &Path) -> Result<()> {
@@ -353,6 +342,8 @@ fn assemble(upstream: &Path, data: &gpt::Partition, candidate: &Path, image: &Pa
             &data.sectors().to_string(),
         ])
         .args(["-t", "basicdata", "-l", "Debian installer data"])
+        // Bit 63: Windows assigns no drive letter to this unused FAT volume.
+        .args(["-A", "0x8000000000000000"])
         .arg(image)
         .run()?;
     fsutil::copy_range(

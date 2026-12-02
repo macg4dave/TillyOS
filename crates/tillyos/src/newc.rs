@@ -1,9 +1,38 @@
-//! Reader for concatenated cpio "newc" archives (Linux initramfs format).
+//! Reader and writer for concatenated cpio "newc" archives (Linux initramfs).
 
 use std::collections::BTreeMap;
 
 use crate::error::{Error, Result, ensure};
 
+const MAGIC: &[u8; 6] = b"070701";
+const HEADER_LEN: usize = 110;
+const TRAILER: &str = "TRAILER!!!";
+// Header field indices (after the magic), see cpio(5) "New ASCII Format".
+const MODE: usize = 1;
+const FILESIZE: usize = 6;
+const NAMESIZE: usize = 11;
+
+/// One archive member with every header field preserved (inode, owner, link
+/// count, device numbers, mtime), so filtered archives keep device nodes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Record {
+    /// Name exactly as stored (may start with `./`).
+    pub name: String,
+    pub fields: [u32; 13],
+    pub data: Vec<u8>,
+}
+
+impl Record {
+    /// Name without a leading `./`.
+    pub fn path(&self) -> &str {
+        self.name.strip_prefix("./").unwrap_or(&self.name)
+    }
+    pub fn mode(&self) -> u32 {
+        self.fields[MODE]
+    }
+}
+
+/// Content view used by validation: last entry for each path wins.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Entry {
     pub mode: u32,
@@ -16,10 +45,9 @@ impl Entry {
     }
 }
 
-/// Parse every archive in `data`; later entries replace earlier ones with the
-/// same name, as the kernel does when unpacking an appended overlay.
-pub fn parse(data: &[u8]) -> Result<BTreeMap<String, Entry>> {
-    let mut entries = BTreeMap::new();
+/// Every member of every concatenated archive, in order, without trailers.
+pub fn read(data: &[u8]) -> Result<Vec<Record>> {
+    let mut records = Vec::new();
     let mut at = 0;
     while at < data.len() {
         if data[at] == 0 {
@@ -27,21 +55,21 @@ pub fn parse(data: &[u8]) -> Result<BTreeMap<String, Entry>> {
             continue;
         }
         let header = data
-            .get(at..at + 110)
+            .get(at..at + HEADER_LEN)
             .ok_or_else(|| Error::invalid(format!("truncated newc header at {at}")))?;
-        ensure(
-            &header[..6] == b"070701" || &header[..6] == b"070702",
-            || format!("invalid newc header at {at}"),
-        )?;
-        let field = |i: usize| -> Result<usize> {
+        ensure(&header[..6] == MAGIC || &header[..6] == b"070702", || {
+            format!("invalid newc header at {at}")
+        })?;
+        let mut fields = [0u32; 13];
+        for (i, field) in fields.iter_mut().enumerate() {
             let text = std::str::from_utf8(&header[6 + i * 8..14 + i * 8])
                 .map_err(|_| Error::invalid("newc field is not ASCII"))?;
-            usize::from_str_radix(text, 16).map_err(|_| Error::invalid("newc field is not hex"))
-        };
-        let mode = u32::try_from(field(1)?).map_err(|_| Error::invalid("newc mode too large"))?;
-        let (size, name_size) = (field(6)?, field(11)?);
+            *field = u32::from_str_radix(text, 16)
+                .map_err(|_| Error::invalid("newc field is not hex"))?;
+        }
+        let (size, name_size) = (fields[FILESIZE] as usize, fields[NAMESIZE] as usize);
         ensure(name_size >= 1, || "newc entry without name".into())?;
-        let name_start = at + 110;
+        let name_start = at + HEADER_LEN;
         let name_bytes = data
             .get(name_start..name_start + name_size - 1)
             .ok_or_else(|| Error::invalid("truncated newc name"))?;
@@ -52,39 +80,75 @@ pub fn parse(data: &[u8]) -> Result<BTreeMap<String, Entry>> {
             .checked_add(size)
             .filter(|&end| end <= data.len())
             .ok_or_else(|| Error::invalid("truncated newc entry"))?;
-        if name != "TRAILER!!!" {
-            let name = name.strip_prefix("./").unwrap_or(name).to_owned();
-            entries.insert(
-                name,
-                Entry {
-                    mode,
-                    data: data[start..end].to_vec(),
-                },
-            );
+        if name != TRAILER {
+            records.push(Record {
+                name: name.to_owned(),
+                fields,
+                data: data[start..end].to_vec(),
+            });
         }
         at = (end + 3) & !3;
     }
-    Ok(entries)
+    Ok(records)
+}
+
+/// The effective contents: later entries replace earlier ones with the same
+/// path, as the kernel does when unpacking an appended overlay.
+pub fn parse(data: &[u8]) -> Result<BTreeMap<String, Entry>> {
+    Ok(read(data)?
+        .into_iter()
+        .map(|r| {
+            let path = r.path().to_owned();
+            (
+                path,
+                Entry {
+                    mode: r.mode(),
+                    data: r.data,
+                },
+            )
+        })
+        .collect())
+}
+
+/// Serialise `records` as one newc archive with a trailer, padded to 512 bytes.
+pub fn write(records: &[Record]) -> Result<Vec<u8>> {
+    let mut out = Vec::new();
+    let trailer = Record {
+        name: TRAILER.to_owned(),
+        fields: [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0],
+        data: Vec::new(),
+    };
+    for record in records.iter().chain(std::iter::once(&trailer)) {
+        let mut fields = record.fields;
+        fields[FILESIZE] = u32::try_from(record.data.len())
+            .map_err(|_| Error::invalid(format!("{} is too large for newc", record.name)))?;
+        fields[NAMESIZE] = u32::try_from(record.name.len() + 1)
+            .map_err(|_| Error::invalid("newc name too long"))?;
+        out.extend_from_slice(MAGIC);
+        for field in fields {
+            out.extend_from_slice(format!("{field:08x}").as_bytes());
+        }
+        out.extend_from_slice(record.name.as_bytes());
+        out.push(0);
+        out.resize((out.len() + 3) & !3, 0);
+        out.extend_from_slice(&record.data);
+        out.resize((out.len() + 3) & !3, 0);
+    }
+    out.resize(out.len().div_ceil(512) * 512, 0);
+    Ok(out)
 }
 
 #[cfg(test)]
 pub(crate) fn entry(name: &str, content: &[u8], mode: u32) -> Vec<u8> {
-    let fields = [
-        1,
-        mode,
-        0,
-        0,
-        1,
-        0,
-        content.len() as u32,
-        0,
-        0,
-        0,
-        0,
-        name.len() as u32 + 1,
-        0,
-    ];
+    let record = Record {
+        name: name.to_owned(),
+        fields: [1, mode, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0],
+        data: content.to_vec(),
+    };
     let mut out = b"070701".to_vec();
+    let mut fields = record.fields;
+    fields[FILESIZE] = content.len() as u32;
+    fields[NAMESIZE] = name.len() as u32 + 1;
     for f in fields {
         out.extend_from_slice(format!("{f:08x}").as_bytes());
     }
@@ -123,5 +187,30 @@ mod tests {
         assert!(parse(b"bad").is_err());
         let full = entry("test", b"abcd", 0o100644);
         assert!(parse(&full[..full.len() - 2]).is_err());
+    }
+
+    #[test]
+    fn write_round_trips_every_header_field() -> Result<()> {
+        let device = Record {
+            name: "./dev/console".into(),
+            // Character device 5:1, with inode, owner and mtime set.
+            fields: [7, 0o020600, 0, 5, 1, 1_700_000_000, 0, 0, 0, 5, 1, 0, 0],
+            data: vec![],
+        };
+        let file = Record {
+            name: "etc/hostname".into(),
+            fields: [8, 0o100644, 0, 0, 1, 42, 0, 3, 1, 0, 0, 0, 0],
+            data: b"tillyos\n".to_vec(),
+        };
+        let archive = write(&[device.clone(), file.clone()])?;
+        assert_eq!(archive.len() % 512, 0);
+        let back = read(&archive)?;
+        assert_eq!(back.len(), 2);
+        assert_eq!(back[0].fields[..6], device.fields[..6]);
+        assert_eq!(back[0].fields[9..11], [5, 1], "rdev lost");
+        assert_eq!(back[1].data, file.data);
+        assert_eq!(back[1].path(), "etc/hostname");
+        assert_eq!(back[0].path(), "dev/console");
+        Ok(())
     }
 }

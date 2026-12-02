@@ -32,12 +32,12 @@ overlay described in [DEBIAN-INSTALLER.md](docs/DEBIAN-INSTALLER.md).
 
 | Acceptance item | Evidence | State |
 | --- | --- | --- |
-| Debian kernel, udebs and modules share one ABI; Magneton DT drivers present | Validator ABI check; DT-compatible-to-module audit | Done (structural) |
+| Debian kernel, udebs and modules share one ABI; Magneton DT drivers present | Validator ABI check; DT-compatible-to-module audit | 7.3.4 ABI validation passed; full DT driver audit recorded for the earlier 6.12 baseline only |
 | Signed FIT, three Magneton DTBs, GPT kernel attributes, command line, medium protection | `tillyos installer validate`, `cargo test` | Done (structural) |
-| Unattended install onto a throwaway virtual disk; medium unchanged | `tillyos test install`, `tillyos installer inspect-target` | Passed in emulation (HANDOFF.md) |
-| Debian kernel update writes the other slot as a one-shot try | `tillyos test kernel-update` (emulated, no Depthcharge) | Passed in emulation (HANDOFF.md) |
+| Unattended install onto a throwaway virtual disk; medium unchanged | `tillyos test install`, `tillyos installer inspect-target` | 6.12 baseline passed; 7.3.4 candidate in progress (HANDOFF.md) |
+| Debian kernel update writes the other slot as a one-shot try | `tillyos test kernel-update` (emulated, no Depthcharge) | 6.12 baseline passed; 7.3.4 candidate pending (HANDOFF.md) |
 | Native ARM64 Actions build running the same checks | `magneton-installer.yml` run | See HANDOFF.md |
-| External boot reaches d-i; display, keyboard, Wi-Fi, storage | Owner, physical test plan A | d-i shows on screen, keyboard works; stalls after country selection. Diagnosing with the `TILLYOSLOG` diagnostic image |
+| External boot reaches d-i; display, keyboard, Wi-Fi, storage | Owner, physical test plan A | 6.12 display/keyboard pass, MT7921S startup stalls in netcfg. Pinned 7.3.4 backports diagnostic candidate awaits physical testing |
 | Interactive install to a spare external disk, login, cold boot | Owner, physical test plan B | Not run |
 | Kernel update, firmware fallback; then internal eMMC | Owner, physical test plan C–D | Not run |
 

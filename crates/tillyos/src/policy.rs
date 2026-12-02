@@ -14,14 +14,15 @@ pub const SOURCE_DATE_EPOCH: u64 = 1_754_179_200;
 ///   the physical Chromebook, 2026-12-02). depthcharge-tools copies this
 ///   command line into the installed system, so it also fixes the target.
 /// - `kern_guid=%U`: Depthcharge substitutes the booted partition's PARTUUID.
+///   It comes first because Debian's `mkdepthcharge` always prepends it.
 /// - Audio stays blocked until speaker safety has been tested.
-pub const SIGNED_CMDLINE: &str = "console=tty0 kern_guid=%U --- quiet \
+pub const SIGNED_CMDLINE: &str = "kern_guid=%U console=tty0 --- quiet \
 module_blacklist=snd,snd_sof_mt8186 modprobe.blacklist=snd,snd_sof_mt8186";
 
 /// Diagnostic variant: every kernel message is printed over the installer
 /// screen, and `tillyos.log` starts the overlay's log writer, which copies
 /// installer and kernel state to the medium's FAT partition (`LOG_LABEL`).
-pub const DIAGNOSTIC_CMDLINE: &str = "console=tty0 kern_guid=%U tillyos.log --- loglevel=7 \
+pub const DIAGNOSTIC_CMDLINE: &str = "kern_guid=%U console=tty0 tillyos.log --- loglevel=7 \
 ignore_loglevel module_blacklist=snd,snd_sof_mt8186 modprobe.blacklist=snd,snd_sof_mt8186";
 
 /// FAT volume label of the diagnostic log partition (read by Windows and by
@@ -69,8 +70,46 @@ pub const REQUIRED_INSTALLER_PARAMS: [&str; 4] = [
 /// Parameters the installed system's signed kernel must carry.
 pub const REQUIRED_TARGET_PARAMS: [&str; 1] = ["console=tty0"];
 
-/// Debian kernel ABI the pinned installer ships.
-pub const KERNEL_ABI: &str = "6.12.117+deb13-arm64";
+/// Debian kernel installer packages (udebs) built into the initrd, without
+/// the `-<abi>-di` suffix: the netboot initrd's own set plus every module udeb
+/// d-i otherwise downloads during an installation, because the archive's
+/// default suite has no modules for the backports kernel (an installation then
+/// never needs kernel modules from the network). `tillyos installer
+/// pin-kernel` adds their dependencies.
+pub const KERNEL_UDEBS: [&str; 26] = [
+    "linux-binary",
+    "ata-modules",
+    "btrfs-modules",
+    "cdrom-core-modules",
+    "crypto-modules",
+    "ext4-modules",
+    "fat-modules",
+    "fb-modules",
+    "input-modules",
+    "isofs-modules",
+    "jfs-modules",
+    "loop-modules",
+    "md-modules",
+    "mmc-modules",
+    "nic-modules",
+    "nic-shared-modules",
+    "nic-usb-modules",
+    "nic-wireless-modules",
+    "sata-modules",
+    "scsi-core-modules",
+    "scsi-modules",
+    "uinput-modules",
+    "usb-modules",
+    "usb-serial-modules",
+    "usb-storage-modules",
+    "xfs-modules",
+];
+
+/// The signed command line without the `kern_guid=%U` that mkdepthcharge
+/// prepends itself.
+pub fn mkdepthcharge_cmdline(signed: &str) -> Option<&str> {
+    signed.strip_prefix("kern_guid=%U ")
+}
 
 /// Missing required parameters in a command line.
 pub fn missing_params<'a>(cmdline: &str, required: &[&'a str]) -> Vec<&'a str> {

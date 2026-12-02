@@ -1,6 +1,6 @@
 {
   "package": "firmware-mediatek",
-  "version": "20250410-2",
-  "url": "https://deb.debian.org/debian/pool/non-free-firmware/f/firmware-nonfree/firmware-mediatek_20250410-2_all.deb",
-  "sha256": "957f82d72d413f4577f45bfad03237b1dd6f8693eddc226ac452f9c5d4187012"
+  "version": "20260916-1~bpo13+1",
+  "url": "https://deb.debian.org/debian/pool/non-free-firmware/f/firmware-nonfree/firmware-mediatek_20260916-1~bpo13+1_all.deb",
+  "sha256": "0a6ca300ff6666405bf2167ec5e89f576ee1862ba3c76b660abc422747dd6d46"
 }

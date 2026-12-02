@@ -1,0 +1,7 @@
+# Installed by TillyOS as /etc/apt/preferences.d/tillyos-kernel-backports.
+# The kernel (and only kernel packages) come from Debian trixie-backports,
+# matching the installer kernel: Debian 13's 6.12 kernel lacks the upstream
+# MT7921S SDIO fix (fbce6136da0a) and the Magneton Wi-Fi hangs on first use.
+Package: linux-*
+Pin: release n=trixie-backports
+Pin-Priority: 990

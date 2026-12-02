@@ -5,11 +5,14 @@ cgpt
 coreutils
 cpio
 curl
+debian-archive-keyring
+depthcharge-tools
 dosfstools
 e2fsprogs
 file
 findutils
 git
+gpgv
 initramfs-tools
 kmod
 make

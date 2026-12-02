@@ -228,7 +228,7 @@ fn diagnostic_log_writer_copies_state_to_the_medium_partition_and_stops() -> Res
         &format!("{GUID} tillyos.log"),
     )?;
     write(&root.join("var/log/syslog"), "fake installer syslog\n")?;
-    write(&root.join("proc/modules"), "mtk_sd 1 0\n")?;
+    mkdirs(root, &["sys/module/mtk_sd"])?;
     write(&root.join("proc/uptime"), "12.0 30.0\n")?;
     mkdirs(root, &["proc/123", "proc/456"])?;
     write(
@@ -261,7 +261,7 @@ fn diagnostic_log_writer_copies_state_to_the_medium_partition_and_stops() -> Res
         "fake installer syslog\n"
     );
     assert!(read_text(&boot.join("dmesg.txt"))?.contains("fake kernel log"));
-    assert_eq!(read_text(&boot.join("modules.txt"))?, "mtk_sd 1 0\n");
+    assert_eq!(read_text(&boot.join("modules.txt"))?, "mtk_sd\n");
     let blocked = read_text(&boot.join("blocked.txt"))?;
     assert!(
         blocked.contains("== 123 modprobe") && blocked.contains("fake_probe"),
@@ -456,6 +456,59 @@ fn target_hook_installs_pinned_local_firmware_and_audio_policy() -> Result<()> {
             .map_err(io(root))?
             .count();
         assert_eq!(leftovers, 0, "temporary firmware copy left in target");
+    }
+    Ok(())
+}
+
+#[test]
+fn target_kernel_hook_configures_backports_and_propagates_failures() -> Result<()> {
+    let original = overlay_file("usr/lib/post-base-installer.d/07tillyos-kernel.sh")?;
+    for (mirror, apt_status, expected) in [
+        ("https://deb.debian.org/debian", 0, 0),
+        ("http://mirror.example/debian", 9, 9),
+        ("file:/local", 0, 1),
+        ("", 0, 1),
+    ] {
+        let dir = TempDir::new("tillyos-kernel-hook-")?;
+        let root = dir.path();
+        mkdirs(root, &["target/etc/apt"])?;
+        write(
+            &root.join("target/etc/apt/sources.list"),
+            format!(
+                "# ignored\ndeb-src https://source.example/debian trixie main\ndeb {mirror} trixie main\n"
+            ),
+        )?;
+        let r = root.display().to_string();
+        let script = original.replace("/target", &format!("{r}/target")).replace(
+            "/usr/share/tillyos/kernel-backports.pref",
+            &repo()
+                .overlay()
+                .join("usr/share/tillyos/kernel-backports.pref")
+                .display()
+                .to_string(),
+        );
+        let script = script
+            .replace("log-output", "log_output")
+            .replace("in-target", "in_target");
+        let harness = format!(
+            "logger() {{ :; }}\nlog_output() {{ test \"$1 $2\" = '-t tillyos' || return 88; shift 2; \"$@\"; }}\n\
+             in_target() {{ test \"$*\" = 'apt-get update' || return 89; echo update >\"$RECORD\"; return {apt_status}; }}\n{script}"
+        );
+        let (code, stderr) = run("sh", &harness, &[("RECORD", format!("{r}/updated"))])?;
+        assert_eq!(code, expected, "{mirror}: {stderr}");
+        let valid = mirror.starts_with("http");
+        assert_eq!(root.join("updated").exists(), valid);
+        if valid {
+            assert_eq!(
+                read_text(&root.join("target/etc/apt/preferences.d/tillyos-kernel-backports"))?,
+                overlay_file("usr/share/tillyos/kernel-backports.pref")?
+            );
+            let source = read_text(
+                &root.join("target/etc/apt/sources.list.d/tillyos-kernel-backports.sources"),
+            )?;
+            assert!(source.contains(&format!("URIs: {mirror}\n")));
+            assert!(source.contains("Suites: trixie-backports\n"));
+        }
     }
     Ok(())
 }

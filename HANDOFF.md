@@ -25,10 +25,11 @@ Installer. `main` is the development branch.
   includes the three Magneton DTBs. Debian's partman-cros, depthcharge-tools-installer
   and depthcharge-tools provide ChromeOS partitioning, target boot packing and
   kernel updates. No frontend, partitioner or account code is maintained here.
-- Kernel/module ABI: the installer keeps Debian's kernel and initrd udebs
-  (6.12.117+deb13-arm64). Additional udebs come from the mirror at the same
-  release; a future trixie kernel ABI change will require a pin update.
-- Hardware audit: every enabled Magneton DT node needed by the installer resolves
+- Kernel/module ABI: the current candidate keeps the pinned trixie d-i userland
+  and replaces the 6.12 tree and udeb records with 28 pinned backports udebs
+  for 7.3.4+deb13-arm64. See the 2026-12-02 backports record below; older
+  successful installation records used 6.12.117+deb13-arm64.
+- Original 6.12 hardware audit: every enabled Magneton DT node needed by the installer resolves
   to an initrd module or a built-in driver (details in docs/DEBIAN-INSTALLER.md).
 - Debian base-installer 1.226 runs post-base hooks before installing the target
   kernel; partman-base 237 aborts initialization on a failing init hook. Both
@@ -98,6 +99,48 @@ Installer. `main` is the development branch.
   syslog, modules, processes); read back with mtools in a separate container.
   On virtio the writer cannot work before d-i downloads virtio-blk, so the
   USB attachment is the relevant emulation.
+
+## Backports candidate, 2026-12-02
+
+Source: `43eba52a5ae5e1d8cda09846c6276c70c5245956` plus the uncommitted
+backports implementation. Windows/Docker Desktop x86-64, unprivileged Debian 13
+`tillyos-dev:rust` / `tillyos-vm:rust`, Rust 1.85.1, depthcharge-tools 0.6.2-2.
+Only regular-file disks in `imagebuilder_vm-data`; no physical device writes.
+
+- `make test`: passed (37 Rust unit + 10 integration, existing 7 + 3 Python
+  cases, shell smoke checks); fmt and clippy passed. Full overlay ShellCheck,
+  including `shellcheck -s sh .../S12tillyos-log`: passed.
+- `tillyos installer build --diagnostic
+  build/images/magneton-backports-diagnostic-20261202`: passed structural
+  validation (three Magneton DTBs, 140 FIT hashes, 1,547 matched modules,
+  155 firmware entries). Signed kernel is approximately 174 MiB, below the
+  256 MiB slot. `depthchargectl` accepted arm64-generic without size overrides;
+  the existing DTB descriptions and CRC32 FIT validation still work.
+- Raw SHA256: `3d9cddceb3463daf3c0c4ed9f703da90fc928c2158a23023aa546ac1fbccf8d0`.
+  Windows `Get-FileHash` independently matched SHA256SUMS.
+- The first build correctly failed on missing MT7902 firmware declared by the
+  new MT7921 driver. Firmware is now Debian backports 20260916-1~bpo13+1,
+  with the package digest verified through Debian's signed archive index;
+  notices are preserved. No firmware assertion was relaxed.
+- `tests/installer-smoke.sh` on this candidate: passed (diskless/networkless
+  QEMU main menu; expected timeout). A 180-second USB-storage diagnostic boot
+  wrote boot-1 logs; mtools readback recovered an uptime heartbeat of 176.43 s.
+  The VM image lacks mtools, so readback used a separate disposable container
+  with that package installed. Full install, target inspection and update
+  checks are in progress.
+- Comparison baseline: 1d3aad7 under the same Docker/QEMU environment passed
+  install/target/update with kernel 6.12.117 (record above); its structural
+  report contains 1,282 modules and 126 FIT hashes. The candidate changes
+  kernel, firmware, bundled modules and target APT kernel policy.
+- Earlier native ARM64 installer CI for 43eba52: run 46786150717 **passed**.
+  Native ARM64 checks for this backports change and all physical candidate
+  tests remain not run. The old DT driver audit is not a new-kernel audit.
+- Downstream issues are disabled; no open downstream PRs. Targeted upstream
+  PR search found no matching open fix; upstream commit fbce6136da0a was
+  retrieved via GitHub API. No upstream issue or PR was posted.
+
+AI use: OpenAI Codex (exact model identifier unavailable), implementation,
+review, tests and documentation. No physical Wi-Fi success is claimed.
 
 ## Next work
 

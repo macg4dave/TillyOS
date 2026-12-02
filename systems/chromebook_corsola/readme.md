@@ -6,6 +6,9 @@ firmware. The directory name is kept for continuity; it does not imply support
 for other Corsola devices.
 
 - `installer.lock.json`: pinned official Debian d-i depthcharge image.
+- `installer/kernel.lock.json`: generated pins for the Debian backports kernel
+  udebs, replacing the official initrd's kernel modules while keeping its d-i
+  userland. Regenerate with `tillyos installer pin-kernel <abi>`.
 - `installer/firmware.lock.json`: pinned Debian `firmware-mediatek` package.
 - `installer/overlay/`: files appended to the d-i initrd: `preseed.cfg` (loads
   `partman-cros` and `depthcharge-tools-installer`, enables non-free-firmware,
@@ -13,6 +16,8 @@ for other Corsola devices.
   restriction, two installation-medium protection hooks, the hook that copies
   the audio restriction and firmware package into the target, and the hook that
   installs the upstream depthcharge-tools Steelix `dt-compatible` fix.
+  The kernel hook enables trixie-backports for the target kernel and installs
+  the kernel-only APT preference file.
   `usr/lib/tillyos/medium.sh` identifies the booted medium for the hooks; on
   diagnostic media `S12tillyos-log` starts `diagnostic-log.sh`, which writes
   logs to the medium's `TILLYOSLOG` partition until partitioning starts.

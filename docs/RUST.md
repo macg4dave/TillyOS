@@ -112,6 +112,12 @@ creation use the Debian tools listed in AGENTS.md.
 
 ## Migrated
 
+The backports kernel change extends the existing Rust builder with signed-index
+udeb pinning (`pin.rs`), initrd kernel replacement (`initrd.rs`) and a newc writer
+that preserves device-node headers. It uses Debian's `depthchargectl build`
+rather than a second FIT/signing implementation. The small post-base-installer
+APT hook stays shell because Debian Installer dictates that integration format.
+
 | Date | Replaced | Rust |
 | --- | --- | --- |
 | 2026-12-02 | `tests/installer-install.sh`, `tests/installer-update.sh` | `tillyos test install`, `tillyos test kernel-update`. Triggered by deriving the QEMU command line from the signed one and running `bless` |

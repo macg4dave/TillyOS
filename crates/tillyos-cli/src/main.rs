@@ -6,13 +6,16 @@ use std::process::ExitCode;
 
 use tillyos::fetch::Curl;
 use tillyos::policy::Variant;
-use tillyos::repo::Repo;
-use tillyos::{Error, Result, acquire, emulate, media, target, validate};
+use tillyos::repo::{Repo, to_json};
+use tillyos::{Error, Result, acquire, emulate, fsutil, media, pin, target, validate};
 
 const USAGE: &str = "\
 Usage:
   tillyos installer acquire
       Download (or re-verify) the pinned official Debian Installer image.
+  tillyos installer pin-kernel <abi>
+      Regenerate kernel.lock.json for kernel <abi> (e.g. 7.3.4+deb13-arm64) from
+      the gpgv-verified trixie-backports installer package index.
   tillyos installer build [--diagnostic] <new-output-dir>
       Build and validate TillyOS installer media from regular files only.
       --diagnostic: verbose kernel log on screen and a TILLYOSLOG FAT log partition.
@@ -64,6 +67,20 @@ fn dispatch(args: &[String]) -> Result<String> {
             "{}\nUnmodified Debian input only; see docs/DEBIAN-INSTALLER.md.",
             acquire::installer(&repo()?, &Curl)?.display()
         ),
+        ["installer", "pin-kernel", abi] => {
+            let repo = repo()?;
+            let lock = pin::pin_kernel(pin::MIRROR, pin::SUITE, abi, &Curl)?;
+            let path = repo.kernel_lock_path();
+            fsutil::write(&path, to_json(&lock)?)?;
+            format!(
+                "Pinned {} udebs for {} ({}) from {}: {}",
+                lock.udebs.len(),
+                lock.abi,
+                lock.version,
+                lock.suite,
+                path.display()
+            )
+        }
         ["installer", "build", rest @ ..] => {
             let (variant, output) = match rest {
                 ["--diagnostic", output] => (Variant::Diagnostic, output),

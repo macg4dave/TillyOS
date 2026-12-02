@@ -38,7 +38,7 @@ jobs:
           path: |
             build/images/debian-installer-*
             build/images/dependencies
-          key: installer-inputs-${{ hashFiles('systems/chromebook_corsola/installer.lock.json', 'systems/chromebook_corsola/installer/firmware.lock.json') }}
+          key: installer-inputs-${{ hashFiles('systems/chromebook_corsola/installer.lock.json', 'systems/chromebook_corsola/installer/firmware.lock.json', 'systems/chromebook_corsola/installer/kernel.lock.json') }}
       - uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809
         with:
           path: |
