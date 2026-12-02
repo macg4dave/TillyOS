@@ -78,6 +78,12 @@ Installer. `main` is the development branch.
   and the one-shot kernel update. The [baseline run][swap-baseline-ci] from
   `685b2d7` passed installation and inspection but rejected the four-partition
   disk at the update stage with `expected two kernel slots and a root`.
+  The raw and compressed images, checksums and reports are retained under
+  `build/images/github-46978570363/`. The archive matched GitHub's digest,
+  and both images matched `SHA256SUMS`. Raw SHA256
+  `1868e6ec6064a882620b25c8a5367aa2340f27ee29851be492c2e8740c2dce01`.
+  This is the standard 7.3.4 candidate, with 140 FIT hashes, 1548 matched
+  modules and 155 firmware entries. Physical candidate testing remains pending.
 
 [swap-dev-ci]: https://github.com/macg4dave/TillyOS/actions/runs/46978570517
 [swap-image-ci]: https://github.com/macg4dave/TillyOS/actions/runs/46978570363
