@@ -43,11 +43,9 @@ pub fn installer(repo: &Repo, fetch: &dyn Fetch) -> Result<PathBuf> {
         .args(["-dc", "--"])
         .arg(&compressed)
         .stdout_to(&raw)?;
-    let size = fs::metadata(&raw).at(&raw)?.len();
-    ensure(
-        size == lock.raw_size && sha256_file(&raw)? == lock.raw_sha256,
-        || "pinned Debian Installer raw size/SHA256 mismatch".into(),
-    )?;
+    ensure(raw_image_matches(&raw, &lock)?, || {
+        "pinned Debian Installer raw size/SHA256 mismatch".into()
+    })?;
     write(
         &pending.join("SHA256SUMS"),
         format!(
@@ -80,15 +78,19 @@ pub fn installer(repo: &Repo, fetch: &dyn Fetch) -> Result<PathBuf> {
 }
 
 fn verify_installer_cache(directory: &Path, lock: &InstallerLock) -> Result<()> {
-    // Recheck repository pins independently of the cached manifest.
-    let matches = sha256_file(&directory.join(INSTALLER_GZ))? == lock.compressed_sha256
-        && sha256_file(&directory.join(INSTALLER_RAW))? == lock.raw_sha256;
+    // Recheck image size and hashes independently of the cached manifest.
+    let matches = raw_image_matches(&directory.join(INSTALLER_RAW), lock)?
+        && sha256_file(&directory.join(INSTALLER_GZ))? == lock.compressed_sha256;
     ensure(matches, || {
         format!(
-            "existing Debian Installer in {} differs from the pinned hashes; preserve and inspect it",
+            "existing Debian Installer in {} differs from the pinned image size or hashes; preserve and inspect it",
             directory.display()
         )
     })
+}
+
+fn raw_image_matches(raw: &Path, lock: &InstallerLock) -> Result<bool> {
+    Ok(fs::metadata(raw).at(raw)?.len() == lock.raw_size && sha256_file(raw)? == lock.raw_sha256)
 }
 
 /// Return the verified firmware package from `cache`, downloading it if absent.
@@ -240,6 +242,22 @@ mod tests {
             assert_eq!(read(&first.join(INSTALLER_RAW))?, f.raw);
             Ok(())
         })
+    }
+
+    #[test]
+    fn cached_installer_must_match_the_raw_size_pin() -> Result<()> {
+        let mut f = fixture()?;
+        let cached = installer(&f.repo, &f.fake)?;
+        f.lock["raw_size"] = serde_json::json!(1);
+        f.write_lock()?;
+        f.fake.offline = true;
+        let error = installer(&f.repo, &f.fake)
+            .err()
+            .ok_or_else(|| Error::invalid("cached installer with a wrong size pin accepted"))?;
+        assert!(error.to_string().contains("existing Debian Installer"));
+        assert_eq!(f.fake.calls.borrow().len(), 2);
+        assert_eq!(read(&cached.join(INSTALLER_RAW))?, f.raw);
+        Ok(())
     }
 
     #[test]
