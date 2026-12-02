@@ -478,8 +478,10 @@ no cargo, no mtools; `docker compose build` refused Bake's file-read grant, so
 - Not run: standard-media build, emulated full install/target inspection/kernel
   update for this change, native ARM64 CI, and physical Wi-Fi on Magneton (Tier 3).
   The QEMU machine has no Magneton SDIO, so emulation cannot test this fix.
-- Not reported upstream: the missing `reset-gpio` in Debian's installer udebs
-  should be filed against Debian `linux` only with the owner's approval.
+- [Debian bug #1142442](https://bugs.debian.org/1142442) already tracks this
+  failure on Magneton and includes a proposed `mmc-modules` change. On
+  2026-12-02, the Debian kernel team's `debian/latest` branch still omitted
+  `reset-gpio` from that module list. Keep the workaround for the pinned ABI.
 
 The owner subsequently booted the diagnostic image and reached the Debian
 mirror over Wi-Fi. The owner also completed an eMMC installation and booted
