@@ -131,7 +131,8 @@ pub fn read(path: &Path) -> Result<Vec<Partition>> {
         "unexpected GPT table geometry".into()
     })?;
     let table = read_at(&mut file, path, sector(table_lba)?, count * width)?;
-    ensure(crc32fast::hash(&table) == u32_at(&header, 88), || {
+    let table_crc = crc32fast::hash(&table);
+    ensure(table_crc == u32_at(&header, 88), || {
         "GPT table CRC mismatch".into()
     })?;
     let usable_end = disk_size.saturating_sub(33 * 512);
@@ -166,6 +167,9 @@ pub fn read(path: &Path) -> Result<Vec<Partition>> {
     check_header(&backup, "backup")?;
     let backup_table = read_at(&mut file, path, sector(u64_at(&backup, 72))?, table.len())?;
     ensure(backup_table == table, || "backup GPT table differs".into())?;
+    ensure(table_crc == u32_at(&backup, 88), || {
+        "backup GPT table CRC mismatch".into()
+    })?;
     Ok(parts)
 }
 
@@ -262,6 +266,25 @@ mod tests {
         write(&path, fixture(100))?;
         let error = read(&path).err().map(|e| e.to_string()).unwrap_or_default();
         assert!(error.contains("overlapping"), "{error}");
+        Ok(())
+    }
+
+    #[test]
+    fn backup_header_must_record_the_correct_table_crc() -> Result<()> {
+        let dir = TempDir::new("tillyos-gpt-")?;
+        let path = dir.path().join("disk.img");
+        let mut image = fixture(128);
+        let backup = &mut image[2047 * 512..];
+        let wrong_crc = u32_at(backup, 88) ^ 1;
+        put32(backup, 88, wrong_crc);
+        put32(backup, 16, 0);
+        let header_crc = crc32fast::hash(&backup[..92]);
+        put32(backup, 16, header_crc);
+        write(&path, image)?;
+        let error = read(&path)
+            .err()
+            .ok_or_else(|| Error::invalid("wrong backup table checksum accepted"))?;
+        assert!(error.to_string().contains("backup GPT table CRC mismatch"));
         Ok(())
     }
 }
