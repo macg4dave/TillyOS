@@ -19,8 +19,8 @@ for other Corsola devices.
   firmware package into the target, the hook that installs the upstream
   depthcharge-tools Steelix `dt-compatible` fix, and the hook that installs the
   reviewed MT8186 SOF UCM profile (`usr/share/tillyos/ucm2/PROVENANCE`) and
-  registers the pinned sound card kernel fixes in `usr/share/tillyos/dkms/`
-  (each tree has a PROVENANCE) with Debian DKMS.
+  registers the pinned sound card and CPU SVS kernel fixes in
+  `usr/share/tillyos/dkms/` (each tree has a PROVENANCE) with Debian DKMS.
   The kernel hook enables trixie-backports for the target kernel and installs
   the kernel-only APT preference file.
   The keyboard rule maps the built-in top row to F1–F10 for text console

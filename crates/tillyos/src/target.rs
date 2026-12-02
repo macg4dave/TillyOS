@@ -126,7 +126,7 @@ pub fn inspect(repo: &Repo, test_dir: &Path, reports: &Path) -> Result<()> {
     check_kernel_abi(release, &kernel_lock.abi)?;
     for package in ["dkms".to_owned(), format!("linux-headers-{release}")] {
         ensure(packages.contains_key(&package), || {
-            format!("{package} is not installed; the sound card's DKMS fixes cannot build")
+            format!("{package} is not installed; the TillyOS DKMS kernel fixes cannot build")
         })?;
     }
     let dkms_dir = format!("/lib/modules/{release}/updates/dkms");
@@ -356,7 +356,7 @@ mod tests {
         let repo = Repo::new(Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."));
         assert_eq!(
             dkms_modules(&repo.overlay())?,
-            ["ite-it6505", "snd-soc-mtk-common"]
+            ["ite-it6505", "mtk-svs", "snd-soc-mtk-common"]
         );
         let dir = TempDir::new("tillyos-dkms-conf-")?;
         let tree = dir.path().join("usr/share/tillyos/dkms/x-1");

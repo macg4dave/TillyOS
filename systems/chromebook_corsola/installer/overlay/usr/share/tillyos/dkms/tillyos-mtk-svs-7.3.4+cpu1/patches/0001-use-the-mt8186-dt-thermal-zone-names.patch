@@ -1,0 +1,38 @@
+Subject: soc: mediatek: mtk-svs: use the MT8186 DT thermal zone names
+
+The MT8186 banks look up "cpu-big-thermal", "cpu-little-thermal" and
+"cci-thermal", but mt8186.dtsi defines cpu-big0/1, cpu-little0/1/2 and
+no CCI zone, so the whole probe fails with -ENODEV. Use the zones that
+the MediaTek driver in ChromeOS 5.15 (chromeos-5.15 mtk-svs.c) reads for
+these banks: big CPU 0 for the big bank, and little CPU 0 for both the
+little and CCI banks. "cpu-little0-thermal" fills tz_name_buf[20] exactly.
+---
+--- a/drivers/soc/mediatek/mtk-svs.c
++++ b/drivers/soc/mediatek/mtk-svs.c
+@@ -2508,7 +2508,7 @@
+ 			.set_freq_pct		= svs_set_bank_freq_pct_v3,
+ 			.get_volts		= svs_get_bank_volts_v3,
+ 			.cpu_id			= 6,
+-			.tzone_name		= "cpu-big",
++			.tzone_name		= "cpu-big0",
+ 			.opp_count		= MAX_OPP_ENTRIES,
+ 			.turn_freq_base		= 1670000000,
+ 			.volt_step		= 6250,
+@@ -2542,7 +2542,7 @@
+ 			.set_freq_pct		= svs_set_bank_freq_pct_v2,
+ 			.get_volts		= svs_get_bank_volts_v2,
+ 			.cpu_id			= 0,
+-			.tzone_name		= "cpu-little",
++			.tzone_name		= "cpu-little0",
+ 			.opp_count		= MAX_OPP_ENTRIES,
+ 			.volt_step		= 6250,
+ 			.volt_base		= 400000,
+@@ -2574,7 +2574,7 @@
+ 			.sw_id			= SVSB_SWID_CCI,
+ 			.set_freq_pct		= svs_set_bank_freq_pct_v2,
+ 			.get_volts		= svs_get_bank_volts_v2,
+-			.tzone_name		= "cci",
++			.tzone_name		= "cpu-little0",
+ 			.opp_count		= MAX_OPP_ENTRIES,
+ 			.volt_step		= 6250,
+ 			.volt_base		= 400000,

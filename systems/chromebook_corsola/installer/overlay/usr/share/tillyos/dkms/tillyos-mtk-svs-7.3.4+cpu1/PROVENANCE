@@ -1,0 +1,37 @@
+MediaTek SVS for the Magneton CPU and CCI banks
+==============================================
+
+Why: in Linux 7.3.4 the MT8186 SVS banks request the cpu-big, cpu-little and
+cci thermal zones, but mt8186.dtsi names them cpu-big0/1 and cpu-little0/1/2
+and has no CCI zone. The probe fails with -ENODEV, so SVS never trims the CPU
+voltages. This was noted upstream in Aug 2024 (review of "arm64: dts:
+mediatek: mt8186: Add svs node" v4) and is unresolved in v7.3.4. Remove this
+directory once Debian's kernel probes SVS on MT8186 with valid GPU results.
+
+Base source (unmodified)
+  drivers/soc/mediatek/mtk-svs.c
+  https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git/plain/drivers/soc/mediatek/mtk-svs.c?h=v7.3.4
+  SPDX: GPL-2.0-only (file header)
+  Verified: an unpatched build's disassembly and undefined symbols are
+  identical to Debian 7.3.4-1~bpo13+1 mtk-svs.ko.
+
+Patches (TillyOS, generated with diff -u; apply without fuzz)
+  0001 Use the zones that the ChromeOS 5.15 MediaTek driver reads:
+       cpu_big0 for the big bank, cpu_zone0 (little CPU 0) for the little
+       and CCI banks.
+       https://chromium.googlesource.com/chromiumos/third_party/kernel/+/refs/heads/chromeos-5.15/drivers/soc/mediatek/mtk-svs.c
+       The mainline names are matched by name, not by LVTS index, because
+       the two trees number the sensors differently.
+  0002 Leave out the GPU bank. On the Magneton every GPU INIT02 VOP read
+       vmin (0x20, 600 mV), up to 200 mV below the DT OPP voltages.
+
+Physical evidence (2026-12-02, Magneton, kernel 7.3.4+deb13): with 0001
+only, all five banks completed INIT02. Big-core OPPs fell 6-37 mV; little
+and CCI were unchanged. It was stable in a 90 s all-core load. See HARDWARE.md.
+
+SHA256
+  420c50c9b049ec883cdd119fe60d82beec6b4855ec4ea8769fb096cc36429419  Kbuild
+  ac7aee436cfe73dae90b391a3d87e6daf30c86691a7b4a561ce260923dd081ea  dkms.conf
+  a4c23b8767cf3bf1a0152abb0587ab9377c28965775ece108e96f67c161867fc  drivers/soc/mediatek/mtk-svs.c
+  7a72ed127fbb8beeb5a21b674c4a75e1295dc550f0eeae88bc595a31ca4d9973  patches/0001-use-the-mt8186-dt-thermal-zone-names.patch
+  f43047f958eaed53c14d69e44f541a3ee574649d09956b4f19c39b81d776dae3  patches/0002-leave-the-mt8186-gpu-bank-disabled.patch
