@@ -107,7 +107,8 @@ must pass the same Tier 2 checks as the code it replaces.
   command-line policy, including `console=tty0` and quiet logging. It also verifies
   the swap partition and its UUID entry in fstab, the on-disk `/tmp` policy,
   and the absence of inherited diagnostic arguments.
-- `tillyos test kernel-update <test dir>`: boots a copy of the installed system
+- `tillyos test kernel-update <test dir>`: requires a regular-file target from
+  the emulated installation and boots a copy of the installed system
   (QEMU virt) with slot 1 as the booted `kern_guid`, checks
   `depthcharge-tools.service` is enabled and runs `depthchargectl bless` as that
   service does after a completed boot, runs Debian's `update-initramfs`, then

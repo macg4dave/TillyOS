@@ -324,11 +324,18 @@ pub fn kernel_update(test_dir: &Path) -> Result<()> {
     ensure(!dir.exists(), || {
         format!("{} exists; run once per install", dir.display())
     })?;
+    let original = test_dir.join("target.img");
+    ensure(fs::metadata(&original).at(&original)?.is_file(), || {
+        format!(
+            "expected a regular-file virtual target at {}",
+            original.display()
+        )
+    })?;
     fs::DirBuilder::new().mode(0o700).create(&dir).at(&dir)?;
     let image = dir.join("target.img");
     Cmd::new("cp")
         .args(["--reflink=auto", "--sparse=always"])
-        .arg(test_dir.join("target.img"))
+        .arg(&original)
         .arg(&image)
         .run()?;
     let parts = gpt::read(&image)?;
@@ -439,6 +446,19 @@ fn file_nonempty(path: &Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn update_rejects_non_file_target_before_creating_output() -> Result<()> {
+        let dir = fsutil::TempDir::new("tillyos-update-admission-")?;
+        let target = dir.path().join("target.img");
+        fs::create_dir(&target).at(&target)?;
+        let error = kernel_update(dir.path())
+            .err()
+            .ok_or_else(|| Error::invalid("directory accepted as a test target"))?;
+        assert!(error.to_string().contains("regular-file virtual target"));
+        assert!(!dir.path().join("update").exists());
+        Ok(())
+    }
 
     #[test]
     fn writable_or_unknown_media_is_refused_before_test_files_are_created() -> Result<()> {
