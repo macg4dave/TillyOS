@@ -1,0 +1,3 @@
+# SPDX-License-Identifier: GPL-2.0-only
+obj-m := ite-it6505.o
+ite-it6505-y := drivers/gpu/drm/bridge/ite-it6505.o

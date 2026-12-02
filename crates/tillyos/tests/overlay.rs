@@ -547,6 +547,35 @@ fn target_gets_steelix_override_and_installed_kernel_command_line() -> Result<()
 }
 
 #[test]
+fn keyboard_hook_copies_the_installer_rule_and_rejects_a_missing_source() -> Result<()> {
+    let rule = "etc/udev/rules.d/99-magneton-function-keys.rules";
+    let original = overlay_file("usr/lib/post-base-installer.d/09tillyos-keyboard.sh")?;
+    let dir = TempDir::new("tillyos-keyboard-hook-")?;
+    let root = dir.path();
+    let source = root.join("installer").join(rule);
+    mkdirs(root, &["installer/etc/udev/rules.d"])?;
+    let expected = overlay_file(rule)?;
+    write(&source, &expected)?;
+    let script = original
+        .replace("/target", &format!("{}/target", root.display()))
+        .replace("\"$rule\"", "\"$TEST_RULE_SOURCE\"");
+    let env = [("TEST_RULE_SOURCE", source.display().to_string())];
+    for _ in 0..2 {
+        let (status, stderr) = run("sh", &script, &env)?;
+        assert_eq!(status, 0, "{stderr}");
+        assert_eq!(read_text(&root.join("target").join(rule))?, expected);
+    }
+    fs::remove_file(&source).map_err(io(&source))?;
+    let (status, stderr) = run("sh", &script, &env)?;
+    assert_ne!(status, 0, "hook accepted a missing rule");
+    assert!(
+        stderr.contains("99-magneton-function-keys.rules"),
+        "{stderr}"
+    );
+    Ok(())
+}
+
+#[test]
 fn audio_hook_installs_the_reviewed_ucm_profile_and_conf_link() -> Result<()> {
     let hook = overlay_file("usr/lib/post-base-installer.d/08tillyos-audio.sh")?;
     let profile = "MediaTek/mt8186-sof/mt6366-rt1019-rt5682s";

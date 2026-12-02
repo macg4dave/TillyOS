@@ -184,6 +184,17 @@ laptop and installed to the internal eMMC with the guided `tillyos` scheme.
   receives the full package; whether its thermal zones and cpufreq work there
   is not recorded.
 
+## Built-in top row and text consoles, 2026-12-02
+
+On the existing Debian 13 ARM64 installation (kernel `7.3.4+deb13-arm64`),
+the built-in `cros_ec` keyboard reported media keycodes at the ten top-row
+scancodes. After applying a local udev rule, a kernel keymap readback reported
+F1–F10 in order. The installer now carries a Magneton-scoped rule for the same
+mapping and copies it into the installed system. Physical verification still
+needs Alt+F2 and Alt+F1 on rebuilt installer media, then Ctrl+Alt+F3 from GNOME
+on a fresh external-disk install. See the
+[physical test plan](docs/DEBIAN-INSTALLER.md#physical-test-plan).
+
 ## Previous image: user-reported installation, 2026-12-01
 
 The owner booted the existing candidate from an external USB M.2 SSD, installed

@@ -21,6 +21,15 @@ Installer. `main` is the development branch.
 
 ## Durable installer findings
 
+- Top-row F-keys (2026-12-02, worktree based on `7ab88b2`): on Debian 13 ARM64
+  with kernel `7.3.4+deb13-arm64` and udev `257.13-1~deb13u1`, `make test`
+  passed all 73 Rust and 10 artifact/image tests. ShellCheck and
+  `udevadm verify` passed for the new hook and rule. An unprivileged
+  `udevadm test` with the repository rule matched the live `cros_ec` keyboard
+  and scheduled all ten mappings. The separate `cros_ec_buttons` device
+  did not match. The standard trixie ARM64 udebs supply the udev keyboard
+  builtin and BusyBox `/bin/grep`. x86-64, the isolated image build, emulated
+  installation and physical console switching are pending. See [HARDWARE.md](HARDWARE.md).
 - Reuse: Debian 13 publishes complete depthcharge netboot images whose FIT
   includes the three Magneton DTBs. Debian's partman-cros, depthcharge-tools-installer
   and depthcharge-tools provide ChromeOS partitioning, target boot packing and

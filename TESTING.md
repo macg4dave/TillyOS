@@ -12,7 +12,7 @@ HANDOFF.md; implementation alone is not a passing result.
   documentation links.
 - `tests/artifact-reports-test.py` (7) and `tests/images-test.py` (3): range
   download transport, checksum corruption, path escape and empty directories.
-- `cargo test --workspace` (60 library unit, 1 CLI and 11 integration): GPT primary/backup header and table corruption
+- `cargo test --workspace` (60 library unit, 1 CLI and 12 integration): GPT primary/backup header and table corruption
   and overlap; FDT round trip, property replacement and malformed blobs; newc
   overlay order, modes and truncation; required hashes on every FIT payload, hash recomputation and unsupported
   algorithms; reproducible overlay mtimes and modes; pinned d-i acquisition and
@@ -22,7 +22,8 @@ HANDOFF.md; implementation alone is not a passing result.
   Magneton compatibles; target account/package parsing; and the d-i hooks run
   under sh/bash with mocked commands: boot-medium guard (four cases, uppercase
   `kern_guid`), protected-medium exclusion through Debian's partman API, target
-  firmware hook, UCM profile hook (byte-identical files, `conf.d` link, rerun),
+  firmware hook, keyboard rule hook (byte-identical copy, rerun, missing source),
+  UCM profile hook (byte-identical files, `conf.d` link, rerun),
   the depthcharge-tools Steelix and target command-line
   hook, and the diagnostic
   log writer (writes only to the booted medium's `TILLYOSLOG`, records blocked
@@ -91,7 +92,7 @@ must pass the same Tier 2 checks as the code it replaces.
   logger separately with a USB-storage boot and FAT readback.
 - `tillyos installer inspect-target <test dir> <reports>`: inspects the target
   without mounting: only the requested account, locked root, matching password
-  hash, Debian kernel, MT8186 UCM profile, Steelix override,
+  hash, Debian kernel, MT8186 UCM profile, Steelix override, top-row udev rule,
   pinned firmware, depthcharge-tools update hooks, fstab root UUID and a signed
   kernel slot whose command line names the new root and carries the installed
   command-line policy, including `console=tty0` and quiet logging. It rejects inherited diagnostic arguments.

@@ -39,6 +39,7 @@ overlay described in [DEBIAN-INSTALLER.md](docs/DEBIAN-INSTALLER.md).
 | Debian kernel update writes the other slot as a one-shot try | `tillyos test kernel-update` (emulated, no Depthcharge) | 7.3.4 passed: slot 1 blessed and unchanged; slot 2 P=2/T=1/S=0 (HANDOFF.md) |
 | Native ARM64 Actions build running the same checks | `magneton-installer.yml` run | See HANDOFF.md |
 | External boot reaches d-i; display, keyboard, Wi-Fi, storage | Owner, physical test plan A | 6.12 display/keyboard pass, MT7921S startup stalls in netcfg. Pinned 7.3.4 backports diagnostic candidate awaits physical testing |
+| Built-in F-keys reach a shell in d-i and a text login after installation | Owner, physical test plans A and B | F1–F10 kernel mappings verified on the existing Magneton installation with a local rule. Installer and freshly installed system console switching pending |
 | Interactive install to a spare external disk, login, cold boot | Owner, physical test plan B | Spare external disk not tested. Diagnostic candidate installed to eMMC and observed running GNOME Wayland with password/keyring login |
 | Kernel update, firmware fallback; then internal eMMC | Owner, physical test plan C–D | Not run |
 

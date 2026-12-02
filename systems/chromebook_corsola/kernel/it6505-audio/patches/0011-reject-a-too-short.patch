@@ -1,0 +1,38 @@
+Date: Fri, 20 Nov 2026 00:05:13 +0000
+From: Daniel Golle <daniel@makrotopia.org>
+Subject: [PATCH v9 11/14] drm/bridge: it6505: reject a too short
+ link-frequencies property
+Message-ID: <8637b7d008dbeb04ebcda1e6ff18260187ba1089.1795132452.git.daniel@makrotopia.org>
+
+of_property_read_variable_u64_array() is asked for a minimum array
+size of zero, so a link-frequencies property shorter than one u64 --
+a 32-bit value written by mistake, say -- returns 0 without storing
+anything. it6505_parse_dt() reads that as success and derives
+max_dpi_pixel_clock from an uninitialised stack variable. Ask for one
+element so a short property lands in the existing error path.
+
+Fixes: 380d920b582d ("drm/bridge: add it6505 driver to read data-lanes and link-frequencies from dt")
+Signed-off-by: Daniel Golle <daniel@makrotopia.org>
+Reviewed-by: AngeloGioacchino Del Regno <angelogioacchino.delregno@collabora.com>
+Tested-by: AngeloGioacchino Del Regno <angelogioacchino.delregno@collabora.com> # Steelix Chromebook
+---
+ drivers/gpu/drm/bridge/ite-it6505.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/drivers/gpu/drm/bridge/ite-it6505.c b/drivers/gpu/drm/bridge/ite-it6505.c
+index e271ca625a393..7737e6ecc4bda 100644
+--- a/drivers/gpu/drm/bridge/ite-it6505.c
++++ b/drivers/gpu/drm/bridge/ite-it6505.c
+@@ -3405,7 +3405,7 @@ static void it6505_parse_dt(struct it6505 *it6505)
+ 	if (ep) {
+ 		len = of_property_read_variable_u64_array(ep,
+ 							  "link-frequencies",
+-							  &link_frequencies, 0,
++							  &link_frequencies, 1,
+ 							  1);
+ 		if (len >= 0) {
+ 			do_div(link_frequencies, 1000);
+-- 
+2.56.1
+
+

@@ -1,0 +1,6 @@
+# Magneton (google,steelix): EC matrix scancodes in function-row-physmap order.
+# The 13-column matrix encodes each scancode as (row << 4) | column.
+ACTION=="add|change", SUBSYSTEM=="input", KERNEL=="event*", DEVPATH=="*/11010000.spi:ec@0:keyboard-controller/input/input*/event*", ATTRS{name}=="cros_ec", PROGRAM=="/bin/grep -Fq google,steelix /sys/firmware/devicetree/base/compatible", \
+  ENV{KEYBOARD_KEY_02}="f1", ENV{KEYBOARD_KEY_32}="f2", ENV{KEYBOARD_KEY_22}="f3", ENV{KEYBOARD_KEY_12}="f4", \
+  ENV{KEYBOARD_KEY_34}="f5", ENV{KEYBOARD_KEY_24}="f6", ENV{KEYBOARD_KEY_14}="f7", ENV{KEYBOARD_KEY_29}="f8", \
+  ENV{KEYBOARD_KEY_19}="f9", ENV{KEYBOARD_KEY_04}="f10", RUN{builtin}+="keyboard"

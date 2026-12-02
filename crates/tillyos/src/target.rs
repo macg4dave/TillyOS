@@ -60,6 +60,10 @@ pub fn inspect(repo: &Repo, test_dir: &Path, reports: &Path) -> Result<()> {
     let target_cmdline = read("/etc/kernel/cmdline")?;
     for (target, source) in [
         (
+            "/etc/udev/rules.d/99-magneton-function-keys.rules",
+            "etc/udev/rules.d/99-magneton-function-keys.rules",
+        ),
+        (
             "/usr/share/alsa/ucm2/MediaTek/mt8186-sof/mt6366-rt1019-rt5682s/HiFi.conf",
             "usr/share/tillyos/ucm2/MediaTek/mt8186-sof/mt6366-rt1019-rt5682s/HiFi.conf",
         ),

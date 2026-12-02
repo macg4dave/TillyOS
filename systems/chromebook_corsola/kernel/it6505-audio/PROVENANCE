@@ -1,0 +1,44 @@
+IT6505 DisplayPort bridge audio for the Magneton sound card
+===========================================================
+
+Why: in Linux 7.3.4 ite-it6505 registers no audio DAI, so the
+mt8186-mt6366 card (I2S3 codecs: IT6505 + RT1019P) defers forever with
+"I2S3: codec dai not found" and no sound device exists. Remove this
+directory once Debian's kernel contains the series below.
+
+Base source (unmodified)
+  drivers/gpu/drm/bridge/ite-it6505.c
+  https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git/plain/drivers/gpu/drm/bridge/ite-it6505.c?h=v7.3.4
+  SPDX: GPL-2.0-only OR BSD-2-Clause (header of the file)
+
+Patches: "[PATCH v9 00/14] drm/bridge: it6505: DP audio support +
+shared-DAI hw_params fix", Daniel Golle, 2026-11-19, not yet merged.
+  https://lore.kernel.org/all/cover.1795132452.git.daniel@makrotopia.org/
+Each file is the lore message with only From/Date/Subject/Message-ID kept;
+the body is byte-identical. 0013 applies with fuzz 2: its probe context
+in linux-next differs from v7.3.4 only in the preceding lines; the
+insertion point (after the INTP IRQ request) is the same.
+
+Known upstream review state (v9): patches 1, 3, 5, 7, 9-12 and 14 carry
+Reviewed-by/Tested-by from AngeloGioacchino Del Regno (v6, Steelix).
+Patch 13 (audio) changed since v6 and has open Sashiko findings about DP
+audio after link training and HPD; they do not affect the speaker path.
+
+SHA256
+  10276a15973d7c7f4d9123a29f8691bc89692d3704af8623cedc055eddd805f8  drivers/gpu/drm/bridge/ite-it6505.c
+  383b247f71ae9ef842fe467544ec788e049e37a5a0d77ed20b213569f9c49bad  patches/0001-quiesce-event-sources-and-work.patch
+  cdabc37a6b98a333e36273990929d92ea60ca946f5847c3dd5c50e9d67f17ed4  patches/0002-quiesce-work-items-before.patch
+  ea18d6fb4cb95ca776da3eab1fe39923790a0676a2a94677e285feccf4618428  patches/0003-balance-and-disable-runtime-pm.patch
+  cf70144c8e0faeb3123e03f8d710c6d9a127794f3c3f3872b269e74683f0888d  patches/0004-unregister-dp-aux-adapter-on.patch
+  5630cc520f1023fef281fd355b27b375bb8ccafff266883727168a010b42e3d0  patches/0005-complete-poweroff-even-if.patch
+  e4e2d94f725f69c2e2bc1978fbc4e8ab07cee1068854dfb24655dbf387820788  patches/0006-bail-out-of-the-irq-handler.patch
+  d0d82380b7b4ff95a2efdfda25aad397a4654324078671988dfefd14d5e473b1  patches/0007-avoid-division-by-zero-in-pixel.patch
+  c43c7ea1b88ecec3c444db8f6139f1c056c924e145f65bb1bf044f8464f571b8  patches/0008-drop-the-audio-input-fs-debug.patch
+  2d5db92838350807a98b6f21f5a504b7d5672a2db1fab1a593bcbaa920108536  patches/0009-guard-against-zero-channel.patch
+  e133cd65e49c7cdf2b5be5ba42e30d3b6bc205f17e13635cd86c0182791ab86e  patches/0010-hold-endpoint-of-node-reference.patch
+  c9495d96b449ef3e04734c1aa112af41a73ad6f51767e10381a6b079dd711a2f  patches/0011-reject-a-too-short.patch
+  ff777cb41a6efa36822244cabc91a7d67488c5cc7fecc171cf9df3c0acfe7897  patches/0012-don-t-write-an-error-code-back.patch
+  3a7cd2f7e731b884deed16814f4b64e5a39e13936afd890bc5cea14d4b63c9a4  patches/0013-add-audio-support.patch
+  9455664479fa1309835c30e080a421b55ab045ed922da1d85b037bf347ebfa9b  patches/0014-don-t-reject-audio-hw-params.patch
+  42158d16f71da71246b07ff5d37b1fdd2cf11ac7b129b0f868b5cb7c105fa776  Kbuild
+  4d145f948ce8194aa088316a17f43dcf6f020e168ee96d42ad98a64e3df41c25  dkms.conf

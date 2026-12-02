@@ -1,0 +1,42 @@
+Date: Thu, 19 Nov 2026 23:59:27 +0000
+From: Daniel Golle <daniel@makrotopia.org>
+Subject: [PATCH v9 03/14] drm/bridge: it6505: balance and disable runtime PM
+ on remove
+Message-ID: <6069e4e9a713e5879c679c5eff8485cf7a8d5f6c.1795132452.git.daniel@makrotopia.org>
+
+Runtime PM is enabled in probe but never disabled on remove, so
+rebinding the driver warns "Unbalanced pm_runtime_enable!". The
+extcon work also holds a usage reference while a display is
+connected, which unbinding leaks; the count survives in struct
+device, so after a rebind the device never runtime-suspends again.
+
+Drop the usage reference held for a connected display and disable
+runtime PM in remove().
+
+Fixes: 10517777d302 ("drm/bridge: it6505: Adapt runtime power management framework")
+Signed-off-by: Daniel Golle <daniel@makrotopia.org>
+Reviewed-by: AngeloGioacchino Del Regno <angelogioacchino.delregno@collabora.com>
+Tested-by: AngeloGioacchino Del Regno <angelogioacchino.delregno@collabora.com> # Steelix Chromebook
+Reviewed-by: Luca Ceresoli <luca.ceresoli@bootlin.com>
+---
+ drivers/gpu/drm/bridge/ite-it6505.c | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/drivers/gpu/drm/bridge/ite-it6505.c b/drivers/gpu/drm/bridge/ite-it6505.c
+index 52d7d818a5ea3..9c4aae383c1c5 100644
+--- a/drivers/gpu/drm/bridge/ite-it6505.c
++++ b/drivers/gpu/drm/bridge/ite-it6505.c
+@@ -3663,6 +3663,9 @@ static void it6505_i2c_remove(struct i2c_client *client)
+ 	cancel_work_sync(&it6505->hdcp_wait_ksv_list);
+ 	cancel_delayed_work_sync(&it6505->hdcp_work);
+ 	cancel_work_sync(&it6505->extcon_wq);
++	if (it6505->extcon_state)
++		pm_runtime_put_sync(&client->dev);
++	pm_runtime_disable(&client->dev);
+ 	it6505_poweroff(it6505);
+ 	it6505_remove_edid(it6505);
+ }
+-- 
+2.56.1
+
+

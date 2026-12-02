@@ -1,0 +1,43 @@
+Date: Fri, 20 Nov 2026 00:03:32 +0000
+From: Daniel Golle <daniel@makrotopia.org>
+Subject: [PATCH v9 07/14] drm/bridge: it6505: avoid division by zero in pixel
+ clock calculation
+Message-ID: <8e1ee42b7861ccaff9c14aaca1390c3f094b2b22.1795132452.git.daniel@makrotopia.org>
+
+it6505_calc_video_info() checks the sum of the three pixel clock
+counter samples for zero before dividing it by 3, so sums of 1 or 2
+truncate to 0 and the following pixel clock calculation divides by
+zero. Divide first and check the result.
+
+Fixes: b5c84a9edcd4 ("drm/bridge: add it6505 driver")
+Signed-off-by: Daniel Golle <daniel@makrotopia.org>
+Reviewed-by: AngeloGioacchino Del Regno <angelogioacchino.delregno@collabora.com>
+Tested-by: AngeloGioacchino Del Regno <angelogioacchino.delregno@collabora.com> # Steelix Chromebook
+Reviewed-by: Luca Ceresoli <luca.ceresoli@bootlin.com>
+---
+ drivers/gpu/drm/bridge/ite-it6505.c | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/gpu/drm/bridge/ite-it6505.c b/drivers/gpu/drm/bridge/ite-it6505.c
+index 434a4fa39a911..9357996c2eb38 100644
+--- a/drivers/gpu/drm/bridge/ite-it6505.c
++++ b/drivers/gpu/drm/bridge/ite-it6505.c
+@@ -753,12 +753,13 @@ static void it6505_calc_video_info(struct it6505 *it6505)
+ 		sum += rddata;
+ 	}
+ 
++	sum /= 3;
++
+ 	if (sum == 0) {
+ 		DRM_DEV_DEBUG_DRIVER(dev, "calc video timing error");
+ 		return;
+ 	}
+ 
+-	sum /= 3;
+ 	pclk = 13500 * 2048 / sum;
+ 	it6505->video_info.clock = pclk;
+ 	it6505->video_info.hdisplay = hdew;
+-- 
+2.56.1
+
+

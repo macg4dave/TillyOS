@@ -21,6 +21,7 @@ and recovery media until it passes.
 | ChromeOS partitioning | Debian `partman-cros` (from the mirror) | Overlay offers a `tillyos` recipe: two 512 MB kernel slots + ext4 root |
 | Target boot and kernel updates | Debian `depthcharge-tools-installer` / `depthcharge-tools` | Signed with the public ChromeOS developer keys, as Debian does |
 | Audio UCM | TillyOS overlay | Installs the reviewed alsa-ucm-conf PR #814 MT8186 SOF profile into the target until Debian ships it; no audio module is blocked |
+| Built-in keyboard | TillyOS udev rule | The ten keys after Esc send F1–F10 in physical order in d-i and in the installed system |
 | Medium protection | TillyOS overlay (two partman hooks) | Installation medium is made read-only and hidden from partitioning |
 
 Nothing else is preseeded: language, keyboard, network, hostname, user account
@@ -103,6 +104,15 @@ Native ARM64 CI builds and tests the same way; see [DEVELOPMENT.md](DEVELOPMENT.
   that file. It provides the internal console and quiet logging. The boot tools add the root and slot identifiers.
 - The validator rejects media whose signed command line lacks any required
   parameter.
+
+### Text consoles
+
+The ten built-in top-row keys after Esc act as F1–F10. In Debian Installer,
+press **Alt+F2** (second key after Esc) to reach the shell and **Alt+F1** to
+return to the installer. From GNOME, press **Ctrl+Alt+F3** for a text login.
+On the installed system, removing
+`/etc/udev/rules.d/99-magneton-function-keys.rules` and rebooting restores the
+original media keys.
 
 ### Diagnostic image
 
@@ -230,14 +240,13 @@ first failure and report it.
 
 1. Ctrl+U boots the external drive and d-i's "Select a language" screen appears
    on the internal display.
-2. The built-in keyboard works in the menus.
+2. The built-in keyboard works in the menus. Alt+F2 opens the installer shell,
+   and Alt+F1 returns to the menus.
 3. Language, location and keyboard steps complete.
 4. Wi-Fi: your network appears, WPA connection succeeds, the mirror check passes.
 5. Continue to "Partition disks" and choose manual partitioning. Confirm the
    external installation drive is **not** listed and the eMMC is. **Do not
-   write anything.** Press Go Back, switch to a shell with Alt+F2 (the
-   Chromebook keyboard has no F-keys; Alt+→ / Alt+← should cycle consoles,
-   not yet verified on Magneton), and run
+   write anything.** Press Go Back, switch to a shell with Alt+F2, and run
    `cat /run/tillyos-install-medium; lsblk -o NAME,SIZE,RO,TYPE,TRAN`.
    Expect the installation drive with RO=1 and `mmcblk0` with RO=0. Power off.
 
@@ -253,7 +262,8 @@ first failure and report it.
 9. A cold boot (full power off) and a reboot both work.
 10. Record: `uname -r`, `tr -d '\0' </proc/device-tree/model`,
     `sudo depthchargectl list`, `ls /dev/dri`, `glxinfo -B` (package `mesa-utils`),
-    touchpad, brightness keys, battery (`upower -d`), Bluetooth and
+    touchpad, top-row F1–F10 and Ctrl+Alt+F3 console access, brightness through
+    desktop settings, battery (`upower -d`), Bluetooth and
     suspend/resume. Audio: `aplay -l` lists `sof-mt8186_rt1019_rt5682s`; test
     headphones first and speakers attended at low volume.
 
