@@ -59,7 +59,7 @@ pub fn check(entries: &BTreeMap<String, Entry>, abi: &str, fit: &Fdt) -> Result<
     let prefix = format!("usr/lib/modules/{abi}/");
     for (name, entry) in entries
         .iter()
-        .filter(|(name, entry)| name.starts_with(&prefix) && entry.mode & 0o170000 == 0o100000)
+        .filter(|(name, entry)| name.starts_with(&prefix) && entry.is_regular_file())
     {
         ensure(
             Path::new(name)
@@ -124,7 +124,7 @@ fn prerequisites(entries: &BTreeMap<String, Entry>, abi: &str) -> Result<()> {
                 name.starts_with(&tree)
                     && name.ends_with(&format!("/{module}"))
                     && !entry.data.is_empty()
-                    && entry.mode & 0o170000 == 0o100000
+                    && entry.is_regular_file()
             }),
             || format!("Magneton wireless requires {module} in the {abi} module tree"),
         )?;
@@ -137,10 +137,9 @@ fn prerequisites(entries: &BTreeMap<String, Entry>, abi: &str) -> Result<()> {
         let entry = entries
             .get(name)
             .ok_or_else(|| Error::invalid(format!("wireless prerequisite missing: {name}")))?;
-        ensure(
-            !entry.data.is_empty() && entry.mode & 0o170000 == 0o100000,
-            || format!("wireless prerequisite is not a populated regular file: {name}"),
-        )?;
+        ensure(!entry.data.is_empty() && entry.is_regular_file(), || {
+            format!("wireless prerequisite is not a populated regular file: {name}")
+        })?;
         if name.ends_with("wpa_supplicant") {
             ensure(entry.mode & 0o111 != 0, || {
                 "wpa_supplicant is not executable".into()
@@ -176,9 +175,9 @@ fn check_dependency_output(
                 )?;
                 let path = format!("usr/{}", relative.display());
                 ensure(
-                    entries.get(&path).is_some_and(|entry| {
-                        !entry.data.is_empty() && entry.mode & 0o170000 == 0o100000
-                    }),
+                    entries
+                        .get(&path)
+                        .is_some_and(|entry| !entry.data.is_empty() && entry.is_regular_file()),
                     || format!("wireless module dependency missing from initrd: {path}"),
                 )?;
                 dependencies.push(path);

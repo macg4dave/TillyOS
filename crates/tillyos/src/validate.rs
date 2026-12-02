@@ -211,6 +211,9 @@ fn check_overlay(overlay: &Path, entries: &BTreeMap<String, Entry>) -> Result<()
         let entry = entries
             .get(&name)
             .ok_or_else(|| Error::invalid(format!("overlay file missing from initrd: {name}")))?;
+        ensure(entry.is_regular_file(), || {
+            format!("overlay entry is not a regular file in initrd: {name}")
+        })?;
         ensure(entry.data == fsutil::read(&path)?, || {
             format!("overlay file changed in initrd: {name}")
         })?;
@@ -261,7 +264,7 @@ fn check_firmware(entries: &BTreeMap<String, Entry>, required: &BTreeSet<String>
         ensure(
             entries
                 .get(&name)
-                .is_some_and(|entry| entry.mode & 0o170000 == 0o100000 && !entry.data.is_empty()),
+                .is_some_and(|entry| entry.is_regular_file() && !entry.data.is_empty()),
             || format!("driver-declared firmware missing or not populated regular data: {name}"),
         )?;
     }
@@ -287,6 +290,26 @@ fn modinfo_values(module: &[u8], key: &str) -> Vec<String> {
 mod tests {
     use super::*;
     use crate::fdt::Node;
+
+    #[test]
+    fn overlay_requires_regular_files_even_when_inode_payload_matches() -> Result<()> {
+        let dir = TempDir::new("tillyos-overlay-type-")?;
+        write(&dir.path().join("policy"), b"contents")?;
+        let mut entries = BTreeMap::from([(
+            "policy".to_owned(),
+            Entry {
+                mode: 0o100644,
+                data: b"contents".to_vec(),
+            },
+        )]);
+        check_overlay(dir.path(), &entries)?;
+        entries
+            .get_mut("policy")
+            .ok_or_else(|| Error::invalid("overlay fixture missing"))?
+            .mode = 0o120777;
+        assert!(check_overlay(dir.path(), &entries).is_err());
+        Ok(())
+    }
 
     #[test]
     fn fat32_log_label_is_checked() {

@@ -40,6 +40,10 @@ pub struct Entry {
 }
 
 impl Entry {
+    pub fn is_regular_file(&self) -> bool {
+        self.mode & 0o170000 == 0o100000
+    }
+
     pub fn is_symlink(&self) -> bool {
         self.mode & 0o170000 == 0o120000
     }
