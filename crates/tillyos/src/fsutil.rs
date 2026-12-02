@@ -139,6 +139,15 @@ pub fn read(path: &Path) -> Result<Vec<u8>> {
     fs::read(path).at(path)
 }
 
+/// Check whether a path is occupied, including by a dangling symlink.
+pub(crate) fn path_occupied(path: &Path) -> Result<bool> {
+    match fs::symlink_metadata(path) {
+        Ok(_) => Ok(true),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(error).at(path),
+    }
+}
+
 pub fn read_text(path: &Path) -> Result<String> {
     fs::read_to_string(path).at(path)
 }

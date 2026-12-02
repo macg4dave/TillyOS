@@ -5,7 +5,7 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use crate::error::{Error, IoContext, Result, ensure};
-use crate::fsutil::{TempDir, sha256_file};
+use crate::fsutil::{TempDir, path_occupied, sha256_file};
 use crate::process::Cmd;
 
 /// Download `url` to `destination`. Implementations must refuse non-HTTPS
@@ -36,7 +36,7 @@ pub(crate) fn cached(
             format!("{} SHA256 mismatch", file.display())
         })
     };
-    if !path.exists() {
+    if !path_occupied(&path)? {
         let staged = TempDir::new_in(cache, ".download-")?;
         let file = staged.path().join(name);
         fetch.fetch(url, &file)?;

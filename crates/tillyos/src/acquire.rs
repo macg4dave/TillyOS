@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use crate::error::{IoContext, Result, ensure};
 use crate::fetch::{self, Fetch};
-use crate::fsutil::{TempDir, sha256_file, write};
+use crate::fsutil::{TempDir, path_occupied, sha256_file, write};
 use crate::process::Cmd;
 use crate::repo::{FirmwareLock, InstallerLock, Repo, to_json};
 
@@ -20,7 +20,7 @@ pub fn installer(repo: &Repo, fetch: &dyn Fetch) -> Result<PathBuf> {
     let lock = repo.installer_lock()?;
     let output = repo.output();
     let destination = output.join(format!("debian-installer-{}", lock.version));
-    if destination.exists() {
+    if path_occupied(&destination)? {
         verify_installer_cache(&destination, &lock)?;
         return Ok(destination);
     }
@@ -257,6 +257,26 @@ mod tests {
         assert!(error.to_string().contains("existing Debian Installer"));
         assert_eq!(f.fake.calls.borrow().len(), 2);
         assert_eq!(read(&cached.join(INSTALLER_RAW))?, f.raw);
+        Ok(())
+    }
+
+    #[test]
+    fn broken_cache_links_are_preserved_without_downloading() -> Result<()> {
+        let f = fixture()?;
+        let cache = f.repo.output();
+        fs::create_dir_all(&cache).at(&cache)?;
+        let missing = Path::new("missing");
+        let installer_link = f.published();
+        let firmware_link = cache.join("fw.deb");
+        for link in [&installer_link, &firmware_link] {
+            std::os::unix::fs::symlink(missing, link).at(link)?;
+        }
+        assert!(installer(&f.repo, &f.fake).is_err());
+        let lock = firmware_lock("https://example.test/fw.deb", &"0".repeat(64));
+        assert!(firmware(&cache, &lock, &f.fake).is_err());
+        assert!(f.fake.calls.borrow().is_empty());
+        assert_eq!(fs::read_link(&installer_link).at(&installer_link)?, missing);
+        assert_eq!(fs::read_link(&firmware_link).at(&firmware_link)?, missing);
         Ok(())
     }
 
