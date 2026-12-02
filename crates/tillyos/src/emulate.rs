@@ -353,12 +353,15 @@ pub fn kernel_update(test_dir: &Path) -> Result<()> {
         .arg(&image)
         .run()?;
     let parts = gpt::read(&image)?;
-    let root = format!(
-        "{}?offset={}",
-        image.display(),
-        guided_root(&parts)?.first * 512
-    );
-    let debugfs = |request: String| Cmd::new("debugfs").arg("-R").arg(request).arg(&root).text();
+    let root = format!("target.img?offset={}", guided_root(&parts)?.first * 512);
+    let debugfs = |request: String| {
+        Cmd::new("debugfs")
+            .cwd(&dir)
+            .arg("-R")
+            .arg(request)
+            .arg(&root)
+            .text()
+    };
     let releases: Vec<String> = debugfs("ls /boot".into())?
         .split_whitespace()
         .filter_map(|w| w.strip_prefix("vmlinuz-").map(str::to_owned))
@@ -369,14 +372,8 @@ pub fn kernel_update(test_dir: &Path) -> Result<()> {
     let release = &releases[0];
     let vmlinuz = dir.join("vmlinuz");
     let initrd = dir.join("initrd.img");
-    debugfs(format!(
-        "dump /boot/vmlinuz-{release} {}",
-        vmlinuz.display()
-    ))?;
-    debugfs(format!(
-        "dump /boot/initrd.img-{release} {}",
-        initrd.display()
-    ))?;
+    debugfs(format!("dump /boot/vmlinuz-{release} vmlinuz"))?;
+    debugfs(format!("dump /boot/initrd.img-{release} initrd.img"))?;
     ensure(file_nonempty(&vmlinuz) && file_nonempty(&initrd), || {
         "cannot read the target kernel/initrd".into()
     })?;
