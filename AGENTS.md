@@ -59,11 +59,12 @@ selection and confirmation remain mandatory.
 - Launch long builds, tests, VM runs, downloads and other external operations
   asynchronously or in managed background processes. Track each operation's
   process or run ID, source commit, log, expected output and dependencies.
-  Switch to independent work while an operation runs.
-- Use `gh run view` or `gh run list` between tasks. Avoid `gh run watch`,
-  blocking waits, long sleeps, polling loops and duplicate workflows for the
-  same revision. Read failure logs promptly. Retrieve and verify successful
-  artifacts before reporting them as available.
+  Switch immediately to independent work when available.
+- Use `gh run view` or `gh run list` between tasks. Do not use `gh run watch`
+  during autonomous development. Avoid blocking waits, long sleeps, polling
+  loops and duplicate workflows for the same revision. Read failure logs
+  promptly. Retrieve and verify successful artifacts before reporting them
+  as available.
 - Isolate concurrent work with source snapshots, worktrees or separate build
   directories. Preserve active build inputs and limit concurrency to available
   CPU, memory and storage. When blocked, record the specific dependency and
