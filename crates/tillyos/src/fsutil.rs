@@ -9,7 +9,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use sha2::{Digest, Sha256};
 
-use crate::error::{Error, IoContext, Result};
+use crate::error::{Error, IoContext, Result, ensure};
 
 const CHUNK: usize = 8 * 1024 * 1024;
 
@@ -28,6 +28,10 @@ pub fn sha256_bytes(data: &[u8]) -> String {
 }
 
 pub fn sha256_file(path: &Path) -> Result<String> {
+    // Inspect the path before opening it, since opening a FIFO can block.
+    ensure(fs::metadata(path).at(path)?.is_file(), || {
+        format!("expected a regular file for SHA256: {}", path.display())
+    })?;
     let mut file = File::open(path).at(path)?;
     let mut hasher = Sha256::new();
     let mut buffer = vec![0; CHUNK];
@@ -249,6 +253,28 @@ mod tests {
             sha256_bytes(b"abc"),
             "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
         );
+    }
+
+    #[test]
+    fn sha256_requires_regular_files_before_opening_them() -> Result<()> {
+        let dir = TempDir::new("tillyos-hash-")?;
+        let fifo = dir.path().join("fifo");
+        crate::process::Cmd::new("mkfifo").arg(&fifo).run()?;
+        for path in [dir.path(), fifo.as_path()] {
+            let error = sha256_file(path)
+                .err()
+                .ok_or_else(|| Error::invalid("non-regular file was hashed"))?;
+            assert!(
+                error.to_string().contains("expected a regular file"),
+                "{error}"
+            );
+        }
+        let input = dir.path().join("input");
+        let alias = dir.path().join("alias");
+        write(&input, b"fixture")?;
+        symlink(&input, &alias).at(&alias)?;
+        assert_eq!(sha256_file(&alias)?, sha256_bytes(b"fixture"));
+        Ok(())
     }
 
     #[test]
