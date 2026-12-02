@@ -410,9 +410,16 @@ pub(crate) fn installed_packages(status: &str) -> BTreeMap<String, String> {
                     .lines()
                     .find_map(|l| l.strip_prefix(key)?.strip_prefix(": "))
             };
-            (field("Status")? == "install ok installed")
-                .then(|| Some((field("Package")?.to_owned(), field("Version")?.to_owned())))
-                .flatten()
+            // The selection (for example hold) is independent of the current state.
+            let mut status = field("Status")?.split_ascii_whitespace();
+            status.next()?;
+            if status.next() != Some("ok")
+                || status.next() != Some("installed")
+                || status.next().is_some()
+            {
+                return None;
+            }
+            Some((field("Package")?.to_owned(), field("Version")?.to_owned()))
         })
         .collect()
 }
@@ -527,10 +534,15 @@ mod tests {
     #[test]
     fn only_installed_packages_are_listed() {
         let status = "Package: a\nStatus: install ok installed\nVersion: 1\n\n\
-                      Package: b\nStatus: deinstall ok config-files\nVersion: 2\n";
+                      Package: b\nStatus: deinstall ok config-files\nVersion: 2\n\n\
+                      Package: c\nStatus: hold ok installed\nVersion: 3\n\n\
+                      Package: d\nStatus: deinstall ok installed\nVersion: 4\n\n\
+                      Package: e\nStatus: install reinstreq installed\nVersion: 5\n";
         let packages = installed_packages(status);
-        assert_eq!(packages.len(), 1);
+        assert_eq!(packages.len(), 3);
         assert_eq!(packages.get("a").map(String::as_str), Some("1"));
+        assert_eq!(packages.get("c").map(String::as_str), Some("3"));
+        assert_eq!(packages.get("d").map(String::as_str), Some("4"));
     }
 
     #[test]
