@@ -69,12 +69,21 @@ Installer. `main` is the development branch.
   the previously retained local structural reports byte for byte.
   Candidate construction, smoke, emulated installation, target inspection
   and kernel update are tracked in [run 46993362951][newc-image-ci].
-  [Development run 46993363649][newc-dev-ci] tracks both native architectures.
+  [Development run 46993363649][newc-dev-ci] passed on both native architectures.
   Local VM execution was blocked by Docker socket permissions. Physical
   testing remains pending.
 
 [newc-image-ci]: https://github.com/macg4dave/TillyOS/actions/runs/46993362951
 [newc-dev-ci]: https://github.com/macg4dave/TillyOS/actions/runs/46993363649
+
+- The installer workflow also uploads a separate
+  `tillyos-magneton-installer-reports` artifact. A layout check against
+  the retained 46978570363 candidate found all eight configured inputs,
+  totalling 142,058 bytes before compression, with no image, extracted boot
+  binaries or console logs. The full candidate archive remains available
+  for image verification and QEMU use. Live upload and download verification
+  are pending the next run of the updated workflow. Run 46993362951 uses
+  the earlier workflow revision.
 
 - Concurrent package cache (2026-12-02, `99baba3`): Debian 13 ARM64
   `make build` and `make test` passed with Rust 1.85.1, including 83 Rust

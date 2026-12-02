@@ -130,7 +130,14 @@ The downloader verifies GitHub's artifact SHA256 and the compressed-image checks
 decompression publishes the raw `.img` only after its raw SHA256 matches. The raw
 `.img` is the Rufus input.
 
-Use the full download to retrieve current validation reports. The legacy
-PowerShell `-ReportsOnly` path expects a flat archive and fails on the nested
-report layout in [run 46795263201](https://github.com/macg4dave/TillyOS/actions/runs/46795263201).
-The full download includes the reports under `reports/`.
+To retrieve the checksums and verification reports on their own, use the
+`tillyos-magneton-installer-reports` artifact on the run page or download it
+with authenticated GitHub CLI:
+
+```
+gh run download <run-id> --name tillyos-magneton-installer-reports --dir build/reports/github-<run-id>
+```
+
+The reports describe the CI candidate. Use the full download and image checksum
+checks to verify a local image. For older runs without the reports artifact,
+the full download includes the reports under `reports/`.

@@ -90,3 +90,18 @@ jobs:
             build/images/tillyos-installer/reports/
           retention-days: 7
           compression-level: 0
+      - name: Upload installer verification reports
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tillyos-magneton-installer-reports
+          path: |
+            build/images/tillyos-installer/SHA256SUMS
+            build/images/tillyos-installer/reports/build-report.txt
+            build/images/tillyos-installer/reports/source.json
+            build/images/tillyos-installer/reports/host-packages.tsv
+            build/images/tillyos-installer/reports/gpt.txt
+            build/images/tillyos-installer/reports/validation/
+            build/images/tillyos-installer/reports/smoke/result.json
+            build/images/tillyos-installer/reports/target/
+          if-no-files-found: error
+          retention-days: 7
