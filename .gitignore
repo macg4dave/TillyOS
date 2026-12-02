@@ -7,3 +7,9 @@ __pycache__/
 *.pyc
 /target/
 /installer_output/
+/debian/.debhelper/
+/debian/debhelper-build-stamp
+/debian/files
+/debian/tillyos-tools/
+/debian/*.debhelper.log
+/debian/*.substvars

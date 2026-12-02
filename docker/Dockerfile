@@ -27,5 +27,14 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
 USER developer
 CMD ["bash"]
 
+# Optional standard Debian packaging dependencies; not needed by installer builds.
+FROM dev-base AS tools-package
+USER root
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
+    apt-get update && apt-get install -y --no-install-recommends \
+      build-essential debhelper dpkg-dev
+USER developer
+
 # Keep the default target identical to the Actions development/build tools image.
 FROM dev-base AS dev

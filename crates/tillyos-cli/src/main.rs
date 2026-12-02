@@ -7,10 +7,13 @@ use std::process::ExitCode;
 use tillyos::fetch::Curl;
 use tillyos::policy::Variant;
 use tillyos::repo::{Repo, to_json};
-use tillyos::{Error, Result, acquire, emulate, fsutil, media, pin, target, validate};
+use tillyos::{Error, Result, acquire, emulate, fsutil, hardware, media, pin, target, validate};
 
 const USAGE: &str = "\
 Usage:
+  tillyos hardware report
+      Passive JSON inventory: SDIO identifiers/driver, RFKill, modules and versions.
+      No probing, network traffic, device writes or root privileges.
   tillyos installer acquire
       Download (or re-verify) the pinned official Debian Installer image.
   tillyos installer pin-kernel <abi>
@@ -63,6 +66,10 @@ fn dispatch(args: &[String]) -> Result<String> {
     };
     let unrecognised = || Error::invalid(format!("unrecognised arguments\n{USAGE}"));
     Ok(match words.as_slice() {
+        ["hardware", "report"] => to_json(&hardware::collect(
+            Path::new("/"),
+            &std::env::var("XDG_SESSION_TYPE").unwrap_or_default(),
+        )?)?,
         ["installer", "acquire"] => format!(
             "{}\nUnmodified Debian input only; see docs/DEBIAN-INSTALLER.md.",
             acquire::installer(&repo()?, &Curl)?.display()
@@ -121,7 +128,7 @@ fn dispatch(args: &[String]) -> Result<String> {
              NOT TESTED: Depthcharge fallback after a failed boot."
                 .into()
         }
-        ["help" | "--help" | "-h"] => USAGE.into(),
+        ["help" | "--help" | "-h"] | ["hardware", "report", "--help" | "-h"] => USAGE.into(),
         _ => return Err(unrecognised()),
     })
 }
@@ -131,4 +138,17 @@ fn absolute(path: &str) -> Result<PathBuf> {
         path: PathBuf::from(path),
         source,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hardware_help_and_invalid_arguments_do_not_collect_hardware() -> Result<()> {
+        let help = dispatch(&["hardware".into(), "report".into(), "--help".into()])?;
+        assert!(help.contains("Passive JSON inventory") && help.contains("No probing"));
+        assert!(dispatch(&["hardware".into(), "report".into(), "--invalid".into()]).is_err());
+        Ok(())
+    }
 }

@@ -33,7 +33,7 @@ jobs:
       matrix:
         runner: [ubuntu-24.04, ubuntu-24.04-arm]
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f
@@ -56,3 +56,25 @@ jobs:
       - name: Confirm native ARM64 kernel identity interface
         if: matrix.runner == 'ubuntu-24.04-arm'
         run: docker run --rm magneton-dev:trixie test -r /sys/devices/system/cpu/cpu0/regs/identification/midr_el1
+      - name: Build Debian tools package
+        run: |
+          docker build --target tools-package -f docker/Dockerfile -t tillyos-package:trixie .
+          mkdir -p build/packages
+          docker run --rm --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges \
+            -v "$PWD/build/packages:/workspace" -v "$PWD:/workspace/source" -w /workspace/source \
+            -e CARGO_HOME=/workspace/source/build/cargo tillyos-package:trixie \
+            dpkg-buildpackage --build=binary --no-sign
+      - name: Install, report and remove tools in a disposable container
+        run: |
+          docker run --rm --cap-drop ALL --security-opt no-new-privileges \
+            -v "$PWD/build/packages:/packages:ro" tillyos-package:trixie sh -ec '
+              dpkg-deb -x /packages/tillyos-tools_*_$(dpkg --print-architecture).deb /tmp/tools
+              /tmp/tools/usr/bin/tillyos hardware report >/tmp/hardware.json
+            '
+          docker run --rm --user root --cap-drop ALL --security-opt no-new-privileges \
+            -v "$PWD/build/packages:/packages:ro" tillyos-package:trixie sh -ec '
+              dpkg -i /packages/tillyos-tools_*_$(dpkg --print-architecture).deb
+              tillyos hardware report >/tmp/hardware.json
+              dpkg --purge tillyos-tools
+              test ! -e /usr/bin/tillyos
+            '

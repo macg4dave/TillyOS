@@ -1,6 +1,6 @@
 //! Magneton identification by root device-tree compatible.
 
-/// Shared with tools/board-functions.sh; one list for both.
+/// One authoritative list used by all Rust diagnostics and validation.
 const COMPATIBLES: &str =
     include_str!("../../../systems/chromebook_corsola/magneton-compatibles.txt");
 

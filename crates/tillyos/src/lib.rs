@@ -10,6 +10,7 @@ pub mod fdt;
 pub mod fetch;
 pub mod fsutil;
 pub mod gpt;
+pub mod hardware;
 pub mod initrd;
 pub mod kernel;
 pub mod media;

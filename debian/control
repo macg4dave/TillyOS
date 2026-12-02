@@ -1,0 +1,17 @@
+Source: tillyos
+Section: admin
+Priority: optional
+Maintainer: TillyOS contributors <noreply@github.com>
+Build-Depends: debhelper-compat (= 13), cargo (>= 1.85), rustc (>= 1.85)
+Standards-Version: 4.7.0
+Rules-Requires-Root: no
+Homepage: https://github.com/macg4dave/TillyOS
+
+Package: tillyos-tools
+Architecture: any
+Depends: ${shlibs:Depends}, ${misc:Depends}
+Description: TillyOS Magneton diagnostics and installer host tools
+ Passive hardware inventory reports SDIO devices, wireless drivers, RFKill,
+ package versions and module availability without activating hardware.
+ The same command provides host-side Debian Installer construction and
+ validation; those commands require the documented Debian build tools.

@@ -1,7 +1,7 @@
 # Root device-tree compatibles that identify Magneton (one per line).
 # Linux v6.18 mt8186-corsola-magneton-sku39321{6,7,8}.dts defines these
 # Steelix-named strings for Magneton. Generic google,steelix is insufficient.
-# Read by crates/tillyos (board.rs) and tools/board-functions.sh.
+# Read by crates/tillyos (board.rs) for diagnostics and validation.
 google,magneton
 google,steelix-sku393216
 google,steelix-sku393217

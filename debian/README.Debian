@@ -1,0 +1,18 @@
+TillyOS development tools
+========================
+
+Run `tillyos hardware report` as an ordinary user. It emits schema-v3 JSON.
+Null values mean unavailable/not installed; an empty device array means none
+observed. It is an inventory, not a physical functionality test.
+
+The report includes SDIO vendor/device IDs and bound driver, RFKill state,
+wireless module presence, kernel/package versions and coarse network counts.
+It excludes MAC addresses, SSIDs, IP/DNS addresses, serial numbers, raw logs,
+passwords and filesystem identifiers. Review before sharing.
+
+No service or maintainer script is installed. The command never unblocks a
+radio, loads a driver, brings up an interface, changes storage or firmware,
+or enables speakers. Missing hardware on QEMU is not a Magneton failure.
+
+Installer-building subcommands need the host dependencies documented at
+https://github.com/macg4dave/TillyOS/blob/main/docs/DEVELOPMENT.md .

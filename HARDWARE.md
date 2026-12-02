@@ -30,11 +30,17 @@ The full ordered procedure is in
 
 ## Read-only baseline commands (native Debian)
 
-Run `make hardware-report` from the development checkout for a passive, minimal inventory. Review before sharing; it does not perform graphics or boot tests.
-Report schema v2 includes installed Mesa, MediaTek firmware, depthcharge-tools and UCM
-package versions plus session type. It still excludes serials, MAC addresses,
-raw kernel logs and filesystem identifiers. Package presence is not driver or
-firmware functionality.
+Run `tillyos hardware report` from the `tillyos-tools` Debian package, or
+`make hardware-report` from the development checkout. It is a passive inventory;
+review before sharing. Schema v3 is JSON and replaces the shell report's v2
+key/value format. It includes the actual SDIO vendor/device IDs and bound driver,
+MT7921S/MTK SD host modules, RFKill hard/soft state, wireless link state, kernel,
+Mesa/firmware/boot-tool/UCM/NetworkManager/regulatory package versions and coarse
+DNS/IPv6 counts. Null means unavailable/not installed; down interfaces may have
+unavailable carrier state. It excludes SSIDs, MAC/IP/DNS addresses, serials,
+raw logs, credentials and filesystem identifiers. No root access, network probe,
+driver loading, radio unblock or interface activation occurs. Inventory presence
+does not establish graphics, Wi-Fi or boot functionality.
 Run as a normal user except where permissions require sudo. Some tools are optional; record missing tools rather than interpreting them as hardware failures.
 
 ```bash

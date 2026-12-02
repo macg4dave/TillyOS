@@ -240,7 +240,7 @@ fn check_accounts(passwd: &str, shadow: &str, test_dir: &Path) -> Result<Vec<Str
 }
 
 /// Installed package name -> version from a dpkg status file.
-fn installed_packages(status: &str) -> BTreeMap<String, String> {
+pub(crate) fn installed_packages(status: &str) -> BTreeMap<String, String> {
     status
         .split("\n\n")
         .filter_map(|paragraph| {

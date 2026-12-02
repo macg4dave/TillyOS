@@ -120,6 +120,7 @@ APT hook stays shell because Debian Installer dictates that integration format.
 
 | Date | Replaced | Rust |
 | --- | --- | --- |
+| 2026-12-02 | `tools/magneton-doctor.sh`, `tools/board-functions.sh`, `tests/doctor-smoke.sh`, `tests/board-check.sh` | `tillyos hardware report` and Rust fixture/CLI tests; triggered by the missing SDIO driver/ID/RFKill diagnostics. `tillyos-tools` uses standard Debian packaging; one shared board list remains |
 | 2026-12-02 | `tests/installer-install.sh`, `tests/installer-update.sh` | `tillyos test install`, `tillyos test kernel-update`. Triggered by deriving the QEMU command line from the signed one and running `bless` |
 | 2026-12-02 | `tools/installer-media.py`, `tools/validate-installer.py`, `tools/inspect-kernel.sh`, d-i acquisition in `tools/images.py`, `tests/installer-media-test.py`, `tests/installer-target-test.py` | `tillyos installer acquire/build/validate/inspect-target`; 31 tests. Triggered by the `console=tty0` fix |
 
@@ -133,14 +134,11 @@ Rows below are what remains.
 | `tools/images.py` (download, checksum, decompress, list) | ~110 | Python | Migrate when changed | `tillyos image download/decompress/list`. Its d-i acquisition already moved to `tillyos installer acquire` |
 | `tools/artifact-reports.py` + `tools/download-candidate.ps1` | 228 | Python + PowerShell | Migrate together when changed | `tillyos image download` (one cross-platform binary for Windows and Linux) |
 | `tools/validate-repository.py` | 38 | Python | Migrate when changed | `tillyos repo check`, merged with `tools/check.sh` |
-| `tools/magneton-doctor.sh` | 52 | Bash | Migrate when changed | Device-side diagnostics binary, Debian-packaged |
 | `tests/artifact-reports-test.py`, `tests/images-test.py` | ~150 | Python | Migrate with the code they test | `cargo test` |
 | `tests/installer-smoke.sh` | 15 | Bash | Migrate when changed | `tillyos test smoke` |
 | `tests/download-candidate-test.ps1` | 71 | PowerShell | Migrate with the downloader | `cargo test` |
-| `tests/board-check.sh`, `tests/doctor-smoke.sh` | 41 | Bash | Migrate with their subjects | `cargo test` |
 | d-i overlay hooks (`01tillyos-media.sh`, `31tillyos-media-hide.sh`, `05tillyos-audio.sh`, `06tillyos-depthcharge.sh`, `S12tillyos-log`) and their shared `usr/lib/tillyos/medium.sh` | ~110 | POSIX sh | **Keep**: Debian Installer integration format | Stay shell; keep them minimal |
 | `usr/lib/tillyos/diagnostic-log.sh` (diagnostic media only) | ~70 | POSIX sh | Kept in shell: runs inside d-i, which has only its own userland; a Rust binary there needs an ARM64 build of the workspace in the installer, not yet available | Rust (static ARM64 binary in the overlay) once the workspace cross-builds or CI supplies it |
-| `tools/board-functions.sh` | 17 | Bash | Keep while `magneton-doctor.sh` uses it | Reads the shared `magneton-compatibles.txt`, as `board.rs` does; removed when the doctor migrates |
 | `tools/check.sh`, `Makefile`, `docker/Dockerfile` | 104 | Shell/Make | Keep as entry points | `check.sh` folds into `tillyos repo check` |
 
 The d-i installer environment has no Python. The overlay hooks therefore stay

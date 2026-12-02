@@ -1,6 +1,7 @@
 # TillyOS changelog
 
 ## Unreleased
+- Replace the shell hardware report with Rust `tillyos hardware report`, correct the missing SDIO Wi-Fi diagnostics and add privacy-tested SDIO/RFKill/link-state inventory; package the command as `tillyos-tools` using Debian's standard tools.
 - Validate the Magneton SDIO wireless driver and its complete kmod dependency chain, executable WPA support, signed regulatory database and all three DTB host/power-sequence links; publish a separate wireless prerequisite report without claiming physical Wi-Fi success.
 - Use a pinned Debian 7.3.4 backports kernel and matching MediaTek firmware with trixie Debian Installer; keep the installed kernel on backports, preserve speaker protection and hide the unused data partition from Windows.
 - Make `main` the TillyOS development branch (merged from magneton-testing); stop tracking Velvet OS upstream.

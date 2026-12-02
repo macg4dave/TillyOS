@@ -209,8 +209,29 @@ present, absent/empty regulatory data, non-executable WPA, missing dependencies,
 disabled hosts and broken power links. `make test`: 40 unit + 10 integration
 tests passed on x86-64. Physical enumeration/RFKill/scan/connect remain blocked
 on owner testing; no custom reset, RFKill bypass or experimental power policy
-was introduced. The diagnostic report currently checks the PCI Wi-Fi module
-instead of the actual SDIO driver; that is the next actionable fix.
+was introduced.
+
+The passive report now migrates to Rust `tillyos hardware report` (schema-v3
+JSON), replacing the shell doctor, its shared shell board matcher and both
+shell tests. It records SDIO IDs/bound driver, MT7921S/MTK host modules,
+RFKill and wireless link state without activating hardware. Fixtures reject
+malformed external fields and check that private addresses/SSIDs/serials are
+excluded. `make test` passed 54 Rust tests (43 library, 1 CLI, 10 integration)
+plus the unchanged 7+3 Python tests on x86-64. ARM64 fmt, Clippy, the same Rust
+tests and release compilation passed under Docker/binfmt emulation; this is
+not native hardware evidence. Native Actions are required after push.
+
+Standard Debian packaging now builds `tillyos-tools` without maintainer
+scripts or services. The x86-64 package built with debhelper/dpkg and passed
+unprivileged extraction/report plus installation/report/purge in disposable
+Debian containers. Its control archive contains only control and md5sums;
+runtime dependencies are libc6/libgcc-s1. The ARM64 package build is pending.
+The optional `tools-package` Docker target leaves installer dependencies
+unchanged. Package staging is sequential; outputs stay in `build/packages/`.
+Debhelper's documentation arguments are explicit because Windows bind mounts
+mark plain config files executable. Both native CI architectures now run
+package construction and lifecycle checks. Device installation is not run.
+No physical Wi-Fi or graphics success is inferred from report output.
 
 1. Owner: physical test plan A–C in docs/DEBIAN-INSTALLER.md, using removable
    media and a spare external target disk. Record results in HARDWARE.md.

@@ -53,6 +53,36 @@ the dev container (the `vm` container mounts the checkout read-only).
 30–90 minutes under TCG emulation. It uses a random password whose hash stays in
 the private test directory. See TESTING.md for what each test does and does not prove.
 
+## Debian device-side tools package
+
+`tillyos hardware report` is also shipped as the `tillyos-tools` Debian package;
+the Chromebook does not need Cargo or a source checkout. It runs without root
+and collects passive inventory only (see HARDWARE.md). There are no services or
+maintainer scripts. Do not install development packages on the owner's existing
+system without separate authorisation.
+
+Build using standard debhelper/dpkg in the optional disposable container. Fetch
+the locked Cargo dependencies first; package compilation and tests run offline.
+The output-parent mount keeps `.deb`, `.buildinfo` and `.changes` under ignored
+`build/packages/`. Build architectures sequentially when sharing a checkout,
+because debhelper uses one staging directory.
+
+```
+docker build --target tools-package -f docker/Dockerfile -t tillyos-package:trixie .
+mkdir -p build/packages
+docker run --rm -v "$PWD:/workspace" tillyos-package:trixie cargo fetch --locked
+docker run --rm --cap-drop ALL --security-opt no-new-privileges \
+  -v "$PWD/build/packages:/workspace" -v "$PWD:/workspace/source" \
+  -w /workspace/source -e CARGO_HOME=/workspace/source/build/cargo \
+  tillyos-package:trixie dpkg-buildpackage --build=binary --no-sign
+```
+
+Use a native ARM64 host for the device package (or explicitly select
+`--platform linux/arm64` for both Docker build and run with emulation configured).
+Development CI tests package construction, unprivileged report execution and
+installation/removal in disposable containers on native ARM64 and x86-64.
+Package lifecycle tests do not install an OS or validate Magneton functionality.
+
 ## Native ARM64 GitHub Actions
 
 `.github/workflows/magneton-installer.yml` runs on the free `ubuntu-24.04-arm`

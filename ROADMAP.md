@@ -43,6 +43,12 @@ overlay described in [DEBIAN-INSTALLER.md](docs/DEBIAN-INSTALLER.md).
 
 Graphical d-i, GNOME/Wayland performance and audio come after this milestone.
 
+Completed supporting work: the Rust wireless gate now checks the SDIO driver,
+dependency chain, regulatory/WPA files and all three DT power links. The passive
+hardware report records actual SDIO IDs, RFKill and link state and is delivered
+as a standard `tillyos-tools` Debian package. These checks make the next physical
+Wi-Fi investigation reproducible; they do not establish radio functionality.
+
 ## Ongoing engineering requirement: incremental Rust migration
 
 Rust is the primary language ([AGENTS.md](AGENTS.md#languages-rust-first),

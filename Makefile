@@ -17,8 +17,6 @@ rust-check:
 	cargo test --workspace --locked
 
 test: check rust-check
-	bash tests/doctor-smoke.sh
-	bash tests/board-check.sh
 	python3 tests/artifact-reports-test.py
 	python3 tests/images-test.py
 
@@ -26,7 +24,7 @@ docker-build:
 	docker compose build dev
 
 hardware-report:
-	@bash tools/magneton-doctor.sh
+	@$(TILLYOS) hardware report
 
 # Windows: python tools/images.py <action>; these targets use the same manager.
 candidate-download:
