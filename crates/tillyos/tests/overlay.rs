@@ -576,6 +576,42 @@ fn keyboard_hook_copies_the_installer_rule_and_rejects_a_missing_source() -> Res
 }
 
 #[test]
+fn cpufreq_hook_installs_the_module_load_policy_and_rejects_a_missing_source() -> Result<()> {
+    let policy = "usr/share/tillyos/modules-load.d/magneton-cpufreq.conf";
+    let installed = "target/etc/modules-load.d/tillyos-magneton-cpufreq.conf";
+    let original = overlay_file("usr/lib/post-base-installer.d/10tillyos-cpufreq.sh")?;
+    let expected = overlay_file(policy)?;
+    assert_eq!(
+        expected
+            .lines()
+            .filter(|line| !line.starts_with('#') && !line.trim().is_empty())
+            .collect::<Vec<_>>(),
+        ["mediatek-cpufreq"]
+    );
+    let dir = TempDir::new("tillyos-cpufreq-hook-")?;
+    let root = dir.path();
+    let source = root.join("installer").join(policy);
+    mkdirs(root, &["installer/usr/share/tillyos/modules-load.d"])?;
+    write(&source, &expected)?;
+    let script = original
+        .replace("/target", &format!("{}/target", root.display()))
+        .replace(
+            "/usr/share/tillyos/",
+            &format!("{}/installer/usr/share/tillyos/", root.display()),
+        );
+    for _ in 0..2 {
+        let (status, stderr) = run("sh", &script, &[])?;
+        assert_eq!(status, 0, "{stderr}");
+        assert_eq!(read_text(&root.join(installed))?, expected);
+    }
+    fs::remove_file(&source).map_err(io(&source))?;
+    let (status, stderr) = run("sh", &script, &[])?;
+    assert_ne!(status, 0, "hook accepted a missing policy file");
+    assert!(stderr.contains("magneton-cpufreq.conf"), "{stderr}");
+    Ok(())
+}
+
+#[test]
 fn audio_hook_installs_the_reviewed_ucm_profile_and_conf_link() -> Result<()> {
     let profile = "MediaTek/mt8186-sof/mt6366-rt1019-rt5682s";
     let share = repo().overlay().join("usr/share/tillyos");

@@ -22,7 +22,7 @@ observations, not independently collected diagnostic results.
 | Keyboard, touchpad, USB-C | Not recorded | Synaptics TM3553-003 (`hid-rmi`, F11) works; owner reports poor feel. **Measured 2026-12-02:** ~130 Hz, smooth motion, taps and two-finger tracking clean; no quirk or kernel defect indicated. EC Type-C detected | Owner trial of GNOME speed 0 and tap-and-drag off; keys, USB data/PD and display hot-plug |
 | Audio | Disabled by policy | **Speaker works (2026-12-02, owner's installed system, local DKMS modules only).** Kernel 7.3.4 plus DKMS `ite-it6505` (upstream v9 series) and `snd-soc-mtk-common` (7.3.6 stable fixes). Card `sof-mt8186_rt1019_rt5682s` with the UCM profile. Owner heard clean output via raw ALSA at −30 dBFS, then via PipeWire at volume 1.00. `EN_SPKR` high only during playback. The installer now registers both with DKMS (not yet built or installed with it). See [follow-up](docs/MAGNETON-HARDWARE-FOLLOWUP.md) | Emulated install and a fresh install with the speaker; sustained loud playback; mic, headphones (deferred by owner); UBSAN `soc-ops.c:117` on a mixer read |
 | Webcam | Not recorded | Chicony UVC and PipeWire camera source detected | Capture test |
-| Battery, suspend and thermals | Not recorded | Battery and ten thermal zones report; zero CPUFreq policies. **Suspend fails (owner-reported, 2026-12-02):** firmware log shows deep suspend, EINT wake, then AP reset before Linux resumed | Approved `pm_test` sequence, then s2idle; lid wake and idle drain |
+| Battery, suspend and thermals | Not recorded | Battery and ten thermal zones report. Zero CPUFreq policies at boot: `mediatek-cpufreq` is never autoloaded and the little cluster sat at 2.0 GHz. **Approved one-time `modprobe mediatek-cpufreq` (2026-12-02, kernel 7.3.4+deb13):** `mtk-cpufreq` policies for CPUs 0–5 (0.5–2.0 GHz) and 6–7 (0.774–2.05 GHz) with `schedutil`. CCI devfreq starts in `passive` mode, and the little and big CPU zones bind `cpufreq-cpu0` and `cpufreq-cpu6`. SVS still fails because the driver requests `cpu-big-thermal` and the DT names `cpu-big0/1-thermal`. Two 60 s battery samples under desktop load (4.32 W before, 5.09 W after) are uncontrolled and inconclusive. An interleaved A/B test (A: pinned pre-driver clocks; B: `schedutil`) was invalidated when the charger was connected. Battery saving is therefore unmeasured. **90 s all-core load (on AC):** the big cluster held at its 85 °C passive trip by stepping down from 2.05 GHz to 1.73–1.92 GHz, peaking at 88.3 °C. The little cluster stayed at 2.0 GHz, about 76 °C. 15 s after the load, the little cluster was at 500 MHz. The policy file is installed on the owner's system for the next boot. **Suspend fails (owner-reported, 2026-12-02):** firmware log shows deep suspend, EINT wake, then AP reset before Linux resumed | Approved `pm_test` sequence, then s2idle; lid wake and idle drain |
 | Developer Mode screen | Not recorded | Works with the stock 30 s delay. GBB `0x0`; NV default internal, external boot enabled; GBB inside hardware-WP range | Confirm Ctrl+D and Ctrl+U; `0x19` needs Ti50 CCD/WP removal (owner decision) |
 | Kernel update / rollback | Not recorded | Not run | Physical test plan C |
 
@@ -181,8 +181,10 @@ laptop and installed to the internal eMMC with the guided `tillyos` scheme.
   (`mediatek,mt8186-lvts`) and `mediatek-cpufreq` exist only in Debian's full
   `linux-modules` package, not in any installer udeb. During installation the
   CPU therefore runs without kernel thermal zones or DVFS. The installed system
-  receives the full package; whether its thermal zones and cpufreq work there
-  is not recorded.
+  receives the full package. There, LVTS zones work, but `mediatek-cpufreq` is
+  never autoloaded. A one-time load on 2026-12-02 brought up both policies, CCI
+  devfreq and CPU cooling (see the battery row). The installer now installs a
+  `modules-load.d` policy for it.
 
 ## Built-in top row and text consoles, 2026-12-02
 

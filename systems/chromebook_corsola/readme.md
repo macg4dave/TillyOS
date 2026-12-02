@@ -25,6 +25,8 @@ for other Corsola devices.
   the kernel-only APT preference file.
   The keyboard rule maps the built-in top row to F1–F10 for text console
   access, and the keyboard hook copies that rule into the target.
+  The CPUFreq hook installs `usr/share/tillyos/modules-load.d/magneton-cpufreq.conf`
+  as `/etc/modules-load.d/tillyos-magneton-cpufreq.conf` in the target.
   `usr/lib/tillyos/medium.sh` identifies the booted medium for the hooks; on
   diagnostic media `S12tillyos-log` starts `diagnostic-log.sh`, which writes
   logs to the medium's `TILLYOSLOG` partition until partitioning starts.

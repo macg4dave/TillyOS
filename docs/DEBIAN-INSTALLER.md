@@ -23,6 +23,7 @@ and recovery media until it passes.
 | Audio UCM | TillyOS overlay | Installs the reviewed alsa-ucm-conf PR #814 MT8186 SOF profile into the target until Debian ships it; no audio module is blocked |
 | Sound card kernel fixes | Debian `dkms` + pinned upstream sources | Registers the IT6505 audio series (v9, unmerged) and the 7.3.6 stable `snd-soc-mtk-common` fixes before the kernel is installed, so DKMS builds them for 7.3.4 before the first boot image. Other kernels build nothing and have no sound card |
 | Built-in keyboard | TillyOS udev rule | The ten keys after Esc send F1–F10 in physical order in d-i and in the installed system |
+| CPU frequency scaling | TillyOS `modules-load.d` policy | Loads Debian's `mediatek-cpufreq` at boot in the installed system; udev cannot autoload it. Gives both CPU clusters `schedutil` policies, CCI devfreq and CPU thermal cooling. Not in the installer, whose udebs lack the module |
 | Medium protection | TillyOS overlay (two partman hooks) | Installation medium is made read-only and hidden from partitioning |
 
 Nothing else is preseeded: language, keyboard, network, hostname, user account

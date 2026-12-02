@@ -43,7 +43,8 @@ overlay described in [DEBIAN-INSTALLER.md](docs/DEBIAN-INSTALLER.md).
 | Interactive install to a spare external disk, login, cold boot | Owner, physical test plan B | Spare external disk not tested. Diagnostic candidate installed to eMMC and observed running GNOME Wayland with password/keyring login |
 | Kernel update, firmware fallback; then internal eMMC | Owner, physical test plan C–D | Not run |
 
-Next installed-system gates are CPUFreq/CCI/SVS diagnosis, a comparison on a
+Next installed-system gates are physical verification of the CPUFreq module-load
+policy after a fresh install (SVS is blocked upstream by MT8186 thermal-zone names), a comparison on a
 known-good dual-stack network, and kernel update and firmware fallback with a
 recovery path. GNOME Wayland hardware acceleration is verified. Performance,
 codec execution, suspend and speaker-safe audio remain to be tested.

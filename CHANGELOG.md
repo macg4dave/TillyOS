@@ -1,6 +1,7 @@
 # TillyOS changelog
 
 ## Unreleased
+- Load `mediatek-cpufreq` at boot on the installed system through a `modules-load.d` policy: udev never autoloads it, so Magneton ran with no CPUFreq policies, the little cluster fixed at 2.0 GHz, no CCI devfreq and no CPU thermal cooling. Target inspection checks the installed policy. SVS stays inactive because upstream MT8186 thermal-zone names do not match the driver.
 - Remove the Magneton audio block from the installer and installed system (signed command lines, modprobe policy and its validator and target checks): audio defects are now fixed, not hidden. Install the reviewed MT8186 SOF UCM profile from alsa-ucm-conf PR #814 into the target, with provenance and BSD-3-Clause licence, until Debian ships it. Speaker playback still awaits an attended physical test.
 - Report coreboot-console facts in `tillyos hardware report` (schema 5): per-boot reset cause, firmware boot mode, GBB flags and TF-A suspend wakes. Passive and root-free, with no raw log text. This shows when a previous boot woke from deep suspend and was then reset, as on the 2026-12-02 Magneton failure. Record second-pass suspend, audio, touchpad and Developer Mode evidence; none of these issues is resolved yet.
 - Report the selected and available memory sleep modes and per-boot suspend counters in the passive hardware report. Record the Magneton deep-suspend failure, blocked audio, touchpad findings and optional stock Depthcharge boot settings.

@@ -23,6 +23,8 @@ HANDOFF.md; implementation alone is not a passing result.
   under sh/bash with mocked commands: boot-medium guard (four cases, uppercase
   `kern_guid`), protected-medium exclusion through Debian's partman API, target
   firmware hook, keyboard rule hook (byte-identical copy, rerun, missing source),
+  CPUFreq module-load hook (single-module policy, byte-identical copy, rerun,
+  missing source),
   UCM profile hook (byte-identical files, `conf.d` link, rerun), DKMS registration
   (tree names match `dkms.conf`, byte-identical `/usr/src` trees, rerun, apt and
   `dkms add` failures, missing trees), DKMS module names and listing checks,
