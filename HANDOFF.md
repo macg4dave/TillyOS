@@ -256,6 +256,26 @@ x86-64 `make test` passed 58 Rust tests (47 library, 1 CLI, 10 integration)
 and the unchanged 7+3 Python tests, with fmt/Clippy. The final extra input-failure
 assertion passed a focused rerun; native gates for this change are pending.
 
+Firmware validation now requires populated regular files at
+`usr/lib/firmware/<driver-declared-name>`. The previous suffix-only check
+accepted empty data, directories, dangling links and wrong-prefix entries;
+the new regression failed before the fix. All relevant MT7902/MT7922/MT7961
+files in the pinned package were inspected as regular files. `make test`
+passed 59 Rust tests and 7+3 Python tests on x86-64; the a8a367f diagnostic
+image passed the stronger validator (140 FIT hashes, 1547 modules), reports
+in `build/overnight-firmware-validation/`.
+
+The saved earlier baseline artifact (run 46697595596) records custom kernel
+`6.18.34-stb-cbm+`, firmware `20250410-2`, WPA `2:2.10-24` and regulatory data
+`2026.09.03-1~deb13u1`; this is software provenance, not measured Wi-Fi evidence.
+It is preserved and no retired repositories/tools/kernel are reintroduced.
+
+The a8a367f diagnostic candidate also passed a 180-second generic USB-storage
+QEMU boot: d-i menu reached, expected timeout, FAT readback contained uptime
+174.84 seconds. Test copy/logs: volume `imagebuilder_vm-data`,
+`/vm/final-logprobe-a8a367f`; source image was never attached writable.
+This verifies the diagnostic logger on virtual USB, not Magneton Wi-Fi.
+
 Overnight session: the only supplied physical log is still the 6.12 boot-1
 capture. It records SDIO mt7921s firmware load and wlan0 detection followed by
 startup timeout; no new 7.3.4 physical evidence has been supplied. The strengthened

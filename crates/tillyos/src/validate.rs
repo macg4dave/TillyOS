@@ -254,13 +254,23 @@ fn check_modules(entries: &BTreeMap<String, Entry>, abi: &str) -> Result<usize> 
     ensure(!required_firmware.is_empty(), || {
         "MT7921 driver firmware declarations missing".into()
     })?;
-    for firmware in &required_firmware {
-        let suffix = format!("/firmware/{firmware}");
-        ensure(entries.keys().any(|n| n.ends_with(&suffix)), || {
-            format!("driver-declared firmware missing: {firmware}")
-        })?;
-    }
+    check_firmware(entries, &required_firmware)?;
     Ok(modules)
+}
+
+fn check_firmware(entries: &BTreeMap<String, Entry>, required: &BTreeSet<String>) -> Result<()> {
+    for firmware in required {
+        // The pinned MediaTek package supplies regular files here. A suffix
+        // match elsewhere, empty entry or dangling link cannot satisfy a load.
+        let name = format!("usr/lib/firmware/{firmware}");
+        ensure(
+            entries
+                .get(&name)
+                .is_some_and(|entry| entry.mode & 0o170000 == 0o100000 && !entry.data.is_empty()),
+            || format!("driver-declared firmware missing or not populated regular data: {name}"),
+        )?;
+    }
+    Ok(())
 }
 
 fn contains(haystack: &[u8], needle: &[u8]) -> bool {
@@ -305,6 +315,39 @@ mod tests {
             modinfo_values(module, "firmware"),
             ["mediatek/A.bin", "mediatek/B.bin"]
         );
+    }
+
+    #[test]
+    fn firmware_must_be_populated_regular_data_at_the_kernel_search_path() {
+        let name = "usr/lib/firmware/mediatek/WIFI.bin";
+        let required = ["mediatek/WIFI.bin".to_owned()].into_iter().collect();
+        let good = Entry {
+            mode: 0o100644,
+            data: b"firmware".to_vec(),
+        };
+        let mut entries = BTreeMap::from([(name.to_owned(), good.clone())]);
+        assert!(check_firmware(&entries, &required).is_ok());
+        for bad in [
+            Entry {
+                data: vec![],
+                ..good.clone()
+            },
+            Entry {
+                mode: 0o040755,
+                ..good.clone()
+            },
+            Entry {
+                mode: 0o120777,
+                data: b"missing.bin".to_vec(),
+            },
+        ] {
+            entries.insert(name.into(), bad);
+            assert!(check_firmware(&entries, &required).is_err());
+        }
+        entries.clear();
+        entries.insert(format!("wrong-prefix/{name}"), good);
+        assert!(check_firmware(&entries, &required).is_err());
+        assert!(check_firmware(&BTreeMap::new(), &required).is_err());
     }
 
     fn fit_with(algo: &str, value: Vec<u8>) -> Fdt {
