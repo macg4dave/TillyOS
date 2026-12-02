@@ -79,7 +79,8 @@ must pass the same Tier 2 checks as the code it replaces.
   on every output: both GPT tables/CRCs, bounds, ChromeOS kernel attributes and
   developer-key signature, required signed command-line parameters, three Magneton
   DTBs, every FIT hash, kernel/module ABI, driver-declared firmware and exact
-  overlay content/modes.
+  overlay content/modes. The validation report identifies the image by filename
+  and SHA256 so it stays usable after the artifact is downloaded.
 - `tillyos test smoke <dir> <new test dir>` replaces the shell smoke test.
   Standard media get a 90-second diskless, networkless generic ARM64 QEMU boot
   that must reach both the d-i menu and language prompt. Diagnostic media use

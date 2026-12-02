@@ -104,7 +104,11 @@ pub fn validate(repo: &Repo, image: &Path, reports: &Path) -> Result<Summary> {
     write(&reports.join("udeb-status"), &status.data)?;
     let firmware_entries = entries.keys().filter(|n| n.contains("/firmware/")).count();
     let report = Report {
-        image: image.display().to_string(),
+        image: image
+            .file_name()
+            .ok_or_else(|| Error::invalid("installer image has no file name"))?
+            .to_string_lossy()
+            .into_owned(),
         sha256: sha256_file(image)?,
         size: meta.len(),
         gpt_partitions: &parts,
