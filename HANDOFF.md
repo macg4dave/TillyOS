@@ -58,6 +58,18 @@ Installer. `main` is the development branch.
 
 ## Verification record
 
+- Guided-swap update harness (2026-12-02, `a87d7f6`): `make test` on
+  Debian 13 ARM64 with Rust 1.85.1 and kernel `7.3.4+deb13-arm64`
+  passed fmt, Clippy, 82 Rust tests and 10 artifact tests. The kernel-update
+  harness had still required exactly three partitions after the guided
+  recipe gained swap. The regression covers layouts with and without swap
+  and rejects misplaced entries. Fresh target inspection still requires
+  swap. Native [development checks][swap-dev-ci] and [candidate build and
+  emulated install/update][swap-image-ci] were dispatched from that commit.
+
+[swap-dev-ci]: https://github.com/macg4dave/TillyOS/actions/runs/46978570517
+[swap-image-ci]: https://github.com/macg4dave/TillyOS/actions/runs/46978570363
+
 - Local architecture defaults (2026-12-02, `f854f7f` plus the development
   workflow changes): Debian 13 ARM64 on Magneton, kernel `7.3.4+deb13-arm64`,
   Rust 1.85.1 and Docker Compose 2.26.1. `make build test` produced an AArch64

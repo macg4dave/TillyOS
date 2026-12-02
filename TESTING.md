@@ -100,17 +100,20 @@ must pass the same Tier 2 checks as the code it replaces.
   logger separately with a USB-storage boot and FAT readback.
 - `tillyos installer inspect-target <test dir> <reports>`: inspects the target
   without mounting: only the requested account, locked root, matching password
-  hash, Debian kernel, MT8186 UCM profile, `dkms` and matching headers, both
-  DKMS-built sound card modules in `updates/dkms`, Steelix override, top-row udev rule,
+  hash, Debian kernel, MT8186 UCM profile, `dkms` and matching headers, all
+  overlay-declared DKMS modules in `updates/dkms`, Steelix override, top-row udev rule,
   pinned firmware, depthcharge-tools update hooks, fstab root UUID and a signed
   kernel slot whose command line names the new root and carries the installed
-  command-line policy, including `console=tty0` and quiet logging. It rejects inherited diagnostic arguments.
+  command-line policy, including `console=tty0` and quiet logging. It also verifies
+  the swap partition and its UUID entry in fstab, the on-disk `/tmp` policy,
+  and the absence of inherited diagnostic arguments.
 - `tillyos test kernel-update <test dir>`: boots a copy of the installed system
   (QEMU virt) with slot 1 as the booted `kern_guid`, checks
   `depthcharge-tools.service` is enabled and runs `depthchargectl bless` as that
   service does after a completed boot, runs Debian's `update-initramfs`, then
   checks offline that slot 2 is a one-shot try with higher priority while slot 1
-  is unchanged and marked successful.
+  is unchanged and marked successful. The test accepts guided targets with
+  trailing swap and targets from the earlier guided recipe without swap.
 
 None of these emulate Depthcharge or Magneton devices. Firmware fallback after a
 failed boot, display, keyboard, Wi-Fi and storage on the real machine are Tier 3.
