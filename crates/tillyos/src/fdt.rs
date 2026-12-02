@@ -105,6 +105,12 @@ impl Fdt {
         })?;
         let total = reader.u32(4)? as usize;
         ensure(total <= data.len(), || "device tree truncated".into())?;
+        ensure(total >= HEADER_LEN, || {
+            "device tree total size is smaller than the header".into()
+        })?;
+        let reader = Reader {
+            data: &data[..total],
+        };
         let off_struct = reader.u32(8)? as usize;
         let off_strings = reader.u32(12)? as usize;
         let off_rsv = reader.u32(16)? as usize;
@@ -369,6 +375,13 @@ mod tests {
         let mut truncated = good.clone();
         truncated.truncate(good.len() - 8);
         assert!(Fdt::parse(&truncated).is_err());
+        let mut short_header_size = good.clone();
+        short_header_size[4..8].copy_from_slice(&(HEADER_LEN as u32).to_be_bytes());
+        assert!(Fdt::parse(&short_header_size).is_err());
+
+        let mut padded = good.clone();
+        padded.extend_from_slice(b"outside the DTB");
+        assert_eq!(Fdt::parse(&padded)?, sample());
         Ok(())
     }
 }
