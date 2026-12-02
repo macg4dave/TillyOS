@@ -19,6 +19,7 @@ use crate::gpt;
 use crate::kernel;
 use crate::policy::{IMAGE_NAME, Variant};
 use crate::process::Cmd;
+use crate::target::guided_root;
 
 const HTTP_PORT: u16 = 18080;
 const SYSLOG_PORT: u16 = 5514;
@@ -331,10 +332,11 @@ pub fn kernel_update(test_dir: &Path) -> Result<()> {
         .arg(&image)
         .run()?;
     let parts = gpt::read(&image)?;
-    ensure(parts.len() == 3, || {
-        "expected two kernel slots and a root".into()
-    })?;
-    let root = format!("{}?offset={}", image.display(), parts[2].first * 512);
+    let root = format!(
+        "{}?offset={}",
+        image.display(),
+        guided_root(&parts)?.first * 512
+    );
     let debugfs = |request: String| Cmd::new("debugfs").arg("-R").arg(request).arg(&root).text();
     let releases: Vec<String> = debugfs("ls /boot".into())?
         .split_whitespace()

@@ -26,7 +26,25 @@ struct TargetReport<'a> {
     kernel_upgrade_and_rollback: &'a str,
 }
 
-/// `test_dir` is an `installer-install.sh` directory holding `target.img`
+/// Locate the root partition in the current guided layout or its pre-swap form.
+pub(crate) fn guided_root(parts: &[gpt::Partition]) -> Result<&gpt::Partition> {
+    match parts {
+        [first, second, root, tail @ ..]
+            if first.is_chromeos_kernel()
+                && second.is_chromeos_kernel()
+                && !root.is_chromeos_kernel()
+                && !root.is_linux_swap()
+                && (tail.is_empty() || matches!(tail, [swap] if swap.is_linux_swap())) =>
+        {
+            Ok(root)
+        }
+        _ => Err(Error::invalid(
+            "expected two ChromeOS kernel slots, a root partition and optional trailing swap",
+        )),
+    }
+}
+
+/// `test_dir` is a `tillyos test install` directory holding `target.img`
 /// and `expected-password-hash`.
 pub fn inspect(repo: &Repo, test_dir: &Path, reports: &Path) -> Result<()> {
     let image = test_dir.join("target.img");
@@ -34,17 +52,14 @@ pub fn inspect(repo: &Repo, test_dir: &Path, reports: &Path) -> Result<()> {
         "expected the owned regular-file virtual target".into()
     })?;
     let parts = gpt::read(&image)?;
-    ensure(
-        parts.len() == 4
-            && parts[0].is_chromeos_kernel()
-            && parts[1].is_chromeos_kernel()
-            && parts[3].is_linux_swap(),
-        || "expected two ChromeOS kernel slots, a root partition and swap".into(),
-    )?;
+    let root_part = guided_root(&parts)?;
+    ensure(parts.len() == 4, || {
+        "expected a swap partition on the freshly installed target".into()
+    })?;
     fs::create_dir_all(reports).at(reports)?;
     let work = TempDir::new("tillyos-target-")?;
     let root = work.path().join("root.ext4");
-    fsutil::copy_sectors(&image, parts[2].first, parts[2].sectors(), &root)?;
+    fsutil::copy_sectors(&image, root_part.first, root_part.sectors(), &root)?;
     Cmd::new("e2fsck").arg("-fn").arg(&root).run()?;
     let read = |path: &str| -> Result<String> {
         let data = Cmd::new("debugfs")
@@ -405,6 +420,32 @@ pub(crate) fn installed_packages(status: &str) -> BTreeMap<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn guided_root_is_the_third_partition_with_or_without_swap() -> Result<()> {
+        let partition = |first, type_guid| gpt::Partition {
+            first,
+            last: first + 15,
+            attributes: 0,
+            type_guid,
+            unique_guid: [0; 16],
+        };
+        let mut parts = [
+            partition(64, gpt::CHROMEOS_KERNEL),
+            partition(80, gpt::CHROMEOS_KERNEL),
+            partition(96, [1; 16]),
+            partition(112, gpt::LINUX_SWAP),
+        ];
+        assert_eq!(guided_root(&parts)?, &parts[2]);
+        assert_eq!(guided_root(&parts[..3])?, &parts[2]);
+        assert!(guided_root(&parts[..2]).is_err());
+        parts.swap(2, 3);
+        assert!(guided_root(&parts).is_err());
+        parts.swap(2, 3);
+        parts.swap(0, 2);
+        assert!(guided_root(&parts).is_err());
+        Ok(())
+    }
 
     #[test]
     fn initial_kernel_must_match_the_installer_pin() -> Result<()> {
