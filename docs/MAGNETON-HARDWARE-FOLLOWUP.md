@@ -102,9 +102,14 @@ Further findings:
 - Kernel 7.3.4 sources: PSCI `SYSTEM_SUSPEND` calls
   `pm_set_suspend_via_firmware()`, so `cros_ec` sends the EC
   `HOST_SLEEP_EVENT_S3_SUSPEND` for `deep`. For `s2idle`, Debian's
-  `CONFIG_ACPI=y` makes `cros_ec` send `S0IX_SUSPEND` instead. How the
-  MT8186 EC handles that event was not established. Check
-  `last_resume_result` in the EC debugfs directory after any s2idle trial.
+  `CONFIG_ACPI=y` makes `cros_ec` send `S0IX_SUSPEND`. In the referenced
+  ChromeOS EC source, the shared command records the S0ix event and can return
+  success. The MT8186 handler starts and completes sleep tracking for the S3
+  events. After an attended s2idle trial, record `last_resume_result` from EC
+  debugfs alongside session continuity and the wake log. The installed EC
+  firmware's behaviour needs that physical check.
+  [Shared host sleep command](https://chromium.googlesource.com/chromiumos/platform/ec/+/cb2ee202a12a40154b2ce9c7a522af6d22271c36/power/host_sleep.c)
+  · [MT8186 event handler](https://chromium.googlesource.com/chromiumos/platform/ec/+/cb2ee202a12a40154b2ce9c7a522af6d22271c36/power/mt8186.c#649)
 - The EC's MT8186 power sequencer
   ([`power/mt8186.c`](https://chromium.googlesource.com/chromiumos/platform/ec/+/cb2ee202a12a40154b2ce9c7a522af6d22271c36/power/mt8186.c))
   resets the AP on an AP watchdog signal (`AP_EC_WDTRST_L`) once it is no
