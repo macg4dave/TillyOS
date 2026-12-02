@@ -53,7 +53,8 @@ Pinned Debian inputs are cached under ignored `build/images/` (the official d-i
 image as `debian-installer-<version>/`, packages under `dependencies/`) and are
 re-verified against the locks on reuse. Package downloads stage separately and
 use a hard link on the cache filesystem to publish a verified file without
-replacing an existing entry. An existing output directory is refused;
+replacing an existing entry. Concurrent acquisitions of the official d-i image
+verify and reuse the first published directory. An existing output directory is refused;
 choose a new `OUTPUT`. Generated images never go into Git or Git LFS.
 
 ## Emulated installation tests

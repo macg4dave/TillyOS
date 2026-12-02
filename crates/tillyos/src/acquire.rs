@@ -3,13 +3,14 @@
 //! are kept for inspection, never overwritten.
 
 use std::fs;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use crate::error::{IoContext, Result, ensure};
 use crate::fetch::{self, Fetch};
 use crate::fsutil::{TempDir, sha256_file, write};
 use crate::process::Cmd;
-use crate::repo::{FirmwareLock, Repo, to_json};
+use crate::repo::{FirmwareLock, InstallerLock, Repo, to_json};
 
 pub const INSTALLER_RAW: &str = "debian-installer.img";
 const INSTALLER_GZ: &str = "debian-installer.img.gz";
@@ -20,15 +21,7 @@ pub fn installer(repo: &Repo, fetch: &dyn Fetch) -> Result<PathBuf> {
     let output = repo.output();
     let destination = output.join(format!("debian-installer-{}", lock.version));
     if destination.exists() {
-        // Recheck the repository pins, not a possibly modified local manifest.
-        let matches = sha256_file(&destination.join(INSTALLER_GZ))? == lock.compressed_sha256
-            && sha256_file(&destination.join(INSTALLER_RAW))? == lock.raw_sha256;
-        ensure(matches, || {
-            format!(
-                "existing Debian Installer in {} differs from the pinned hashes; preserve and inspect it",
-                destination.display()
-            )
-        })?;
+        verify_installer_cache(&destination, &lock)?;
         return Ok(destination);
     }
     let staging = TempDir::new_in(&output, ".debian-installer-")?;
@@ -71,8 +64,31 @@ pub fn installer(repo: &Repo, fetch: &dyn Fetch) -> Result<PathBuf> {
             lock.version
         ),
     )?;
-    fs::rename(&pending, &destination).at(&destination)?;
+    match fs::rename(&pending, &destination) {
+        Ok(()) => {}
+        Err(error)
+            if matches!(
+                error.kind(),
+                ErrorKind::AlreadyExists | ErrorKind::DirectoryNotEmpty
+            ) =>
+        {
+            verify_installer_cache(&destination, &lock)?;
+        }
+        Err(error) => return Err(error).at(&destination),
+    }
     Ok(destination)
+}
+
+fn verify_installer_cache(directory: &Path, lock: &InstallerLock) -> Result<()> {
+    // Recheck repository pins independently of the cached manifest.
+    let matches = sha256_file(&directory.join(INSTALLER_GZ))? == lock.compressed_sha256
+        && sha256_file(&directory.join(INSTALLER_RAW))? == lock.raw_sha256;
+    ensure(matches, || {
+        format!(
+            "existing Debian Installer in {} differs from the pinned hashes; preserve and inspect it",
+            directory.display()
+        )
+    })
 }
 
 /// Return the verified firmware package from `cache`, downloading it if absent.
@@ -189,6 +205,41 @@ mod tests {
         assert!(error.contains("existing Debian Installer"), "{error}");
         assert_eq!(read(&result.join(INSTALLER_RAW))?, b"corrupt");
         Ok(())
+    }
+
+    #[test]
+    fn concurrent_installers_reuse_the_first_verified_publication() -> Result<()> {
+        struct ParallelDownload<'a> {
+            bodies: &'a HashMap<&'static str, Vec<u8>>,
+            started: Barrier,
+        }
+        impl Fetch for ParallelDownload<'_> {
+            fn fetch(&self, url: &str, path: &Path) -> Result<()> {
+                self.started.wait();
+                let (_, data) = self
+                    .bodies
+                    .iter()
+                    .find(|(suffix, _)| url.ends_with(*suffix))
+                    .ok_or_else(|| Error::invalid(format!("unexpected URL {url}")))?;
+                write(path, data)
+            }
+        }
+        let f = fixture()?;
+        let repo = &f.repo;
+        let download = ParallelDownload {
+            bodies: &f.fake.bodies,
+            started: Barrier::new(2),
+        };
+        thread::scope(|scope| {
+            let first = scope.spawn(|| installer(repo, &download));
+            let second = installer(repo, &download);
+            let first = first
+                .join()
+                .map_err(|_| Error::invalid("installer download thread panicked"))??;
+            assert_eq!(first, second?);
+            assert_eq!(read(&first.join(INSTALLER_RAW))?, f.raw);
+            Ok(())
+        })
     }
 
     #[test]
