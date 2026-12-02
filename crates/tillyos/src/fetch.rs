@@ -53,16 +53,20 @@ pub(crate) fn cached(
 
 pub struct Curl;
 
+fn curl_command(url: &str, destination: &Path) -> Cmd {
+    Cmd::new("curl")
+        .arg("--disable")
+        .args(["--fail", "--silent", "--show-error", "--location"])
+        .args(["--proto", "=https", "--proto-redir", "=https"])
+        .args(["--max-time", "3600", "--output"])
+        .arg(destination)
+        .arg(url)
+}
+
 impl Fetch for Curl {
     fn fetch(&self, url: &str, destination: &Path) -> Result<()> {
         require_https(url)?;
-        let result = Cmd::new("curl")
-            .args(["--fail", "--silent", "--show-error", "--location"])
-            .args(["--proto", "=https", "--proto-redir", "=https"])
-            .args(["--max-time", "3600", "--output"])
-            .arg(destination)
-            .arg(url)
-            .run();
+        let result = curl_command(url, destination).run();
         if result.is_err() {
             let _ = std::fs::remove_file(destination);
         }
@@ -83,6 +87,29 @@ pub fn require_https(url: &str) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn curl_ignores_user_configuration() -> Result<()> {
+        let home = TempDir::new("tillyos-curl-")?;
+        let redirected = home.path().join("redirected-stderr");
+        crate::fsutil::write(
+            &home.path().join(".curlrc"),
+            format!("stderr = \"{}\"\n", redirected.display()),
+        )?;
+        let target = home.path().join("download");
+        // The missing host fails local URL parsing before any network access.
+        // If curl reads the fixture, it sends the error to the configured file.
+        let result = curl_command("https://", &target)
+            .env("CURL_HOME", home.path())
+            .run();
+        assert!(matches!(
+            result,
+            Err(Error::Command { detail, .. }) if detail.contains("curl: (3)")
+        ));
+        assert!(!redirected.exists());
+        assert!(!target.exists());
+        Ok(())
+    }
 
     #[test]
     fn non_https_is_refused_before_any_network_use() {

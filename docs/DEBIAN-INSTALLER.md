@@ -87,6 +87,9 @@ its kernel modules and udeb status records with the pinned backports udebs,
 runs `depmod`, appends the overlay with standard `cpio` and compresses with xz
 CRC32. Debian's `depthchargectl build --board arm64-generic` builds the FIT
 and signs with the public developer keys and the TillyOS command line (below).
+Installer downloads use HTTPS with curl's configuration file disabled.
+Curl still honours proxy settings supplied through the environment.
+
 Outputs: `tillyos-magneton-debian13-installer-arm64.img`,
 `.img.zst`, `SHA256SUMS` and `reports/` (source identity, input pins, initrd file
 list, d-i udeb status, host tool versions, FIT description, kernel verification,
