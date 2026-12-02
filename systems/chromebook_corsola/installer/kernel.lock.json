@@ -173,5 +173,13 @@
       "size": 993472,
       "sha256": "492adfe14c5bbb3921733ed1516ed2ea002ce755fe84fc6b478d847364a9c892"
     }
-  ]
+  ],
+  "modules_package": {
+    "package": "linux-modules-7.3.4+deb13-arm64",
+    "version": "7.3.4-1~bpo13+1",
+    "filename": "pool/main/l/linux/linux-modules-7.3.4+deb13-arm64_7.3.4-1~bpo13+1_arm64.deb",
+    "size": 86036480,
+    "sha256": "df2a118b535e735230717512a9fe4d30b0c24a3c6e68470d5d13e9a08ddfd29a",
+    "index_sha256": "b9c43ae62b72b06a230ac9168333277be62ba4fb7445c0a502bd465f77e78547"
+  }
 }

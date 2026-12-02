@@ -105,6 +105,23 @@ pub const KERNEL_UDEBS: [&str; 26] = [
     "xfs-modules",
 ];
 
+/// Debian's full module package for the pinned kernel (`<name>-<abi>`).
+pub const KERNEL_MODULES_PACKAGE: &str = "linux-modules";
+
+/// Modules (relative to `usr/lib/modules/<abi>/`) that Magneton needs in the
+/// installer but that no Debian kernel udeb ships, copied unchanged from
+/// `KERNEL_MODULES_PACKAGE`.
+///
+/// - `reset-gpio`: with the 7.3 kernel (not the earlier 6.12 baseline)
+///   `pwrseq_simple` obtains the Wi-Fi `wifi-pwrseq` node's `reset-gpios`
+///   through the reset framework, which binds them with this driver
+///   (`auxiliary:reset.gpio`). Without it the
+///   power sequence defers forever, the SDIO host never probes and d-i finds
+///   no network card (Magneton diagnostic log, 2026-12-02). Debian builds it
+///   as a module (`CONFIG_RESET_GPIO=m`) but no udeb in trixie-backports
+///   7.3.4 or unstable 7.3.6 contains it.
+pub const EXTRA_INSTALLER_MODULES: [&str; 1] = ["kernel/drivers/reset/reset-gpio.ko.xz"];
+
 /// The signed command line without the `kern_guid=%U` that mkdepthcharge
 /// prepends itself.
 pub fn mkdepthcharge_cmdline(signed: &str) -> Option<&str> {

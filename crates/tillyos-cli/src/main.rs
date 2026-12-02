@@ -20,7 +20,7 @@ Usage:
       Download (or re-verify) the pinned official Debian Installer image.
   tillyos installer pin-kernel <abi>
       Regenerate kernel.lock.json for kernel <abi> (e.g. 7.3.4+deb13-arm64) from
-      the gpgv-verified trixie-backports installer package index.
+      the gpgv-verified trixie-backports installer and main package indexes.
   tillyos installer build [--diagnostic] <new-output-dir>
       Build and validate TillyOS installer media from regular files only.
       --diagnostic: verbose kernel log on screen and a TILLYOSLOG FAT log partition.
@@ -85,8 +85,9 @@ fn dispatch(args: &[String]) -> Result<String> {
             let path = repo.kernel_lock_path();
             fsutil::write(&path, to_json(&lock)?)?;
             format!(
-                "Pinned {} udebs for {} ({}) from {}: {}",
+                "Pinned {} udebs and {} for {} ({}) from {}: {}",
                 lock.udebs.len(),
+                lock.modules_package.package,
                 lock.abi,
                 lock.version,
                 lock.suite,

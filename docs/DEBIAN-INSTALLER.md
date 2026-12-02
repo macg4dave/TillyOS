@@ -16,6 +16,7 @@ and recovery media until it passes.
 | --- | --- | --- |
 | Installer userland | Debian d-i `20250803+deb13u8` netboot/depthcharge image | Pinned in [installer.lock.json](../systems/chromebook_corsola/installer.lock.json); original kernel modules and udeb records removed |
 | Kernel, module udebs and device trees | Debian trixie-backports `7.3.4-1~bpo13+1` | ABI `7.3.4+deb13-arm64`; 28 udebs pinned in [kernel.lock.json](../systems/chromebook_corsola/installer/kernel.lock.json), including Magneton `sku393216/7/8` DTBs |
+| Wi-Fi power-sequence reset driver | Debian `linux-modules-7.3.4+deb13-arm64` (same kernel build) | Pinned in kernel.lock.json; only `reset-gpio.ko.xz`, which no Debian udeb ships, is copied unchanged into the initrd ([HARDWARE.md](../HARDWARE.md#tillyos-d-i-image-third-physical-boot-734-2026-12-02)) |
 | Firmware | Debian backports `firmware-mediatek 20260916-1~bpo13+1` | SHA256-pinned in [firmware.lock.json](../systems/chromebook_corsola/installer/firmware.lock.json); copied into the installer initrd and installed in the target |
 | ChromeOS partitioning | Debian `partman-cros` (from the mirror) | Overlay offers a `tillyos` recipe: two 512 MB kernel slots + ext4 root |
 | Target boot and kernel updates | Debian `depthcharge-tools-installer` / `depthcharge-tools` | Signed with the public ChromeOS developer keys, as Debian does |
@@ -55,12 +56,15 @@ installer initrd's `modules.alias` and Debian's kernel config
 
 This shows driver presence only; it does not show the hardware works.
 
-Current wireless gate: validation requires the SDIO-specific `mt7921s` and
-`mtk-sd` modules, uses Debian kmod with `--show-depends` against the image's
-indexes to check their complete dependency chains, and resolves the driver's
-supported SDIO alias. It also checks executable `wpa_supplicant`, nonempty
-`regulatory.db` and its signature, and the enabled four-bit SDIO host,
-interrupt capability and power-sequence phandle in all three Magneton DTBs.
+Current wireless gate: validation requires the SDIO-specific `mt7921s`,
+`mtk-sd` and `reset-gpio` modules, uses Debian kmod with `--show-depends`
+against the image's indexes to check their complete dependency chains, and
+resolves the driver's supported SDIO alias and `auxiliary:reset.gpio`. It also
+checks executable `wpa_supplicant`, nonempty `regulatory.db` and its signature,
+and in all three Magneton DTBs the enabled four-bit SDIO host, interrupt
+capability, power-sequence phandle and the power sequence's `reset-gpios`
+(no `resets`). With 7.3.4, that `reset-gpios` binding needs `reset-gpio`;
+without it the first 7.3.4 image found no network card on Magneton.
 Results are in `reports/validation/wireless.json`. The alias is upstream driver
 support, not a physical measurement of this Chromebook's SDIO identifiers.
 RFKill state, enumeration, scanning and connection still require physical logs.
@@ -166,6 +170,10 @@ told not to download kernel modules from trixie's different ABI.
 Regenerate the kernel pin deliberately with `tillyos installer pin-kernel <abi>`.
 It verifies Debian's InRelease using `gpgv` and the archive keyring, then verifies
 the installer package index hash and resolves the module set and dependencies.
+It also verifies the `main/binary-arm64` index and pins `linux-modules-<abi>`,
+which must have the udebs' version; the build copies only
+`EXTRA_INSTALLER_MODULES` ([policy.rs](../crates/tillyos/src/policy.rs)) from it
+and fails if a udeb starts shipping one of them (then remove it from the list).
 Review the generated lock, rebuild and repeat emulated and physical tests.
 
 The installed system uses Debian's `depthcharge-tools` 0.6.2-2 (source reviewed):
@@ -190,11 +198,26 @@ firmware fallback itself can only be tested on the device.
    `python tools/images.py download --run-id <run-id>`, then
    `python tools/images.py decompress build/images/github-<run-id>`.
    Decompression checks the raw SHA256 in `SHA256SUMS`.
-2. In Rufus, select the external USB SSD/stick/microSD **by its exact model and
+2. Use the standalone Rufus download from [rufus.ie](https://rufus.ie/), rather
+   than the Microsoft Store build. The Store build cannot use Windows VDS to
+   delete existing partitions before rewriting the image
+   ([upstream explanation](https://github.com/pbatard/rufus/issues/2947)).
+   In Rufus, select the external USB SSD/stick/microSD **by its exact model and
    size**, choose the raw `tillyos-magneton-debian13-installer-arm64.img`, and
    accept "DD image" mode if asked. This erases that external device only.
 3. On the Chromebook (developer mode, USB boot already enabled for your earlier
    Debian image), connect the drive and press **Ctrl+U** at the developer screen.
+
+If rewriting fails with `Access is denied`, preserve any diagnostic logs first
+and close Explorer windows, terminals and applications using that drive. Keep
+the Rufus log, including whether VDS was available. Windows restricts raw disk
+writes into mounted volumes unless they are locked or dismounted
+([Microsoft documentation](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-writefileex)).
+The installer-data partition's no-drive-letter flag does not prevent filesystem
+mounting; diagnostic media also expose the separate FAT32 `TILLYOSLOG` volume.
+Switching Rufus builds is a diagnostic step, not a verified fix for every access
+denial. Do not accept Windows format prompts or change ChromeOS kernel types or
+boot attributes to make the drive look like an ordinary Windows disk.
 
 ## Physical test plan
 
@@ -211,7 +234,9 @@ first failure and report it.
 4. Wi-Fi: your network appears, WPA connection succeeds, the mirror check passes.
 5. Continue to "Partition disks" and choose manual partitioning. Confirm the
    external installation drive is **not** listed and the eMMC is. **Do not
-   write anything.** Press Go Back, switch to a shell with Alt+F2, and run
+   write anything.** Press Go Back, switch to a shell with Alt+F2 (the
+   Chromebook keyboard has no F-keys; Alt+→ / Alt+← should cycle consoles,
+   not yet verified on Magneton), and run
    `cat /run/tillyos-install-medium; lsblk -o NAME,SIZE,RO,TYPE,TRAN`.
    Expect the installation drive with RO=1 and `mmcblk0` with RO=0. Power off.
 
@@ -273,6 +298,14 @@ media, and an explicit decision to replace the current internal installation.
 ## Input evidence
 
 - Backports kernel pins record the SHA256 of the archive-signed installer index.
+  `linux-modules-7.3.4+deb13-arm64` `7.3.4-1~bpo13+1` (86,036,480 bytes, SHA256
+  `df2a118b535e735230717512a9fe4d30b0c24a3c6e68470d5d13e9a08ddfd29a`) is pinned
+  from `main/binary-arm64/Packages.xz` (SHA256
+  `b9c43ae62b72b06a230ac9168333277be62ba4fb7445c0a502bd465f77e78547`), verified
+  against trixie-backports InRelease (2026-12-02). Its `reset-gpio.ko.xz`
+  (SHA256 `0365d5f51dfeee4a149acecc9c299b6e3800c335738b24bc0fd640b69d8875c4`,
+  GPL, `alias auxiliary:reset.gpio`, no dependencies) is byte-identical in the
+  initrd.
   The firmware pin was updated to `20260916-1~bpo13+1` because the new MT7921
   driver declares MT7902 firmware absent from `20250410-2`; the unchanged
   validator rejected that combination. The replacement package digest was

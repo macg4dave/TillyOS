@@ -59,11 +59,9 @@ pub fn build(
     let dependencies = repo.output().join("dependencies");
     let archive = acquire::firmware(&dependencies, &firmware_lock, fetch)?;
     let kernel_lock = repo.kernel_lock()?;
-    let udebs = pin::fetch_udebs(
-        &kernel_lock,
-        &dependencies.join(format!("kernel-{}", kernel_lock.abi)),
-        fetch,
-    )?;
+    let kernel_cache = dependencies.join(format!("kernel-{}", kernel_lock.abi));
+    let udebs = pin::fetch_udebs(&kernel_lock, &kernel_cache, fetch)?;
+    let modules_package = pin::fetch_modules_package(&kernel_lock, &kernel_cache, fetch)?;
 
     let work = TempDir::new("tillyos-installer-")?;
     let w = work.path();
@@ -93,7 +91,14 @@ pub fn build(
     fsutil::copy_tree(&repo.overlay(), &overlay)?;
     let overlay_sha256 = file_hashes(&overlay)?;
     stage_firmware(&archive, &overlay, w)?;
-    let kernel = initrd::assemble(ramdisk, &kernel_lock.abi, &udebs, &overlay, w)?;
+    let kernel = initrd::assemble(
+        ramdisk,
+        &kernel_lock.abi,
+        &udebs,
+        &modules_package,
+        &overlay,
+        w,
+    )?;
 
     let candidate = depthcharge_image(&kernel, &kernel_lock.abi, variant, w)?;
     let image = w.join(IMAGE_NAME);

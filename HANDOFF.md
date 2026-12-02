@@ -336,8 +336,47 @@ mark plain config files executable. Both native CI architectures now run
 package construction and lifecycle checks. Device installation is not run.
 No physical Wi-Fi or graphics success is inferred from report output.
 
-1. Owner: physical test plan A–C in docs/DEBIAN-INSTALLER.md, using removable
-   media and a spare external target disk. Record results in HARDWARE.md.
+### Wi-Fi power-sequence reset driver (2026-12-02)
+
+Physical diagnostic boot of clean `31cfdd3` (raw SHA256 `9e8737af…`; see
+HARDWARE.md, third physical boot): d-i found no network card. The kernel log
+shows `wifi-pwrseq` deferred on `reset control not ready` and the SDIO host
+`11240000.mmc` waiting on it. Debian 7.3.4 has `CONFIG_RESET_GPIO=m`, and no
+trixie-backports or unstable udeb ships `reset-gpio.ko`. Fix: pin
+`linux-modules-7.3.4+deb13-arm64` from the signed main index and copy only
+`reset-gpio.ko.xz` (byte-identical) into the initrd; the wireless gate now
+requires the module, its `auxiliary:reset.gpio` alias and the DT `reset-gpios`
+binding. Regression: the new validator rejects the `31cfdd3` image with
+`Magneton wireless requires reset-gpio.ko.xz`. Unit tests cover pin
+version/path checks, cached package hash, copying, refusal when a udeb already
+ships the module, missing/empty/symlink/escaping sources, and DT binding changes.
+
+Environment: Windows Docker Desktop x86-64, rebuilt `magneton-dev:trixie` and
+`magneton-vm:trixie` (both local images predated the current Dockerfile:
+no cargo, no mtools; `docker compose build` refused Bake's file-read grant, so
+`docker build --target dev|vm` with the same tags was used). Rust 1.85.1.
+
+- `make test`: passed, 64 Rust tests (53 library, 10 integration, 1 CLI),
+  7+3 Python tests, fmt, Clippy and static checks.
+- `tillyos installer pin-kernel 7.3.4+deb13-arm64`: the 28 udeb pins and the
+  installer index hash are unchanged; only `modules_package` was added.
+- `tillyos installer build --diagnostic build/images/magneton-diagnostic-resetgpio`
+  from the uncommitted change on `31cfdd3`: passed (140 FIT hashes, 1548
+  modules). Raw SHA256
+  `31908407861a0cb6bfbbddd812a4806964de358ffe2e218d095b5dfff3c4ae8b`,
+  zst `35b1be64d31f2516ed55d44d7b944ceace14bb6be729f7b51b5142068e4c1769`,
+  independently matched with Windows `Get-FileHash`.
+- `tillyos test smoke` diagnostic: passed (`/vm/rust-smoke-resetgpio-diagnostic-2`).
+- Not run: standard-media build, emulated full install/target inspection/kernel
+  update for this change, native ARM64 CI, and physical Wi-Fi on Magneton (Tier 3).
+  The QEMU machine has no Magneton SDIO, so emulation cannot test this fix.
+- Not reported upstream: the missing `reset-gpio` in Debian's installer udebs
+  should be filed against Debian `linux` only with the owner's approval.
+
+1. Owner: boot the `magneton-diagnostic-resetgpio` image; check that a network
+   card is detected, then scan/WPA/mirror; copy the newest `boot-N`. Then continue
+   physical test plan A–C in docs/DEBIAN-INSTALLER.md, using removable media and
+   a spare external target disk. Record results in HARDWARE.md.
 2. Depthcharge fallback after a failed kernel (plan C) is the remaining
    update/rollback gate; emulation cannot cover it.
 3. After physical success: evaluate the GTK installer variant, GNOME/Wayland

@@ -16,10 +16,15 @@ use crate::process::Cmd;
 // Driver-supported ID from Linux mt7921/sdio.c, not a physical inventory result.
 const SDIO_ALIAS: &str = "sdio:c00v037Ad7901";
 const SDIO_HOST: &str = "/soc/mmc@11240000";
+// The reset core's device for a consumer's `reset-gpios` (reset-gpio.ko's
+// modinfo alias in Debian 7.3.4). Missing driver: wifi-pwrseq defers forever
+// and d-i reports no network card (Magneton diagnostic log, 2026-12-02).
+const RESET_GPIO_ALIAS: &str = "auxiliary:reset.gpio";
 
 #[derive(Serialize)]
 pub struct Report {
     driver_supported_alias: &'static str,
+    power_sequence_reset: &'static str,
     module_dependencies: BTreeMap<String, Vec<String>>,
     device_trees_checked: usize,
     regulatory_database: &'static str,
@@ -77,12 +82,21 @@ pub fn check(entries: &BTreeMap<String, Entry>, abi: &str, fit: &Fdt) -> Result<
             .arg(work.path())
             .args(["-S", abi])
     };
-    let alias = kmod().args(["--resolve-alias", SDIO_ALIAS]).text()?;
-    ensure(alias.lines().any(|line| line.trim() == "mt7921s"), || {
-        "installer alias index cannot bind the MT7921S SDIO driver".into()
-    })?;
+    for (alias, module, purpose) in [
+        (SDIO_ALIAS, "mt7921s", "the MT7921S SDIO driver"),
+        (
+            RESET_GPIO_ALIAS,
+            "reset_gpio",
+            "the wifi-pwrseq reset-gpios provider",
+        ),
+    ] {
+        let resolved = kmod().args(["--resolve-alias", alias]).text()?;
+        ensure(resolved.lines().any(|line| line.trim() == module), || {
+            format!("installer alias index cannot bind {purpose} ({alias})")
+        })?;
+    }
     let mut module_dependencies = BTreeMap::new();
-    for module in ["mt7921s", "mtk-sd"] {
+    for module in ["mt7921s", "mtk-sd", "reset-gpio"] {
         let output = kmod().args(["--show-depends", module]).text()?;
         let dependencies = check_dependency_output(&output, work.path(), entries)?;
         ensure(!dependencies.is_empty(), || {
@@ -92,6 +106,7 @@ pub fn check(entries: &BTreeMap<String, Entry>, abi: &str, fit: &Fdt) -> Result<
     }
     Ok(Report {
         driver_supported_alias: SDIO_ALIAS,
+        power_sequence_reset: "wifi-pwrseq reset-gpios bound by reset-gpio (auxiliary:reset.gpio)",
         module_dependencies,
         device_trees_checked,
         regulatory_database: "regulatory.db and signature present",
@@ -103,7 +118,7 @@ pub fn check(entries: &BTreeMap<String, Entry>, abi: &str, fit: &Fdt) -> Result<
 
 fn prerequisites(entries: &BTreeMap<String, Entry>, abi: &str) -> Result<()> {
     let tree = format!("usr/lib/modules/{abi}/");
-    for module in ["mt7921s.ko.xz", "mtk-sd.ko.xz"] {
+    for module in ["mt7921s.ko.xz", "mtk-sd.ko.xz", "reset-gpio.ko.xz"] {
         ensure(
             entries.iter().any(|(name, entry)| {
                 name.starts_with(&tree)
@@ -204,6 +219,12 @@ fn check_device_tree(tree: &Fdt) -> Result<()> {
                 .prop("phandle")
                 .is_some_and(|handle| handle.len() == 4 && host.prop("mmc-pwrseq") == Some(handle)),
         || "Magneton SDIO host is not linked to its power sequence".into(),
+    )?;
+    // The audit requires reset-gpio because of exactly this binding; another
+    // reset provider would need its own driver check.
+    ensure(
+        power.prop("reset-gpios").is_some_and(|v| !v.is_empty()) && power.prop("resets").is_none(),
+        || "wifi-pwrseq no longer uses reset-gpios; review the reset-gpio requirement".into(),
     )
 }
 
@@ -222,6 +243,7 @@ mod tests {
         [
             "usr/lib/modules/test/kernel/mt7921s.ko.xz",
             "usr/lib/modules/test/kernel/mtk-sd.ko.xz",
+            "usr/lib/modules/test/kernel/drivers/reset/reset-gpio.ko.xz",
             "usr/lib/firmware/regulatory.db",
             "usr/lib/firmware/regulatory.db.p7s",
             "usr/sbin/wpa_supplicant",
@@ -304,6 +326,7 @@ mod tests {
         };
         power.set_prop("compatible", b"mmc-pwrseq-simple\0".to_vec());
         power.set_prop("phandle", 7u32.to_be_bytes().to_vec());
+        power.set_prop("reset-gpios", [9u32, 54, 1].map(u32::to_be_bytes).concat());
         Fdt {
             boot_cpuid: 0,
             reservations: vec![],
@@ -347,6 +370,24 @@ mod tests {
             .props
             .retain(|(name, _)| name != "cap-sdio-irq");
         assert!(check_device_tree(&tree).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn power_sequence_reset_binding_must_match_the_required_driver() -> Result<()> {
+        let mut no_gpio = device_tree();
+        no_gpio
+            .node_mut("/wifi-pwrseq")
+            .ok_or_else(|| Error::invalid("fixture pwrseq missing"))?
+            .props
+            .retain(|(name, _)| name != "reset-gpios");
+        assert!(check_device_tree(&no_gpio).is_err());
+        let mut controller = device_tree();
+        controller
+            .node_mut("/wifi-pwrseq")
+            .ok_or_else(|| Error::invalid("fixture pwrseq missing"))?
+            .set_prop("resets", 3u32.to_be_bytes().to_vec());
+        assert!(check_device_tree(&controller).is_err());
         Ok(())
     }
 }

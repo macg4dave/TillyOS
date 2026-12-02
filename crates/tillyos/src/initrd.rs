@@ -8,12 +8,13 @@
 use std::collections::BTreeSet;
 use std::fs;
 use std::os::unix::fs::symlink;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use crate::error::{Error, IoContext, Result, ensure};
 use crate::fsutil::write;
 use crate::media::append_cpio;
 use crate::newc::{self, Record};
+use crate::policy::EXTRA_INSTALLER_MODULES;
 use crate::process::Cmd;
 
 const MODULES: &str = "usr/lib/modules/";
@@ -29,11 +30,13 @@ pub struct Kernel {
 }
 
 /// Build the initrd for kernel `abi` from Debian's `ramdisk_xz`, the pinned
-/// `udebs` and `overlay` (appended last, so it wins).
+/// `udebs`, `EXTRA_INSTALLER_MODULES` from the pinned `modules_package` and
+/// `overlay` (appended last, so it wins).
 pub fn assemble(
     ramdisk_xz: &[u8],
     abi: &str,
     udebs: &[PathBuf],
+    modules_package: &Path,
     overlay: &Path,
     work: &Path,
 ) -> Result<Kernel> {
@@ -59,6 +62,18 @@ pub fn assemble(
     fs::rename(modules.join("vmlinuz"), &vmlinuz).at(&vmlinuz)?;
     let fdtdir = work.join("dtb");
     fs::rename(modules.join("dtb"), &fdtdir).at(&fdtdir)?;
+    let full = work.join("modules-package");
+    Cmd::new("dpkg-deb")
+        .arg("-x")
+        .arg(modules_package)
+        .arg(&full)
+        .run()?;
+    add_modules(
+        &full.join(MODULES).join(abi),
+        &modules,
+        &EXTRA_INSTALLER_MODULES,
+    )?;
+    fs::remove_dir_all(&full).at(&full)?;
     // Debian's depmod with the installer's usrmerge layout (lib -> usr/lib).
     let lib = stage.join("lib");
     symlink("usr/lib", &lib).at(&lib)?;
@@ -84,6 +99,36 @@ pub fn assemble(
         initrd,
         fdtdir,
     })
+}
+
+/// Copy each of `wanted` (relative module paths) unchanged from Debian's full
+/// module tree `from` into the udeb tree `to`. A module already shipped by a
+/// udeb fails the build, so the override is removed once Debian provides it.
+fn add_modules(from: &Path, to: &Path, wanted: &[&str]) -> Result<()> {
+    for relative in wanted {
+        ensure(
+            Path::new(relative)
+                .components()
+                .all(|c| matches!(c, Component::Normal(_)))
+                && relative.ends_with(".ko.xz"),
+            || format!("unsafe extra module path {relative}"),
+        )?;
+        let source = from.join(relative);
+        let metadata = fs::symlink_metadata(&source).at(&source)?;
+        ensure(metadata.is_file() && metadata.len() > 0, || {
+            format!("{relative} is not a populated regular file in the module package")
+        })?;
+        let target = to.join(relative);
+        ensure(fs::symlink_metadata(&target).is_err(), || {
+            format!("a kernel udeb now ships {relative}; remove it from EXTRA_INSTALLER_MODULES")
+        })?;
+        let parent = target
+            .parent()
+            .ok_or_else(|| Error::invalid("extra module path has no parent"))?;
+        fs::create_dir_all(parent).at(parent)?;
+        fs::copy(&source, &target).at(&source)?;
+    }
+    Ok(())
 }
 
 /// The single kernel ABI whose module tree the archive contains.
@@ -222,6 +267,38 @@ mod tests {
         assert!(status.contains(
             "Package: mmc-modules-7.3.4+deb13-arm64-di\nStatus: install ok installed\nVersion: 7.3.4-1"
         ));
+        Ok(())
+    }
+
+    #[test]
+    fn extra_modules_are_copied_only_when_missing_from_udebs() -> Result<()> {
+        let dir = crate::fsutil::TempDir::new("tillyos-extra-modules-")?;
+        let full = dir.path().join("full");
+        let udebs = dir.path().join("udebs");
+        let module = "kernel/drivers/reset/reset-gpio.ko.xz";
+        fs::create_dir_all(full.join("kernel/drivers/reset")).at(&full)?;
+        fs::create_dir_all(&udebs).at(&udebs)?;
+        write(&full.join(module), b"module")?;
+        add_modules(&full, &udebs, &[module])?;
+        assert_eq!(fs::read(udebs.join(module)).at(&udebs)?, b"module");
+        // Debian shipping it in a udeb must remove the override, not overwrite.
+        assert!(add_modules(&full, &udebs, &[module]).is_err());
+        let fresh = dir.path().join("fresh");
+        fs::create_dir_all(&fresh).at(&fresh)?;
+        assert!(add_modules(&full, &fresh, &["kernel/missing.ko.xz"]).is_err());
+        assert!(
+            add_modules(
+                &full,
+                &fresh,
+                &["../full/kernel/drivers/reset/reset-gpio.ko.xz"]
+            )
+            .is_err()
+        );
+        assert!(add_modules(&full, &fresh, &["kernel/drivers/reset"]).is_err());
+        write(&full.join("kernel/empty.ko.xz"), b"")?;
+        assert!(add_modules(&full, &fresh, &["kernel/empty.ko.xz"]).is_err());
+        symlink(module, full.join("kernel/link.ko.xz")).at(&full)?;
+        assert!(add_modules(&full, &fresh, &["kernel/link.ko.xz"]).is_err());
         Ok(())
     }
 

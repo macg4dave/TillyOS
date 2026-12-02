@@ -80,6 +80,38 @@ pub struct KernelLock {
     /// SHA-256 of the archive-signed `Packages.xz` the pins were taken from.
     pub index_sha256: String,
     pub udebs: Vec<PinnedUdeb>,
+    /// Debian's full module package for the same kernel, from the signed
+    /// `main/binary-arm64` index. Only `policy::EXTRA_INSTALLER_MODULES` are
+    /// taken from it; the installed system gets the whole package from APT.
+    pub modules_package: PinnedDeb,
+}
+
+/// A pinned regular Debian package (`.deb`).
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct PinnedDeb {
+    pub package: String,
+    pub version: String,
+    pub filename: String,
+    pub size: u64,
+    pub sha256: String,
+    /// SHA-256 of the archive-signed `Packages.xz` this entry was taken from.
+    pub index_sha256: String,
+}
+
+impl PinnedDeb {
+    /// Cache file name (the pool file's basename). The whole archive path is
+    /// validated too, because it is appended to the mirror URL.
+    pub fn file_name(&self) -> Result<&str> {
+        Some(self.filename.as_str())
+            .filter(|path| {
+                path.starts_with("pool/")
+                    && path.split('/').all(|part| !part.is_empty() && part != "..")
+            })
+            .and_then(|path| path.rsplit('/').next())
+            .filter(|name| name.ends_with(".deb"))
+            .ok_or_else(|| Error::invalid(format!("unexpected package path {}", self.filename)))
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]

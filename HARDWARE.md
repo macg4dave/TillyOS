@@ -11,14 +11,14 @@ observations, not independently collected diagnostic results.
 | Component | Previous Velvet-based image (owner-reported) | TillyOS d-i image | Test |
 |---|---|---|---|
 | Board and memory | Not recorded | Not run | Device tree model, lscpu, free -h |
-| External boot | Booted from USB M.2 SSD | **Partial (2026-12-02):** 6.12 boots d-i on internal display; 7.3.4 candidate not physically tested | Ctrl+U reaches d-i language screen |
-| Internal eMMC boot | Installed and booted after retries and a reboot | Not run | Only after spare-disk install passes |
+| External boot | Booted from USB M.2 SSD | **Partial (2026-12-02):** 6.12 and 7.3.4 (`31cfdd3`, diagnostic) boot d-i on the internal display | Ctrl+U reaches d-i language screen |
+| Internal eMMC boot | Installed and booted after retries and a reboot | **Owner-reported pass (2026-12-02):** guided `tillyos` install to the eMMC of this test laptop completed and the installed system booted. Kernel slots, login and update not yet recorded | Plan B8–B10 and C on the installed system |
 | Display, keyboard in installer | n/a | **Partial (2026-12-02, image `38b0889c…`):** d-i on internal display, keyboard selects language/country; then stalls on blue screen after country (under diagnosis). Earlier image `52507d86…`: cursor only (serial console, fixed) | Physical test plan A1–A3 |
 | Installation-medium protection | n/a | Emulated pass: native ARM64 run 46795263201, standard medium byte-for-byte unchanged; physical not run | Physical test plan A5 |
 | Panfrost GPU | Not recorded | Not run | DRM nodes, kernel log, glxinfo -B; confirm non-software renderer |
 | Wayland / Vulkan | Not recorded | Not run | Session type; vulkaninfo --summary |
 | Video decoding | Not recorded | Not run | V4L2 capabilities and playback |
-| Wi-Fi, Bluetooth | Not recorded | **6.12 boot-1 log:** MT7921S firmware loads and wlan0 appears, then startup times out and netcfg stalls. 7.3.4 Wi-Fi and Bluetooth not physically tested | Record actual SDIO IDs/RFKill; scan, connect and reconnect; IPv4 and IPv6 |
+| Wi-Fi, Bluetooth | Not recorded | **Installer pass (2026-12-02, `reset-gpio` candidate `31908407…`):** SDIO card enumerates, MT7961 firmware loads, WPA association, DHCPv4 and mirror work. Earlier: `31cfdd3` no card (missing `reset-gpio`); 6.12 netcfg stall. Installed-system Wi-Fi, IPv6 and Bluetooth not recorded | Record actual SDIO IDs/RFKill; scan, connect and reconnect; IPv4 and IPv6 |
 | Keyboard, touchpad, USB-C | Not recorded | Not run | Manual functional tests |
 | Audio | Disabled by policy | Disabled by policy (`snd` blocked) | Investigate speaker noise before enabling |
 | Webcam | Not recorded | Not run | Capture test |
@@ -104,6 +104,73 @@ display/keyboard and Wi-Fi behaviour through network setup, and copy the newest
 TILLYOSLOG boot-N folder. No physical installation is needed for this test.
 The last original log snapshot was uptime 73 seconds; why logging stopped is
 unresolved. Audio remains disabled and the internal installation is preserved.
+
+## TillyOS d-i image: third physical boot (7.3.4), 2026-12-02
+
+Owner report, diagnostic image from clean source `31cfdd3` (raw SHA256
+`9e8737af57cbaff218172031e456aa72de005f334795f7752886f2286086d08c`), same
+media route. Logs: `TILLYOSLOG` `boot-1`, uptime 1050 s; private copy in the
+ignored `installer_output/diagnostic-31cfdd3/`.
+
+- **Pass:** the 7.3.4 kernel boots d-i on the internal display and reaches
+  network detection. eMMC (`mmc0`, 117 GiB) and USB probe normally. The
+  earlier netcfg stall did not occur, but wlan0 never appeared, so whether
+  7.3.4 fixes that stall is still untested.
+- **Fail:** d-i reports no network card and offers its driver list. Choosing
+  `mt7921s` loads the driver (syslog 12:50:00) but finds no device.
+- The top-row keys gave the owner no way to press Alt+F2, so no console
+  commands were run; the diagnostic log was the only evidence.
+
+Root cause (kernel log):
+`platform wifi-pwrseq: deferred probe pending: pwrseq_simple: reset control not ready`
+and `platform 11240000.mmc: deferred probe pending: platform: supplier wifi-pwrseq not ready`.
+The Magneton `wifi-pwrseq` node has `reset-gpios` and no `resets`. With 7.3.4,
+`pwrseq_simple` gets that GPIO through the reset framework, which needs the
+`reset-gpio` driver (`auxiliary:reset.gpio`). Debian builds it as a module
+(`CONFIG_RESET_GPIO=m`), but no installer udeb ships it (trixie-backports
+7.3.4 or unstable 7.3.6 `Contents-udeb-arm64`, checked 2026-12-02). The
+power sequence therefore never completes, the SDIO host never probes and the
+card is never seen. The 6.12 log above, where wlan0 appeared, did not have this
+dependency. The installed system receives the full `linux-modules` package,
+which contains the driver; this has not been tested on hardware.
+
+Fix: the installer copies `reset-gpio.ko.xz` unchanged from the pinned
+`linux-modules-7.3.4+deb13-arm64` package, and validation requires it (see
+[Debian Installer integration](docs/DEBIAN-INSTALLER.md)). Next physical
+evidence: boot the new diagnostic candidate, check that a network card is
+detected, and record scan/WPA/mirror results plus the newest `boot-N` folder.
+Look for `mmc1` card enumeration and `mt7921s` firmware messages in `dmesg.txt`.
+
+## TillyOS d-i image: fourth physical boot and eMMC install, 2026-12-02
+
+Diagnostic candidate with `reset-gpio` (uncommitted change on `31cfdd3`, raw
+SHA256 `31908407861a0cb6bfbbddd812a4806964de358ffe2e218d095b5dfff3c4ae8b`).
+Logs: `TILLYOSLOG` `boot-1`, up to uptime 183 s (logging stops when partitioning
+protects the medium, as designed); private copy in the ignored
+`installer_output/diagnostic-resetgpio/`. The owner designated this a test
+laptop and installed to the internal eMMC with the guided `tillyos` scheme.
+
+- **Pass (log):** `mtk-msdc 11240000.mmc: allocated mmc-pwrseq`, then
+  `mmc1: new UHS-I speed SDR104 SDIO card`; mt7921s loads
+  `WIFI_MT7961_patch_mcu_1_2_hdr.bin` and WM firmware (build 20260224);
+  wlan0 authenticates and associates about 54 s after boot; DHCPv4 lease;
+  choose-mirror selects trixie; installer components download.
+- **Pass (owner-reported):** installation completed and the installed system
+  booted from eMMC. Not yet recorded: `depthchargectl list`, login, network
+  on the installed system, kernel update.
+- No router advertisement arrived within netcfg's 500 ms rdisc6 window, so
+  netcfg used IPv4 only; this depends on the local network and is not an
+  IPv6 result.
+- Two `msdc_track_cmd_data: cmd=52 ... host->error=0x2` lines appear during
+  SDIO enumeration, before the card is detected; enumeration then succeeds.
+  They are not counted as a failure.
+- **Gap:** the installer has no CPU thermal or frequency-scaling driver.
+  `mtk-svs` defers on `failed to get lvts device`; `lvts_thermal`
+  (`mediatek,mt8186-lvts`) and `mediatek-cpufreq` exist only in Debian's full
+  `linux-modules` package, not in any installer udeb. During installation the
+  CPU therefore runs without kernel thermal zones or DVFS. The installed system
+  receives the full package; whether its thermal zones and cpufreq work there
+  is not recorded.
 
 ## Previous image: user-reported installation, 2026-12-01
 
