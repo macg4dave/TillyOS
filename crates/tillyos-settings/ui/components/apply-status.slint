@@ -1,0 +1,27 @@
+import { Theme } from "../theme.slint";
+import { ApplyState } from "../state.slint";
+
+// What happened to the last change the user asked for.
+export component ApplyStatus inherits VerticalLayout {
+    in property <ApplyState> state;
+    in property <string> detail;
+
+    spacing: Theme.spacing-small;
+    visible: root.state != ApplyState.idle;
+
+    Text {
+        font-size: Theme.detail-font-size;
+        wrap: word-wrap;
+        text: root.state == ApplyState.applying ? @tr("Applying… enter your password if asked.")
+            : root.state == ApplyState.done ? @tr("Applied. The change is in effect now.")
+            : root.state == ApplyState.failed ? @tr("The change was not applied.")
+            : "";
+    }
+
+    if root.state == ApplyState.failed && root.detail != "": Text {
+        text: root.detail;
+        font-size: Theme.detail-font-size;
+        wrap: word-wrap;
+        opacity: 0.75;
+    }
+}

@@ -1,0 +1,45 @@
+import { GroupBox } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { KeyboardState, ApplyState } from "../state.slint";
+import { SettingRow } from "../components/setting-row.slint";
+import { ApplyStatus } from "../components/apply-status.slint";
+
+export component KeyboardPage inherits VerticalLayout {
+    padding: Theme.page-padding;
+    spacing: Theme.spacing;
+    alignment: start;
+
+    Text {
+        text: @tr("Keyboard");
+        font-size: Theme.title-font-size;
+        accessible-role: text;
+    }
+
+    GroupBox {
+        title: @tr("Top-row keys");
+
+        VerticalLayout {
+            spacing: Theme.spacing;
+
+            if !KeyboardState.top-row-available: Text {
+                text: @tr("This computer has no Chromebook top row.");
+                wrap: word-wrap;
+            }
+
+            if KeyboardState.top-row-available: SettingRow {
+                label: @tr("Use the top row as function keys (F1–F{})", KeyboardState.function-key-count);
+                description: @tr("Off: the keys do what is printed on them, such as brightness and volume. On: they send F1–F{}, which text consoles and many applications use.", KeyboardState.function-key-count);
+                enabled: KeyboardState.top-row-state != ApplyState.applying;
+                checked <=> KeyboardState.function-keys;
+                toggled(checked) => {
+                    KeyboardState.top-row-requested(checked);
+                }
+            }
+
+            ApplyStatus {
+                state: KeyboardState.top-row-state;
+                detail: KeyboardState.error-detail;
+            }
+        }
+    }
+}

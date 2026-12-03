@@ -59,6 +59,8 @@ crates/tillyos/       library: typed config/locks, GPT, FIT/newc reading,
 crates/tillyos-cli/   `tillyos` host tool: subcommands such as
                       installer acquire|build|validate, image download|decompress|list,
                       test install|target|update, repo check
+crates/tillyos-settings/ TillyOS Settings: Slint GUI for Chromebook
+                      hardware settings (see SLINT.md)
 ```
 
 Add a separate binary crate only for a different deployment target, for

@@ -1,0 +1,130 @@
+# Slint standards
+
+TillyOS's graphical tools use [Slint](https://slint.dev). These rules apply to
+every change to a `.slint` file, to UI text, and to the Rust code that connects
+a model to the UI, whether a person or an AI agent writes it. They add to the
+Rust rules in [RUST.md](RUST.md); where both apply, both hold.
+
+Rules marked **MUST** or **MUST NOT** are not optional. Breaking one is a
+failed change even if the program works.
+
+## Version and build
+
+- Slint is pinned to `~1.13.1`: Slint 1.14 and later need Rust 1.88, and
+  TillyOS builds with Debian 13's Rust 1.85 (`rust-version` in the workspace).
+  MUST NOT raise the pin or `rust-version` without the owner's decision.
+  The workspace uses Cargo's resolver 3, which picks dependency versions that
+  support `rust-version`. If a dependency claims support it does not have (as
+  `fontdue` 0.9.5 did), pin the last working version with
+  `cargo update <crate> --precise <version>` and note it in the change.
+- Check that a Slint API or widget exists in 1.13 before using it. Newer
+  documentation describes features 1.13 does not have.
+- The UI is compiled by `build.rs` with `slint-build`, never the `slint!`
+  macro, so UI errors fail the build.
+- Backend: `backend-winit` with `renderer-femtovg` (OpenGL ES), and
+  `renderer-software` as the fallback. Default features stay off. MUST NOT add
+  `backend-qt` (it pulls in a Qt build dependency) or other features without a
+  reason given in the change.
+- Style: `fluent`. It has light and dark variants and follows the desktop.
+
+## Generated code and lints
+
+- `src/ui.rs` holds only `slint::include_modules!()` and its lint exemption
+  (`unsafe_code`, `clippy::all`, `clippy::unwrap_used`, `clippy::expect_used`).
+  It is the only exemption in the crate. MUST NOT put other code in that
+  module or copy its exemption elsewhere.
+- A Slint crate cannot inherit the workspace lints: the workspace forbids
+  unsafe code, and `forbid` refuses the generated code's local allow. Its
+  `Cargo.toml` repeats the workspace lints with `unsafe_code = "deny"`. Keep
+  the two lists in step when the workspace lints change.
+- `unsafe` stays out of hand-written code.
+
+## Layout of a Slint crate
+
+```text
+build.rs                 compiles ui/app-window.slint
+ui/app-window.slint      the window; re-exports the globals Rust uses
+ui/theme.slint           global Theme: every size, spacing and font size
+ui/state.slint           globals and enums shared with Rust
+ui/pages/<area>.slint    one page per settings area
+ui/components/*.slint    small reusable pieces, one per file
+src/ui.rs                generated code only
+src/app.rs               connects the UI to the model
+```
+
+- Sizes, spacing and font sizes come from `Theme`. Colours come from the
+  style's `Palette`, so light and dark both work. MUST NOT scatter literal
+  sizes or colours through components.
+- Use `std-widgets` (`Switch`, `GroupBox`, `ComboBox`, `Button`,
+  `StandardListView`, `ScrollView` and so on) instead of building look-alikes.
+- One component per concern, in its own file. Reuse an existing component
+  before writing a variant. Keep a component under about 200 lines; past
+  that, split it by responsibility.
+
+## Rust owns the data; Slint presents it
+
+- Rust reads and changes system state. Slint shows the values Rust gives it
+  and raises callbacks; it decides nothing about the system.
+- State Rust and Slint share lives in a `global` in `ui/state.slint`, with
+  `in` properties for values Rust sets and callbacks for user actions. Purely
+  visual state (hover, scroll position, which page is open) may stay in Slint.
+- Closed sets cross the boundary as Slint `enum`s (for example
+  `ApplyState`), never as strings or magic numbers.
+- After a change, Rust reads the setting back and shows what the system
+  actually applied, not what was asked for. A failed or cancelled change must
+  not leave the UI showing it as done.
+- In callbacks, capture `window.as_weak()` and upgrade it. MUST NOT capture a
+  strong component handle in its own callback (that makes a reference cycle).
+- MUST NOT block the UI thread on I/O, external programs or a password prompt.
+  Run the work on a thread and send the result back with
+  `Weak::upgrade_in_event_loop`.
+
+## Text and translation
+
+- Every visible or accessible string goes through `@tr("…")`, so the text can
+  be extracted for translation (`slint-tr-extractor`). Values go in as
+  arguments (`@tr("F1–F{}", count)`); MUST NOT build sentences by
+  concatenation.
+- Wording is written in the `.slint` files, never built in Rust. Rust sends
+  numbers and enums and the UI words them. The one exception is technical
+  detail from a failure (an error message from a tool), which is shown as
+  given under translated wording.
+- British English, plain and short. Say what the setting does in terms of
+  what the user sees ("the keys do what is printed on them"), not
+  implementation terms (udev, scancodes, GBB).
+- Every interactive element has an `accessible-label` if its visible text
+  does not already name it.
+
+## Privileged changes
+
+TillyOS Settings changes system settings, which needs root. The window never
+runs as root.
+
+- The window runs the same program through `pkexec` with one fixed
+  subcommand per setting (for example `set-top-row media|function`). The root
+  side matches its arguments exactly against closed sets and refuses anything
+  else.
+- One root subcommand per setting, doing the smallest write that setting
+  needs. MUST NOT add a general "run this" or "write this file" subcommand.
+- Root-side code goes through the workspace helpers: `tillyos::process::Cmd`
+  for external tools (status checked, stderr kept) and
+  `tillyos::fsutil::replace_file` for atomic writes.
+- A setting must apply without a reboot where the system allows it, and the
+  UI must say when one is needed.
+- Firmware settings (such as the boot-screen delay) MUST warn the user before
+  any step that needs them to press a key or button, and wait until they say
+  they are ready. Show the prompts in the window, not only in a log.
+
+## Testing and checking
+
+- Model logic (parsing sysfs and device-tree data, generating rules, reading
+  the applied state) has unit tests against fake trees in a temporary
+  directory. Tests return `Result` and use `?`; the workspace denies
+  `unwrap` and `expect` even in tests.
+- The gate in [TESTING.md](../TESTING.md) (`cargo fmt`, `cargo clippy -D
+  warnings`, `cargo test`) applies to Slint crates too.
+- A UI change is checked by running the program and looking at it, in light
+  and dark. MUST ask the owner before starting it on their desktop. If it was
+  not looked at, say so in the change.
+- A root-side change is checked on hardware: apply each value, read the
+  applied state back, and leave the machine as it was found.

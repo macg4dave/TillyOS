@@ -1,0 +1,27 @@
+import { StandardListView } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { KeyboardState, ApplyState } from "state.slint";
+import { KeyboardPage } from "pages/keyboard-page.slint";
+
+// Re-exported so Rust can reach them.
+export { KeyboardState, ApplyState }
+
+export component AppWindow inherits Window {
+    title: @tr("TillyOS Settings");
+    icon: @image-url("../../../images/logos/tillyos-dark.svg");
+    preferred-width: 760px;
+    preferred-height: 480px;
+    min-width: 520px;
+    min-height: 360px;
+
+    HorizontalLayout {
+        // The page list. Each settings area gets one entry and one page.
+        StandardListView {
+            width: Theme.sidebar-width;
+            current-item: 0;
+            model: [{ text: @tr("Keyboard") }];
+        }
+
+        KeyboardPage { }
+    }
+}

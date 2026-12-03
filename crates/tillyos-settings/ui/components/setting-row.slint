@@ -1,0 +1,39 @@
+import { Switch } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+
+// One on/off setting: a label, an explanation and a switch.
+export component SettingRow inherits HorizontalLayout {
+    in property <string> label;
+    in property <string> description;
+    in property <bool> enabled: true;
+    in-out property <bool> checked;
+    callback toggled(checked: bool);
+
+    spacing: Theme.spacing;
+
+    VerticalLayout {
+        spacing: Theme.spacing-small;
+        Text {
+            text: root.label;
+            font-size: Theme.body-font-size;
+            wrap: word-wrap;
+        }
+        Text {
+            text: root.description;
+            font-size: Theme.detail-font-size;
+            wrap: word-wrap;
+            opacity: 0.75;
+        }
+    }
+
+    Switch {
+        vertical-stretch: 0;
+        horizontal-stretch: 0;
+        enabled: root.enabled;
+        checked <=> root.checked;
+        accessible-label: root.label;
+        toggled => {
+            root.toggled(self.checked);
+        }
+    }
+}

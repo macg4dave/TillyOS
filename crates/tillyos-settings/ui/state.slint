@@ -1,0 +1,21 @@
+// State shared between Rust and the UI. Rust owns the values; the UI shows
+// them and raises the callbacks.
+
+export enum ApplyState {
+    idle,
+    applying,
+    done,
+    failed,
+}
+
+export global KeyboardState {
+    // True when this machine has a Chromebook top row Rust can switch.
+    in property <bool> top-row-available;
+    in property <int> function-key-count: 10;
+    // The mode udev has applied: true for F1–Fn, false for media keys.
+    in-out property <bool> function-keys;
+    in property <ApplyState> top-row-state;
+    // A failure's technical detail, shown as given.
+    in property <string> error-detail;
+    callback top-row-requested(function-keys: bool);
+}
