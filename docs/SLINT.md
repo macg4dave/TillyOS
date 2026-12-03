@@ -112,10 +112,19 @@ src/app.rs               connects the UI to the model
 TillyOS Settings changes system settings, which needs root. The window never
 runs as root.
 
-- The window runs the same program through `pkexec` with one fixed
-  subcommand per setting (for example `set-top-row media|function`). The root
-  side matches its arguments exactly against closed sets and refuses anything
-  else.
+- The window runs the same program through `pkexec` as
+  `tillyos-settings <area> <setting> <value>` (for example
+  `keyboard top-row media`). The root side matches its arguments exactly
+  against closed sets and refuses anything else.
+- Each area has one polkit action in `data/org.tillyos.settings.policy`,
+  matched by `exec.path` (`/usr/bin/tillyos-settings`) and `exec.argv1` (the
+  area). Pick its password policy like GNOME Settings does: hardware
+  preferences (keyboard) are `yes` for the active local user; firmware and
+  anything that weakens security is `auth_admin_keep` (one password, then a
+  few minutes without asking). MUST NOT ask for a password on every change.
+- The polkit rules apply only to the installed binary. A build run from
+  `target/` falls back to pkexec's generic action and asks every time;
+  test password behaviour with `sudo make -C crates/tillyos-settings install`.
 - One root subcommand per setting, doing the smallest write that setting
   needs. MUST NOT add a general "run this" or "write this file" subcommand.
 - Root-side code goes through the workspace helpers: `tillyos::process::Cmd`

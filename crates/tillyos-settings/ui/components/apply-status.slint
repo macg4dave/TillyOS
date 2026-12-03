@@ -1,26 +1,23 @@
 import { Theme } from "../theme.slint";
 import { ApplyState } from "../state.slint";
 
-// What happened to the last change the user asked for, under the list.
+// Shown only when a change fails: the switch itself shows a change that
+// worked, as in GNOME Settings.
 export component ApplyStatus inherits VerticalLayout {
     in property <ApplyState> state;
     in property <string> detail;
 
     spacing: 2px;
-    visible: root.state != ApplyState.idle;
+    visible: root.state == ApplyState.failed;
 
     Text {
+        text: @tr("The change was not applied.");
+        color: Theme.error;
         font-size: Theme.caption-font-size;
         wrap: word-wrap;
-        color: root.state == ApplyState.failed ? Theme.error : Theme.foreground;
-        opacity: root.state == ApplyState.failed ? 1 : Theme.dim-opacity;
-        text: root.state == ApplyState.applying ? @tr("Applying… enter your password if asked.")
-            : root.state == ApplyState.done ? @tr("Applied. The change is in effect now.")
-            : root.state == ApplyState.failed ? @tr("The change was not applied.")
-            : "";
     }
 
-    if root.state == ApplyState.failed && root.detail != "": Text {
+    if root.detail != "": Text {
         text: root.detail;
         color: Theme.foreground;
         opacity: Theme.dim-opacity;

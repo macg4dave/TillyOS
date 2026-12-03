@@ -6,8 +6,8 @@
 //! as root.
 
 mod app;
+mod keyboard;
 mod privileged;
-mod top_row;
 mod ui;
 
 use std::process::ExitCode;

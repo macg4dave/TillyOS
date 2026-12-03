@@ -34,15 +34,6 @@ export component AdwSwitch inherits Rectangle {
         animate x { duration: 150ms; easing: ease-out; }
     }
 
-    touch := TouchArea {
-        enabled: root.enabled;
-        mouse-cursor: pointer;
-        clicked => {
-            root.checked = !root.checked;
-            root.toggled(root.checked);
-        }
-    }
-
     focus := FocusScope {
         enabled: root.enabled;
         key-pressed(event) => {
@@ -51,6 +42,17 @@ export component AdwSwitch inherits Rectangle {
                 return accept;
             }
             reject
+        }
+    }
+
+    // Declared after the FocusScope so it sits on top: a FocusScope takes a
+    // click to gain focus, which made the first click do nothing.
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => {
+            root.checked = !root.checked;
+            root.toggled(root.checked);
         }
     }
 

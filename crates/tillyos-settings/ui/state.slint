@@ -9,13 +9,17 @@ export enum ApplyState {
 }
 
 export global KeyboardState {
-    // True when this machine has a Chromebook top row Rust can switch.
-    in property <bool> top-row-available;
+    // True when this machine has a Chromebook keyboard Rust can change.
+    in property <bool> available;
+    in property <bool> search-key-available;
     in property <int> function-key-count: 10;
-    // The mode udev has applied: true for F1–Fn, false for media keys.
+    // The settings udev has applied.
     in-out property <bool> function-keys;
-    in property <ApplyState> top-row-state;
+    in-out property <bool> search-is-caps-lock;
+    // Both settings share one rule file, so one change runs at a time.
+    in property <ApplyState> apply-state;
     // A failure's technical detail, shown as given.
     in property <string> error-detail;
     callback top-row-requested(function-keys: bool);
+    callback search-key-requested(caps-lock: bool);
 }

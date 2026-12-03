@@ -16,32 +16,53 @@ export component KeyboardPage inherits Rectangle {
         VerticalLayout {
             max-width: Theme.page-max-width;
             horizontal-stretch: 1;
-            spacing: Theme.spacing;
+            spacing: Theme.page-padding;
             alignment: start;
 
-            PreferencesGroup {
-                title: @tr("Top Row");
-                description: KeyboardState.top-row-available ? ""
-                    : @tr("This computer has no Chromebook top row.");
+            if !KeyboardState.available: PreferencesGroup {
+                title: @tr("Keyboard");
+                description: @tr("This computer has no Chromebook keyboard.");
+            }
 
-                if KeyboardState.top-row-available: BoxedList {
+            if KeyboardState.available: PreferencesGroup {
+                title: @tr("Top Row");
+
+                BoxedList {
                     SwitchRow {
                         title: @tr("Function Keys");
                         subtitle: KeyboardState.function-keys
                             ? @tr("The top row sends F1–F{}. Text consoles and many applications use these.", KeyboardState.function-key-count)
                             : @tr("The top row controls brightness, volume and the rest, as printed on the keys.");
-                        enabled: KeyboardState.top-row-state != ApplyState.applying;
+                        enabled: KeyboardState.apply-state != ApplyState.applying;
                         checked <=> KeyboardState.function-keys;
                         toggled(checked) => {
                             KeyboardState.top-row-requested(checked);
                         }
                     }
                 }
+            }
 
-                ApplyStatus {
-                    state: KeyboardState.top-row-state;
-                    detail: KeyboardState.error-detail;
+            if KeyboardState.available && KeyboardState.search-key-available: PreferencesGroup {
+                title: @tr("Search Key");
+
+                BoxedList {
+                    SwitchRow {
+                        title: @tr("Use as Caps Lock");
+                        subtitle: KeyboardState.search-is-caps-lock
+                            ? @tr("The Search key works as Caps Lock. Open Activities with the overview key on the top row.")
+                            : @tr("The Search key opens Activities, like the Super key on other keyboards.");
+                        enabled: KeyboardState.apply-state != ApplyState.applying;
+                        checked <=> KeyboardState.search-is-caps-lock;
+                        toggled(checked) => {
+                            KeyboardState.search-key-requested(checked);
+                        }
+                    }
                 }
+            }
+
+            ApplyStatus {
+                state: KeyboardState.apply-state;
+                detail: KeyboardState.error-detail;
             }
         }
     }

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<!-- TillyOS Settings: one action per settings area. The window runs
+     /usr/bin/tillyos-settings <area> <setting> <value> through pkexec; the
+     program accepts only the fixed settings and values it knows. -->
+<policyconfig>
+  <vendor>TillyOS</vendor>
+  <vendor_url>https://github.com/macg4dave/TillyOS</vendor_url>
+  <icon_name>org.tillyos.Settings</icon_name>
+
+  <!-- How the built-in keyboard's top row and Search key work. A hardware
+       preference like GNOME Settings' keyboard panel: no password for the
+       user at the machine, an administrator's password otherwise. -->
+  <action id="org.tillyos.settings.keyboard">
+    <description>Change the built-in keyboard settings</description>
+    <message>Authentication is required to change the built-in keyboard settings</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/tillyos-settings</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">keyboard</annotate>
+  </action>
+</policyconfig>
