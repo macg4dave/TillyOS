@@ -20,11 +20,14 @@ use tillyos::{acquire, emulate, fsutil, hardware, media, pin, smoke, target, val
 
 mod artifact;
 mod images;
+mod repo_check;
 
 const USAGE: &str = "\
 Usage:
   tillyos image <download | list | validate | decompress>
       Manage installer artifacts on Windows or Linux (see image --help).
+  tillyos repo check
+      Check required files, Markdown links, SVG artwork and shell syntax.
   tillyos hardware report
       Passive JSON inventory: SDIO identifiers/driver, RFKill, modules and versions.
       No probing, network traffic, device writes or root privileges.
@@ -94,6 +97,7 @@ fn dispatch(args: &[String]) -> Result<String> {
     Ok(match words.as_slice() {
         ["image", "--help" | "-h" | "help"] | ["image"] => images::HELP.into(),
         ["image", rest @ ..] => images::dispatch(rest, &repo()?.root)?,
+        ["repo", "check"] => repo_check::run(&repo()?.root)?,
         ["hardware" | "installer" | "test", rest @ ..]
             if rest.iter().any(|word| matches!(*word, "--help" | "-h")) =>
         {

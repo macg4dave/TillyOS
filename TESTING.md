@@ -12,8 +12,8 @@ on an ARM64 machine, run the native ARM64 checks only; x86-64 results (from CI
 or an x86-64 development host) are optional and never required evidence.
 CI runs the same test target.
 
-- `tools/check.sh`: parses every shell script, checks required files and local
-  documentation links.
+- `tillyos repo check` checks required files, shell syntax, Markdown links and
+  SVG artwork.
 - `cargo test --workspace` covers GPT primary/backup header and table corruption
   and overlap; FDT round trip, property replacement and malformed blobs; newc
   overlay order, modes, truncation and Linux-compatible filename NUL padding; required hashes on every FIT payload, hash recomputation and unsupported

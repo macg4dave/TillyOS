@@ -17,7 +17,6 @@ initramfs-tools
 kmod
 make
 openssl
-python3
 rust-clippy
 rustc
 rustfmt

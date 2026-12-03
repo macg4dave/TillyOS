@@ -11,7 +11,7 @@ build:
 	cargo build --release --workspace --locked
 
 check:
-	bash tools/check.sh
+	cargo run --locked --quiet --bin tillyos -- repo check
 
 rust-check:
 	cargo fmt --all --check

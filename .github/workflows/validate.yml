@@ -13,6 +13,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - name: Check branding SVGs and project documentation
-        run: python3 tools/validate-repository.py
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Check required files, documentation, SVGs and shell syntax
+        run: cargo run --locked --bin tillyos -- repo check

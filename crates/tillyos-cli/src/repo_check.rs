@@ -1,0 +1,185 @@
+use std::fs;
+use std::path::Path;
+
+use percent_encoding::percent_decode_str;
+use pulldown_cmark::{Event, Options, Parser, Tag};
+use tillyos::error::{Error, IoContext, Result};
+use tillyos::fsutil::walk;
+use tillyos::process::Cmd;
+
+const REQUIRED: &[&str] = &[
+    "readme.md",
+    "ROADMAP.md",
+    "HARDWARE.md",
+    "TESTING.md",
+    "CHANGELOG.md",
+    "CONTRIBUTING.md",
+    "LICENSE.md",
+    "docs/DEBIAN-INSTALLER.md",
+    "docs/DEVELOPMENT.md",
+    "docs/RELEASING.md",
+    "images/README.md",
+    "images/STYLE-GUIDE.md",
+    "images/screenshots/README.md",
+    "systems/chromebook_corsola/installer.lock.json",
+    "systems/chromebook_corsola/installer/firmware.lock.json",
+    "systems/chromebook_corsola/installer/overlay/preseed.cfg",
+];
+
+pub(crate) fn run(root: &Path) -> Result<String> {
+    let root = fs::canonicalize(root).at(root)?;
+    let mut failures = Vec::new();
+    for name in REQUIRED {
+        let path = root.join(name);
+        if !fs::metadata(&path).is_ok_and(|item| item.is_file() && item.len() > 0) {
+            failures.push(format!("Missing or empty required file: {name}"));
+        }
+    }
+    let mut files = fs::read_dir(&root)
+        .at(&root)?
+        .map(|entry| entry.map(|entry| entry.path()).at(&root))
+        .collect::<Result<Vec<_>>>()?;
+    let roots = ["docs", "images", "themes", "systems", "tools", "tests"];
+    for tree in roots {
+        let tree = root.join(tree);
+        if tree.is_dir() {
+            files.extend(walk(&tree)?.into_iter().map(|path| tree.join(path)));
+        }
+    }
+    files.sort();
+    let mut docs = 0;
+    let mut svgs = 0;
+    let mut scripts = 0;
+    for file in files.into_iter().filter(|file| file.is_file()) {
+        let relative = file
+            .strip_prefix(&root)
+            .map_err(|_| Error::invalid("Check path escaped checkout"))?;
+        match file.extension().and_then(|extension| extension.to_str()) {
+            Some("md") => {
+                check_links(
+                    &root,
+                    &file,
+                    &fs::read_to_string(&file).at(&file)?,
+                    &mut failures,
+                );
+                docs += 1;
+            }
+            Some("svg") if relative.starts_with("images") || relative.starts_with("themes") => {
+                if let Err(error) = check_svg(&fs::read_to_string(&file).at(&file)?) {
+                    failures.push(format!("{}: {error}", relative.display()));
+                }
+                svgs += 1;
+            }
+            Some("sh")
+                if ["systems", "tools", "tests"]
+                    .iter()
+                    .any(|tree| relative.starts_with(tree)) =>
+            {
+                if let Err(error) = Cmd::new("bash")
+                    .args(["-n", "-s"])
+                    .stdin(fs::read(&file).at(&file)?)
+                    .run()
+                {
+                    failures.push(format!("{}: {error}", relative.display()));
+                }
+                scripts += 1;
+            }
+            _ => {}
+        }
+    }
+    if failures.is_empty() {
+        Ok(format!(
+            "Checked {docs} Markdown files, {svgs} SVGs and {scripts} shell scripts."
+        ))
+    } else {
+        Err(Error::invalid(failures.join("\n")))
+    }
+}
+
+fn check_links(root: &Path, file: &Path, text: &str, failures: &mut Vec<String>) {
+    for (event, offset) in Parser::new_ext(text, Options::ENABLE_TABLES).into_offset_iter() {
+        if let Event::Start(Tag::Link { dest_url, .. } | Tag::Image { dest_url, .. }) = event {
+            let path = dest_url.split(['#', '?']).next().unwrap_or_default();
+            if path.is_empty() || path.starts_with("//") || has_scheme(path) {
+                continue;
+            }
+            let target = percent_decode_str(path)
+                .decode_utf8()
+                .ok()
+                .and_then(|path| {
+                    let target = if let Some(path) = path.strip_prefix('/') {
+                        root.join(path)
+                    } else {
+                        file.parent()?.join(path.as_ref())
+                    };
+                    fs::canonicalize(target).ok()
+                });
+            if target.is_none_or(|path| !path.starts_with(root)) {
+                let line = text[..offset.start]
+                    .bytes()
+                    .filter(|byte| *byte == b'\n')
+                    .count()
+                    + 1;
+                let relative = file.strip_prefix(root).unwrap_or(file);
+                failures.push(format!(
+                    "{}:{line}: broken local link {dest_url}",
+                    relative.display()
+                ));
+            }
+        }
+    }
+}
+
+fn has_scheme(path: &str) -> bool {
+    path.split_once(':').is_some_and(|(scheme, _)| {
+        scheme
+            .as_bytes()
+            .first()
+            .is_some_and(u8::is_ascii_alphabetic)
+            && scheme
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || b"+-.".contains(&byte))
+    })
+}
+
+fn check_svg(text: &str) -> Result<()> {
+    let document =
+        roxmltree::Document::parse(text).map_err(|error| Error::invalid(error.to_string()))?;
+    let tag = document.root_element().tag_name();
+    if tag.name() == "svg" && tag.namespace() == Some("http://www.w3.org/2000/svg") {
+        Ok(())
+    } else {
+        Err(Error::invalid("Expected an SVG root element"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tillyos::fsutil::TempDir;
+
+    #[test]
+    fn checks_reference_links_and_images_but_skips_code_and_remote_urls() -> Result<()> {
+        let work = TempDir::new("repo-check-")?;
+        let root = fs::canonicalize(work.path()).at(work.path())?;
+        let present = root.join("some file.md");
+        fs::write(&present, "").at(&present)?;
+        let mut failures = Vec::new();
+        check_links(
+            &root,
+            &root.join("readme.md"),
+            "[exists][ref]\n![broken](/missing.png)\n`[code](missing)`\n[remote](https://example.org/missing)\n\n[ref]: some%20file.md#heading",
+            &mut failures,
+        );
+        assert_eq!(failures, ["readme.md:2: broken local link /missing.png"]);
+        Ok(())
+    }
+
+    #[test]
+    fn svg_requires_well_formed_xml_and_the_svg_namespace() -> Result<()> {
+        check_svg(r#"<svg xmlns="http://www.w3.org/2000/svg"><path/></svg>"#)?;
+        assert!(check_svg("<svg/>").is_err());
+        assert!(check_svg(r#"<svg xmlns="http://www.w3.org/2000/svg"><path></svg>"#).is_err());
+        Ok(())
+    }
+}
