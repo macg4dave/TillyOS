@@ -1,0 +1,116 @@
+name: TillyOS application collections
+on:
+  push:
+    branches: [main]
+    paths: [apps/**, tests/apps-package-test.sh, .github/workflows/apps.yml]
+  pull_request:
+    paths: [apps/**, tests/apps-package-test.sh, .github/workflows/apps.yml]
+  # Weekly: Debian, Google, Microsoft and Flathub change without us.
+  schedule:
+    - cron: '23 5 * * 1'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Build, lint and check the packages in the pinned Debian base
+        run: |
+          image=$(awk '/^FROM/ { print $2; exit }' docker/Dockerfile)
+          mkdir -p build/apps-packages
+          docker run --rm --security-opt no-new-privileges -v "$PWD:/src:ro" \
+            -v "$PWD/build/apps-packages:/out" "$image" sh -ec '
+              apt-get update -qq
+              DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
+                build-essential debhelper dpkg-dev gpg lintian shellcheck >/dev/null
+              cp -r /src/apps /tmp/apps && cd /tmp/apps
+              shellcheck tillyos-apps build-archive.sh debian/*.postinst debian/*.postrm /src/tests/apps-package-test.sh
+              dpkg-buildpackage -b -us -uc
+              cd /tmp && lintian --fail-on error,warning tillyos-apps_*.changes
+              cp /tmp/*.deb /out/'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: tillyos-apps-packages
+          path: build/apps-packages/*.deb
+          if-no-files-found: error
+          retention-days: 7
+  # Native ARM64: real installs from a signed archive, plus the vendor
+  # repositories and Flathub over the network.
+  test:
+    needs: build
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: tillyos-apps-packages
+          path: build/apps-packages
+      - name: Install, upgrade and remove the collections in a disposable container
+        run: |
+          image=$(awk '/^FROM/ { print $2; exit }' docker/Dockerfile)
+          docker run --rm --security-opt no-new-privileges \
+            -v "$PWD/build/apps-packages:/packages:ro" -v "$PWD/apps:/apps:ro" \
+            -v "$PWD/tests:/tests:ro" "$image" sh /tests/apps-package-test.sh
+  # Only tested packages are published, and only from main. Publishing is
+  # skipped until the TILLYOS_APT_SIGNING_KEY secret exists (docs/APPS.md).
+  publish:
+    needs: test
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && github.repository == 'macg4dave/TillyOS'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    concurrency:
+      group: apt-archive
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: tillyos-apps-packages
+          path: build/apps-packages
+      - name: Build and sign the archive
+        id: archive
+        env:
+          SIGNING_KEY: ${{ secrets.TILLYOS_APT_SIGNING_KEY }}
+          ARCHIVE_URL: https://macg4dave.github.io/TillyOS
+        run: |
+          if [ -z "$SIGNING_KEY" ]; then
+            echo "::notice::TILLYOS_APT_SIGNING_KEY is not set; nothing published."
+            echo "publish=false" >>"$GITHUB_OUTPUT"
+            exit 0
+          fi
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends apt-utils gpg curl xz-utils >/dev/null
+          export GNUPGHOME="$RUNNER_TEMP/gnupg"
+          mkdir -m 700 "$GNUPGHOME"
+          printf '%s\n' "$SIGNING_KEY" | gpg --batch --quiet --import
+          key=$(gpg --with-colons --list-secret-keys | awk -F: '$1 == "fpr" { print $10; exit }')
+          # The key users trust is the one in Git; the secret must match it.
+          committed=$(gpg --with-colons --show-keys apps/keys/tillyos-archive-keyring.asc |
+            awk -F: '$1 == "fpr" { print $10; exit }')
+          [ "$key" = "$committed" ] || { echo "::error::signing key $key is not apps/keys/tillyos-archive-keyring.asc"; exit 1; }
+          sh apps/build-archive.sh build/apps-packages build/archive "$key" "$ARCHIVE_URL"
+          echo "publish=true" >>"$GITHUB_OUTPUT"
+      - if: steps.archive.outputs.publish == 'true'
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9
+        with:
+          path: build/archive
+      - if: steps.archive.outputs.publish == 'true'
+        id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346

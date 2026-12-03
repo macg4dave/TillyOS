@@ -1,0 +1,9 @@
+#!/bin/sh
+# Add the vendor repository. No APT runs here: the user runs apt update.
+set -e
+
+if [ "$1" = configure ]; then
+    tillyos-apps repo-add vscode
+fi
+
+#DEBHELPER#

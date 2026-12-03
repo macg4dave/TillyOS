@@ -1,0 +1,8 @@
+# Flathub applications for tillyos-apps-extra: one application ID per line.
+# Only Flathub-verified applications that Debian does not provide. An
+# application Flathub does not build for this architecture is skipped.
+io.missioncenter.MissionCenter
+org.localsend.localsend_app
+com.bitwarden.desktop
+md.obsidian.Obsidian
+com.discordapp.Discord

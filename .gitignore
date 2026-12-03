@@ -17,3 +17,10 @@ __pycache__/
 /debian/tillyos-branding/
 /debian/tillyos-plymouth-theme/
 /debian/tillyos-wallpapers/
+/apps/build/
+/apps/debian/.debhelper/
+/apps/debian/debhelper-build-stamp
+/apps/debian/files
+/apps/debian/*.substvars
+/apps/debian/tillyos-apps*/
+/apps/debian/tillyos-repo-*/

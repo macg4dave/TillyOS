@@ -1,0 +1,2 @@
+repos/vscode.conf usr/share/tillyos-apps/repos
+build/keys/vscode.gpg usr/share/tillyos-apps/keys

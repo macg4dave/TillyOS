@@ -1,0 +1,71 @@
+.TH TILLYOS-APPS 1 2026-12-03 TillyOS
+.SH NAME
+tillyos-apps \- status of the TillyOS application collections
+.SH SYNOPSIS
+.B tillyos-apps status
+.br
+.B tillyos-apps flatpak
+.RB [ \-\-user ]
+.RB [ \-\-dry\-run ]
+.br
+.B tillyos-apps repo-add
+.I name
+.SH DESCRIPTION
+The TillyOS application collections are Debian metapackages
+.RB ( tillyos-apps ,
+.BR tillyos-apps-full ,
+.BR tillyos-apps-internet ,
+.BR \-media ,
+.BR \-office ,
+.BR \-tools ,
+.BR \-dev ,
+.BR \-extra )
+installed and removed with
+.BR apt (8).
+They recommend their applications, so any application can be removed on its
+own. This command never installs APT packages.
+.TP
+.B status
+Lists each installed collection's applications as
+.B installed
+or
+.B available
+(installable now);
+.B needs-repo
+(a vendor application whose
+.B tillyos-repo-*
+package is not installed);
+.B unsupported
+(not offered for this architecture); or
+.B unknown
+(a configured repository's package lists are missing, usually because
+.B apt update
+failed or has not run since the repository was added).
+.TP
+.B flatpak
+Installs the collections' Flathub applications, adding the Flathub remote
+first if needed: system-wide, or for the current user with
+.BR \-\-user .
+Applications Flathub does not build for this architecture are reported and
+skipped. If Flathub cannot be reached nothing is installed.
+.B \-\-dry\-run
+shows what would be installed without changing anything.
+.TP
+.BI repo-add " name"
+Adds the vendor repository
+.I name
+(for example
+.BR google-chrome )
+as root. The
+.BI tillyos-repo- name
+package does this when it is installed; use this to add it again.
+.SH FILES
+.TP
+.I /usr/share/tillyos-apps/repos/*.conf
+Vendor repository definitions.
+.TP
+.I /usr/share/tillyos-apps/flatpak/*.list
+Flathub application IDs of the installed collections.
+.SH SEE ALSO
+.BR apt (8),
+.BR flatpak (1)

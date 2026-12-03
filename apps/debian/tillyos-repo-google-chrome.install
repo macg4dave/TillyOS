@@ -1,0 +1,2 @@
+repos/google-chrome.conf usr/share/tillyos-apps/repos
+build/keys/google-chrome.gpg usr/share/tillyos-apps/keys

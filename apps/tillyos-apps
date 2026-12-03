@@ -1,0 +1,281 @@
+#!/bin/sh
+# tillyos-apps: what the installed TillyOS application collections provide on
+# this computer, their Flathub applications, and the vendor repositories the
+# tillyos-repo-* packages add. The collections themselves are ordinary
+# Debian metapackages; this command never installs APT packages.
+set -eu
+
+share=${TILLYOS_APPS_SHARE:-/usr/share/tillyos-apps}
+flathub=https://dl.flathub.org/repo/flathub.flatpakrepo
+
+usage() {
+    cat <<'EOF'
+Usage: tillyos-apps COMMAND
+
+  status                   Show each installed collection's applications:
+                           installed, installable, needing a vendor
+                           repository, not offered for this architecture,
+                           or unknown because package lists are missing.
+  flatpak [--user] [--dry-run]
+                           Install the collections' Flathub applications,
+                           system-wide unless --user. Applications Flathub
+                           does not build for this architecture are skipped.
+  repo-add NAME            Add vendor repository NAME again (as root), for
+                           example google-chrome. Its tillyos-repo-NAME
+                           package does this when it is installed.
+
+Install collections with apt, for example: sudo apt install tillyos-apps
+EOF
+}
+
+die() {
+    echo "tillyos-apps: $*" >&2
+    exit 1
+}
+
+# Package names in a Depends-style field: first alternatives, no versions or
+# architecture qualifiers.
+names() {
+    printf '%s\n' "$1" | tr ',' '\n' |
+        sed -e 's/|.*//' -e 's/(.*)//' -e 's/:.*//' -e 's/[[:space:]]//g' -e '/^$/d'
+}
+
+field() {
+    dpkg-query -W -f "\${$2}" "$1" 2>/dev/null || true
+}
+
+installed() {
+    [ "$(dpkg-query -W -f '${db:Status-Abbrev}' "$1" 2>/dev/null || true)" = "ii " ]
+}
+
+collections() {
+    dpkg-query -W -f '${db:Status-Abbrev} ${Package}\n' 'tillyos-apps*' 2>/dev/null |
+        awk '$1 == "ii" && $2 != "tillyos-apps-common" { print $2 }'
+}
+
+# "package candidate" for each package APT knows; nothing for unknown ones.
+candidates() {
+    apt-cache policy "$@" 2>/dev/null | awk '
+        /^[^ ].*:$/ { name = substr($0, 1, length($0) - 1) }
+        $1 == "Candidate:" { print name, $2 }'
+}
+
+# Repositories (URI) configured for this architecture whose Release file APT
+# does not have: never downloaded, or the last apt update could not get it.
+# shellcheck disable=SC2016 # $(...) is an apt-get format field
+failed_repositories() {
+    arch=$1
+    apt-get indextargets --format '$(REPO_URI) $(ARCHITECTURE)' 'Identifier: Packages' |
+        sort -u >"$tmp/fetched"
+    apt-get indextargets --no-release-info --format '$(REPO_URI) $(ARCHITECTURE)' \
+        'Identifier: Packages' | sort -u >"$tmp/configured"
+    comm -23 "$tmp/configured" "$tmp/fetched" | awk -v arch="$arch" '$2 == arch { print $1 }'
+}
+
+load_repo() {
+    case $1 in */* | .* | '') die "invalid repository name: $1" ;; esac
+    conf=$share/repos/$1.conf
+    [ -r "$conf" ] || die "unknown repository $1 (install tillyos-repo-$1)"
+    title='' application='' sources='' keyring='' uri='' suite='' components='' architectures='' match=''
+    # shellcheck source=/dev/null
+    . "$conf"
+}
+
+sources_dir() {
+    dir=/etc/apt/sources.list.d/
+    if command -v apt-config >/dev/null 2>&1; then
+        eval "$(apt-config shell dir Dir::Etc::sourceparts/d)"
+    fi
+    printf '%s\n' "$dir"
+}
+
+marker() {
+    printf '# Added by tillyos-repo-%s; removing that package removes it.\n' "$1"
+}
+
+# Write the vendor's .sources file and keyring, unless the vendor does not
+# build for this architecture or another source for the repository exists.
+repo_add() {
+    name=$1
+    load_repo "$name"
+    [ "$(id -u)" -eq 0 ] || die "repo-add must run as root"
+    arch=$(dpkg --print-architecture)
+    case " $architectures " in
+        *" $arch "*) ;;
+        *)
+            echo "$title is not offered for $arch: repository not added."
+            return 0
+            ;;
+    esac
+    dir=$(sources_dir)
+    file=$dir$sources
+    list=/etc/apt/sources.list
+    for other in "$dir"*.list "$dir"*.sources "$list"; do
+        [ -f "$other" ] || continue
+        if [ "$other" = "$file" ] && head -n 1 "$file" | grep -qxF "$(marker "$name")"; then
+            continue
+        fi
+        if grep -Eqi "^[[:space:]]*(deb[[:space:]]|URIs:).*$match" "$other"; then
+            echo "$title repository already configured in $other: left unchanged."
+            return 0
+        fi
+    done
+    install -m 0644 "$share/keys/$name.gpg" "$keyring.tmp"
+    mv "$keyring.tmp" "$keyring"
+    {
+        marker "$name"
+        printf 'Types: deb\nURIs: %s\nSuites: %s\nComponents: %s\n' "$uri" "$suite" "$components"
+        printf 'Architectures: %s\nSigned-By: %s\n' "$arch" "$keyring"
+    } >"$file.tmp"
+    chmod 0644 "$file.tmp"
+    mv "$file.tmp" "$file"
+    echo "$title repository added. Run \"sudo apt update\" before installing $application."
+}
+
+status() {
+    arch=$(dpkg --print-architecture)
+    # shellcheck disable=SC2046 # package names have no spaces
+    set -- $(collections)
+    if [ $# -eq 0 ]; then
+        echo "No TillyOS application collection is installed."
+        echo "Install one with apt, for example: sudo apt install tillyos-apps"
+        return 0
+    fi
+    failed=$(failed_repositories "$arch")
+    for collection; do
+        apps=$(names "$(field "$collection" Recommends)")
+        [ -n "$apps" ] || continue
+        echo "$collection:"
+        # shellcheck disable=SC2086 # one argument per package name
+        candidates $apps >"$tmp/candidates"
+        # Vendor applications: the tillyos-repo-* package that enhances each.
+        : >"$tmp/vendor"
+        for repo in $(names "$(field "$collection" Suggests)"); do
+            case $repo in tillyos-repo-*) ;; *) continue ;; esac
+            for app in $(names "$(apt-cache show --no-all-versions "$repo" 2>/dev/null |
+                sed -n 's/^Enhances: //p')"); do
+                echo "$app $repo" >>"$tmp/vendor"
+            done
+        done
+        for app in $apps; do
+            candidate=$(awk -v p="$app" '$1 == p { print $2 }' "$tmp/candidates")
+            repo=$(awk -v p="$app" '$1 == p { print $2 }' "$tmp/vendor")
+            if installed "$app"; then
+                state=installed hint=
+            elif [ -n "$candidate" ] && [ "$candidate" != "(none)" ]; then
+                state=available hint="sudo apt install $app"
+            elif [ -n "$repo" ] && ! installed "$repo"; then
+                state=needs-repo hint="sudo apt install $repo && sudo apt update"
+            elif [ -n "$failed" ]; then
+                state=unknown
+                hint="package lists missing for: $(echo "$failed" | tr '\n' ' ')- run sudo apt update and check its errors"
+            elif [ -n "$repo" ] && ! vendor_offers "${repo#tillyos-repo-}" "$arch"; then
+                state=unsupported hint="its vendor offers no $arch build"
+            elif [ -n "$repo" ]; then
+                state=unknown hint="repository not configured: sudo tillyos-apps repo-add ${repo#tillyos-repo-} && sudo apt update"
+            else
+                state=unsupported hint="not in the configured repositories for $arch"
+            fi
+            printf '  %-12s %-30s %s\n' "$state" "$app" "$hint"
+        done
+    done
+    flatpak_status
+}
+
+vendor_offers() {
+    (
+        load_repo "$1"
+        case " $architectures " in *" $2 "*) exit 0 ;; *) exit 1 ;; esac
+    )
+}
+
+flatpak_ids() {
+    for list in "$share"/flatpak/*.list; do
+        [ -r "$list" ] || continue
+        sed -e 's/#.*//' -e 's/[[:space:]]//g' -e '/^$/d' "$list"
+    done | sort -u
+}
+
+flatpak_status() {
+    ids=$(flatpak_ids)
+    [ -n "$ids" ] || return 0
+    echo "Flathub applications:"
+    if ! command -v flatpak >/dev/null 2>&1; then
+        echo "  Flatpak is not installed: sudo apt install flatpak, then tillyos-apps flatpak"
+        return 0
+    fi
+    have=$(flatpak list --app --columns=application 2>/dev/null || true)
+    for id in $ids; do
+        if printf '%s\n' "$have" | grep -qxF "$id"; then
+            printf '  %-12s %s\n' installed "$id"
+        else
+            printf '  %-12s %-30s %s\n' missing "$id" "tillyos-apps flatpak"
+        fi
+    done
+}
+
+flatpak_install() {
+    scope=--system dry_run=
+    for option; do
+        case $option in
+            --user) scope=--user ;;
+            --dry-run) dry_run=1 ;;
+            *) die "unknown flatpak option: $option" ;;
+        esac
+    done
+    command -v flatpak >/dev/null 2>&1 || die "Flatpak is not installed: sudo apt install flatpak"
+    ids=$(flatpak_ids)
+    [ -n "$ids" ] || {
+        echo "No installed collection has Flathub applications (they are in tillyos-apps-extra)."
+        return 0
+    }
+    arch=$(flatpak --default-arch)
+    if ! flatpak remotes "$scope" --columns=name | grep -qx flathub; then
+        if [ -n "$dry_run" ]; then
+            # Look without changing this computer: a throwaway installation.
+            FLATPAK_USER_DIR=$tmp/flatpak
+            export FLATPAK_USER_DIR
+            scope=--user
+        fi
+        flatpak remote-add "$scope" --if-not-exists flathub "$flathub" ||
+            die "could not add Flathub: check the network connection and try again"
+    fi
+    # One query distinguishes an unreachable Flathub from unsupported apps.
+    if ! available=$(flatpak remote-ls "$scope" --app --arch="$arch" \
+        --columns=application flathub 2>"$tmp/error"); then
+        cat "$tmp/error" >&2
+        die "Flathub could not be reached (temporary failure?); nothing was installed"
+    fi
+    set --
+    for id in $ids; do
+        if printf '%s\n' "$available" | grep -qxF "$id"; then
+            set -- "$@" "$id"
+        else
+            echo "unsupported: $id is not built for $arch on Flathub"
+        fi
+    done
+    [ $# -gt 0 ] || return 0
+    if [ -n "$dry_run" ]; then
+        printf 'would install: %s\n' "$@"
+        return 0
+    fi
+    flatpak install "$scope" --noninteractive --or-update flathub "$@"
+}
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+command=${1:-help}
+[ $# -eq 0 ] || shift
+case $command in
+    status) status ;;
+    flatpak) flatpak_install "$@" ;;
+    repo-add)
+        [ $# -eq 1 ] || die "usage: tillyos-apps repo-add NAME"
+        repo_add "$1"
+        ;;
+    help | -h | --help) usage ;;
+    *)
+        usage >&2
+        exit 2
+        ;;
+esac

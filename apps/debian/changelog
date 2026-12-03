@@ -1,0 +1,8 @@
+tillyos-apps (0.1.0) trixie; urgency=medium
+
+  * Initial application collections: tillyos-apps, tillyos-apps-full and the
+    internet, media, office, tools, dev and extra collections.
+  * Opt-in vendor repositories for Google Chrome and Visual Studio Code.
+  * tillyos-apps command: collection status and Flathub applications.
+
+ -- TillyOS contributors <noreply@github.com>  Thu, 03 Dec 2026 00:00:00 +0000

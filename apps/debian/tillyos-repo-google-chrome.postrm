@@ -1,0 +1,19 @@
+#!/bin/sh
+# Remove the repository only while it is still the file repo-add wrote: a
+# vendor package that rewrote it now owns it (see repos/google-chrome.conf).
+set -e
+
+case "$1" in
+    remove | purge)
+        dir=/etc/apt/sources.list.d/
+        if command -v apt-config >/dev/null 2>&1; then
+            eval "$(apt-config shell dir Dir::Etc::sourceparts/d)"
+        fi
+        file=${dir}google-chrome.sources
+        if [ -f "$file" ] && head -n 1 "$file" | grep -q '^# Added by tillyos-repo-google-chrome;'; then
+            rm -f "$file" /usr/share/keyrings/google-chrome.gpg
+        fi
+        ;;
+esac
+
+#DEBHELPER#

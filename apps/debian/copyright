@@ -1,0 +1,24 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: TillyOS application collections
+Source: https://github.com/macg4dave/TillyOS
+
+Files: *
+Copyright: 2026 TillyOS contributors
+License: GPL-3
+
+Files: keys/*
+Copyright: Google LLC
+ Microsoft Corporation
+License: public-key
+ Public OpenPGP keys published by Google
+ (https://dl.google.com/linux/linux_signing_key.pub) and Microsoft
+ (https://packages.microsoft.com/keys/microsoft.asc) to verify their APT
+ repositories, redistributed unmodified for that purpose.
+
+License: GPL-3
+ This program is free software: you can redistribute it and/or modify
+ it under the terms of the GNU General Public License as published by
+ the Free Software Foundation, version 3.
+ .
+ On Debian systems, the complete text of the GNU General Public License
+ version 3 can be found in "/usr/share/common-licenses/GPL-3".

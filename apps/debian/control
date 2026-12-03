@@ -1,0 +1,186 @@
+Source: tillyos-apps
+Section: metapackages
+Priority: optional
+Maintainer: TillyOS contributors <noreply@github.com>
+Build-Depends: debhelper-compat (= 13), gpg
+Standards-Version: 4.7.0
+Rules-Requires-Root: no
+Homepage: https://github.com/macg4dave/TillyOS
+
+# The application selections live here. Collections recommend applications,
+# so one missing or removed application never blocks or removes a collection.
+# Collections depend only on TillyOS packages from this file.
+
+Package: tillyos-apps-common
+Architecture: all
+Multi-Arch: foreign
+Section: admin
+Depends: apt, ${misc:Depends}
+Description: TillyOS application collections - status tool
+ The tillyos-apps command shows, for each installed TillyOS application
+ collection, which applications are installed, which can be installed,
+ which are not offered for this architecture and which are missing only
+ because a repository is not configured or its package lists could not be
+ downloaded. It also installs the collections' Flatpak applications from
+ Flathub.
+
+Package: tillyos-apps
+Architecture: all
+Depends: tillyos-apps-internet, tillyos-apps-media, tillyos-apps-office,
+         tillyos-apps-tools, ${misc:Depends}
+Description: TillyOS recommended applications
+ The everyday TillyOS application collections: internet, media, office and
+ system tools. Every application comes from Debian's own repositories.
+ .
+ Applications are recommended, not required: each one can be removed on its
+ own without removing the collection.
+
+Package: tillyos-apps-full
+Architecture: all
+Depends: tillyos-apps, tillyos-apps-dev, ${misc:Depends}
+Description: TillyOS standard application collections
+ Every standard TillyOS application collection: the recommended
+ applications and the development tools. Every application comes from
+ Debian's own repositories; third-party applications are in
+ tillyos-apps-extra.
+
+Package: tillyos-apps-internet
+Architecture: all
+Depends: tillyos-apps-common, ${misc:Depends}
+Recommends: firefox-esr,
+            thunderbird,
+            transmission-gtk,
+            remmina
+Description: TillyOS internet applications
+ Web browser, email, BitTorrent and remote desktop applications from
+ Debian.
+
+Package: tillyos-apps-media
+Architecture: all
+Depends: tillyos-apps-common, ${misc:Depends}
+Recommends: vlc,
+            gimp,
+            inkscape,
+            audacity,
+            shotcut
+Description: TillyOS graphics, audio and video applications
+ Media player, photo editor, vector drawing, audio editor and video editor
+ applications from Debian.
+
+Package: tillyos-apps-office
+Architecture: all
+Depends: tillyos-apps-common, ${misc:Depends}
+Recommends: libreoffice-writer,
+            libreoffice-calc,
+            libreoffice-impress,
+            libreoffice-gtk3,
+            simple-scan,
+            xournalpp,
+            keepassxc
+Description: TillyOS office and productivity applications
+ LibreOffice word processor, spreadsheet and presentations, document
+ scanning, handwritten notes and PDF annotation, and a password manager,
+ from Debian.
+
+Package: tillyos-apps-tools
+Architecture: all
+Depends: tillyos-apps-common, ${misc:Depends}
+Recommends: curl,
+            wget,
+            htop,
+            vim,
+            jq,
+            tmux,
+            ncdu,
+            tree,
+            rsync,
+            zip,
+            unzip,
+            7zip,
+            fastfetch,
+            ripgrep,
+            fd-find,
+            fzf,
+            bash-completion,
+            bind9-dnsutils,
+            mtr-tiny,
+            lshw,
+            usbutils,
+            pciutils,
+            gparted,
+            gnome-disk-utility,
+            baobab,
+            deja-dup,
+            flatpak,
+            gnome-software-plugin-flatpak,
+            flatseal
+Description: TillyOS system utilities and administration tools
+ Command-line tools (curl, wget, htop, vim, jq, tmux, ripgrep, fzf and
+ others), disk partitioning, disk usage and backup applications, and
+ Flatpak with GNOME Software integration and Flatseal, from Debian.
+
+Package: tillyos-apps-dev
+Architecture: all
+Depends: tillyos-apps-common, ${misc:Depends}
+Recommends: git,
+            git-lfs,
+            gh,
+            build-essential,
+            gdb,
+            strace,
+            cmake,
+            meson,
+            ninja-build,
+            pkgconf,
+            shellcheck,
+            meld,
+            sqlite3,
+            python3-venv,
+            podman,
+            distrobox
+Description: TillyOS development tools
+ Git, Git LFS and GitHub CLI, compilers and build systems, debuggers,
+ ShellCheck, Meld, SQLite, Python virtual environments, and Podman with
+ Distrobox for other distributions' tools in containers, from Debian.
+
+Package: tillyos-apps-extra
+Architecture: all
+Depends: tillyos-apps-common, ${misc:Depends}
+Recommends: google-chrome-stable,
+            code,
+            flatpak
+Suggests: tillyos-repo-google-chrome,
+          tillyos-repo-vscode
+Description: TillyOS third-party applications
+ Applications that Debian does not provide, from their vendors' own
+ repositories: Google Chrome and Visual Studio Code from Google's and
+ Microsoft's APT repositories, and a few verified Flathub applications.
+ .
+ Vendor applications are installed only once their repository is enabled
+ with tillyos-repo-google-chrome or tillyos-repo-vscode; install the
+ repository package, run apt update, then install this package. Flathub
+ applications are installed with "tillyos-apps flatpak".
+
+Package: tillyos-repo-google-chrome
+Architecture: all
+Section: admin
+Depends: tillyos-apps-common, ca-certificates, ${misc:Depends}
+Enhances: google-chrome-stable
+Description: Google's APT repository for Google Chrome
+ Adds Google's Chrome repository and signing key in the same place and form
+ the google-chrome-stable package uses, so Chrome takes them over and keeps
+ them current once it is installed. Nothing is added if this computer
+ already has a source for that repository or Google offers no Chrome for
+ its architecture. Google Chrome is proprietary software.
+
+Package: tillyos-repo-vscode
+Architecture: all
+Section: admin
+Depends: tillyos-apps-common, ca-certificates, ${misc:Depends}
+Enhances: code
+Description: Microsoft's APT repository for Visual Studio Code
+ Adds Microsoft's Visual Studio Code repository with its own signing key.
+ The code package then leaves its own repository configuration alone.
+ Nothing is added if this computer already has a source for that
+ repository or Microsoft offers no build for its architecture. Visual
+ Studio Code is proprietary software.

@@ -1,0 +1,17 @@
+#!/usr/bin/make -f
+# Metapackages and small data files: nothing to compile. The vendor keys are
+# kept armoured in keys/ for review and installed in the binary form the
+# vendors' own packages write.
+export GNUPGHOME = $(CURDIR)/build/gnupg
+
+%:
+	dh $@
+
+override_dh_auto_build:
+	mkdir -p build/keys $(GNUPGHOME)
+	chmod 700 $(GNUPGHOME)
+	gpg --batch --yes --dearmor -o build/keys/google-chrome.gpg keys/google-chrome.asc
+	gpg --batch --yes --dearmor -o build/keys/vscode.gpg keys/microsoft.asc
+
+override_dh_auto_clean:
+	rm -rf build
