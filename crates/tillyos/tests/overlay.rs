@@ -624,6 +624,57 @@ fn cpufreq_hook_installs_the_module_load_policy_and_rejects_a_missing_source() -
 }
 
 #[test]
+fn sleep_hook_selects_s2idle_and_requires_the_ec_timeout_unit() -> Result<()> {
+    let unit = "tillyos-cros-ec-sleep-timeout.service";
+    let conf = overlay_file("usr/share/tillyos/sleep/magneton-sleep.conf")?;
+    let service = overlay_file(&format!("usr/share/tillyos/sleep/{unit}"))?;
+    let settings = |text: &str| -> Vec<String> {
+        text.lines()
+            .filter(|line| !line.starts_with('#') && !line.trim().is_empty())
+            .map(str::to_owned)
+            .collect()
+    };
+    assert_eq!(settings(&conf), ["[Sleep]", "MemorySleepMode=s2idle"]);
+    // 65535 is EC_HOST_SLEEP_TIMEOUT_INFINITE; the unit must run before the
+    // suspend it protects.
+    assert!(service.contains("Before=systemd-suspend.service"));
+    assert!(service.contains(
+        "ExecStart=/bin/sh -c 'echo 65535 > /sys/kernel/debug/cros_ec/suspend_timeout_ms'"
+    ));
+    let original = overlay_file("usr/lib/post-base-installer.d/12tillyos-sleep.sh")?;
+    let dir = TempDir::new("tillyos-sleep-hook-")?;
+    let root = dir.path();
+    let share = root.join("installer/usr/share/tillyos/sleep");
+    mkdirs(root, &["installer/usr/share/tillyos/sleep"])?;
+    write(&share.join("magneton-sleep.conf"), &conf)?;
+    write(&share.join(unit), &service)?;
+    let script = original
+        .replace("/target", &format!("{}/target", root.display()))
+        .replace(
+            "/usr/share/tillyos/",
+            &format!("{}/installer/usr/share/tillyos/", root.display()),
+        );
+    let system = root.join("target/etc/systemd/system");
+    let link = system.join("systemd-suspend.service.requires").join(unit);
+    // A fresh target and a rerun.
+    for _ in 0..2 {
+        let (status, stderr) = run("sh", &script, &[])?;
+        assert_eq!(status, 0, "{stderr}");
+        let installed = root.join("target/etc/systemd/sleep.conf.d/tillyos-magneton.conf");
+        assert_eq!(read_text(&installed)?, conf);
+        assert_eq!(read_text(&system.join(unit))?, service);
+        let target = fs::read_link(&link).map_err(io(&link))?;
+        assert_eq!(target, Path::new("/etc/systemd/system").join(unit));
+    }
+    let missing = share.join(unit);
+    fs::remove_file(&missing).map_err(io(&missing))?;
+    let (status, stderr) = run("sh", &script, &[])?;
+    assert_ne!(status, 0, "hook accepted a missing unit");
+    assert!(stderr.contains(unit), "{stderr}");
+    Ok(())
+}
+
+#[test]
 fn tmp_hook_masks_the_tmpfs_mount_and_replaces_an_existing_unit() -> Result<()> {
     let original = overlay_file("usr/lib/post-base-installer.d/11tillyos-tmp.sh")?;
     let dir = TempDir::new("tillyos-tmp-hook-")?;

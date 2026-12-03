@@ -86,6 +86,14 @@ pub fn inspect(repo: &Repo, test_dir: &Path, reports: &Path) -> Result<()> {
             "usr/share/tillyos/modules-load.d/magneton-cpufreq.conf",
         ),
         (
+            "/etc/systemd/sleep.conf.d/tillyos-magneton.conf",
+            "usr/share/tillyos/sleep/magneton-sleep.conf",
+        ),
+        (
+            "/etc/systemd/system/tillyos-cros-ec-sleep-timeout.service",
+            "usr/share/tillyos/sleep/tillyos-cros-ec-sleep-timeout.service",
+        ),
+        (
             "/usr/share/alsa/ucm2/MediaTek/mt8186-sof/mt6366-rt1019-rt5682s/HiFi.conf",
             "usr/share/tillyos/ucm2/MediaTek/mt8186-sof/mt6366-rt1019-rt5682s/HiFi.conf",
         ),

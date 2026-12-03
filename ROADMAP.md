@@ -50,15 +50,16 @@ known-good dual-stack network, and test a kernel update and firmware fallback
 with a recovery path. GNOME Wayland hardware acceleration is verified.
 Performance, codec execution and suspend remain to be tested.
 
-Treat the reported deep-suspend session loss as critical. The firmware log
-proves deep suspend was entered and woken, then the AP was reset before Linux
-resumed. An attended `pm_test=devices` passed with audio blocked. Continue
-the approved test sequence in the hardware follow-up using the current
-configuration, including the platform, processors and core stages and one
-s2idle cycle. Capture the EC console on first read after any reset. Choose a
-permanent power policy only after an attended
-success, lid wake and idle drain. Exit evidence: suspend/resume and lid
-close/open keep the session, and the report shows a firmware wake with no reset.
+Treat the suspend session loss as critical. All `pm_test` stages pass. Deep
+suspend wakes in firmware, but the machine is then reset or powered off
+before Linux resumes. Stock s2idle is reset by the EC sleep-hang timer. With
+that timer disabled, one s2idle cycle resumed and stayed up, so new
+installations now use s2idle with the EC timeout set to infinite (hardware
+follow-up, third pass). Before accepting it as the permanent policy, run an
+attended `systemctl suspend`, lid close/open and key wake, and measure idle
+drain; that measurement decides whether deep needs further work. Capture the
+EC console on first read after any reset. Exit evidence: suspend/resume and
+lid close/open keep the session, with no reset in the report.
 
 Audio: the speaker works on the owner's installed system (2026-12-02) with two
 pinned DKMS kernel fixes. Native ARM64 run 46978570363 verified their
@@ -89,7 +90,7 @@ work in parallel. It is not complete:
 
 - **Verified on Magneton:** eMMC boot, GNOME Wayland with Panfrost, Wi-Fi
   over IPv4, keyboard and touchpad, the speaker, and CPUFreq with CPU SVS.
-- **Open and critical:** deep suspend resets the machine.
+- **Open and critical:** deep suspend resets the machine. s2idle (now the installed default) resumed in one direct test; lid close and idle drain are not yet tested.
 - **Pending physical evidence:** kernel update and firmware fallback, a fresh
   install with the current overlay, IPv6, Bluetooth pairing, microphone,
   video decode, and the slot-2 one-shot boot with SVS.

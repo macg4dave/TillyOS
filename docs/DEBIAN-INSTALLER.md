@@ -362,7 +362,7 @@ media, and an explicit decision to replace the current internal installation.
   packages still require the Debian mirror and backports kernel availability.
 - Uses Debian's pinned 7.3.4 backports kernel. An earlier diagnostic image
   demonstrated display, keyboard, Wi-Fi and installation to eMMC. The latest
-  overlay needs a fresh physical install, and suspend remains unresolved.
+  overlay needs a fresh physical install. Suspend uses s2idle; lid close and idle drain are untested.
   See the [hardware evidence](../HARDWARE.md).
 - Attended speaker tests passed with locally applied DKMS fixes on the owner's
   installation. The installer now registers those fixes. Speaker and microphone
