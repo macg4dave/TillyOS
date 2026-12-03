@@ -5,12 +5,13 @@ import { BoxedList } from "../components/boxed-list.slint";
 import { ComboRow } from "../components/combo-row.slint";
 import { SwitchRow } from "../components/switch-row.slint";
 import { ApplyStatus } from "../components/apply-status.slint";
+import { AdwButton } from "../components/adw-button.slint";
 
 // Settings most people never need: what the Chromebook firmware's
 // developer-mode screen starts. Not part of the first-run wizard.
 export component AdvancedPage inherits PageClamp {
     init => {
-        if FirmwareState.available && !FirmwareState.loaded {
+        if FirmwareState.available {
             FirmwareState.load-requested();
         }
     }
@@ -19,7 +20,7 @@ export component AdvancedPage inherits PageClamp {
 
     if !FirmwareState.available: PreferencesGroup {
         title: @tr("Startup");
-        description: @tr("Startup settings are for Chromebook firmware, which this computer does not have.");
+        description: @tr("Firmware startup settings are unavailable on this computer.");
     }
 
     if FirmwareState.available && !FirmwareState.loaded && FirmwareState.apply-state != ApplyState.failed: PreferencesGroup {
@@ -60,5 +61,14 @@ export component AdvancedPage inherits PageClamp {
     ApplyStatus {
         state: FirmwareState.apply-state;
         detail: FirmwareState.error-detail;
+        message: FirmwareState.loaded ? @tr("The change was not applied.") : @tr("Could not read the firmware settings.");
+    }
+
+    if FirmwareState.available && !FirmwareState.loaded && FirmwareState.apply-state == ApplyState.failed: HorizontalLayout {
+        alignment: start;
+        AdwButton {
+            text: @tr("Retry");
+            clicked => { FirmwareState.load-requested(); }
+        }
     }
 }

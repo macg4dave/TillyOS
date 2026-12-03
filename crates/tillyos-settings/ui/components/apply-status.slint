@@ -6,12 +6,13 @@ import { ApplyState } from "../state.slint";
 export component ApplyStatus inherits VerticalLayout {
     in property <ApplyState> state;
     in property <string> detail;
+    in property <string> message: @tr("The change was not applied.");
 
     spacing: 2px;
     visible: root.state == ApplyState.failed;
 
     Text {
-        text: @tr("The change was not applied.");
+        text: root.message;
         color: Theme.error;
         font-size: Theme.caption-font-size;
         wrap: word-wrap;

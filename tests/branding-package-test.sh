@@ -1,5 +1,5 @@
 #!/bin/sh
-# Install, upgrade and remove the TillyOS branding packages and check that
+# Install, upgrade and remove the TillyOS desktop packages and check that
 # Debian's own mechanisms take effect and are fully reverted. Runs as root in
 # a disposable Debian 13 container only (see the validate workflow):
 #   docker run --rm -v "$PWD/build/packages:/packages:ro" \
@@ -20,12 +20,41 @@ user() { HOME=/root/user GSETTINGS_BACKEND=keyfile gsettings "$@"; }
 branding=$(ls /packages/tillyos-branding_*_all.deb)
 plymouth_theme=$(ls /packages/tillyos-plymouth-theme_*_all.deb)
 wallpapers=$(ls /packages/tillyos-wallpapers_*_all.deb)
+settings=$(ls /packages/tillyos-settings_*_"$(dpkg --print-architecture)".deb)
 theme=/usr/share/desktop-base/tillyos-theme
 plasma_wallpaper=/usr/share/wallpapers/TillyOS
 dark="'file://$theme/wallpaper/contents/images_dark/1920x1080.svg'"
 
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
+
+echo "== tillyos-settings"
+apt-get install -y -qq --no-install-recommends "$settings" xvfb xauth xdotool >/dev/null
+autostart=/etc/xdg/autostart/org.tillyos.FirstRun.desktop
+policy=/usr/share/polkit-1/actions/org.tillyos.settings.policy
+[ -x /usr/bin/tillyos-settings ] || fail "Settings executable missing"
+[ -f "$policy" ] || fail "Settings policy missing"
+grep -Fxq 'AutostartCondition=unless-exists tillyos/first-run-done' "$autostart" || fail "first-run condition missing"
+mkdir -p /tmp/tillyos-settings-config/tillyos
+touch /tmp/tillyos-settings-config/tillyos/first-run-done
+XDG_CONFIG_HOME=/tmp/tillyos-settings-config tillyos-settings first-run
+# Start Settings before bringing in the branding packages and their dependencies.
+# The child shell tracks its own Settings process.
+# shellcheck disable=SC2016
+xvfb-run -a sh -eu -c '
+    SLINT_BACKEND=winit-software tillyos-settings &
+    app=$!
+    cleanup() { kill "$app" 2>/dev/null || true; }
+    trap cleanup EXIT
+    timeout 15 xdotool search --sync --onlyvisible --name "^TillyOS Settings$" >/dev/null
+    kill -0 "$app"
+'
+dpkg --purge tillyos-settings >/dev/null
+if [ -e "$autostart" ] || [ -e "$policy" ] || [ -e /usr/bin/tillyos-settings ]; then
+    fail "Settings files left after purge"
+fi
+echo "ok: installed Settings honors the first-run stamp, opens under X11 and purges cleanly"
+
 apt-get install -y -qq --no-install-recommends desktop-base plymouth \
     libglib2.0-bin gsettings-desktop-schemas >/dev/null
 
@@ -172,4 +201,4 @@ echo "ok: initramfs hook succeeds after removal"
 plymouth-set-default-theme --reset
 
 [ -z "$(dpkg --audit)" ] || fail "dpkg --audit reports problems"
-echo "All branding package checks passed."
+echo "All desktop package checks passed."

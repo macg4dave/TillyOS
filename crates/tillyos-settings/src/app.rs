@@ -217,11 +217,14 @@ fn connect_firmware(window: &AppWindow) {
 
 /// Make `change` (if any), then read the settings, off the UI thread.
 fn firmware_in_background(weak: &slint::Weak<AppWindow>, change: Option<FirmwareChange>) {
-    if let Some(window) = weak.upgrade() {
-        window
-            .global::<FirmwareState>()
-            .set_apply_state(ApplyState::Applying);
+    let Some(window) = weak.upgrade() else {
+        return;
+    };
+    let state = window.global::<FirmwareState>();
+    if state.get_apply_state() == ApplyState::Applying {
+        return;
     }
+    state.set_apply_state(ApplyState::Applying);
     let weak = weak.clone();
     thread::spawn(move || {
         let applied = change.map(|change| privileged::request(Change::Firmware(change)));
@@ -259,6 +262,7 @@ fn show_firmware(
             }
         }
         Err(error) => {
+            state.set_loaded(false);
             state.set_apply_state(ApplyState::Failed);
             let detail = match applied {
                 Some(Err(change)) => format!("{change}\n{error}"),

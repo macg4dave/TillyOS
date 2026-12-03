@@ -80,10 +80,13 @@ RFKill state, enumeration, scanning and connection still require physical logs.
 ## Build
 
 ```
-docker compose build dev
-docker compose run --rm -T dev make packages
+docker compose build dev packages
+docker compose run --rm -T packages
 docker compose run --rm -T dev make installer-build OUTPUT=build/images/tillyos-installer
 ```
+
+On x86-64 hosts, set `DEV_PLATFORM=linux/arm64` for these commands and enable
+ARM64 emulation in Docker so `packages` produces ARM64 Debian packages.
 
 ### TillyOS packages
 
@@ -92,7 +95,8 @@ question: `tillyos-branding`, `tillyos-wallpapers`, `tillyos-plymouth-theme`,
 `tillyos-settings` and `tillyos-tools`, that is every binary package in
 [debian/control](../debian/control). `make packages` builds them into
 `build/packages`. The installer build stops at once unless each is there
-exactly once at the `debian/changelog` version, stages them in the initrd under
+exactly once at the `debian/changelog` version with matching Debian control
+metadata, stages them in the initrd under
 `/tillyos-packages` and records their SHA-256 in `reports/source.json`; the
 validator checks the initrd holds exactly that set.
 [07tillyos-packages.sh](../systems/chromebook_corsola/installer/overlay/usr/lib/finish-install.d/07tillyos-packages.sh)

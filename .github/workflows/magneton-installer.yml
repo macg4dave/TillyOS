@@ -33,6 +33,15 @@ jobs:
           load: true
           tags: magneton-vm:trixie
           cache-from: type=gha,scope=magneton-installer-tools-arm64
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8
+        with:
+          context: .
+          file: docker/Dockerfile
+          target: tools-package
+          load: true
+          tags: tillyos-package:trixie
+          cache-from: type=gha,scope=magneton-installer-package-arm64
+          cache-to: type=gha,mode=min,scope=magneton-installer-package-arm64
       - uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809
         with:
           path: |
@@ -45,10 +54,14 @@ jobs:
             build/cargo/registry
             build/cargo/git
             build/target
-          key: cargo-${{ runner.arch }}-${{ hashFiles('Cargo.lock') }}
-      - name: Safe checks and file-only image construction
+            build/target-package-arm64
+          key: installer-cargo-${{ runner.arch }}-${{ hashFiles('Cargo.lock') }}
+      - name: Safe checks and Debian packages
         run: |
           docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/workspace" magneton-dev:trixie make test
+          docker compose run --rm -T --user "$(id -u):$(id -g)" packages
+      - name: File-only image construction
+        run: |
           docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/workspace" magneton-dev:trixie make installer-build OUTPUT=build/images/tillyos-installer
           docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/workspace" magneton-dev:trixie make installer-build INSTALLER_FLAGS=--text OUTPUT=build/images/tillyos-installer-text
       - name: Generic ARM64 d-i userspace smoke (no disks or network)

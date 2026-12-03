@@ -25,5 +25,23 @@ services:
     volumes:
       - .:/workspace:ro
       - vm-data:/vm
+  packages:
+    image: tillyos-package:trixie
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      target: tools-package
+    platform: ${DEV_PLATFORM:-}
+    init: true
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    # dpkg-buildpackage outputs to the source directory's writable parent.
+    working_dir: /tmp/source
+    environment:
+      CARGO_HOME: /tmp/source/build/cargo
+      CARGO_TARGET_DIR: /tmp/source/build/target
+    volumes:
+      - ${WORKSPACE_DIR:-.}:/tmp/source
+    command: [sh, -ec, 'cargo fetch --locked --target "$$(rustc --print host-tuple)" && make packages']
 volumes:
   vm-data:

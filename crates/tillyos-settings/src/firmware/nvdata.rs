@@ -47,8 +47,16 @@ pub(crate) struct BootSettings {
 
 /// The record in use: the last one before the erased space, with its index.
 pub(crate) fn current(region: &[u8]) -> Result<(usize, Record)> {
-    let records = region.chunks_exact(RECORD_LEN);
-    let used = records.take_while(|record| !is_erased(record)).count();
+    let mut records = region.chunks_exact(RECORD_LEN);
+    let used = records
+        .by_ref()
+        .take_while(|record| !is_erased(record))
+        .count();
+    if !records.all(is_erased) || !is_erased(records.remainder()) {
+        return Err(Error::invalid(
+            "the firmware boot settings log has unexpected data after its end",
+        ));
+    }
     let index = used
         .checked_sub(1)
         .ok_or_else(|| Error::invalid("the firmware has not written its boot settings yet"))?;
@@ -74,16 +82,17 @@ pub(crate) fn boot_settings(record: &Record) -> BootSettings {
 /// `record` with new boot settings and a new CRC.
 pub(crate) fn with_boot_settings(record: &Record, settings: BootSettings) -> Record {
     let mut new = *record;
-    let default = match settings.default_boot {
-        DefaultBoot::Internal => DEFAULT_BOOT_INTERNAL,
-        DefaultBoot::External => DEFAULT_BOOT_EXTERNAL,
-        DefaultBoot::AltFirmware => 1,
-    };
-    let mut dev = new[DEV] & !(DEV_EXTERNAL | DEV_DEFAULT_BOOT_MASK);
+    let mut dev = new[DEV] & !DEV_EXTERNAL;
     if settings.external_boot {
         dev |= DEV_EXTERNAL;
     }
-    dev |= default << DEV_DEFAULT_BOOT_SHIFT;
+    let default = match settings.default_boot {
+        DefaultBoot::Internal => DEFAULT_BOOT_INTERNAL,
+        DefaultBoot::External => DEFAULT_BOOT_EXTERNAL,
+        // Preserve the firmware's encoding when changing only external boot.
+        DefaultBoot::AltFirmware => (new[DEV] & DEV_DEFAULT_BOOT_MASK) >> DEV_DEFAULT_BOOT_SHIFT,
+    };
+    dev = (dev & !DEV_DEFAULT_BOOT_MASK) | (default << DEV_DEFAULT_BOOT_SHIFT);
     new[DEV] = dev;
     new[RECORD_LEN - 1] = crc8(&new[..RECORD_LEN - 1]);
     new
@@ -196,6 +205,9 @@ mod tests {
         v2[0] = 0x03;
         v2[15] = crc8(&v2[..15]);
         assert!(current(&log(&[v2], 64)).is_err());
+        let mut gap = log(&[MAGNETON], 64);
+        gap[32..48].copy_from_slice(&MAGNETON_EARLIER);
+        assert!(current(&gap).is_err());
     }
 
     #[test]
@@ -212,6 +224,18 @@ mod tests {
         // The new record passes the same checks the firmware makes.
         assert_eq!(current(&log(&[new], 64))?.1, new);
         Ok(())
+    }
+
+    #[test]
+    fn preserves_alternate_bootloader_encoding() {
+        let mut record = MAGNETON;
+        record[DEV] = 0x30;
+        record[15] = crc8(&record[..15]);
+        let settings = BootSettings {
+            external_boot: true,
+            ..boot_settings(&record)
+        };
+        assert_eq!(with_boot_settings(&record, settings)[DEV], 0x31);
     }
 
     #[test]

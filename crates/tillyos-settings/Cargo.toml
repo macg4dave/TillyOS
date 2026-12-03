@@ -22,6 +22,9 @@ slint = { version = "~1.13.1", default-features = false, features = [
     "renderer-software",
 ] }
 
+[target.'cfg(target_os = "linux")'.dependencies]
+rustix = { version = "1", features = ["fs"] }
+
 [build-dependencies]
 slint-build = "~1.13.1"
 

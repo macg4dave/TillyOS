@@ -13,7 +13,7 @@ TillyOS Porcelain and Eclipse|themes/light/background/tillyos-porcelain.svg|them
 TillyOS Glass and Flow|themes/light/background/tillyos-glass.svg|themes/dark/background/tillyos-flow.svg
 Ruby and Dusty: Box|themes/light/background/ruby-and-dusty-box-light.png|themes/dark/background/ruby-and-dusty-box-dark.png
 Ruby and Dusty: Laptop|themes/light/background/ruby-and-dusty-laptop-light.png|themes/dark/background/ruby-and-dusty-laptop-dark.png
-Ruby and Dusty: Nap|themes/light/background/ruby-and-dusty-nap-light.png|themes/dark/background/ruby-and-dusty-nap-dark.png
+Ruby and Dusty: Nap|-|themes/dark/background/ruby-and-dusty-nap-dark.png
 Ruby and Dusty: Cocoa|-|themes/dark/background/ruby-and-dusty-cocoa.png
 Ruby and Dusty: PC Build|-|themes/dark/background/ruby-and-dusty-pc-build.png
 Ruby and Dusty: Moon|-|themes/dark/background/ruby-and-dusty-moon.png

@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 
 use crate::error::{Error, IoContext, Result, ensure};
 use crate::fsutil::{self, sha256_file};
+use crate::process::Cmd;
 use crate::repo::Repo;
 
 /// Where the packages are staged in the installer overlay; the hook reads
@@ -56,11 +57,38 @@ pub fn expected(repo: &Repo) -> Result<(Vec<String>, String)> {
 /// The `.deb` file names `names` at `version` may have, one per architecture.
 /// Debian file names leave out an epoch.
 fn file_names(name: &str, version: &str) -> Vec<String> {
-    let version = version.split_once(':').map_or(version, |(_, rest)| rest);
     ARCHITECTURES
         .iter()
-        .map(|arch| format!("{name}_{version}_{arch}.deb"))
+        .map(|arch| file_name(name, version, arch))
         .collect()
+}
+
+fn file_name(name: &str, version: &str, arch: &str) -> String {
+    let version = version.split_once(':').map_or(version, |(_, rest)| rest);
+    format!("{name}_{version}_{arch}.deb")
+}
+
+fn check_metadata(path: &Path, file: &str, name: &str, version: &str) -> Result<()> {
+    let metadata = Cmd::new("dpkg-deb")
+        .args([
+            "--show",
+            "--showformat=${Package} ${Version} ${Architecture}",
+        ])
+        .arg(path)
+        .text()?;
+    let fields: Vec<_> = metadata.split_whitespace().collect();
+    ensure(
+        matches!(fields.as_slice(), [package, installed_version, arch]
+            if *package == name && *installed_version == version && ARCHITECTURES.contains(arch)
+                && file_name(package, installed_version, arch) == file),
+        || {
+            format!(
+                "{} has unexpected package metadata: {:?}",
+                path.display(),
+                metadata.trim()
+            )
+        },
+    )
 }
 
 /// For each expected package, the one matching file among `files`.
@@ -97,7 +125,12 @@ pub fn select<'a>(names: &[String], version: &str, files: &'a [String]) -> Resul
 /// Fail early, before a long build, if any package is missing or ambiguous.
 pub fn check(repo: &Repo) -> Result<()> {
     let (names, version) = expected(repo)?;
-    select(&names, &version, &deb_files(&repo.packages())?).map(drop)
+    let directory = repo.packages();
+    let files = deb_files(&directory)?;
+    for (name, file) in names.iter().zip(select(&names, &version, &files)?) {
+        check_metadata(&directory.join(file), file, name, &version)?;
+    }
+    Ok(())
 }
 
 /// The packages in installer initrd `entries` (paths), checked against
@@ -129,10 +162,11 @@ pub fn stage(repo: &Repo, overlay: &Path) -> Result<BTreeMap<String, String>> {
     let destination = overlay.join(OVERLAY_DIR);
     fs::create_dir(&destination).at(&destination)?;
     let mut hashes = BTreeMap::new();
-    for file in chosen {
+    for (name, file) in names.iter().zip(chosen) {
         let from = source.join(file);
         let to = destination.join(file);
         fs::copy(&from, &to).at(&from)?;
+        check_metadata(&to, file, name, &version)?;
         hashes.insert(file.to_owned(), sha256_file(&to)?);
     }
     Ok(hashes)
@@ -254,5 +288,39 @@ mod tests {
             file_names("tillyos-tools", "1:2.0"),
             ["tillyos-tools_2.0_arm64.deb", "tillyos-tools_2.0_all.deb"]
         );
+    }
+
+    #[test]
+    fn package_header_must_match_the_filename_and_release_version() -> Result<()> {
+        let work = fsutil::TempDir::new("tillyos-package-metadata-")?;
+        let source = work.path().join("package");
+        let control = source.join("DEBIAN");
+        fs::create_dir_all(&control).at(&control)?;
+        fsutil::write(
+            &control.join("control"),
+            "Package: tillyos-tools\nVersion: 1:2.0\nArchitecture: arm64\n\
+             Maintainer: TillyOS contributors <noreply@example.com>\nDescription: Test package\n",
+        )?;
+        let file = "tillyos-tools_2.0_arm64.deb";
+        let package = work.path().join(file);
+        Cmd::new("dpkg-deb")
+            .args(["--build", "--root-owner-group"])
+            .arg(&source)
+            .arg(&package)
+            .run()?;
+
+        check_metadata(&package, file, "tillyos-tools", "1:2.0")?;
+        assert!(check_metadata(&package, file, "tillyos-tools", "2.0").is_err());
+        assert!(
+            check_metadata(
+                &package,
+                "tillyos-tools_2.0_all.deb",
+                "tillyos-tools",
+                "1:2.0"
+            )
+            .is_err()
+        );
+        assert!(check_metadata(&package, file, "tillyos-settings", "1:2.0").is_err());
+        Ok(())
     }
 }

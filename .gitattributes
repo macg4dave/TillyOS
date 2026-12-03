@@ -1,4 +1,10 @@
 *.sh text eol=lf
+branding/wallpapers.list text eol=lf
+debian/rules text eol=lf
+debian/*.postinst text eol=lf
+debian/*.prerm text eol=lf
+systems/chromebook_corsola/installer/overlay/usr/lib/debian-installer-startup.d/* text eol=lf
+systems/chromebook_corsola/installer/overlay/usr/lib/debian-installer.d/* text eol=lf
 Dockerfile text eol=lf
 Makefile text eol=lf
 *.yml text eol=lf

@@ -106,6 +106,7 @@ create a crate or binary per operation.
 | `serde`, `serde_json` | Typed lock files and JSON reports |
 | `sha2` | SHA-256 for pins, checksums and reports |
 | `crc32fast` | GPT header/table and FIT `crc32` hash verification |
+| `rustix` | Linux file locking across firmware reads, writes and read-back in TillyOS Settings |
 
 The FDT/FIT and newc readers are small and specific, so they are implemented in
 `crates/tillyos` with tests; downloads, compression, cpio, vboot and GPT

@@ -2,7 +2,7 @@
 //! Settings opens its pages one at a time. An XDG autostart entry starts
 //! `tillyos-settings first-run` at every login; a stamp file in the user's
 //! configuration directory makes later logins exit straight away. The
-//! autostart entry's `X-GNOME-Autostart-Condition` checks the same file, so
+//! autostart entry's `AutostartCondition` checks the same file, so
 //! GNOME does not even start the program.
 
 use std::fs;

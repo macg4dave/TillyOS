@@ -22,7 +22,8 @@ impl Area {
     /// The region's bytes in a whole-flash image.
     pub(crate) fn bytes<'a>(&self, image: &'a [u8]) -> Result<&'a [u8]> {
         image
-            .get(self.offset..self.offset + self.size)
+            .get(self.offset..)
+            .and_then(|tail| tail.get(..self.size))
             .ok_or_else(|| {
                 Error::invalid(format!("flash region {} is outside the image", self.name))
             })
@@ -30,7 +31,8 @@ impl Area {
 
     pub(crate) fn bytes_mut<'a>(&self, image: &'a mut [u8]) -> Result<&'a mut [u8]> {
         image
-            .get_mut(self.offset..self.offset + self.size)
+            .get_mut(self.offset..)
+            .and_then(|tail| tail.get_mut(..self.size))
             .ok_or_else(|| {
                 Error::invalid(format!("flash region {} is outside the image", self.name))
             })
@@ -66,10 +68,16 @@ pub(crate) fn parse(image: &[u8]) -> Result<Vec<Area>> {
 
 /// The area called `name`.
 pub(crate) fn find<'a>(areas: &'a [Area], name: &str) -> Result<&'a Area> {
-    areas
-        .iter()
-        .find(|area| area.name == name)
-        .ok_or_else(|| Error::invalid(format!("the flash map has no {name} region")))
+    let mut matches = areas.iter().filter(|area| area.name == name);
+    let area = matches
+        .next()
+        .ok_or_else(|| Error::invalid(format!("the flash map has no {name} region")))?;
+    if matches.next().is_some() {
+        return Err(Error::invalid(format!(
+            "the flash map has multiple {name} regions"
+        )));
+    }
+    Ok(area)
 }
 
 fn u32_at(bytes: &[u8], at: usize) -> u32 {
@@ -125,5 +133,12 @@ pub(crate) mod tests {
         let mut image = vec![0xff; 64];
         image[..8].copy_from_slice(SIGNATURE);
         assert!(parse(&image).is_err());
+    }
+
+    #[test]
+    fn refuses_ambiguous_regions() -> Result<()> {
+        let image = image_with_fmap(4096, 0, &[("RW_NVRAM", 1024, 512), ("RW_NVRAM", 2048, 512)]);
+        assert!(find(&parse(&image)?, "RW_NVRAM").is_err());
+        Ok(())
     }
 }

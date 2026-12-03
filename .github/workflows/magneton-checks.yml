@@ -30,13 +30,13 @@ jobs:
           shellcheck -s sh systems/chromebook_corsola/installer/overlay/usr/lib/debian-installer-startup.d/S12tillyos-log
           shellcheck -s sh systems/chromebook_corsola/installer/overlay/usr/lib/debian-installer.d/S63tillyos-frontend
           shellcheck -s sh tests/branding-package-test.sh debian/*.postinst debian/*.prerm
-      - name: Compose tools and VM use the same architecture
+      - name: Compose services use the same architecture
         run: |
           DEV_PLATFORM= docker compose config --format json |
-            jq -e '.services.dev.platform == null and .services.vm.platform == null'
+            jq -e '[.services[].platform] | all(. == null)'
           for platform in linux/amd64 linux/arm64; do
             DEV_PLATFORM="$platform" docker compose config --format json |
-              jq -e --arg platform "$platform" '.services.dev.platform == $platform and .services.vm.platform == $platform'
+              jq -e --arg platform "$platform" '[.services[].platform] | all(. == $platform)'
           done
   development-container:
     strategy:
@@ -89,7 +89,7 @@ jobs:
               test ! -e /usr/bin/tillyos
             '
       # Same pinned Debian 13 base as the build images; needs the network for APT.
-      - name: Install, upgrade and remove branding packages in a disposable container
+      - name: Install, upgrade and remove desktop packages in a disposable container
         run: |
           image=$(awk '/^FROM/ { print $2; exit }' docker/Dockerfile)
           docker run --rm --security-opt no-new-privileges \

@@ -42,16 +42,18 @@ Linux. From the repository root:
 ```
 docker compose build dev vm
 make docker-test
+docker compose build packages
+docker compose run --rm -T packages
 docker compose run --rm -T dev make installer-build OUTPUT=build/images/tillyos-installer
 ```
 
 The Debian 13 base is pinned by digest in docker/Dockerfile; tool packages are
 listed in tools/build-packages.txt and their installed versions are recorded in
 each build's `reports/host-packages.tsv`. Compose defaults to the Docker
-engine's architecture for both `dev` and `vm`, producing ARM64 tool containers
-on ARM64 and x86-64 tool containers on x86-64. The installer target is always
-Magneton ARM64. If you set `DEV_PLATFORM` explicitly, use the same value for
-both build and run so the VM harness can execute the CLI built by `dev`.
+engine's architecture. Set `DEV_PLATFORM=linux/arm64` for all of the commands
+above on an x86-64 host to build the ARM64 packages required by the Magneton
+installer. Docker must have ARM64 emulation enabled on that host. Use the same
+platform for builds and runs so the VM can execute the CLI built by `dev`.
 The development container runs as UID 1000,
 drops all capabilities and mounts no devices or Docker socket.
 
@@ -117,8 +119,9 @@ Package lifecycle tests do not install an OS or validate Magneton functionality.
 ## Native ARM64 GitHub Actions
 
 `.github/workflows/magneton-installer.yml` runs on the free `ubuntu-24.04-arm`
-runner: safe gate, construction, generic smoke, full emulated installation,
-target inspection and the emulated kernel-update test. It uploads the compressed
+runner: safe checks, ARM64 package build, image construction, generic smoke,
+full emulated installation, target inspection and the emulated kernel-update
+test. It uploads the compressed
 image, SHA256SUMS and reports for seven days. Trigger it from the Actions tab
 (workflow_dispatch) or by committing a change to `.github/installer-build-request`.
 

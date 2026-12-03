@@ -11,10 +11,9 @@ mod flash;
 mod fmap;
 mod nvdata;
 
-use std::path::Path;
-
 use tillyos::error::{Error, Result};
 
+use flash::Flash;
 use nvdata::{BootSettings, DefaultBoot};
 
 const NVRAM: &str = "RW_NVRAM";
@@ -61,17 +60,20 @@ impl FirmwareChange {
 
 /// True on a Chromebook whose firmware flash Linux can reach. Needs no root.
 pub(crate) fn is_available() -> bool {
-    Path::new("/proc/device-tree/firmware/chromeos").is_dir() && flash::programmer().is_ok()
+    flash::programmer().is_ok()
 }
 
 /// Root side: read the settings from the flash.
 pub(crate) fn read() -> Result<FirmwareSettings> {
-    settings_from(&flash::read(&[FMAP, NVRAM])?.bytes)
+    Ok(settings(nvdata::boot_settings(&record_from(
+        &Flash::open()?.read(&[FMAP, NVRAM])?,
+    )?)))
 }
 
 /// Root side: make one change, then read the flash back to check it.
 pub(crate) fn apply(change: FirmwareChange) -> Result<()> {
-    let mut image = flash::read(&[FMAP, NVRAM])?.bytes;
+    let flash = Flash::open()?;
+    let mut image = flash.read(&[FMAP, NVRAM])?;
     let areas = fmap::parse(&image)?;
     let area = fmap::find(&areas, NVRAM)?;
     let (_, record) = nvdata::current(area.bytes(&image)?)?;
@@ -79,15 +81,13 @@ pub(crate) fn apply(change: FirmwareChange) -> Result<()> {
     let new_record = nvdata::with_boot_settings(&record, wanted);
     if let Some(region) = nvdata::append(area.bytes(&image)?, &new_record)? {
         area.bytes_mut(&mut image)?.copy_from_slice(&region);
-        flash::write(&image, NVRAM)?;
+        flash.write(&image, NVRAM)?;
+        if record_from(&flash.read(&[FMAP, NVRAM])?)? != new_record {
+            return Err(Error::invalid("the firmware did not keep the change"));
+        }
     }
 
-    let after = read()?;
-    if after == settings(wanted) {
-        Ok(())
-    } else {
-        Err(Error::invalid("the firmware did not keep the change"))
-    }
+    Ok(())
 }
 
 /// The boot settings after a change. Starting USB by default needs USB
@@ -122,10 +122,10 @@ fn settings(boot: BootSettings) -> FirmwareSettings {
     }
 }
 
-fn settings_from(image: &[u8]) -> Result<FirmwareSettings> {
+fn record_from(image: &[u8]) -> Result<nvdata::Record> {
     let areas = fmap::parse(image)?;
     let (_, record) = nvdata::current(fmap::find(&areas, NVRAM)?.bytes(image)?)?;
-    Ok(settings(nvdata::boot_settings(&record)))
+    Ok(record)
 }
 
 /// The report `firmware-status` prints for the window: one `key=value` per
@@ -243,7 +243,7 @@ mod tests {
             0xff, 0xbc,
         ]);
         assert_eq!(
-            settings_from(&image)?,
+            settings(nvdata::boot_settings(&record_from(&image)?)),
             FirmwareSettings {
                 external_boot: true,
                 default_external: false,

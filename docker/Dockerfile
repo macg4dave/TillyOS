@@ -27,7 +27,7 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
 USER developer
 CMD ["bash"]
 
-# Optional standard Debian packaging dependencies; not needed by installer builds.
+# Debian packaging dependencies for the packages staged in installer media.
 FROM dev-base AS tools-package
 USER root
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \

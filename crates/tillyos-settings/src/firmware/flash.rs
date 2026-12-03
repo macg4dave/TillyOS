@@ -14,13 +14,17 @@ use tillyos::process::Cmd;
 
 const FLASHROM: &str = "/usr/sbin/flashrom";
 
-/// A whole-flash image in which only the regions read hold flash contents.
-pub(crate) struct Image {
-    pub(crate) bytes: Vec<u8>,
+/// Keep flash access serialized across settings processes for the full transaction.
+pub(crate) struct Flash {
+    programmer: String,
+    _lock: fs::File,
 }
 
 /// The `linux_mtd` programmer for the NOR flash (the AP firmware).
 pub(crate) fn programmer() -> Result<String> {
+    if !Path::new("/proc/device-tree/firmware/chromeos").is_dir() {
+        return Err(Error::invalid("Chromebook firmware was not detected"));
+    }
     let class = Path::new("/sys/class/mtd");
     let mut found = Vec::new();
     for entry in fs::read_dir(class).at(class)? {
@@ -30,7 +34,7 @@ pub(crate) fn programmer() -> Result<String> {
         };
         let Some(number) = name
             .strip_prefix("mtd")
-            .filter(|n| n.bytes().all(|b| b.is_ascii_digit()))
+            .filter(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
         else {
             continue;
         };
@@ -48,27 +52,86 @@ pub(crate) fn programmer() -> Result<String> {
     }
 }
 
-/// Read `regions` (named in the flash's FMAP).
-pub(crate) fn read(regions: &[&str]) -> Result<Image> {
-    let dir = TempDir::new("tillyos-firmware")?;
-    let file = dir.path().join("image.bin");
-    let mut cmd = Cmd::new(FLASHROM).args(["-p", &programmer()?, "--fmap"]);
-    for region in regions {
-        cmd = cmd.args(["-i", region]);
-    }
-    cmd.arg("-r").arg(&file).run()?;
-    Ok(Image {
-        bytes: fs::read(&file).at(&file)?,
-    })
+#[cfg(target_os = "linux")]
+fn lock() -> Result<fs::File> {
+    lock_at(Path::new("/run/tillyos-firmware.lock"))
 }
 
-/// Write `region` from a whole-flash image, verifying only that region.
-pub(crate) fn write(image: &[u8], region: &str) -> Result<()> {
-    let dir = TempDir::new("tillyos-firmware")?;
-    let file = dir.path().join("image.bin");
-    fs::write(&file, image).at(&file)?;
-    Cmd::new(FLASHROM)
-        .args(["-p", &programmer()?, "--fmap", "-i", region, "-N", "-w"])
-        .arg(&file)
-        .run()
+#[cfg(target_os = "linux")]
+fn lock_at(path: &Path) -> Result<fs::File> {
+    use rustix::fs::{FlockOperation, Mode, OFlags, flock, open};
+
+    let fd = open(
+        path,
+        OFlags::CREATE | OFlags::RDWR | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+        Mode::RUSR | Mode::WUSR,
+    )
+    .map_err(std::io::Error::from)
+    .at(path)?;
+    flock(&fd, FlockOperation::LockExclusive)
+        .map_err(std::io::Error::from)
+        .at(path)?;
+    Ok(fd.into())
+}
+
+#[cfg(not(target_os = "linux"))]
+fn lock() -> Result<fs::File> {
+    Err(Error::invalid("firmware access requires Linux"))
+}
+
+impl Flash {
+    pub(crate) fn open() -> Result<Self> {
+        Ok(Self {
+            programmer: programmer()?,
+            _lock: lock()?,
+        })
+    }
+
+    /// Read `regions` into a whole-flash image, leaving other regions unread.
+    pub(crate) fn read(&self, regions: &[&str]) -> Result<Vec<u8>> {
+        let dir = TempDir::new("tillyos-firmware")?;
+        let file = dir.path().join("image.bin");
+        let mut cmd = Cmd::new(FLASHROM).args(["-p", &self.programmer, "--fmap"]);
+        for region in regions {
+            cmd = cmd.args(["-i", region]);
+        }
+        cmd.arg("-r").arg(&file).run()?;
+        fs::read(&file).at(&file)
+    }
+
+    /// Write `region` from a whole-flash image, verifying only that region.
+    pub(crate) fn write(&self, image: &[u8], region: &str) -> Result<()> {
+        let dir = TempDir::new("tillyos-firmware")?;
+        let file = dir.path().join("image.bin");
+        fs::write(&file, image).at(&file)?;
+        Cmd::new(FLASHROM)
+            .args(["-p", &self.programmer, "--fmap", "-i", region, "-N", "-w"])
+            .arg(&file)
+            .run()
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use super::*;
+    use rustix::fs::{FlockOperation, flock};
+    use rustix::io::Errno;
+
+    #[test]
+    fn lock_is_held_until_the_transaction_handle_is_dropped() -> Result<()> {
+        let dir = TempDir::new("tillyos-flash-lock-")?;
+        let path = dir.path().join("firmware.lock");
+        let lock = lock_at(&path)?;
+        let other = fs::File::open(&path).at(&path)?;
+        assert_eq!(
+            flock(&other, FlockOperation::NonBlockingLockExclusive),
+            Err(Errno::WOULDBLOCK)
+        );
+        drop(lock);
+        assert_eq!(
+            flock(&other, FlockOperation::NonBlockingLockExclusive),
+            Ok(())
+        );
+        Ok(())
+    }
 }
