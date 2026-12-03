@@ -1,0 +1,135 @@
+name: ShellMate package
+# Packages the latest stable ShellMate release (github.com/macg4dave/ShellMate)
+# as shellmate for the TillyOS APT archive. Daily, it looks for a new release
+# and stops when that version is already published. The release is resolved
+# once, to a tag and commit, and every job uses that one. A failed build or
+# test publishes nothing, so users keep the last good package.
+on:
+  schedule:
+    - cron: '41 4 * * *'
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Build, test and publish even if this version is already published
+        type: boolean
+        default: false
+  push:
+    branches: [main]
+    paths: [shellmate/**, tests/shellmate-package-test.sh, apps/build-archive.sh, .github/workflows/shellmate.yml, .github/workflows/apt-publish.yml]
+  pull_request:
+    paths: [shellmate/**, tests/shellmate-package-test.sh, apps/build-archive.sh, .github/workflows/shellmate.yml, .github/workflows/apt-publish.yml]
+permissions:
+  contents: read
+jobs:
+  resolve:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+      commit: ${{ steps.release.outputs.commit }}
+      version: ${{ steps.release.outputs.version }}
+      build: ${{ steps.published.outputs.build }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Latest stable upstream release
+        id: release
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          command -v jq >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq jq >/dev/null; }
+          sh shellmate/build-package.sh resolve | tee -a "$GITHUB_OUTPUT"
+      - name: Already published?
+        id: published
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+          FORCE: ${{ inputs.force }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          # Changes to the packaging are always built and tested.
+          if [ "$EVENT" = push ] || [ "$EVENT" = pull_request ] || [ "$FORCE" = true ]; then
+            echo "build=true" >>"$GITHUB_OUTPUT"
+            exit 0
+          fi
+          index=https://macg4dave.github.io/TillyOS/dists/trixie/main/binary-arm64/Packages
+          status=$(curl -sS -o Packages -w '%{http_code}' -H 'Cache-Control: no-cache' "$index?$(date +%s)")
+          case $status in
+            200) ;;
+            404) : >Packages ;;
+            *) echo "::error::$index: HTTP $status"; exit 1 ;;
+          esac
+          if awk -v v="$VERSION" '$1 == "Package:" { p = $2 } $1 == "Version:" && p == "shellmate" && $2 == v { found = 1 } END { exit !found }' Packages; then
+            echo "::notice::shellmate $VERSION is already published; nothing to do."
+            echo "build=false" >>"$GITHUB_OUTPUT"
+          else
+            echo "build=true" >>"$GITHUB_OUTPUT"
+          fi
+  build:
+    needs: resolve
+    if: needs.resolve.outputs.build == 'true'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Fetch, check, build and lint in the pinned Debian base
+        env:
+          SHELLMATE_TAG: ${{ needs.resolve.outputs.tag }}
+          SHELLMATE_COMMIT: ${{ needs.resolve.outputs.commit }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          image=$(awk '/^FROM/ { print $2; exit }' docker/Dockerfile)
+          mkdir -p build/shellmate-package
+          docker run --rm --security-opt no-new-privileges -e SHELLMATE_TAG -e SHELLMATE_COMMIT -e GITHUB_TOKEN \
+            -v "$PWD:/src:ro" -v "$PWD/build/shellmate-package:/out" "$image" sh -ec '
+              apt-get update -qq
+              DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
+                build-essential ca-certificates curl debhelper dpkg-dev jq lintian shellcheck >/dev/null
+              cd /src
+              shellcheck shellmate/build-package.sh shellmate/debian/shellmate.preinst \
+                shellmate/debian/shellmate.postrm tests/shellmate-package-test.sh apps/build-archive.sh \
+                systems/chromebook_corsola/installer/overlay/usr/lib/finish-install.d/08tillyos-shellmate.sh
+              shellcheck -s bash shellmate/debian/tillyos/session.bash shellmate/debian/tillyos/bash.bashrc
+              sh shellmate/build-package.sh build /out
+              lintian --fail-on error,warning /out/*.deb'
+          deb=build/shellmate-package/shellmate_${{ needs.resolve.outputs.version }}_all.deb
+          [ -f "$deb" ] || { echo "::error::$deb was not built"; exit 1; }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: shellmate-package
+          path: build/shellmate-package/*.deb
+          if-no-files-found: error
+          retention-days: 7
+  # Native ARM64: install, user shells, upgrade, bash upgrade and removal
+  # from a throwaway signed archive.
+  test:
+    needs: build
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: shellmate-package
+          path: build/shellmate-package
+      - name: Install, use, upgrade and remove in a disposable container
+        run: |
+          image=$(awk '/^FROM/ { print $2; exit }' docker/Dockerfile)
+          docker run --rm --security-opt no-new-privileges \
+            -v "$PWD/build/shellmate-package:/packages:ro" -v "$PWD/apps:/apps:ro" \
+            -v "$PWD/tests:/tests:ro" "$image" sh /tests/shellmate-package-test.sh
+  publish:
+    needs: test
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && github.repository == 'macg4dave/TillyOS'
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/apt-publish.yml
+    with:
+      artifact: shellmate-package
+    secrets: inherit

@@ -78,3 +78,17 @@ Description: TillyOS wallpaper collection
  Settings; other desktops find them in /usr/share/backgrounds/tillyos.
  .
  Installing the package does not change the current wallpaper.
+
+Package: tillyos-archive
+Architecture: all
+Multi-Arch: foreign
+Section: misc
+Depends: ${misc:Depends}
+Description: TillyOS APT archive source and signing key
+ Adds the signed TillyOS APT archive (https://macg4dave.github.io/TillyOS)
+ to APT's sources. The archive provides ShellMate, which every TillyOS
+ installation gets, and the optional application collections, with updates
+ through apt upgrade like any other package.
+ .
+ The archive's public key is installed for this source only (Signed-By):
+ it is not trusted for any other repository.

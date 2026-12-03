@@ -1,0 +1,15 @@
+#!/bin/sh
+# Put Debian's /etc/bash.bashrc back once this package's link is gone
+# (see preinst). Nothing in home directories needs undoing.
+set -e
+
+case "$1" in
+    remove | abort-install | disappear)
+        dpkg-divert --package shellmate --remove --rename \
+            --divert /etc/bash.bashrc.distrib /etc/bash.bashrc
+        ;;
+esac
+
+#DEBHELPER#
+
+exit 0

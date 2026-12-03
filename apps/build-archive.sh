@@ -8,6 +8,10 @@
 # published is reused byte for byte, and the build fails if the package at
 # that version changed or is older: every change must reach users as an
 # ordinary APT upgrade, so it needs a new debian/changelog version.
+# Published packages not in PACKAGES_DIR are kept as they are: separate
+# workflows publish the application collections and shellmate, and each
+# replaces only its own packages. A package therefore stays published
+# until a publish run leaves it out on purpose (DROP="name ...").
 # Needs apt-utils (apt-ftparchive), gpg, curl and xz-utils.
 set -eu
 export LC_ALL=C
@@ -39,10 +43,13 @@ identity() {
 }
 
 : >"$work/published"
+# GitHub Pages caches for minutes, and another workflow may just have published.
+fresh=
+case $published in http*) fresh="?$(date +%s)" ;; esac
 if [ -n "$published" ]; then
     for arch in $architectures; do
-        status=$(curl -sS -o "$work/index" -w '%{http_code}' \
-            "$published/dists/$suite/$component/binary-$arch/Packages") ||
+        status=$(curl -sS -o "$work/index" -w '%{http_code}' -H 'Cache-Control: no-cache' \
+            "$published/dists/$suite/$component/binary-$arch/Packages$fresh") ||
             fail "cannot reach $published"
         case $status in
             200 | 000) cat "$work/index" >>"$work/published" && echo >>"$work/published" ;;
@@ -79,7 +86,26 @@ for deb in "$packages"/*.deb; do
         cp "$deb" "$target"
         echo "new: $name $version"
     fi
+    echo "$name" >>"$work/names"
 done
+
+# Everything else that is published, checked against the signed index.
+awk -v drop=" ${DROP:-} " '
+    $1 == "Package:" { name = $2 } $1 == "Filename:" { file = $2 } $1 == "SHA256:" { sum = $2 }
+    /^$/ { if (file != "" && index(drop, " " name " ") == 0) print name, file, sum; name = file = sum = "" }
+    END { if (file != "" && index(drop, " " name " ") == 0) print name, file, sum }' \
+    "$work/published" | sort -u >"$work/others"
+while read -r name filename sum; do
+    grep -Fqx "$name" "$work/names" && continue
+    case $filename in
+        "pool/$component/"*.deb) ;;
+        *) fail "unexpected published file name $filename" ;;
+    esac
+    curl -fsS -o "$work/kept.deb" "$published/$filename" || fail "cannot download $filename"
+    [ "$(sha256sum <"$work/kept.deb" | cut -d' ' -f1)" = "$sum" ] || fail "$filename differs from the published index"
+    mv "$work/kept.deb" "$out/$filename"
+    echo "kept: $name ($filename)"
+done <"$work/others"
 rm -r "$work"
 
 cd "$out"
@@ -97,7 +123,7 @@ apt-ftparchive \
     -o APT::FTPArchive::Release::Codename="$suite" \
     -o APT::FTPArchive::Release::Architectures="$architectures" \
     -o APT::FTPArchive::Release::Components="$component" \
-    -o APT::FTPArchive::Release::Description="TillyOS application collections" \
+    -o APT::FTPArchive::Release::Description="TillyOS packages" \
     release "dists/$suite" >"dists/$suite/Release.new"
 mv "dists/$suite/Release.new" "dists/$suite/Release"
 gpg --batch --yes --local-user "$key" --digest-algo SHA512 \

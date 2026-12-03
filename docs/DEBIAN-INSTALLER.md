@@ -92,7 +92,7 @@ ARM64 emulation in Docker so `packages` produces ARM64 Debian packages.
 
 Every installation gets every TillyOS package, with no opt-out and no
 question: `tillyos-branding`, `tillyos-wallpapers`, `tillyos-plymouth-theme`,
-`tillyos-settings` and `tillyos-tools`, that is every binary package in
+`tillyos-settings`, `tillyos-tools` and `tillyos-archive`, that is every binary package in
 [debian/control](../debian/control). `make packages` builds them into
 `build/packages`. The installer build stops at once unless each is there
 exactly once at the `debian/changelog` version with matching Debian control
@@ -106,6 +106,13 @@ mirror. Target inspection fails if any of them is missing. Their defaults
 apply at the first login: the GNOME Keyboard menu is on and needs no logout.
 The Plymouth theme is installed but not selected (its own gate is in the
 [roadmap](../ROADMAP.md)).
+
+`tillyos-archive` adds the signed [TillyOS archive](APPS.md#the-tillyos-apt-archive)
+to the target's APT sources. Then
+[08tillyos-shellmate.sh](../systems/chromebook_corsola/installer/overlay/usr/lib/finish-install.d/08tillyos-shellmate.sh)
+installs [ShellMate](SHELLMATE.md) from it at its current version. That step
+is not fatal: without the archive the installation finishes with plain Bash.
+Target inspection requires `shellmate` and its `/etc/bash.bashrc` diversion.
 
 The `tillyos installer build` command ([crates/tillyos](../crates/tillyos/src/media.rs))
 acquires the pinned Debian image (see [input evidence](#input-evidence)), replaces

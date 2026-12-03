@@ -142,6 +142,55 @@ fn packages_hook_installs_every_staged_tillyos_package() -> Result<()> {
     Ok(())
 }
 
+/// ShellMate comes from the TillyOS archive after its source is installed;
+/// an unreachable archive is logged, never fatal.
+#[test]
+fn shellmate_hook_installs_from_the_archive_and_never_fails_the_installation() -> Result<()> {
+    let script = overlay_file("usr/lib/finish-install.d/08tillyos-shellmate.sh")?;
+    for (case, update, install, calls) in [
+        (
+            "ok",
+            0,
+            0,
+            "log-output -t tillyos in-target apt-get update\napt-install shellmate\n",
+        ),
+        (
+            "archive-down",
+            100,
+            0,
+            "log-output -t tillyos in-target apt-get update\nlogger -t tillyos shellmate was not installed (TillyOS archive unreachable); later: sudo apt install shellmate\n",
+        ),
+        (
+            "install-fails",
+            0,
+            100,
+            "log-output -t tillyos in-target apt-get update\napt-install shellmate\nlogger -t tillyos shellmate was not installed (TillyOS archive unreachable); later: sudo apt install shellmate\n",
+        ),
+    ] {
+        let dir = TempDir::new("tillyos-shellmate-hook-")?;
+        let root = dir.path();
+        mkdirs(root, &["bin"])?;
+        for (name, status) in [
+            ("log-output", update.to_string()),
+            ("apt-install", install.to_string()),
+            ("logger", "0".into()),
+        ] {
+            let path = root.join("bin").join(name);
+            write(
+                &path,
+                format!("#!/bin/sh\necho \"{name} $*\" >>\"$TEST_ROOT/calls\"\nexit {status}\n"),
+            )?;
+            fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).map_err(io(&path))?;
+        }
+        let r = root.display().to_string();
+        let path = format!("{r}/bin:{}", std::env::var("PATH").unwrap_or_default());
+        let (code, stderr) = run("sh", &script, &[("PATH", path), ("TEST_ROOT", r)])?;
+        assert_eq!(code, 0, "{case}: {stderr}");
+        assert_eq!(read_text(&root.join("calls"))?, calls, "{case}");
+    }
+    Ok(())
+}
+
 fn fake_system(root: &Path, parts: &[&str], cmdline: &str) -> Result<()> {
     mkdirs(
         root,

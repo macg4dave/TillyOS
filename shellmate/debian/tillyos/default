@@ -1,0 +1,17 @@
+# ShellMate for interactive Bash shells (shellmate package).
+# Read by /usr/share/shellmate/session.bash whenever an interactive Bash
+# starts; changes apply to new shells. Kept on upgrades.
+
+# enabled:  load ShellMate for every ordinary user who has not turned it off
+#           (~/.config/shellmate/disabled).
+# disabled: load it only for users who turn it on
+#           (~/.config/shellmate/enabled).
+SHELLMATE_DEFAULT=enabled
+
+# Accounts below this UID never load ShellMate unless SHELLMATE=1 is set:
+# root, system and service accounts. Debian's UID_MIN is 1000.
+SHELLMATE_MIN_UID=1000
+
+# ShellMate's own settings may be given defaults here too, for example:
+#BASH_PROFILE_MODULES_DISABLE="netinfo"
+#BASH_PROFILE_MOTD=0

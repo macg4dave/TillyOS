@@ -155,6 +155,17 @@ pub fn inspect(repo: &Repo, test_dir: &Path, reports: &Path) -> Result<()> {
             format!("TillyOS package {name} {tillyos_version} was not installed")
         })?;
     }
+    // ShellMate comes from the TillyOS archive that tillyos-archive adds, at
+    // whatever version is current, and loads through Debian's diverted
+    // /etc/bash.bashrc.
+    ensure(packages.contains_key("shellmate"), || {
+        "shellmate was not installed from the TillyOS archive".into()
+    })?;
+    ensure(
+        read("/var/lib/dpkg/diversions")?
+            .contains("/etc/bash.bashrc\n/etc/bash.bashrc.distrib\nshellmate\n"),
+        || "shellmate does not divert /etc/bash.bashrc".into(),
+    )?;
     ensure(
         packages.contains_key("depthcharge-tools") && !packages.contains_key("velvet-tools"),
         || "target boot tools differ from Debian policy".into(),

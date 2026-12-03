@@ -1,3 +1,11 @@
+tillyos (0.1.0~dev4) unstable; urgency=medium
+
+  * Add tillyos-archive: the signed TillyOS APT archive as an APT source,
+    with its key for that source only. The installer installs ShellMate
+    (shellmate) from it on every new installation.
+
+ -- TillyOS contributors <noreply@github.com>  Thu, 03 Dec 2026 23:00:00 +0000
+
 tillyos (0.1.0~dev3) unstable; urgency=medium
 
   * Preserve Debian's GRUB artwork when the TillyOS desktop theme is active.

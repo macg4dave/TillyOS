@@ -10,3 +10,4 @@ Makefile text eol=lf
 *.yml text eol=lf
 *.yaml text eol=lf
 apps/** text eol=lf
+shellmate/** text eol=lf

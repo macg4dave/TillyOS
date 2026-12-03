@@ -93,11 +93,16 @@ throwaway signed archive. That test covers:
 
 The workflow runs weekly too, to catch upstream changes such as renamed
 packages or rotated keys. After the test passes on `main`, it publishes the
-archive to GitHub Pages: `https://macg4dave.github.io/TillyOS`, suite
-`trixie`, component `main`.
+archive to GitHub Pages through the shared
+[publish workflow](../.github/workflows/apt-publish.yml):
+`https://macg4dave.github.io/TillyOS`, suite `trixie`, component `main`.
+The [ShellMate workflow](../.github/workflows/shellmate.yml) publishes
+`shellmate` to the same archive ([ShellMate](SHELLMATE.md)).
 [build-archive.sh](../apps/build-archive.sh) refuses to republish changed
 content under an already published version, so every change reaches users as
-an ordinary APT upgrade.
+an ordinary APT upgrade. Each publish replaces only its own packages and keeps
+the rest, checked against the signed index. To withdraw a package, publish
+once with `DROP="package ..."` set for `build-archive.sh`.
 
 The archive is signed by the ed25519 key
 `6A5E 3BEB 666D D32C 6C80  8A5F 6C1D 5AD2 89A7 FBF0`. Its public half is
@@ -120,8 +125,9 @@ printf '%s\n' 'Types: deb' 'URIs: https://macg4dave.github.io/TillyOS' 'Suites: 
 sudo apt update
 ```
 
-The installer does not configure the archive or offer the collections yet.
-That needs the published archive and its key first.
+These commands write the same files as the `tillyos-archive` package, which
+every new installation gets: it configures this source for
+[ShellMate](SHELLMATE.md). The installer does not offer the collections yet.
 
 ## Changing a collection
 

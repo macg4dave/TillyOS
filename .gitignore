@@ -24,3 +24,4 @@ __pycache__/
 /apps/debian/*.substvars
 /apps/debian/tillyos-apps*/
 /apps/debian/tillyos-repo-*/
+/debian/tillyos-archive/

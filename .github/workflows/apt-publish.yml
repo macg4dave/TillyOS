@@ -1,0 +1,68 @@
+name: Publish the TillyOS APT archive
+# Called after a package workflow's tests pass, with the artifact holding its
+# tested .deb files. Packages that other workflows published are kept as they
+# are (apps/build-archive.sh), so the application collections and shellmate
+# can be published independently. Skipped until the TILLYOS_APT_SIGNING_KEY
+# secret exists (docs/APPS.md).
+on:
+  workflow_call:
+    inputs:
+      artifact:
+        description: Artifact with the tested .deb files to publish
+        required: true
+        type: string
+    secrets:
+      TILLYOS_APT_SIGNING_KEY:
+        required: false
+jobs:
+  publish:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    concurrency:
+      group: apt-archive
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: ${{ inputs.artifact }}
+          path: build/publish
+      - name: Build and sign the archive
+        id: archive
+        env:
+          SIGNING_KEY: ${{ secrets.TILLYOS_APT_SIGNING_KEY }}
+          ARCHIVE_URL: https://macg4dave.github.io/TillyOS
+        run: |
+          if [ -z "$SIGNING_KEY" ]; then
+            echo "::notice::TILLYOS_APT_SIGNING_KEY is not set; nothing published."
+            echo "publish=false" >>"$GITHUB_OUTPUT"
+            exit 0
+          fi
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends apt-utils gpg curl xz-utils >/dev/null
+          export GNUPGHOME="$RUNNER_TEMP/gnupg"
+          mkdir -m 700 "$GNUPGHOME"
+          printf '%s\n' "$SIGNING_KEY" | gpg --batch --quiet --import
+          key=$(gpg --with-colons --list-secret-keys | awk -F: '$1 == "fpr" { print $10; exit }')
+          # The key users trust is the one in Git; the secret must match it.
+          committed=$(gpg --with-colons --show-keys apps/keys/tillyos-archive-keyring.asc |
+            awk -F: '$1 == "fpr" { print $10; exit }')
+          [ "$key" = "$committed" ] || { echo "::error::signing key $key is not apps/keys/tillyos-archive-keyring.asc"; exit 1; }
+          sh apps/build-archive.sh build/publish build/archive "$key" "$ARCHIVE_URL"
+          echo "publish=true" >>"$GITHUB_OUTPUT"
+      - if: steps.archive.outputs.publish == 'true'
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9
+        with:
+          path: build/archive
+      - if: steps.archive.outputs.publish == 'true'
+        id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346

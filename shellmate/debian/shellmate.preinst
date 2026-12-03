@@ -1,0 +1,17 @@
+#!/bin/sh
+# Bash reads only /etc/bash.bashrc for every interactive shell, and that file
+# is a conffile of bash. Divert it, unchanged, to /etc/bash.bashrc.distrib;
+# this package's /etc/bash.bashrc runs it first, then loads ShellMate. Bash
+# upgrades keep updating Debian's file at the diverted name. postrm undoes it.
+set -e
+
+case "$1" in
+    install | upgrade)
+        dpkg-divert --package shellmate --add --rename \
+            --divert /etc/bash.bashrc.distrib /etc/bash.bashrc
+        ;;
+esac
+
+#DEBHELPER#
+
+exit 0

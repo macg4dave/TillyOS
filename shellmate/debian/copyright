@@ -1,0 +1,22 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: ShellMate
+Upstream-Contact: https://github.com/macg4dave/ShellMate/issues
+Source: https://github.com/macg4dave/ShellMate/releases
+
+Files: *
+Copyright: macg4dave and ShellMate contributors
+License: ShellMate
+ The upstream ShellMate repository does not include a license file.
+ ShellMate and TillyOS have the same maintainer (macg4dave), and this
+ package contains the release files unmodified. See the upstream repository
+ for any license added later.
+
+Files: debian/*
+Copyright: 2026 TillyOS contributors
+License: GPL-3
+ This program is free software: you can redistribute it and/or modify
+ it under the terms of the GNU General Public License as published by
+ the Free Software Foundation, version 3.
+ .
+ On Debian systems, the complete text of the GNU General Public License
+ version 3 can be found in "/usr/share/common-licenses/GPL-3".

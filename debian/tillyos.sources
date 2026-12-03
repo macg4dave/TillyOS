@@ -1,0 +1,8 @@
+# The signed TillyOS APT archive (tillyos-archive package): ShellMate and the
+# optional application collections. Key fingerprint:
+# 6A5E 3BEB 666D D32C 6C80  8A5F 6C1D 5AD2 89A7 FBF0
+Types: deb
+URIs: https://macg4dave.github.io/TillyOS
+Suites: trixie
+Components: main
+Signed-By: /usr/share/keyrings/tillyos-archive-keyring.asc

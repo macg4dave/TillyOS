@@ -1,0 +1,3 @@
+# Adding the TillyOS archive to APT is this package's purpose; the source is
+# a conffile so that administrators keep control of it.
+package-installs-apt-sources [etc/apt/sources.list.d/tillyos.sources]

@@ -54,7 +54,8 @@ The following screenshots show standard Debian 13 with GNOME. They are temporary
 | --- | --- |
 | [systems/chromebook_corsola/](systems/chromebook_corsola/) | Magneton installer pins and Debian Installer overlay |
 | [crates/](crates/) | Rust installer construction, validation, diagnostics and emulated tests |
-| [debian/](debian/) | Standard Debian packaging: `tillyos-tools`, `tillyos-branding`, `tillyos-wallpapers` and `tillyos-plymouth-theme` |
+| [debian/](debian/) | Standard Debian packaging: `tillyos-tools`, `tillyos-settings`, `tillyos-branding`, `tillyos-wallpapers`, `tillyos-plymouth-theme` and `tillyos-archive` |
+| [shellmate/](shellmate/) | Debian packaging for [ShellMate](docs/SHELLMATE.md), built from each new upstream release and installed by default |
 | [apps/](apps/) | Optional application collections: Debian metapackages, vendor repository packages and the signed APT archive ([Application collections](docs/APPS.md)) |
 | [branding/](branding/) | Branding package configuration and wallpaper list ([Branding](docs/BRANDING.md)) |
 | [tools/](tools/) | Artifact download and repository-check entry points |

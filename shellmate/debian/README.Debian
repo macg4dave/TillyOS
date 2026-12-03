@@ -1,0 +1,41 @@
+ShellMate on Debian and TillyOS
+===============================
+
+This package installs ShellMate's profile and modules in
+/usr/share/shellmate and loads them into the interactive Bash shells of
+ordinary users. Bash, scripts, non-interactive shells, root and system
+accounts are not affected. Home directories are never modified.
+
+How it is loaded
+----------------
+
+Bash reads /etc/bash.bashrc for every interactive shell. The package diverts
+Debian's file to /etc/bash.bashrc.distrib and installs a short
+/etc/bash.bashrc that runs Debian's file first, then
+/usr/share/shellmate/session.bash. Make local changes in
+/etc/bash.bashrc.distrib. Bash upgrades keep updating it there, and removing
+shellmate moves it back.
+
+ShellMate loads before ~/.bashrc, so personal settings, such as the prompt
+from Debian's default ~/.bashrc, take precedence. ShellMate's own overrides
+in ~/.config/my-mac-bash-profile/local.sh still work.
+
+Turning it off or on
+--------------------
+
+For one user:      mkdir -p ~/.config/shellmate && touch ~/.config/shellmate/disabled
+Back on:           rm ~/.config/shellmate/disabled
+For one shell:     SHELLMATE=0 bash    (SHELLMATE=1 loads it, even for root)
+For everyone:      SHELLMATE_DEFAULT=disabled in /etc/default/shellmate; then
+                   users opt in with ~/.config/shellmate/enabled
+Without modules:   BASH_PROFILE_SAFE_MODE=1 bash
+
+Updates
+-------
+
+APT updates ShellMate. Its standalone installer (shellmate-install.sh) is not
+included. Anyone who still runs it gets a personal copy in their home
+directory, linked from ~/.bash_profile. The system copy then steps aside for
+that user, and the installer never writes to files that APT manages.
+
+ -- TillyOS contributors <noreply@github.com>
