@@ -1,13 +1,48 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080" role="img" aria-label="TillyOS peach wallpaper">
-<title>TillyOS Peach</title>
-<defs>
-<linearGradient id="base" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fff5ed"/><stop offset="1" stop-color="#f0c6b2"/></linearGradient>
-<linearGradient id="a" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f0c6b2"/><stop offset="1" stop-color="#fbe3cf"/></linearGradient>
-<linearGradient id="b" x1="0" y1="0" x2="1" y2=".4"><stop stop-color="#dc997d"/><stop offset="1" stop-color="#f0c6b2"/></linearGradient>
-<linearGradient id="c" x1="0" y1="0" x2=".8" y2="1"><stop stop-color="#fbe3cf"/><stop offset="1" stop-color="#fff5ed"/></linearGradient>
-</defs>
-<rect width="1920" height="1080" fill="url(#base)"/>
-<path d="M-100 1080 760 -160 1350 -160 490 1080Z" fill="url(#a)"/><path d="M490 1080 1350 -160 2010 -160 1180 1080Z" fill="url(#b)"/><path d="M1180 1080 2010 -160 2010 1080Z" fill="url(#c)"/><path d="M490 1080 1350 -160" stroke="url(#c)" stroke-width="2" opacity=".6"/>
-<!-- Original TillyOS geometry with the coral icon variant. -->
-<g transform="translate(1700 975) scale(.58)" opacity=".60"><g transform="translate(0 5)"><rect x="8" y="8" width="84" height="84" rx="23" fill="#D87858"/><path d="M46 25 V61 Q46 75 63 71 M33 41 H64" fill="none" stroke="#FFFFFF" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/></g><g fill="none" stroke="#211A29" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"><path d="M110 36 H145 M127.5 36 V76 M156 49 V76 M172 30 V76 M188 30 V76 M203 49 L216 76 M230 49 L211 91"/><path d="M156 36 h0" stroke-width="8"/></g><g fill="none" stroke="#211A29" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"><rect x="241" y="50" width="18" height="26" rx="9"/><path d="M280 53 Q269 46 265 55 Q261 61 273 64 Q285 68 278 74 Q272 79 264 73"/></g></g>
+  <title>TillyOS Peach</title>
+  <defs>
+    <linearGradient id="base" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#fff5ed" />
+      <stop offset="1" stop-color="#f0c6b2" />
+    </linearGradient>
+    <linearGradient id="a" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#f0c6b2" />
+      <stop offset="1" stop-color="#fbe3cf" />
+    </linearGradient>
+    <linearGradient id="b" x1="0" y1="0" x2="1" y2=".4">
+      <stop stop-color="#dc997d" />
+      <stop offset="1" stop-color="#f0c6b2" />
+    </linearGradient>
+    <linearGradient id="c" x1="0" y1="0" x2=".8" y2="1">
+      <stop stop-color="#fbe3cf" />
+      <stop offset="1" stop-color="#fff5ed" />
+    </linearGradient>
+  </defs>
+  <!-- Original TillyOS geometry with the coral icon variant. -->
+  <defs>
+    <clipPath id="crop-b34bd771962c4895b2474d1b2451c796">
+      <rect width="1920" height="1080" />
+    </clipPath>
+  </defs>
+  <g clip-path="url(#crop-b34bd771962c4895b2474d1b2451c796)">
+    <rect width="1920" height="1080" fill="url(#base)" />
+    <path d="M-100 1080 760 -160 1350 -160 490 1080Z" fill="url(#a)" />
+    <path d="M490 1080 1350 -160 2010 -160 1180 1080Z" fill="url(#b)" />
+    <path d="M1180 1080 2010 -160 2010 1080Z" fill="url(#c)" />
+    <path d="M490 1080 1350 -160" stroke="url(#c)" stroke-width="2" opacity=".6" />
+    <g transform="translate(1700 975) scale(.58)" opacity=".60">
+      <g transform="translate(0 5)">
+        <rect x="8" y="8" width="84" height="84" rx="23" fill="#D87858" />
+        <path d="M46 25 V61 Q46 75 63 71 M33 41 H64" fill="none" stroke="#FFFFFF" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" />
+      </g>
+      <g fill="none" stroke="#211A29" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M110 36 H145 M127.5 36 V76 M156 49 V76 M172 30 V76 M188 30 V76 M203 49 L216 76 M230 49 L211 91" />
+        <path d="M156 36 h0" stroke-width="8" />
+      </g>
+      <g fill="none" stroke="#211A29" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="241" y="50" width="18" height="26" rx="9" />
+        <path d="M280 53 Q269 46 265 55 Q261 61 273 64 Q285 68 278 74 Q272 79 264 73" />
+      </g>
+    </g>
+  </g>
 </svg>
