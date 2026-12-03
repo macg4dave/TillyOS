@@ -51,5 +51,6 @@ installer-download:
 	$(TILLYOS) installer acquire
 
 # Regular files only, in the Debian development container.
+# INSTALLER_FLAGS: --diagnostic or --text (see tillyos --help).
 installer-build:
-	$(TILLYOS) installer build "$(OUTPUT)"
+	$(TILLYOS) installer build $(INSTALLER_FLAGS) "$(OUTPUT)"

@@ -82,6 +82,41 @@ Installer. `main` is the development branch.
 
 ## Verification record
 
+- Graphical installer with text fallback (2026-12-03, branch `gui-installer`
+  from `b99cba3`, uncommitted at time of test):
+  - **Environment:** Debian 13 ARM64 on Magneton (kernel 7.3.4+deb13), the
+    `magneton-dev` and `magneton-vm` containers; QEMU TCG `virt`, 4 vCPUs,
+    2 GiB.
+  - **Safe gate:** `make test` passed 96 + 16 + 3 Rust tests, the wallpaper
+    check and the artifact/image tests. The new hook test failed with the
+    fallback assignment removed.
+  - **Builds:** standard graphical media `f2399e0c…` (zst `3e6b2dfb…`) and
+    `--text` media `0043dc05…` passed `tillyos installer validate` (140 FIT
+    hashes, 1,560 modules). The kernel body is 204,779,520 bytes (256 MiB slot).
+    The two media have identical kernels and initrds; only the signed command
+    line differs.
+  - **Smoke:** `tillyos test smoke` passed for both media with the new
+    150 s window, and for `--diagnostic` media `768167dc…` with the new
+    240 s window; its log partition held `tillyos: installer frontend newt`
+    in `dmesg.txt`. At the old 90 s window the smoke failed on this host for
+    the known-good run 46978570363 image too. Measured time to the d-i
+    menu: 97–99 s (baseline) and 124 s (graphical); the ramdisk grew from
+    113 to 134 MiB.
+  - **Frontends in QEMU** (virtio-gpu, `console=tty0` only, monitor screen
+    dumps, kernel and initrd extracted from the media):
+    - graphical media: the GTK "Select a language" screen;
+    - `--text` media: newt on the framebuffer;
+    - graphical initrd with a test-only `Xorg` that exits 1: newt;
+    - the same with the TillyOS hook emptied: d-i respawns forever with
+      `Gtk-WARNING: cannot open display: :0`.
+    With a serial console, d-i chooses text, so the smoke and
+    `tillyos test install` cover only the text path.
+  - **Not run:** physical Magneton boot (Xorg on mediatek-drm, touchpad in
+    X, Ctrl+Alt+F2/Alt+F5), `tillyos test install` with the new image (its
+    console is serial, so text frontend), and the CI workflow.
+  - **Audio:** Debian's graphical initrd includes `sound-modules`; TillyOS
+    leaves it out (no installer audio drivers), see
+    [DEBIAN-INSTALLER.md](docs/DEBIAN-INSTALLER.md#graphical-installer-and-text-fallback).
 - Branding packages (2026-12-03, uncommitted on `main` after `47cdeaf`):
   - **Environment:** Debian 13.8 ARM64 on Magneton, kernel 7.3.4+deb13.
   - **Safe gate:** `make test` passed 92 + 15 + 3 Rust tests, 10

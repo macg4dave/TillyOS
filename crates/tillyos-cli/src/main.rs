@@ -22,9 +22,11 @@ Usage:
   tillyos installer pin-kernel <abi>
       Regenerate kernel.lock.json for kernel <abi> (e.g. 7.3.4+deb13-arm64) from
       the gpgv-verified trixie-backports installer and main package indexes.
-  tillyos installer build [--diagnostic] <new-output-dir>
-      Build and validate TillyOS installer media from regular files only.
+  tillyos installer build [--diagnostic | --text] <new-output-dir>
+      Build and validate TillyOS installer media from regular files only. The
+      installer is graphical and falls back to text if X cannot start.
       --diagnostic: verbose kernel log on screen and a TILLYOSLOG FAT log partition.
+      --text: always use the text installer (if the graphical one fails).
   tillyos installer validate <image> <report-dir>
       Structurally validate installer media.
   tillyos installer inspect-target <install-test-dir> <report-dir>
@@ -110,6 +112,7 @@ fn dispatch(args: &[String]) -> Result<String> {
         ["installer", "build", rest @ ..] => {
             let (variant, output) = match rest {
                 ["--diagnostic", output] => (Variant::Diagnostic, output),
+                ["--text", output] => (Variant::Text, output),
                 [output] => (Variant::Standard, output),
                 _ => return Err(unrecognised()),
             };
@@ -196,6 +199,7 @@ mod tests {
             &["installer", "acquire", "--help"][..],
             &["installer", "build", "--help"],
             &["installer", "build", "--diagnostic", "-h"],
+            &["installer", "build", "--text", "--help"],
             &["installer", "pin-kernel", "-h"],
             &["test", "kernel-update", "--help"],
             &["test", "install", "media", "--help"],

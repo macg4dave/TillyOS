@@ -100,14 +100,20 @@ Magneton is Tier 3.
   sufficient. Standard and diagnostic policy come from the signed command
   line in that slot.
 - `tillyos test smoke <dir> <new test dir>` replaces the shell smoke test.
-  Standard media get a 90-second diskless, networkless generic ARM64 QEMU boot
-  that must reach both the d-i menu and language prompt. Diagnostic media use
-  180 seconds and a newly copied regular-file USB medium; mtools refuses a
+  Standard and text media get a 150-second diskless, networkless generic
+  ARM64 QEMU boot that must reach both the d-i menu and language prompt. Diagnostic media use
+  240 seconds and a newly copied regular-file USB medium; mtools refuses a
   nonempty FAT volume (no stale log evidence), then reads back a populated
   kernel log, module list and valid uptime of at least 30 seconds. Only the
   expected timeout exit code is accepted. Original image SHA256 must stay
   unchanged. `result.json` and console/log files remain in the test directory.
   No target disk or network is attached; no Depthcharge or physical Wi-Fi test.
+- The smoke test and `tillyos test install` use a serial console, so d-i
+  always selects its text frontend there: they exercise the graphical medium's
+  text path only. The graphical frontend and the X-failure fallback are
+  covered by the hook tests in `cargo test` and by the physical test plan.
+  Text media (`--text`) are smoke-tested like standard media; `tillyos test
+  install` still requires standard media.
 - `tillyos test install <dir> <new test dir>`: unattended d-i installation
   (test-only preseed with random credentials) from a copy of the medium onto a
   new 12 GiB regular-file disk; d-i syslog is captured; the medium copy must be

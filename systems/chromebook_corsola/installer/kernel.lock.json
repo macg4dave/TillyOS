@@ -144,6 +144,12 @@
       "sha256": "19b18408e293aa796494bdcc03326b765d4250d60141b055411419dfa449da64"
     },
     {
+      "package": "speakup-modules-7.3.4+deb13-arm64-di",
+      "filename": "pool/main/l/linux/speakup-modules-7.3.4+deb13-arm64-di_7.3.4-1~bpo13+1_arm64.udeb",
+      "size": 107148,
+      "sha256": "9c8ff4154a615409f859dfafa7ed465dd36756399787964afc9966bfa54d5b55"
+    },
+    {
       "package": "uinput-modules-7.3.4+deb13-arm64-di",
       "filename": "pool/main/l/linux/uinput-modules-7.3.4+deb13-arm64-di_7.3.4-1~bpo13+1_arm64.udeb",
       "size": 9584,
@@ -180,6 +186,6 @@
     "filename": "pool/main/l/linux/linux-modules-7.3.4+deb13-arm64_7.3.4-1~bpo13+1_arm64.deb",
     "size": 86036480,
     "sha256": "df2a118b535e735230717512a9fe4d30b0c24a3c6e68470d5d13e9a08ddfd29a",
-    "index_sha256": "b9c43ae62b72b06a230ac9168333277be62ba4fb7445c0a502bd465f77e78547"
+    "index_sha256": "14a37f316c1446a38a33b02a969f5ebce6466d158070f86623ac8142117c732f"
   }
 }

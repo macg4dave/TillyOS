@@ -1,7 +1,8 @@
 # TillyOS Debian Installer for Magneton
 
-TillyOS's installer is the **official Debian 13 ARM64 Debian Installer** (text
-frontend) for Depthcharge, with a small Magneton overlay. Debian supplies the
+TillyOS's installer is the **official Debian 13 ARM64 Debian Installer**
+(graphical frontend, with Debian's text frontend as fallback) for Depthcharge,
+with a small Magneton overlay. Debian supplies the
 kernel, installer, partitioning, account creation, package selection and the
 installed system's boot/update tooling. TillyOS adds only what Magneton needs.
 
@@ -14,8 +15,8 @@ and recovery media until it passes.
 
 | Component | Source | Notes |
 | --- | --- | --- |
-| Installer userland | Debian d-i `20250803+deb13u8` netboot/depthcharge image | Pinned in [installer.lock.json](../systems/chromebook_corsola/installer.lock.json); original kernel modules and udeb records removed |
-| Kernel, module udebs and device trees | Debian trixie-backports `7.3.4-1~bpo13+1` | ABI `7.3.4+deb13-arm64`; 28 udebs pinned in [kernel.lock.json](../systems/chromebook_corsola/installer/kernel.lock.json), including Magneton `sku393216/7/8` DTBs |
+| Installer userland | Debian d-i `20250803+deb13u8` netboot/gtk/depthcharge image (graphical; also contains the newt and text frontends) | Pinned in [installer.lock.json](../systems/chromebook_corsola/installer.lock.json); original kernel modules and udeb records removed |
+| Kernel, module udebs and device trees | Debian trixie-backports `7.3.4-1~bpo13+1` | ABI `7.3.4+deb13-arm64`; 29 udebs pinned in [kernel.lock.json](../systems/chromebook_corsola/installer/kernel.lock.json), including Magneton `sku393216/7/8` DTBs |
 | Wi-Fi power-sequence reset driver | Debian `linux-modules-7.3.4+deb13-arm64` (same kernel build) | Pinned in kernel.lock.json; only `reset-gpio.ko.xz`, which no Debian udeb ships, is copied unchanged into the initrd ([HARDWARE.md](../HARDWARE.md#tillyos-d-i-image-third-physical-boot-734-2026-12-02)) |
 | Firmware | Debian backports `firmware-mediatek 20260916-1~bpo13+1` | SHA256-pinned in [firmware.lock.json](../systems/chromebook_corsola/installer/firmware.lock.json); copied into the installer initrd and installed in the target |
 | ChromeOS partitioning | Debian `partman-cros` (from the mirror) | Overlay offers a `tillyos` recipe: two 512 MB kernel slots, an ext4 root and swap of up to 8 GiB (at least 1 GB on small disks) |
@@ -118,11 +119,53 @@ Native ARM64 CI builds and tests the same way; see [DEVELOPMENT.md](DEVELOPMENT.
 - The validator rejects media whose signed command line lacks any required
   parameter.
 
+### Graphical installer and text fallback
+
+The medium is built from Debian's graphical (GTK) Depthcharge image, which
+also contains Debian's text frontends. Debian chooses the frontend at
+startup and TillyOS adds one hook:
+
+- Debian (rootskel `S60frontend`) uses the text frontend when the installer
+  console is not a virtual terminal (a serial console), when there is no
+  framebuffer, or with less than 534 MB of memory. Magneton's signed
+  `console=tty0` makes the internal display the installer console.
+- Otherwise Debian starts Xorg (rootskel-gtk `S62Xorg`) and selects the
+  graphical frontend even if X fails. TillyOS's
+  [S63tillyos-frontend](../systems/chromebook_corsola/installer/overlay/usr/lib/debian-installer.d/S63tillyos-frontend)
+  then checks that Xorg is running and its display socket exists. If either is
+  missing it switches to newt (or plain text) instead of leaving a blank
+  screen. The chosen frontend is logged to the kernel log as
+  `tillyos: installer frontend <name>`.
+- If X hangs rather than exits, no hook can help: build the text medium with
+  `tillyos installer build --text <dir>`
+  (`make installer-build INSTALLER_FLAGS=--text OUTPUT=...`). It is the same
+  image with `DEBIAN_FRONTEND=newt` on the signed command line, before `---`,
+  so it applies only to the installer. Depthcharge has no boot menu for
+  choosing parameters, so this is a separate medium.
+
+The graphical initrd is larger: the signed kernel body is 204,779,520 bytes
+(first graphical build, 2026-12-03), inside the medium's 256 MiB kernel
+partition and Corsola Depthcharge's 512 MiB kernel load area (`KERNEL_START=0xD0000000`,
+`KERNEL_SIZE=0x20000000`). The build fails if the image does not fit the
+partition.
+
+Debian's graphical initrd also includes `sound-modules` (for speech
+synthesis). TillyOS does not include it: those stock MT8186 drivers give no
+Magneton audio without the DKMS fixes, and d-i's alsa-utils startup raises
+mixer levels next to the unprotected RT1019P amplifier. Installer speech
+synthesis is therefore unavailable until the fixed drivers are in the
+installer and an attended test has passed. `speakup-modules` (console screen
+reader) is included.
+
+The validator requires the graphical frontend, Xorg, `S62Xorg` and both text
+frontends in every medium.
+
 ### Text consoles
 
-The ten built-in top-row keys after Esc act as F1–F10. In Debian Installer,
-press **Alt+F2** (second key after Esc) to reach the shell and **Alt+F1** to
-return to the installer. From GNOME, press **Ctrl+Alt+F3** for a text login.
+The ten built-in top-row keys after Esc act as F1–F10. In the graphical
+installer, press **Ctrl+Alt+F2** (second key after Esc) to reach the shell and
+**Alt+F5** to return. In the text installer, use **Alt+F2** and **Alt+F1**.
+From GNOME, press **Ctrl+Alt+F3** for a text login.
 On the installed system, removing
 `/etc/udev/rules.d/99-magneton-function-keys.rules` and rebooting restores the
 original media keys.
@@ -130,7 +173,9 @@ original media keys.
 ### Diagnostic image
 
 `tillyos installer build --diagnostic <dir>` builds the same media with two
-additions, for diagnosing problems on the device:
+additions, for diagnosing problems on the device. It keeps the graphical
+frontend, so once X starts it covers the kernel messages on the text console;
+the log partition still receives them.
 
 - The signed command line has `loglevel=7 ignore_loglevel` instead of `quiet`
   (every kernel message prints over the installer screen) and `tillyos.log`.
@@ -256,10 +301,15 @@ first failure and report it.
 
 **A. Boot and environment (non-destructive; back out before writing)**
 
-1. Ctrl+U boots the external drive and d-i's "Select a language" screen appears
-   on the internal display.
-2. The built-in keyboard works in the menus. Alt+F2 opens the installer shell,
-   and Alt+F1 returns to the menus.
+1. Ctrl+U boots the external drive and the graphical d-i "Select a language"
+   screen appears on the internal display. If the text installer appears
+   instead, open the shell (step 2) and record `dmesg | grep tillyos:` and
+   `tail -n 50 /var/log/Xorg.0.log`. If the screen stays blank, boot the
+   `--text` medium and report it.
+2. The built-in keyboard and touchpad work in the graphical installer.
+   Ctrl+Alt+F2 opens the installer shell and Alt+F5 returns to it (text
+   medium: Alt+F2 and Alt+F1). Record `dmesg | grep tillyos:`; expect
+   `tillyos: installer frontend gtk`.
 3. Language, location and keyboard steps complete.
 4. Wi-Fi: your network appears, WPA connection succeeds, the mirror check passes.
 5. Continue to "Partition disks" and choose manual partitioning. Confirm the
@@ -305,8 +355,9 @@ media, and an explicit decision to replace the current internal installation.
 
 ## Known limitations
 
-- Text installer only. Debian publishes a GTK depthcharge variant; it has not
-  been evaluated.
+- The graphical frontend has been tested only in QEMU (virtio-gpu), not with
+  Xorg on Magneton's MediaTek display driver; see the physical test plan.
+- No installer speech synthesis (no sound drivers in the installer; see above).
 - Netboot: no offline installation. Kernel module udebs are bundled, but target
   packages still require the Debian mirror and backports kernel availability.
 - Uses Debian's pinned 7.3.4 backports kernel. An earlier diagnostic image
@@ -322,8 +373,14 @@ media, and an explicit decision to replace the current internal installation.
 
 ## Reuse decision and sources
 
-- [Debian d-i depthcharge netboot images](https://deb.debian.org/debian/dists/trixie/main/installer-arm64/20250803+deb13u8/images/netboot/depthcharge/)
-  are used rather than rebuilding d-i or writing a frontend.
+- [Debian d-i graphical depthcharge netboot image](https://deb.debian.org/debian/dists/trixie/main/installer-arm64/20250803+deb13u8/images/netboot/gtk/depthcharge/)
+  is used rather than rebuilding d-i or writing a frontend. The text-only
+  [netboot/depthcharge](https://deb.debian.org/debian/dists/trixie/main/installer-arm64/20250803+deb13u8/images/netboot/depthcharge/)
+  image was used until the graphical frontend was added; the text medium now
+  reuses the graphical image with a different command line, so only one Debian
+  image is pinned.
+- Depthcharge load limits: `src/image/Kconfig` and `configs/config.corsola` in
+  [chromiumos/platform/depthcharge](https://chromium.googlesource.com/chromiumos/platform/depthcharge/).
 - [partman-cros](https://packages.debian.org/trixie/partman-cros) 13,
   [depthcharge-tools-installer](https://packages.debian.org/trixie/debian-installer/depthcharge-tools-installer) 12 and
   [depthcharge-tools](https://packages.debian.org/trixie/depthcharge-tools) 0.6.2-2
@@ -342,7 +399,10 @@ media, and an explicit decision to replace the current internal installation.
   `df2a118b535e735230717512a9fe4d30b0c24a3c6e68470d5d13e9a08ddfd29a`) is pinned
   from `main/binary-arm64/Packages.xz` (SHA256
   `b9c43ae62b72b06a230ac9168333277be62ba4fb7445c0a502bd465f77e78547`), verified
-  against trixie-backports InRelease (2026-12-02). Its `reset-gpio.ko.xz`
+  against trixie-backports InRelease (2026-12-02). Re-pinning on 2026-12-03
+  (to add `speakup-modules`) found the same package under a newer index
+  (SHA256 `14a37f316c1446a38a33b02a969f5ebce6466d158070f86623ac8142117c732f`).
+  Its `reset-gpio.ko.xz`
   (SHA256 `0365d5f51dfeee4a149acecc9c299b6e3800c335738b24bc0fd640b69d8875c4`,
   GPL, `alias auxiliary:reset.gpio`, no dependencies) is byte-identical in the
   initrd.
@@ -359,8 +419,15 @@ media, and an explicit decision to replace the current internal installation.
   images/SHA256SUMS (SHA256
   `5bef083e20b874b76404aa67a5dcfd21b601de1d9c40cbeb65463cd869f9ff4b`), which
   binds the compressed image.
-- Compressed image SHA256 `5b2097555cbbcdc054a34c01735cb4c399b2b0b812e0e8070a369c103ac43481`;
-  raw 999,997,440 bytes, SHA256 `16339082d1332a7156dd0100fa27a7b588f29e9df87c911a86cba63442f496cb`.
+- Graphical image `netboot/gtk/depthcharge/arm64-generic.disk.img.gz`:
+  compressed SHA256 `e8881dec52580d4f87185b93d3528c10ac8f1f0b0c8c215ee12c50ea29f1aa98`
+  (listed in that SHA256SUMS, checked 2026-12-03); raw 999,997,440 bytes,
+  SHA256 `6be9205ca684415ac23024ac4cb4f39af0686614d79ba89f5b0f4920052606b7`.
+  Its initrd has the gtk, newt and text cdebconf frontends, Xorg with the
+  modesetting and fbdev drivers, and Debian 6.12 kernel udebs (replaced).
+- Previous text image `netboot/depthcharge/arm64-generic.disk.img.gz`:
+  compressed SHA256 `5b2097555cbbcdc054a34c01735cb4c399b2b0b812e0e8070a369c103ac43481`;
+  raw SHA256 `16339082d1332a7156dd0100fa27a7b588f29e9df87c911a86cba63442f496cb`.
 - Debian's own embedded command line is `kern_guid=%U --- quiet` (IPv6 is not
   disabled). TillyOS replaces it with the signed command line described above.
 - Pins live in [installer.lock.json](../systems/chromebook_corsola/installer.lock.json).

@@ -839,3 +839,91 @@ fn audio_hook_registers_the_pinned_kernel_fixes_with_dkms() -> Result<()> {
     assert_ne!(code, 0, "hook accepted media without DKMS trees");
     Ok(())
 }
+
+/// Source the frontend hook under `set -e` in a fake root; returns the exit
+/// status and the resulting "frontend|display" (or stderr on failure).
+fn run_frontend_hook(
+    root: &Path,
+    frontend: &str,
+    xorg_running: bool,
+    extra: &str,
+) -> Result<(i32, String)> {
+    let r = root.display().to_string();
+    let hook = overlay_file("usr/lib/debian-installer.d/S63tillyos-frontend")?
+        .replace("/tmp/.X11-unix/", &format!("{r}/tmp/.X11-unix/"))
+        .replace("/usr/lib/cdebconf/", &format!("{r}/usr/lib/cdebconf/"))
+        .replace("/dev/kmsg", &format!("{r}/dev/kmsg"));
+    write(&root.join("hook"), hook)?;
+    let script = format!(
+        "set -e\npidof() {{ [ \"$1\" = Xorg ] && [ \"$XORG\" = 1 ]; }}\n{extra}\n\
+         DEBIAN_FRONTEND={frontend}; export DEBIAN_FRONTEND; DISPLAY=:0; export DISPLAY\n\
+         . \"$ROOT/hook\"\necho \"$DEBIAN_FRONTEND|${{DISPLAY-unset}}\" >&2"
+    );
+    run(
+        "sh",
+        &script,
+        &[
+            ("ROOT", r),
+            ("XORG", if xorg_running { "1" } else { "0" }.into()),
+        ],
+    )
+}
+
+#[test]
+fn frontend_hook_falls_back_to_text_only_when_x_is_not_running() -> Result<()> {
+    let dir = TempDir::new("tillyos-frontend-hook-")?;
+    let root = dir.path();
+    mkdirs(root, &["tmp/.X11-unix", "usr/lib/cdebconf/frontend", "dev"])?;
+    for name in ["gtk.so", "newt.so", "text.so"] {
+        write(&root.join("usr/lib/cdebconf/frontend").join(name), b"")?;
+    }
+    let kmsg = root.join("dev/kmsg");
+    write(&kmsg, b"")?;
+    let socket = root.join("tmp/.X11-unix/X0");
+    let listener = std::os::unix::net::UnixListener::bind(&socket).map_err(io(&socket))?;
+
+    // X running with its socket: the graphical installer is kept.
+    assert_eq!(
+        run_frontend_hook(root, "gtk", true, "")?,
+        (0, "gtk|:0\n".into())
+    );
+    assert_eq!(read_text(&kmsg)?, "tillyos: installer frontend gtk\n");
+    // X exited: newt, and no stale DISPLAY for the text frontend.
+    assert_eq!(
+        run_frontend_hook(root, "gtk", false, "")?,
+        (0, "newt|unset\n".into())
+    );
+    // An already chosen text frontend and the live installer are left alone.
+    assert_eq!(
+        run_frontend_hook(root, "newt", false, "")?,
+        (0, "newt|:0\n".into())
+    );
+    let live = "LIVE_INSTALLER_MODE=1";
+    assert_eq!(
+        run_frontend_hook(root, "gtk", false, live)?,
+        (0, "gtk|:0\n".into())
+    );
+
+    // X process present but no display socket.
+    drop(listener);
+    fs::remove_file(&socket).map_err(io(&socket))?;
+    assert_eq!(
+        run_frontend_hook(root, "gtk", true, "")?,
+        (0, "newt|unset\n".into())
+    );
+    // Without newt the plain text frontend is used.
+    let newt = root.join("usr/lib/cdebconf/frontend/newt.so");
+    fs::remove_file(&newt).map_err(io(&newt))?;
+    assert_eq!(
+        run_frontend_hook(root, "gtk", false, "")?,
+        (0, "text|unset\n".into())
+    );
+    // Logging is best effort under set -e.
+    fs::remove_file(&kmsg).map_err(io(&kmsg))?;
+    fs::remove_dir(root.join("dev")).map_err(io(root))?;
+    assert_eq!(
+        run_frontend_hook(root, "gtk", true, "")?,
+        (0, "text|unset\n".into())
+    );
+    Ok(())
+}
