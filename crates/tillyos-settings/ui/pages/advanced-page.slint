@@ -1,0 +1,64 @@
+import { FirmwareState, ApplyState } from "../state.slint";
+import { PageClamp } from "../components/page-clamp.slint";
+import { PreferencesGroup } from "../components/preferences-group.slint";
+import { BoxedList } from "../components/boxed-list.slint";
+import { ComboRow } from "../components/combo-row.slint";
+import { SwitchRow } from "../components/switch-row.slint";
+import { ApplyStatus } from "../components/apply-status.slint";
+
+// Settings most people never need: what the Chromebook firmware's
+// developer-mode screen starts. Not part of the first-run wizard.
+export component AdvancedPage inherits PageClamp {
+    init => {
+        if FirmwareState.available && !FirmwareState.loaded {
+            FirmwareState.load-requested();
+        }
+    }
+
+    property <bool> busy: FirmwareState.apply-state == ApplyState.applying;
+
+    if !FirmwareState.available: PreferencesGroup {
+        title: @tr("Startup");
+        description: @tr("Startup settings are for Chromebook firmware, which this computer does not have.");
+    }
+
+    if FirmwareState.available && !FirmwareState.loaded && FirmwareState.apply-state != ApplyState.failed: PreferencesGroup {
+        title: @tr("Startup");
+        description: @tr("Reading the firmware settings…");
+    }
+
+    if FirmwareState.loaded: PreferencesGroup {
+        title: @tr("Startup");
+        description: @tr("These settings are kept in the firmware and take effect the next time the computer starts. Changing one asks for an administrator's password.");
+
+        BoxedList {
+            ComboRow {
+                title: @tr("Start From");
+                subtitle: @tr("What the developer-mode screen starts when its delay ends. Press Ctrl+D for internal storage or Ctrl+U for a USB drive at any time.");
+                options: [@tr("Internal storage"), @tr("USB drive or SD card")];
+                current: FirmwareState.default-external ? 1 : 0;
+                enabled: !root.busy;
+                separator: true;
+                selected(index) => {
+                    FirmwareState.default-external-requested(index == 1);
+                }
+            }
+            SwitchRow {
+                title: @tr("USB Drives and SD Cards");
+                subtitle: FirmwareState.external-boot
+                    ? @tr("The developer-mode screen can start a USB drive or SD card, such as the TillyOS installer.")
+                    : @tr("The developer-mode screen starts only internal storage. Turn this on to start the TillyOS installer.");
+                enabled: !root.busy;
+                checked <=> FirmwareState.external-boot;
+                toggled(checked) => {
+                    FirmwareState.external-boot-requested(checked);
+                }
+            }
+        }
+    }
+
+    ApplyStatus {
+        state: FirmwareState.apply-state;
+        detail: FirmwareState.error-detail;
+    }
+}

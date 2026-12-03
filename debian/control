@@ -20,14 +20,16 @@ Description: TillyOS Magneton diagnostics and installer host tools
 
 Package: tillyos-settings
 Architecture: any
-Depends: pkexec, udev, libegl1, libwayland-client0, libwayland-egl1, libxkbcommon0,
+Depends: pkexec, udev, flashrom, libegl1, libwayland-client0, libwayland-egl1, libxkbcommon0,
          libx11-6, libx11-xcb1, ${shlibs:Depends}, ${misc:Depends}
 Description: TillyOS Settings for Chromebook hardware
  A settings app in the GNOME style: light or dark style, and the built-in
  Chromebook keyboard's top row as media keys or F1 to F10 and its Search
  key as Super or Caps Lock. Changes apply at once, without a reboot.
  At each user's first login a welcome wizard steps through the same
- settings once.
+ settings once. An Advanced page, not part of the wizard, sets what the
+ Chromebook firmware's developer-mode screen starts: internal storage or a
+ USB drive by default, and whether USB drives may start at all.
  A GNOME Shell extension, on by default, adds a Keyboard tile to the system
  menu and a top-bar icon; each user can turn it off in the app.
  .

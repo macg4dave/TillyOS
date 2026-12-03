@@ -1,11 +1,11 @@
 import { Theme } from "theme.slint";
-import { KeyboardState, AppearanceState, Navigation, ApplyState, SettingsPage } from "state.slint";
+import { KeyboardState, AppearanceState, FirmwareState, Navigation, ApplyState, SettingsPage } from "state.slint";
 import { Sidebar } from "components/sidebar.slint";
 import { PageView } from "pages/pages.slint";
 import { FirstRunView } from "first-run.slint";
 
 // Re-exported so Rust can reach them.
-export { KeyboardState, AppearanceState, Navigation, ApplyState, SettingsPage }
+export { KeyboardState, AppearanceState, FirmwareState, Navigation, ApplyState, SettingsPage }
 
 // One window for both modes: TillyOS Settings, or the first-run wizard.
 // Both show the same pages (pages/pages.slint).

@@ -1,0 +1,168 @@
+import { Theme } from "../theme.slint";
+
+// libadwaita's combo row: a title and subtitle, the chosen value and a
+// down arrow. Clicking (or Space/Enter) opens the list; Up and Down choose
+// the previous or next value directly.
+export component ComboRow inherits Rectangle {
+    in property <string> title;
+    in property <string> subtitle;
+    in property <[string]> options;
+    in property <int> current;
+    in property <bool> enabled: true;
+    // False on the last row of a list, which has no separator below it.
+    in property <bool> separator: false;
+    callback selected(index: int);
+
+    min-height: Theme.row-min-height;
+    background: row-touch.has-hover && root.enabled ? Theme.sidebar-hover : transparent;
+    accessible-role: combobox;
+    accessible-label: root.title;
+    accessible-value: root.options[root.current];
+    accessible-enabled: root.enabled;
+    accessible-action-default => { popup.show(); }
+
+    function choose(index: int) {
+        if index >= 0 && index < root.options.length && index != root.current {
+            root.selected(index);
+        }
+    }
+
+    focus := FocusScope {
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if event.text == " " || event.text == "\n" {
+                popup.show();
+                return accept;
+            }
+            if event.text == Key.UpArrow {
+                root.choose(root.current - 1);
+                return accept;
+            }
+            if event.text == Key.DownArrow {
+                root.choose(root.current + 1);
+                return accept;
+            }
+            reject
+        }
+    }
+
+    row-touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => {
+            focus.focus();
+            popup.show();
+        }
+    }
+
+    HorizontalLayout {
+        padding: Theme.row-padding;
+        spacing: Theme.spacing;
+        opacity: root.enabled ? 1 : 0.5;
+
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            Text {
+                text: root.title;
+                color: Theme.foreground;
+                font-size: Theme.body-font-size;
+                wrap: word-wrap;
+            }
+            Text {
+                text: root.subtitle;
+                color: Theme.foreground;
+                opacity: Theme.dim-opacity;
+                font-size: Theme.caption-font-size;
+                wrap: word-wrap;
+            }
+        }
+
+        HorizontalLayout {
+            horizontal-stretch: 0;
+            spacing: Theme.spacing-small;
+            Text {
+                text: root.options[root.current];
+                color: Theme.foreground;
+                opacity: Theme.dim-opacity;
+                font-size: Theme.body-font-size;
+                vertical-alignment: center;
+            }
+            Image {
+                source: @image-url("../icons/pan-down-symbolic.svg");
+                width: Theme.icon-size;
+                colorize: Theme.foreground;
+                vertical-alignment: center;
+            }
+        }
+    }
+
+    if focus.has-focus: Rectangle {
+        border-width: 2px;
+        border-radius: Theme.sidebar-radius;
+        border-color: Theme.accent.with-alpha(0.5);
+    }
+
+    if root.separator: Rectangle {
+        y: parent.height - 1px;
+        height: 1px;
+        background: Theme.separator;
+    }
+
+    popup := PopupWindow {
+        x: root.width - self.width - Theme.row-padding;
+        y: root.height - Theme.spacing-small;
+        width: Theme.popover-width;
+
+        Rectangle {
+            background: Theme.popover-background;
+            border-radius: Theme.card-radius;
+            border-width: 1px;
+            border-color: Theme.card-border;
+            drop-shadow-blur: 12px;
+            drop-shadow-offset-y: 2px;
+            drop-shadow-color: Theme.popover-shadow;
+
+            VerticalLayout {
+                padding: Theme.spacing-small;
+                spacing: 2px;
+
+                for option[index] in root.options: Rectangle {
+                    height: Theme.sidebar-row-height;
+                    border-radius: Theme.sidebar-radius;
+                    background: item-touch.has-hover ? Theme.sidebar-hover : transparent;
+                    accessible-role: list-item;
+                    accessible-label: option;
+                    accessible-item-selected: index == root.current;
+
+                    item-touch := TouchArea {
+                        clicked => {
+                            root.choose(index);
+                            popup.close();
+                        }
+                    }
+
+                    HorizontalLayout {
+                        padding-left: Theme.spacing;
+                        padding-right: Theme.spacing;
+                        spacing: Theme.spacing;
+                        Text {
+                            text: option;
+                            color: Theme.foreground;
+                            font-size: Theme.body-font-size;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                        }
+                        Image {
+                            source: @image-url("../icons/object-select-symbolic.svg");
+                            width: Theme.icon-size;
+                            colorize: Theme.foreground;
+                            vertical-alignment: center;
+                            opacity: index == root.current ? 1 : 0;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

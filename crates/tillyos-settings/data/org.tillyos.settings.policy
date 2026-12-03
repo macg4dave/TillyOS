@@ -23,4 +23,33 @@
     <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/tillyos-settings</annotate>
     <annotate key="org.freedesktop.policykit.exec.argv1">keyboard</annotate>
   </action>
+
+  <!-- Reading the firmware's startup settings (the root helper reads the
+       flash and prints only the settings). Read-only, so no password for
+       the user at the machine. -->
+  <action id="org.tillyos.settings.firmware-status">
+    <description>Read the firmware startup settings</description>
+    <message>Authentication is required to read the firmware startup settings</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/tillyos-settings</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">firmware-status</annotate>
+  </action>
+
+  <!-- Changing the firmware's startup settings: firmware, so an
+       administrator's password, kept for a few minutes. -->
+  <action id="org.tillyos.settings.firmware">
+    <description>Change the firmware startup settings</description>
+    <message>Authentication is required to change the firmware startup settings</message>
+    <defaults>
+      <allow_any>auth_admin_keep</allow_any>
+      <allow_inactive>auth_admin_keep</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/tillyos-settings</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">firmware</annotate>
+  </action>
 </policyconfig>

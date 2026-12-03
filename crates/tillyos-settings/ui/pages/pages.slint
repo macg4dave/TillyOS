@@ -1,20 +1,23 @@
 import { SettingsPage } from "../state.slint";
 import { AppearancePage } from "appearance-page.slint";
 import { KeyboardPage } from "keyboard-page.slint";
+import { AdvancedPage } from "advanced-page.slint";
 
 // Every settings page, by SettingsPage value. The settings window and the
 // first-run wizard both show pages only through Pages and PageView, so a
-// page added here appears in both.
+// page added here appears in both (unless Rust's in_first_run says not).
 export global Pages {
     public pure function title(page: SettingsPage) -> string {
         page == SettingsPage.appearance ? @tr("Appearance")
             : page == SettingsPage.keyboard ? @tr("Keyboard")
+            : page == SettingsPage.advanced ? @tr("Advanced")
             : ""
     }
 
     public pure function icon(page: SettingsPage) -> image {
         page == SettingsPage.appearance ? @image-url("../icons/appearance-symbolic.svg")
             : page == SettingsPage.keyboard ? @image-url("../icons/input-keyboard-symbolic.svg")
+            : page == SettingsPage.advanced ? @image-url("../icons/advanced-symbolic.svg")
             : @image-url("")
     }
 }
@@ -25,4 +28,5 @@ export component PageView inherits VerticalLayout {
 
     if root.page == SettingsPage.appearance: AppearancePage { }
     if root.page == SettingsPage.keyboard: KeyboardPage { }
+    if root.page == SettingsPage.advanced: AdvancedPage { }
 }

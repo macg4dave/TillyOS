@@ -10,10 +10,13 @@ export enum ApplyState {
 
 // One entry per settings page. Adding a page means a value here, an entry
 // in pages/pages.slint and in Rust's ALL_PAGES (src/app.rs); the settings
-// window and the first-run wizard both show every page from that list.
+// window and the first-run wizard both show pages from that list. Rust's
+// in_settings and in_first_run keep a page out of one of them (Appearance
+// is wizard-only; Advanced is settings-only).
 export enum SettingsPage {
     appearance,
     keyboard,
+    advanced,
 }
 
 // Which pages to show, and whether this is the first-run wizard.
@@ -56,4 +59,20 @@ export global KeyboardState {
     in property <bool> top-bar-available;
     in-out property <bool> top-bar-enabled;
     callback top-bar-requested(enabled: bool);
+}
+
+// Startup settings in the Chromebook's firmware. Reading them runs a root
+// helper, so the Advanced page asks for them when it opens.
+export global FirmwareState {
+    // True on a Chromebook whose firmware Linux can reach.
+    in property <bool> available;
+    // The settings below have been read.
+    in property <bool> loaded;
+    in-out property <bool> external-boot;
+    in-out property <bool> default-external;
+    in property <ApplyState> apply-state;
+    in property <string> error-detail;
+    callback load-requested();
+    callback external-boot-requested(on: bool);
+    callback default-external-requested(external: bool);
 }

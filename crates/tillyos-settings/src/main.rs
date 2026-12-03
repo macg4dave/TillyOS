@@ -10,6 +10,7 @@
 
 mod app;
 mod appearance;
+mod firmware;
 mod first_run;
 mod gsettings;
 mod keyboard;

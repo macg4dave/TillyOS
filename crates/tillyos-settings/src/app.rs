@@ -10,19 +10,27 @@ use std::thread;
 use slint::{ComponentHandle, ModelRc, VecModel};
 
 use crate::appearance;
+use crate::firmware::{self, FirmwareChange, FirmwareSettings};
 use crate::first_run;
 use crate::keyboard::{ChromebookKeyboard, KeyboardChange, SearchKeyMode, TopRowMode};
-use crate::privileged;
+use crate::privileged::{self, Change};
 use crate::top_bar;
-use crate::ui::{AppWindow, AppearanceState, ApplyState, KeyboardState, Navigation, SettingsPage};
+use crate::ui::{
+    AppWindow, AppearanceState, ApplyState, FirmwareState, KeyboardState, Navigation, SettingsPage,
+};
 
 /// The app ID: the desktop file's name, so GNOME matches the window to it.
 const APP_ID: &str = "org.tillyos.Settings";
 
 /// Every settings page, in sidebar and wizard order. A page added to the
-/// `SettingsPage` enum (ui/state.slint) goes here too, and `is_available`
-/// will not compile until it says when the page applies.
-const ALL_PAGES: [SettingsPage; 2] = [SettingsPage::Appearance, SettingsPage::Keyboard];
+/// `SettingsPage` enum (ui/state.slint) goes here too, and `is_available`,
+/// `in_settings` and `in_first_run` will not compile until they say when it
+/// applies.
+const ALL_PAGES: [SettingsPage; 3] = [
+    SettingsPage::Appearance,
+    SettingsPage::Keyboard,
+    SettingsPage::Advanced,
+];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Mode {
@@ -70,9 +78,13 @@ fn open(mode: Mode) -> Result<AppWindow, String> {
     let available = Available {
         appearance: appearance::is_available(),
         keyboard: keyboard.is_some(),
+        firmware: firmware::is_available(),
     };
     if available.appearance {
         connect_appearance(&window);
+    }
+    if available.firmware {
+        connect_firmware(&window);
     }
     if let Some(keyboard) = keyboard {
         connect_keyboard(&window, keyboard);
@@ -90,15 +102,20 @@ fn open(mode: Mode) -> Result<AppWindow, String> {
 struct Available {
     appearance: bool,
     keyboard: bool,
+    firmware: bool,
 }
 
-/// The pages to show: all of them in the settings window, where an
-/// unavailable page says why; only the usable ones in the wizard, which
-/// should not ask about hardware the computer does not have.
+/// The pages to show. The settings window lists its pages even when
+/// unavailable, and the page says why. The wizard shows only first-run
+/// pages this computer can use, so it never asks about hardware it does not
+/// have.
 fn pages(mode: Mode, available: Available) -> Vec<SettingsPage> {
     ALL_PAGES
         .into_iter()
-        .filter(|&page| mode == Mode::Settings || is_available(page, available))
+        .filter(|&page| match mode {
+            Mode::Settings => in_settings(page),
+            Mode::FirstRun => in_first_run(page) && is_available(page, available),
+        })
         .collect()
 }
 
@@ -106,6 +123,25 @@ fn is_available(page: SettingsPage, available: Available) -> bool {
     match page {
         SettingsPage::Appearance => available.appearance,
         SettingsPage::Keyboard => available.keyboard,
+        SettingsPage::Advanced => available.firmware,
+    }
+}
+
+/// Whether the settings window lists the page. Appearance is first-run only:
+/// GNOME Settings already has the light and dark style.
+fn in_settings(page: SettingsPage) -> bool {
+    match page {
+        SettingsPage::Appearance => false,
+        SettingsPage::Keyboard | SettingsPage::Advanced => true,
+    }
+}
+
+/// Whether the first-run wizard offers the page. Advanced settings are for
+/// people who go looking for them.
+fn in_first_run(page: SettingsPage) -> bool {
+    match page {
+        SettingsPage::Appearance | SettingsPage::Keyboard => true,
+        SettingsPage::Advanced => false,
     }
 }
 
@@ -160,6 +196,79 @@ fn show_appearance(window: &AppWindow, outcome: ApplyState, detail: String) {
     }
 }
 
+/// The firmware's startup settings. Reading and changing them both run the
+/// root helper, so both happen off the UI thread; after a change the
+/// settings are read again, so the page shows what the firmware kept.
+fn connect_firmware(window: &AppWindow) {
+    let state = window.global::<FirmwareState>();
+    state.set_available(true);
+
+    let weak = window.as_weak();
+    state.on_load_requested(move || firmware_in_background(&weak, None));
+    let weak = window.as_weak();
+    state.on_external_boot_requested(move |on| {
+        firmware_in_background(&weak, Some(FirmwareChange::ExternalBoot(on)));
+    });
+    let weak = window.as_weak();
+    state.on_default_external_requested(move |external| {
+        firmware_in_background(&weak, Some(FirmwareChange::DefaultExternal(external)));
+    });
+}
+
+/// Make `change` (if any), then read the settings, off the UI thread.
+fn firmware_in_background(weak: &slint::Weak<AppWindow>, change: Option<FirmwareChange>) {
+    if let Some(window) = weak.upgrade() {
+        window
+            .global::<FirmwareState>()
+            .set_apply_state(ApplyState::Applying);
+    }
+    let weak = weak.clone();
+    thread::spawn(move || {
+        let applied = change.map(|change| privileged::request(Change::Firmware(change)));
+        let settings = privileged::firmware_status();
+        let _closed = weak.upgrade_in_event_loop(move |window| {
+            show_firmware(&window, applied, settings);
+        });
+    });
+}
+
+fn show_firmware(
+    window: &AppWindow,
+    applied: Option<tillyos::Result<()>>,
+    settings: tillyos::Result<FirmwareSettings>,
+) {
+    let state = window.global::<FirmwareState>();
+    match settings {
+        Ok(settings) => {
+            state.set_external_boot(settings.external_boot);
+            state.set_default_external(settings.default_external);
+            state.set_loaded(true);
+            match applied {
+                Some(Err(error)) => {
+                    state.set_apply_state(ApplyState::Failed);
+                    state.set_error_detail(error.to_string().into());
+                }
+                Some(Ok(())) => {
+                    state.set_apply_state(ApplyState::Done);
+                    state.set_error_detail("".into());
+                }
+                None => {
+                    state.set_apply_state(ApplyState::Idle);
+                    state.set_error_detail("".into());
+                }
+            }
+        }
+        Err(error) => {
+            state.set_apply_state(ApplyState::Failed);
+            let detail = match applied {
+                Some(Err(change)) => format!("{change}\n{error}"),
+                _ => error.to_string(),
+            };
+            state.set_error_detail(detail.into());
+        }
+    }
+}
+
 fn connect_keyboard(window: &AppWindow, keyboard: ChromebookKeyboard) {
     let state = window.global::<KeyboardState>();
     state.set_available(true);
@@ -197,7 +306,7 @@ fn request(weak: &slint::Weak<AppWindow>, keyboard: &ChromebookKeyboard, change:
     let keyboard = keyboard.clone();
     apply_in_background(
         weak,
-        move || privileged::request(change),
+        move || privileged::request(Change::Keyboard(change)),
         move |window, outcome, detail| show_current_settings(window, &keyboard, outcome, detail),
     );
 }
@@ -267,12 +376,17 @@ mod tests {
     use super::*;
 
     #[test]
-    fn settings_lists_every_page() {
+    fn settings_lists_its_pages() {
         let none = Available {
             appearance: false,
             keyboard: false,
+            firmware: false,
         };
-        assert_eq!(pages(Mode::Settings, none), ALL_PAGES.to_vec());
+        // Appearance is GNOME Settings' job once the wizard is over.
+        assert_eq!(
+            pages(Mode::Settings, none),
+            vec![SettingsPage::Keyboard, SettingsPage::Advanced]
+        );
     }
 
     #[test]
@@ -280,15 +394,21 @@ mod tests {
         let no_keyboard = Available {
             appearance: true,
             keyboard: false,
+            firmware: true,
         };
         assert_eq!(
             pages(Mode::FirstRun, no_keyboard),
             vec![SettingsPage::Appearance]
         );
-        let both = Available {
+        let everything = Available {
             appearance: true,
             keyboard: true,
+            firmware: true,
         };
-        assert_eq!(pages(Mode::FirstRun, both), ALL_PAGES.to_vec());
+        // Advanced settings are never part of the wizard.
+        assert_eq!(
+            pages(Mode::FirstRun, everything),
+            vec![SettingsPage::Appearance, SettingsPage::Keyboard]
+        );
     }
 }

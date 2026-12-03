@@ -81,12 +81,20 @@ TillyOS Settings has two modes in one program and one window: the settings
 window (`tillyos-settings`) and the first-run wizard (`tillyos-settings
 first-run`), which an XDG autostart entry opens once per user at their first
 login. Both show the same page components, so every setting added to
-TillyOS Settings is also offered at first login.
+TillyOS Settings is also offered at first login, unless it is advanced.
+A few first-login choices (light or dark style) belong to the desktop's own
+settings app afterwards and are not in TillyOS Settings.
 
 - A page is a value of `SettingsPage` (`ui/state.slint`), a title and icon
   in `Pages` and an arm in `PageView` (`ui/pages/pages.slint`), and an entry
-  in `ALL_PAGES` with an `is_available` arm (`src/app.rs`). MUST NOT show a
-  page any other way, which would leave it out of one of the modes.
+  in `ALL_PAGES` with `is_available`, `in_settings` and `in_first_run` arms
+  (`src/app.rs`). MUST NOT show a page any other way.
+- A page is in both modes unless there is a reason. `in_first_run` is false
+  for settings most people should not meet at first login, such as the
+  Advanced page's firmware settings, which also stay out of desktop
+  integrations (the top-bar menu). `in_settings` is false for a setting the
+  desktop's own settings app already has, such as Appearance (light or dark
+  style): it is offered once at first login and then left to GNOME Settings.
 - A page works the same in both modes: it applies each change at once and
   reads it back, so Back, Next and closing the wizard never lose a choice.
   MUST NOT add wizard-only state or an "apply at the end" step.
