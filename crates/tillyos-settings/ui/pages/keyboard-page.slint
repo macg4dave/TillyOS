@@ -60,6 +60,22 @@ export component KeyboardPage inherits Rectangle {
                 }
             }
 
+            if KeyboardState.available && KeyboardState.top-bar-available: PreferencesGroup {
+                title: @tr("Top Bar");
+
+                BoxedList {
+                    SwitchRow {
+                        title: @tr("Keyboard Menu");
+                        subtitle: @tr("Adds a Keyboard tile to the system menu for quick changes, and an icon to the top bar while function keys or Caps Lock are on.");
+                        enabled: KeyboardState.apply-state != ApplyState.applying;
+                        checked <=> KeyboardState.top-bar-enabled;
+                        toggled(checked) => {
+                            KeyboardState.top-bar-requested(checked);
+                        }
+                    }
+                }
+            }
+
             ApplyStatus {
                 state: KeyboardState.apply-state;
                 detail: KeyboardState.error-detail;

@@ -1,9 +1,11 @@
 # TillyOS branding
 
-TillyOS is ordinary Debian 13 with a thin, removable branding layer. Everything
-uses mechanisms Debian already provides for derivatives; no Debian package is
-patched, forked or overwritten. Removing the packages returns a standard
-Debian desktop. Artwork rules are in the [style guide](../images/STYLE-GUIDE.md).
+TillyOS is ordinary Debian 13 with a thin branding layer. Everything uses
+mechanisms Debian already provides for derivatives; no Debian package is
+patched, forked or overwritten. The installer puts every TillyOS package,
+branding included, on every installation with no opt-out (see
+[TillyOS packages](DEBIAN-INSTALLER.md#tillyos-packages)). Removing the
+packages on an installed system still returns a standard Debian desktop. Artwork rules are in the [style guide](../images/STYLE-GUIDE.md).
 
 ## Packages
 
@@ -17,10 +19,10 @@ PNG exports at build time. Generated files are never committed.
 | --- | --- | --- |
 | `tillyos-branding` | Default light/dark wallpapers (TillyOS Iris and Amethyst), lock screen and login background, vendor logos, emblems, application icons (16–512 px, scalable, symbolic), GNOME defaults | desktop-base `desktop-theme` and `vendor-logos` alternatives (priority 60, Debian's own are 50); a GSettings vendor override |
 | `tillyos-wallpapers` | 19 more GNOME background entries (30 files): the abstract TillyOS collection and illustrated Ruby and Dusty scenes, mostly light/dark pairs | Files in `/usr/share/backgrounds/tillyos` and a `gnome-background-properties` list; recommended by `tillyos-branding` |
-| `tillyos-plymouth-theme` | Static logo on the boot surface colour, text prompts for disk passwords and messages | Plymouth's `script` module; not selected on installation |
+| `tillyos-plymouth-theme` | Static logo on the boot surface colour, text prompts for disk passwords and messages | Plymouth's `script` module; installed on every installation but not selected (see the Plymouth gate in the roadmap) |
 
-The wallpapers are a separate package because they are about 23 MB and
-optional. The Plymouth theme is separate because selecting it rebuilds the
+The wallpapers are a separate package because they are about 23 MB; every
+installation still gets them. The Plymouth theme is separate because selecting it rebuilds the
 initramfs, which on Depthcharge writes the other kernel slot.
 
 ### What changes when tillyos-branding is installed

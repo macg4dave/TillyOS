@@ -147,6 +147,13 @@ pub fn inspect(repo: &Repo, test_dir: &Path, reports: &Path) -> Result<()> {
         packages.get("firmware-mediatek").map(String::as_str) == Some(firmware.version.as_str()),
         || "pinned firmware-mediatek was not installed".into(),
     )?;
+    // Every TillyOS package is installed by default, with no opt-out.
+    let (tillyos_names, tillyos_version) = crate::packages::expected(repo)?;
+    for name in &tillyos_names {
+        ensure(packages.get(name) == Some(&tillyos_version), || {
+            format!("TillyOS package {name} {tillyos_version} was not installed")
+        })?;
+    }
     ensure(
         packages.contains_key("depthcharge-tools") && !packages.contains_key("velvet-tools"),
         || "target boot tools differ from Debian policy".into(),

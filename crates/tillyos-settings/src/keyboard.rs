@@ -299,3 +299,30 @@ fn read_be_u32(path: &Path) -> Result<u32> {
         .map_err(|_| Error::invalid(format!("{}: expected one u32 cell", path.display())))?;
     Ok(u32::from_be_bytes(cell))
 }
+
+/// The read-only `keyboard status` report for desktop integrations (the
+/// GNOME Shell extension): `key=value` lines using the same setting and
+/// value names as the root commands. No root needed.
+pub(crate) fn status_report(keyboard: Option<&ChromebookKeyboard>) -> Result<String> {
+    let Some(keyboard) = keyboard else {
+        return Ok("available=false\n".to_owned());
+    };
+    let settings = keyboard.current_settings()?;
+    Ok(status_lines(keyboard, settings))
+}
+
+fn status_lines(keyboard: &ChromebookKeyboard, settings: KeyboardSettings) -> String {
+    let mut changes = vec![KeyboardChange::TopRow(settings.top_row)];
+    if keyboard.has_search_key() {
+        changes.push(KeyboardChange::SearchKey(settings.search_key));
+    }
+    let mut lines = vec![
+        "available=true".to_owned(),
+        format!("function-key-count={}", keyboard.top_row_len()),
+    ];
+    lines.extend(changes.into_iter().map(|change| {
+        let [setting, value] = change.as_args();
+        format!("{setting}={value}")
+    }));
+    lines.join("\n") + "\n"
+}

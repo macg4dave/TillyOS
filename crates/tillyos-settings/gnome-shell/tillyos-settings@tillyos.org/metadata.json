@@ -1,0 +1,7 @@
+{
+  "uuid": "tillyos-settings@tillyos.org",
+  "name": "TillyOS Keyboard",
+  "description": "Quick Settings toggles for the Chromebook keyboard: function keys and Search as Caps Lock. Part of TillyOS Settings.",
+  "shell-version": ["48"],
+  "url": "https://github.com/macg4dave/TillyOS"
+}

@@ -81,8 +81,27 @@ RFKill state, enumeration, scanning and connection still require physical logs.
 
 ```
 docker compose build dev
+docker compose run --rm -T dev make packages
 docker compose run --rm -T dev make installer-build OUTPUT=build/images/tillyos-installer
 ```
+
+### TillyOS packages
+
+Every installation gets every TillyOS package, with no opt-out and no
+question: `tillyos-branding`, `tillyos-wallpapers`, `tillyos-plymouth-theme`,
+`tillyos-settings` and `tillyos-tools`, that is every binary package in
+[debian/control](../debian/control). `make packages` builds them into
+`build/packages`. The installer build stops at once unless each is there
+exactly once at the `debian/changelog` version, stages them in the initrd under
+`/tillyos-packages` and records their SHA-256 in `reports/source.json`; the
+validator checks the initrd holds exactly that set.
+[07tillyos-packages.sh](../systems/chromebook_corsola/installer/overlay/usr/lib/finish-install.d/07tillyos-packages.sh)
+installs them with `apt-install` at the end of the installation, after tasksel
+has installed the desktop, so APT fetches their Debian dependencies from the
+mirror. Target inspection fails if any of them is missing. Their defaults
+apply at the first login: the GNOME Keyboard menu is on and needs no logout.
+The Plymouth theme is installed but not selected (its own gate is in the
+[roadmap](../ROADMAP.md)).
 
 The `tillyos installer build` command ([crates/tillyos](../crates/tillyos/src/media.rs))
 acquires the pinned Debian image (see [input evidence](#input-evidence)), replaces

@@ -22,4 +22,9 @@ export global KeyboardState {
     in property <string> error-detail;
     callback top-row-requested(function-keys: bool);
     callback search-key-requested(caps-lock: bool);
+
+    // The GNOME top-bar extension: installed in a GNOME session, and on for this user.
+    in property <bool> top-bar-available;
+    in-out property <bool> top-bar-enabled;
+    callback top-bar-requested(enabled: bool);
 }

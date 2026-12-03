@@ -116,11 +116,27 @@ Exit evidence for this stage:
 
 - the packages installed on a test Magneton show the default light and dark
   wallpapers, the GDM logo and the accent colour;
-- removal returns Debian's theme and keeps user preferences before desktop
-  branding is offered by the installer;
+- removal returns Debian's theme and keeps user preferences (the installer
+  installs every TillyOS package by default since 2026-12-03, with no
+  opt-out);
 - Plymouth has its own activation gate: measure boot time and signed
   slot-image size, check password prompts and text fallback, and verify
   recovery on Magneton.
+
+## TillyOS Settings (Chromebook hardware settings)
+
+`crates/tillyos-settings`, a Slint app in the GNOME style ([docs/SLINT.md](docs/SLINT.md)).
+
+- Done (2026-12-03): top row as media keys or F1–Fn, Search key as Caps Lock,
+  no password at the machine (polkit), Debian package, GNOME top-bar
+  Keyboard menu (Shell extension; first load after the next login).
+- Next: boot-screen delay (GBB `0x01`, 2 s or 30 s). Needs a one-time Ti50
+  CCD unlock with power-button presses; the app must warn before each
+  press and show the prompts. Password once, kept a few minutes
+  (`auth_admin_keep`).
+- TODO: KDE Plasma integration: a System Tray / Plasma widget in QML with
+  the same toggles, calling the same `tillyos-settings keyboard` commands as
+  the GNOME extension (see the desktop-integration rule in docs/RUST.md).
 
 ## Ongoing engineering requirement: incremental Rust migration
 
