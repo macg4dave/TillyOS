@@ -136,15 +136,26 @@ pub fn read(path: &Path) -> Result<Vec<Partition>> {
         "GPT table CRC mismatch".into()
     })?;
     let usable_end = disk_size.saturating_sub(33 * 512);
+    let first_usable = u64_at(&header, 40);
+    let last_usable = u64_at(&header, 48);
+    let table_end = table_lba + table.len().div_ceil(512) as u64;
+    ensure(
+        table_lba >= 2 && table_end <= first_usable && first_usable <= last_usable,
+        || "invalid GPT usable range".into(),
+    )?;
     let mut parts = Vec::new();
     for entry in table.chunks_exact(width) {
         if entry[..16] == [0; 16] {
             continue;
         }
         let (first, last) = (u64_at(entry, 32), u64_at(entry, 40));
-        ensure(first <= last && sector(last)? < usable_end, || {
-            "partition outside usable disk".into()
-        })?;
+        ensure(
+            first_usable <= first
+                && first <= last
+                && last <= last_usable
+                && sector(last)? < usable_end,
+            || "partition outside usable disk".into(),
+        )?;
         let mut type_guid = [0; 16];
         type_guid.copy_from_slice(&entry[..16]);
         let mut unique_guid = [0; 16];
@@ -285,6 +296,28 @@ mod tests {
             .err()
             .ok_or_else(|| Error::invalid("wrong backup table checksum accepted"))?;
         assert!(error.to_string().contains("backup GPT table CRC mismatch"));
+        Ok(())
+    }
+
+    #[test]
+    fn partitions_must_fit_the_declared_usable_range() -> Result<()> {
+        let dir = TempDir::new("tillyos-gpt-")?;
+        let path = dir.path().join("disk.img");
+        for (field, limit) in [(40, 65), (48, 254)] {
+            let mut image = fixture(128);
+            for lba in [1, 2047] {
+                let header = &mut image[lba * 512..][..512];
+                put64(header, field, limit);
+                put32(header, 16, 0);
+                let crc = crc32fast::hash(&header[..92]);
+                put32(header, 16, crc);
+            }
+            write(&path, image)?;
+            let error = read(&path)
+                .err()
+                .ok_or_else(|| Error::invalid("out-of-range partition was accepted"))?;
+            assert!(error.to_string().contains("partition outside usable disk"));
+        }
         Ok(())
     }
 }
