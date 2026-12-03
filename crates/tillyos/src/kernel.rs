@@ -1,5 +1,6 @@
 //! Inspection of a signed ChromeOS kernel partition image (regular file).
 
+use std::collections::BTreeSet;
 use std::path::Path;
 
 use crate::board;
@@ -55,9 +56,6 @@ pub fn inspect(packed: &Path, reports: &Path) -> Result<KernelReport> {
         || "FIT kernel is not arm64".into(),
     )?;
     let magneton_dtbs = magneton_dtbs(&fit)?;
-    ensure(magneton_dtbs.len() == 3, || {
-        format!("expected 3 Magneton DTBs, found {}", magneton_dtbs.len())
-    })?;
     Ok(KernelReport {
         cmdline,
         fit,
@@ -68,6 +66,9 @@ pub fn inspect(packed: &Path, reports: &Path) -> Result<KernelReport> {
 /// Embedded Magneton DTB descriptions, each checked by its root compatible.
 fn magneton_dtbs(fit: &Fdt) -> Result<Vec<String>> {
     let mut found = Vec::new();
+    let mut missing_skus: BTreeSet<_> = board::magneton_compatibles()
+        .filter(|compatible| compatible.starts_with("google,steelix-sku"))
+        .collect();
     for image in &fit.require("/images")?.children {
         let Some(description) = image.prop_str("description") else {
             continue;
@@ -80,12 +81,24 @@ fn magneton_dtbs(fit: &Fdt) -> Result<Vec<String>> {
             .prop("data")
             .ok_or_else(|| Error::invalid(format!("{description}: DTB data missing")))?;
         let dtb = Fdt::parse(data)?;
-        ensure(
-            board::is_magneton(dtb.root.prop_strings("compatible")),
-            || format!("{description} does not declare a Magneton compatible"),
-        )?;
+        let compatibles = dtb.root.prop_strings("compatible");
+        ensure(board::is_magneton(compatibles.iter().copied()), || {
+            format!("{description} does not declare a Magneton compatible")
+        })?;
+        for compatible in compatibles {
+            missing_skus.remove(compatible);
+        }
         found.push(description.to_owned());
     }
+    ensure(found.len() == 3, || {
+        format!("expected 3 Magneton DTBs, found {}", found.len())
+    })?;
+    ensure(missing_skus.is_empty(), || {
+        format!(
+            "Magneton DTBs do not cover: {}",
+            missing_skus.into_iter().collect::<Vec<_>>().join(", ")
+        )
+    })?;
     Ok(found)
 }
 
@@ -106,6 +119,57 @@ pub fn signed_cmdline(verification: &str) -> Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::fdt::Node;
+
+    #[test]
+    fn magneton_dtb_count_does_not_substitute_for_sku_coverage() -> Result<()> {
+        let mut fit = Fdt {
+            boot_cpuid: 0,
+            reservations: vec![],
+            root: Node::default(),
+        };
+        let mut images = Node {
+            name: "images".into(),
+            ..Node::default()
+        };
+        for (sku, pair) in [(393216, 393219), (393217, 393220), (393218, 393221)] {
+            let mut root = Node::default();
+            root.set_prop(
+                "compatible",
+                format!("google,steelix-sku{sku}\0google,steelix-sku{pair}\0").into_bytes(),
+            );
+            let mut image = Node {
+                name: format!("fdt-{sku}"),
+                ..Node::default()
+            };
+            image.set_prop(
+                "description",
+                format!("mt8186-corsola-magneton-sku{sku}\0").into_bytes(),
+            );
+            image.set_prop(
+                "data",
+                Fdt {
+                    boot_cpuid: 0,
+                    reservations: vec![],
+                    root,
+                }
+                .to_bytes()?,
+            );
+            images.children.push(image);
+        }
+        fit.root.children.push(images);
+        assert_eq!(magneton_dtbs(&fit)?.len(), 3);
+        let images = fit
+            .node_mut("/images")
+            .ok_or_else(|| Error::invalid("fixture missing images"))?;
+        let duplicate = images.children[0]
+            .prop("data")
+            .ok_or_else(|| Error::invalid("fixture missing DTB"))?
+            .to_vec();
+        images.children[2].set_prop("data", duplicate);
+        assert!(magneton_dtbs(&fit).is_err());
+        Ok(())
+    }
 
     #[test]
     fn cmdline_is_taken_from_verbose_verification() -> Result<()> {
