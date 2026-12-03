@@ -8,7 +8,7 @@
 //! reboot (removing a rule would not restore the kernel's keymap until reboot).
 
 mod settings;
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests;
 
 pub(crate) use settings::{KeyboardChange, KeyboardSettings, SearchKeyMode, TopRowMode};
@@ -232,7 +232,18 @@ impl ChromebookKeyboard {
         let link = self.controller_syspath.join("driver");
         let driver = fs::canonicalize(&link).at(&link)?;
         fsutil::write(&driver.join("unbind"), &self.controller)?;
-        fsutil::write(&driver.join("bind"), &self.controller)
+        // Until the bind succeeds the built-in keyboard is gone. Probing talks
+        // to the EC, which can fail transiently, so try more than once.
+        let bind = driver.join("bind");
+        let mut result = fsutil::write(&bind, &self.controller);
+        for _ in 0..4 {
+            if result.is_ok() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(250));
+            result = fsutil::write(&bind, &self.controller);
+        }
+        result
     }
 }
 

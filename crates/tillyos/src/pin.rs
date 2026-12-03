@@ -326,7 +326,10 @@ mod tests {
                 index_sha256: "m".into(),
             },
         };
-        assert_eq!(fetch_udebs(&lock, dir.path(), &NoNetwork)?, [file.clone()]);
+        assert_eq!(
+            fetch_udebs(&lock, dir.path(), &NoNetwork)?,
+            std::slice::from_ref(&file)
+        );
         assert_eq!(
             fetch_modules_package(&lock, dir.path(), &NoNetwork)?,
             package

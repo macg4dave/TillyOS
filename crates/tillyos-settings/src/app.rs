@@ -7,7 +7,7 @@
 use std::path::Path;
 use std::thread;
 
-use slint::{ComponentHandle, ModelRc, VecModel};
+use slint::{ComponentHandle, Model, ModelRc, VecModel};
 
 use crate::appearance;
 use crate::firmware::{self, FirmwareChange, FirmwareSettings};
@@ -54,6 +54,10 @@ pub(crate) fn run_first_run() -> Result<(), String> {
         return Ok(());
     }
     let window = open(Mode::FirstRun)?;
+    // Nothing on this computer to ask about: do not show an empty wizard.
+    if window.global::<Navigation>().get_pages().row_count() == 0 {
+        return first_run::mark_done(&stamp).map_err(|error| error.to_string());
+    }
     window.global::<Navigation>().on_first_run_finished(|| {
         // Nothing to do if the event loop has already stopped.
         let _stopped = slint::quit_event_loop();

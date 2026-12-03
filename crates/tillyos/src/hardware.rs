@@ -24,6 +24,11 @@ pub struct Report {
     session_type: String,
     packages: BTreeMap<String, Option<String>>,
     modules: BTreeMap<String, bool>,
+    /// Each TillyOS DKMS fix module installed for the running kernel. The
+    /// trees build only for the kernel they were taken from, so after a
+    /// kernel update these turn false and Debian's unpatched modules load.
+    dkms_fixes: BTreeMap<String, bool>,
+    sound_card_count: usize,
     drm_render_node_count: usize,
     storage: BTreeMap<String, Storage>,
     sdio_devices: Vec<Sdio>,
@@ -196,6 +201,22 @@ pub fn collect(root: &Path, session: &str) -> Result<Report> {
     .into_iter()
     .map(|name| (name.into(), root.join("sys/module").join(name).is_dir()))
     .collect();
+    let dkms_fixes = match &kernel {
+        Some(kernel) => dkms_fixes(&root.join("lib/modules").join(kernel).join("updates/dkms"))?,
+        None => BTreeMap::new(),
+    };
+    // /proc/asound/cards lists each card as " N [id ]: driver - name" plus a
+    // continuation line; "--- no soundcards ---" when there are none.
+    let sound_card_count = optional(&root.join("proc/asound/cards"))?
+        .as_deref()
+        .unwrap_or("")
+        .lines()
+        .filter(|line| {
+            let line = line.trim_start();
+            line.split_once(' ')
+                .is_some_and(|(index, rest)| digits(index) && rest.trim_start().starts_with('['))
+        })
+        .count();
     let drm_render_node_count = directories(&root.join("dev/dri"))?
         .iter()
         .filter(|path| {
@@ -302,7 +323,7 @@ pub fn collect(root: &Path, session: &str) -> Result<Report> {
         }
     }
     Ok(Report {
-        report_version: 5,
+        report_version: 6,
         architecture: std::env::consts::ARCH,
         kernel,
         board,
@@ -315,6 +336,8 @@ pub fn collect(root: &Path, session: &str) -> Result<Report> {
         .into(),
         packages,
         modules,
+        dkms_fixes,
+        sound_card_count,
         drm_render_node_count,
         storage,
         sdio_devices,
@@ -336,6 +359,37 @@ pub fn collect(root: &Path, session: &str) -> Result<Report> {
         physical_boot_test: "not-run",
         physical_wifi_test: "not-run",
     })
+}
+
+/// The modules the installer's DKMS trees build (their dkms.conf
+/// `BUILT_MODULE_NAME`).
+const DKMS_FIX_MODULES: [&str; 3] = ["ite-it6505", "snd-soc-mtk-common", "mtk-svs"];
+
+/// Each fix module by presence in the kernel's `updates/dkms`, in whichever
+/// compression DKMS used.
+fn dkms_fixes(dir: &Path) -> Result<BTreeMap<String, bool>> {
+    let installed: Vec<String> = match fs::read_dir(dir) {
+        Ok(entries) => entries
+            .map(|entry| Ok(entry.at(dir)?.file_name().to_string_lossy().into_owned()))
+            .collect::<Result<_>>()?,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => vec![],
+        Err(source) => {
+            return Err(Error::Io {
+                path: dir.into(),
+                source,
+            });
+        }
+    };
+    Ok(DKMS_FIX_MODULES
+        .into_iter()
+        .map(|module| {
+            let present = installed.iter().any(|file| {
+                file.strip_prefix(module)
+                    .is_some_and(|ext| matches!(ext, ".ko" | ".ko.xz" | ".ko.zst" | ".ko.gz"))
+            });
+            (module.to_owned(), present)
+        })
+        .collect())
 }
 
 fn optional(path: &Path) -> Result<Option<String>> {
@@ -596,6 +650,62 @@ mod tests {
             "google,steelix\0mediatek,mt8186\0",
         )?;
         assert_eq!(collect(dir.path(), "tty")?.board, "mt8186-unconfirmed");
+        assert!(empty.dkms_fixes.is_empty());
+        assert_eq!(empty.sound_card_count, 0);
+        Ok(())
+    }
+
+    #[test]
+    fn dkms_fixes_and_sound_cards_are_reported_for_the_running_kernel() -> Result<()> {
+        let dir = TempDir::new("tillyos-dkms-")?;
+        let root = dir.path();
+        put(root, "proc/sys/kernel/osrelease", "7.3.4+deb13-arm64\n")?;
+        let dkms = "lib/modules/7.3.4+deb13-arm64/updates/dkms";
+        put(root, &format!("{dkms}/ite-it6505.ko.xz"), "")?;
+        put(root, &format!("{dkms}/snd-soc-mtk-common.ko"), "")?;
+        // Another kernel's build does not count for the running one.
+        put(
+            root,
+            "lib/modules/7.3.6+deb13-arm64/updates/dkms/mtk-svs.ko",
+            "",
+        )?;
+        put(
+            root,
+            "proc/asound/cards",
+            " 0 [mt8186mt6366rt]: mt8186_mt6366 - mt8186_mt6366_rt1019_rt5682s\n                      Google-Steelix\n",
+        )?;
+        let report = collect(root, "wayland")?;
+        assert!(report.dkms_fixes["ite-it6505"]);
+        assert!(report.dkms_fixes["snd-soc-mtk-common"]);
+        assert!(!report.dkms_fixes["mtk-svs"]);
+        assert_eq!(report.sound_card_count, 1);
+        put(root, "proc/asound/cards", "--- no soundcards ---\n")?;
+        assert_eq!(collect(root, "wayland")?.sound_card_count, 0);
+        Ok(())
+    }
+
+    #[test]
+    fn dkms_fix_modules_match_the_installer_trees() -> Result<()> {
+        let dkms = crate::repo::Repo::new(Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))
+            .overlay()
+            .join("usr/share/tillyos/dkms");
+        let mut built = Vec::new();
+        for tree in directories(&dkms)? {
+            let conf = crate::fsutil::read_text(&tree.join("dkms.conf"))?;
+            for line in conf.lines() {
+                if let Some(value) = line.strip_prefix("BUILT_MODULE_NAME[") {
+                    let name = value
+                        .split_once("]=")
+                        .map(|(_, name)| name.trim_matches('"'))
+                        .ok_or_else(|| Error::invalid(format!("bad line {line:?}")))?;
+                    built.push(name.to_owned());
+                }
+            }
+        }
+        built.sort();
+        let mut expected = DKMS_FIX_MODULES.map(str::to_owned).to_vec();
+        expected.sort();
+        assert_eq!(built, expected);
         Ok(())
     }
     #[test]

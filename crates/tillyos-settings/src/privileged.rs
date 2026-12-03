@@ -52,7 +52,17 @@ fn pkexec() -> Result<Cmd> {
         program: "tillyos-settings".into(),
         detail: format!("cannot find own executable: {e}"),
     })?;
-    Ok(Cmd::new("pkexec").arg(program))
+    Ok(Cmd::new("pkexec").arg(replaced_executable(program)))
+}
+
+/// After a package upgrade replaces the running binary, Linux names it
+/// `<path> (deleted)`. The upgraded program at `<path>` is the one polkit's
+/// `exec.path` annotation names, and it accepts the same arguments.
+fn replaced_executable(program: std::path::PathBuf) -> std::path::PathBuf {
+    match program.to_str().and_then(|p| p.strip_suffix(" (deleted)")) {
+        Some(path) => path.into(),
+        None => program,
+    }
 }
 
 /// Entry point for the root side.
@@ -115,6 +125,24 @@ pub(crate) fn lock_at(path: &Path) -> Result<fs::File> {
 #[cfg(not(target_os = "linux"))]
 pub(crate) fn lock_at(_: &Path) -> Result<fs::File> {
     Err(Error::invalid("hardware settings require Linux"))
+}
+
+#[cfg(test)]
+mod exe_tests {
+    use super::replaced_executable;
+    use std::path::PathBuf;
+
+    #[test]
+    fn an_upgraded_binary_is_run_from_its_installed_path() {
+        assert_eq!(
+            replaced_executable("/usr/bin/tillyos-settings (deleted)".into()),
+            PathBuf::from("/usr/bin/tillyos-settings")
+        );
+        assert_eq!(
+            replaced_executable("/usr/bin/tillyos-settings".into()),
+            PathBuf::from("/usr/bin/tillyos-settings")
+        );
+    }
 }
 
 #[cfg(all(test, target_os = "linux"))]

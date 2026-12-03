@@ -1,10 +1,10 @@
-.PHONY: help build check rust-check test packages docker-build docker-test hardware-report candidate-download images image-verify image-decompress installer-download installer-build
+.PHONY: help build check rust-check test packages apps-packages docker-build docker-test hardware-report candidate-download images image-verify image-decompress installer-download installer-build
 .DEFAULT_GOAL := help
 TILLYOS = cargo run --locked --quiet --release --bin tillyos --
 
 help:
 	@printf '%s\n' 'make build           Build the release CLI and Settings app' 'make check           Check required files, shell syntax and documentation links' 'make test            Run static checks and the regression suites' 'make docker-build    Build the Debian development container' 'make docker-test     Run the safe checks in the development container' 'make hardware-report Read-only hardware summary (review before sharing)'
-	@printf '%s\n' 'make packages      Build the TillyOS .deb files the installer puts on every install' 'make installer-download  Acquire pinned official Debian d-i input' 'make installer-build OUTPUT=build/images/tillyos-installer  Build and validate installer media'
+	@printf '%s\n' 'make packages      Build the TillyOS .deb files the installer puts on every install' 'make apps-packages Build the optional application collection packages' 'make installer-download  Acquire pinned official Debian d-i input' 'make installer-build OUTPUT=build/images/tillyos-installer  Build and validate installer media'
 	@printf '%s\n' 'make candidate-download / images' 'make image-verify / image-decompress DIRECTORY=build/images/<candidate>' 'Windows: cargo run --locked --bin tillyos -- image --help'
 
 build:
@@ -53,6 +53,16 @@ packages:
 	version=$$(dpkg-parsechangelog -S Version); version=$${version#*:}; \
 	mv ../tillyos*_$${version}_*.deb $(PACKAGES_DIR)/ && \
 	rm -f ../tillyos_$${version}_*.buildinfo ../tillyos_$${version}_*.changes
+
+# Optional application collections (apps/debian): a separate source package,
+# never part of the installer's package set. See docs/APPS.md.
+APPS_PACKAGES_DIR = build/apps-packages
+apps-packages:
+	cd apps && dpkg-buildpackage -b -us -uc
+	rm -rf $(APPS_PACKAGES_DIR) && mkdir -p $(APPS_PACKAGES_DIR)
+	version=$$(dpkg-parsechangelog -l apps/debian/changelog -S Version); \
+	mv tillyos-apps*_$${version}_all.deb tillyos-repo-*_$${version}_all.deb $(APPS_PACKAGES_DIR)/ && \
+	rm -f tillyos-apps_$${version}_*.buildinfo tillyos-apps_$${version}_*.changes
 
 # Official Debian Depthcharge installer input; no device writes.
 installer-download:

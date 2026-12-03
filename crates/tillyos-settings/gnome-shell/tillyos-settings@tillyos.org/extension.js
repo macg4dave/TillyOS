@@ -138,8 +138,12 @@ class KeyboardIndicator extends SystemIndicator {
             Main.notifyError(_('Keyboard setting not changed'), error.message);
         } finally {
             this._busy = false;
-            this._toggle.reactive = true;
-            await this._refresh();
+            // GNOME disables extensions at the lock screen, possibly while
+            // pkexec was still running.
+            if (this._toggle) {
+                this._toggle.reactive = true;
+                await this._refresh();
+            }
         }
     }
 

@@ -1,5 +1,6 @@
 //! Debian Installer overlay policy and hook behaviour. Hooks run under sh/bash
 //! with every device-touching command mocked; no real disks are involved.
+#![cfg(unix)]
 
 use std::fs;
 use std::os::unix::fs::{PermissionsExt, symlink};
