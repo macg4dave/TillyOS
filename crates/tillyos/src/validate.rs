@@ -91,6 +91,15 @@ pub fn validate(repo: &Repo, image: &Path, reports: &Path) -> Result<Summary> {
     check_usrmerge(&entries)?;
     check_frontends(&entries)?;
     check_overlay(&repo.overlay(), &entries)?;
+    let (package_names, package_version) = crate::packages::expected(repo)?;
+    crate::packages::check_staged(
+        &package_names,
+        &package_version,
+        entries
+            .iter()
+            .filter(|(_, entry)| entry.is_regular_file())
+            .map(|(name, _)| name.as_str()),
+    )?;
     let abi = repo.kernel_lock()?.abi;
     let modules = check_modules(&entries, &abi)?;
     let wireless = crate::wireless::check(&entries, &abi, &kernel.fit)?;

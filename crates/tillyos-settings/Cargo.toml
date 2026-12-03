@@ -11,6 +11,8 @@ repository.workspace = true
 tillyos = { path = "../tillyos" }
 # The GUI. Pinned to 1.13, the last release that builds with Debian 13's Rust 1.85.
 # Winit + FemtoVG (OpenGL ES) only: no Qt backend, so no Qt build dependency.
+# Winit and Glutin load EGL, Wayland, xkbcommon and X11 at run time, so
+# debian/control lists them for tillyos-settings; keep the two in step.
 slint = { version = "~1.13.1", default-features = false, features = [
     "std",
     "compat-1-2",

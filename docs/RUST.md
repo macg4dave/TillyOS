@@ -38,6 +38,16 @@ the change description. The owner decides; do not quietly extend legacy code.
   Dockerfile `RUN` steps, CI steps that install packages, and minimal entry
   points. No complex validation, state handling or business logic. A shell
   script that grows beyond that moves to Rust.
+- **Desktop integration:** where a desktop only accepts its own language, use
+  the language that fits that desktop best: a GNOME Shell extension (top-bar
+  indicators, Quick Settings toggles) in GJS JavaScript; a KDE Plasma widget or
+  System Tray entry in QML with JavaScript; KDE System Settings modules in
+  whatever that version of Plasma requires. Follow the desktop's own
+  conventions (GNOME HIG, KDE HIG) and target the desktop versions Debian
+  ships. Keep this code thin: it shows state and calls a TillyOS Rust binary
+  (for example `tillyos-settings`) for everything else. Logic, validation and
+  anything that runs as root stay in Rust. Ship it in the Debian package of
+  the Rust program it fronts.
 - **Python:** not used for TillyOS-owned code, including tests and committed
   throwaway utilities. Debian or third-party software that uses Python
   internally is fine.

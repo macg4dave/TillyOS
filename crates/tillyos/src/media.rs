@@ -36,6 +36,7 @@ struct Source<'a> {
     kernel: &'a KernelLock,
     firmware: &'a FirmwareLock,
     overlay_sha256: &'a BTreeMap<String, String>,
+    tillyos_packages_sha256: &'a BTreeMap<String, String>,
 }
 
 /// Build into `destination`, which must not exist. Published only after
@@ -52,6 +53,7 @@ pub fn build(
             destination.display()
         )
     })?;
+    crate::packages::check(repo)?;
     let (commit, dirty) = source_identity(&repo.root)?;
     let debian = repo.installer_lock()?;
     let upstream = acquire::installer(repo, fetch)?.join(acquire::INSTALLER_RAW);
@@ -91,6 +93,7 @@ pub fn build(
     fsutil::copy_tree(&repo.overlay(), &overlay)?;
     let overlay_sha256 = file_hashes(&overlay)?;
     stage_firmware(&archive, &overlay, w)?;
+    let tillyos_packages = crate::packages::stage(repo, &overlay)?;
     let kernel = initrd::assemble(
         ramdisk,
         &kernel_lock.abi,
@@ -134,6 +137,7 @@ pub fn build(
         kernel: &kernel_lock,
         firmware: &firmware_lock,
         overlay_sha256: &overlay_sha256,
+        tillyos_packages_sha256: &tillyos_packages,
     };
     write(&reports.join("source.json"), to_json(&source)?)?;
     write(

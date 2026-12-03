@@ -1,0 +1,7 @@
+# TillyOS Settings: the GNOME top-bar Keyboard menu is on by default. This
+# changes only the default; a user who turns it off (in TillyOS Settings or
+# GNOME Extensions) keeps that choice, and removing tillyos-settings restores
+# GNOME's default.
+
+[org.gnome.shell]
+enabled-extensions=['tillyos-settings@tillyos.org']

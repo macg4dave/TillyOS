@@ -90,6 +90,57 @@ fn overlay_does_not_replace_usrmerge_symlinks() {
 }
 
 /// Fake /dev, /sys and /proc under `root`: disk sda with `parts`, disk sdb with sdb1.
+#[test]
+fn packages_hook_installs_every_staged_tillyos_package() -> Result<()> {
+    let original = overlay_file("usr/lib/finish-install.d/07tillyos-packages.sh")?;
+    for (case, expected) in [("ok", 0), ("apt-fails", 9), ("none-staged", 1)] {
+        let dir = TempDir::new("tillyos-packages-hook-")?;
+        let root = dir.path();
+        mkdirs(root, &["target/tmp", "tillyos-packages", "bin"])?;
+        if case != "none-staged" {
+            for name in ["tillyos-branding_1_all.deb", "tillyos-settings_1_arm64.deb"] {
+                write(&root.join("tillyos-packages").join(name), name)?;
+            }
+        }
+        // apt-install gets both packages as target paths with their content.
+        let apt = root.join("bin/apt-install");
+        write(
+            &apt,
+            "#!/bin/sh\ntest \"$#\" -eq 2 || exit 100\nfor deb; do\n  \
+             case \"$deb\" in /tmp/tillyos-packages.*/*.deb) ;; *) exit 101 ;; esac\n  \
+             test \"$(cat \"$TEST_ROOT/target$deb\")\" = \"$(basename \"$deb\")\" || exit 102\n\
+             done\nexit \"$TEST_APT_STATUS\"\n",
+        )?;
+        fs::set_permissions(&apt, fs::Permissions::from_mode(0o755)).map_err(io(&apt))?;
+        let r = root.display().to_string();
+        let script = original
+            .replace("/target", &format!("{r}/target"))
+            .replace("/tillyos-packages/", &format!("{r}/tillyos-packages/"));
+        let path = format!("{r}/bin:{}", std::env::var("PATH").unwrap_or_default());
+        let (code, stderr) = run(
+            "sh",
+            &script,
+            &[
+                ("PATH", path),
+                ("TEST_ROOT", r.clone()),
+                (
+                    "TEST_APT_STATUS",
+                    if case == "apt-fails" { "9" } else { "0" }.into(),
+                ),
+            ],
+        )?;
+        assert_eq!(code, expected, "{case}: {stderr}");
+        let leftovers = fs::read_dir(root.join("target/tmp"))
+            .map_err(io(root))?
+            .count();
+        assert_eq!(
+            leftovers, 0,
+            "{case}: temporary package copies left in target"
+        );
+    }
+    Ok(())
+}
+
 fn fake_system(root: &Path, parts: &[&str], cmdline: &str) -> Result<()> {
     mkdirs(
         root,

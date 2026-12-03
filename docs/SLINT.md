@@ -107,6 +107,14 @@ src/app.rs               connects the UI to the model
 - Every interactive element has an `accessible-label` if its visible text
   does not already name it.
 
+## Desktop integration
+
+Top-bar indicators, Quick Settings toggles and similar desktop pieces cannot be
+Slint: GNOME and KDE accept only their own languages there. Write them in the
+language the desktop needs (GJS for GNOME Shell, QML for Plasma), as thin
+front ends over the same Rust commands the window uses. See the language
+boundaries in [RUST.md](RUST.md#language-boundaries).
+
 ## Privileged changes
 
 TillyOS Settings changes system settings, which needs root. The window never

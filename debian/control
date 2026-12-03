@@ -20,11 +20,14 @@ Description: TillyOS Magneton diagnostics and installer host tools
 
 Package: tillyos-settings
 Architecture: any
-Depends: pkexec, udev, ${shlibs:Depends}, ${misc:Depends}
+Depends: pkexec, udev, libegl1, libwayland-client0, libwayland-egl1, libxkbcommon0,
+         libx11-6, libx11-xcb1, ${shlibs:Depends}, ${misc:Depends}
 Description: TillyOS Settings for Chromebook hardware
  A settings app in the GNOME style for the built-in Chromebook keyboard:
  the top row as media keys or F1 to F10, and the Search key as Super or
  Caps Lock. Changes apply at once, without a reboot.
+ A GNOME Shell extension, on by default, adds a Keyboard tile to the system
+ menu and a top-bar icon; each user can turn it off in the app.
  .
  The window runs as the user. Each change runs as root through pkexec
  with a fixed command, under a polkit action that needs no password from

@@ -16,6 +16,7 @@ pub mod initrd;
 pub mod kernel;
 pub mod media;
 pub mod newc;
+pub mod packages;
 pub mod pin;
 pub mod policy;
 pub mod process;

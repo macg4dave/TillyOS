@@ -257,3 +257,19 @@ fn change_arguments_round_trip_and_reject_unknowns() {
     assert_eq!(KeyboardChange::from_args("top-row", "caps-lock"), None);
     assert_eq!(KeyboardChange::from_args("search-key", "F-keys"), None);
 }
+
+#[test]
+fn status_report_names_settings_like_the_root_commands() -> Result<()> {
+    let lines = status_lines(
+        &magneton()?,
+        settings(TopRowMode::Function, SearchKeyMode::CapsLock),
+    );
+    assert_eq!(
+        lines,
+        "available=true\nfunction-key-count=10\ntop-row=function\nsearch-key=caps-lock\n"
+    );
+    let without_search = status_lines(&keyboard_with(&[])?, KeyboardSettings::DEFAULT);
+    assert!(!without_search.contains("search-key"));
+    assert_eq!(status_report(None)?, "available=false\n");
+    Ok(())
+}

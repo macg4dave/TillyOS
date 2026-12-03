@@ -43,6 +43,11 @@ impl Repo {
         self.policy().join("overlay")
     }
 
+    /// Ignored directory `make packages` builds the TillyOS `.deb` files into.
+    pub fn packages(&self) -> PathBuf {
+        self.root.join("build/packages")
+    }
+
     /// Ignored directory for pinned inputs and generated images.
     pub fn output(&self) -> PathBuf {
         self.root.join("build/images")

@@ -1,11 +1,11 @@
-.PHONY: help build check rust-check test docker-build docker-test hardware-report candidate-download images image-verify image-decompress installer-download installer-build
+.PHONY: help build check rust-check test packages docker-build docker-test hardware-report candidate-download images image-verify image-decompress installer-download installer-build
 .DEFAULT_GOAL := help
 PYTHON ?= python3
 TILLYOS = cargo run --locked --quiet --release --bin tillyos --
 
 help:
 	@printf '%s\n' 'make build           Build the release CLI for the current architecture' 'make check / test    Safe static and regression checks (includes cargo fmt/clippy/test)' 'make docker-build    Build the Debian development container' 'make docker-test     Run the safe checks in the development container' 'make hardware-report Read-only hardware summary (review before sharing)'
-	@printf '%s\n' 'make installer-download  Acquire pinned official Debian d-i input' 'make installer-build OUTPUT=build/images/tillyos-installer  Build and validate installer media'
+	@printf '%s\n' 'make packages      Build the TillyOS .deb files the installer puts on every install' 'make installer-download  Acquire pinned official Debian d-i input' 'make installer-build OUTPUT=build/images/tillyos-installer  Build and validate installer media'
 	@printf '%s\n' 'make candidate-download / images' 'make image-verify / image-decompress DIRECTORY=build/images/<candidate>' 'Windows: python tools/images.py --help'
 
 build:
@@ -45,6 +45,17 @@ image-verify:
 
 image-decompress:
 	$(PYTHON) tools/images.py decompress "$(DIRECTORY)"
+
+# The TillyOS .deb files every installation gets, with no opt-out; the
+# installer build requires all of them at the debian/changelog version.
+# dpkg-buildpackage writes into the parent directory; move them into build/.
+PACKAGES_DIR = build/packages
+packages:
+	dpkg-buildpackage -b -us -uc
+	rm -rf $(PACKAGES_DIR) && mkdir -p $(PACKAGES_DIR)
+	version=$$(dpkg-parsechangelog -S Version); version=$${version#*:}; \
+	mv ../tillyos*_$${version}_*.deb $(PACKAGES_DIR)/ && \
+	rm -f ../tillyos_$${version}_*.buildinfo ../tillyos_$${version}_*.changes
 
 # Official Debian Depthcharge installer input; no device writes.
 installer-download:
