@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080" role="img" aria-label="TillyOS eclipse wallpaper">
+<title>Tilly Eclipse</title>
+<defs>
+<linearGradient id="base" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#15171d"/><stop offset="1" stop-color="#2a303b"/></linearGradient>
+<linearGradient id="a" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#2a303b"/><stop offset="1" stop-color="#3e4855"/></linearGradient>
+<linearGradient id="b" x1="0" y1="0" x2="1" y2=".4"><stop stop-color="#596777"/><stop offset="1" stop-color="#2a303b"/></linearGradient>
+<linearGradient id="c" x1="0" y1="0" x2=".8" y2="1"><stop stop-color="#3e4855"/><stop offset="1" stop-color="#15171d"/></linearGradient>
+</defs>
+<rect width="1920" height="1080" fill="url(#base)"/>
+<path d="M-100 780 C420 80 780 1150 1370 400 S1920 0 2020 160 L2020 430 C1610 250 1520 1150 930 900 S330 330 -100 1080Z" fill="url(#a)"/><path d="M-100 930 C440 280 720 1270 1350 650 S1750 330 2020 340 L2020 650 C1570 510 1460 1280 950 1080 S300 600 -100 1250Z" fill="url(#b)"/><path d="M0 1080 C500 690 810 1250 1430 840 S1850 650 1920 720 V1080Z" fill="url(#c)"/>
+<!-- Original TillyOS geometry with the white icon variant. -->
+<g transform="translate(1700 975) scale(.58)" opacity=".56"><g transform="translate(0 5)"><rect x="8" y="8" width="84" height="84" rx="23" fill="#FFFFFF"/><path d="M46 25 V61 Q46 75 63 71 M33 41 H64" fill="none" stroke="#17141C" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/></g><g fill="none" stroke="#FFFFFF" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"><path d="M110 36 H145 M127.5 36 V76 M156 49 V76 M172 30 V76 M188 30 V76 M203 49 L216 76 M230 49 L211 91"/><path d="M156 36 h0" stroke-width="8"/></g><g fill="none" stroke="#FFFFFF" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"><rect x="241" y="50" width="18" height="26" rx="9"/><path d="M280 53 Q269 46 265 55 Q261 61 273 64 Q285 68 278 74 Q272 79 264 73"/></g></g>
+</svg>
