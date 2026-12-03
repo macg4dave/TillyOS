@@ -286,7 +286,8 @@ fn check_module_group(
             decompressed = Cmd::new("xz")
                 .args(["-dc", "-T1"])
                 .stdin(entry.data.clone())
-                .output()?;
+                .output()
+                .map_err(|error| Error::invalid(format!("cannot decompress {name}: {error}")))?;
             decompressed.as_slice()
         } else {
             entry.data.as_slice()
@@ -448,6 +449,25 @@ mod tests {
         assert_eq!(check_modules(&entries, "test")?, 8);
         entries.remove("usr/lib/firmware/fixture-7.bin");
         assert!(check_modules(&entries, "test").is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn module_decompression_failure_identifies_the_archive_entry() -> Result<()> {
+        let path = "usr/lib/modules/test/kernel/damaged.ko.xz";
+        let entries = BTreeMap::from([(
+            path.to_owned(),
+            Entry {
+                mode: 0o100644,
+                data: b"not compressed data".to_vec(),
+            },
+        )]);
+        let error = check_modules(&entries, "test")
+            .err()
+            .ok_or_else(|| Error::invalid("damaged module accepted"))?
+            .to_string();
+        assert!(error.contains(path), "{error}");
+        assert!(error.contains("xz"), "{error}");
         Ok(())
     }
 
