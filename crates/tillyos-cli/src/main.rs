@@ -2,18 +2,29 @@
 
 use std::ffi::OsString;
 use std::io::Write;
-use std::path::{Path, PathBuf};
+#[cfg(unix)]
+use std::path::Path;
+use std::path::PathBuf;
 use std::process::ExitCode;
 
+#[cfg(unix)]
 use tillyos::fetch::Curl;
+#[cfg(unix)]
 use tillyos::policy::Variant;
-use tillyos::repo::{Repo, to_json};
-use tillyos::{
-    Error, Result, acquire, emulate, fsutil, hardware, media, pin, smoke, target, validate,
-};
+use tillyos::repo::Repo;
+#[cfg(unix)]
+use tillyos::repo::to_json;
+use tillyos::{Error, Result};
+#[cfg(unix)]
+use tillyos::{acquire, emulate, fsutil, hardware, media, pin, smoke, target, validate};
+
+mod artifact;
+mod images;
 
 const USAGE: &str = "\
 Usage:
+  tillyos image <download | list | validate | decompress>
+      Manage installer artifacts on Windows or Linux (see image --help).
   tillyos hardware report
       Passive JSON inventory: SDIO identifiers/driver, RFKill, modules and versions.
       No probing, network traffic, device writes or root privileges.
@@ -81,19 +92,24 @@ fn dispatch(args: &[String]) -> Result<String> {
     };
     let unrecognised = || Error::invalid(format!("unrecognised arguments\n{USAGE}"));
     Ok(match words.as_slice() {
+        ["image", "--help" | "-h" | "help"] | ["image"] => images::HELP.into(),
+        ["image", rest @ ..] => images::dispatch(rest, &repo()?.root)?,
         ["hardware" | "installer" | "test", rest @ ..]
             if rest.iter().any(|word| matches!(*word, "--help" | "-h")) =>
         {
             USAGE.into()
         }
+        #[cfg(unix)]
         ["hardware", "report"] => to_json(&hardware::collect(
             Path::new("/"),
             &std::env::var("XDG_SESSION_TYPE").unwrap_or_default(),
         )?)?,
+        #[cfg(unix)]
         ["installer", "acquire"] => format!(
             "{}\nUnmodified Debian input only; see docs/DEBIAN-INSTALLER.md.",
             acquire::installer(&repo()?, &Curl)?.display()
         ),
+        #[cfg(unix)]
         ["installer", "pin-kernel", abi] => {
             let repo = repo()?;
             let lock = pin::pin_kernel(pin::MIRROR, pin::SUITE, abi, &Curl)?;
@@ -109,6 +125,7 @@ fn dispatch(args: &[String]) -> Result<String> {
                 path.display()
             )
         }
+        #[cfg(unix)]
         ["installer", "build", rest @ ..] => {
             let (variant, output) = match rest {
                 ["--diagnostic", output] => (Variant::Diagnostic, output),
@@ -127,6 +144,7 @@ fn dispatch(args: &[String]) -> Result<String> {
                 output.display()
             )
         }
+        #[cfg(unix)]
         ["installer", "validate", image, reports] => {
             let summary = validate::validate(&repo()?, &absolute(image)?, &absolute(reports)?)?;
             format!(
@@ -134,20 +152,24 @@ fn dispatch(args: &[String]) -> Result<String> {
                 summary.fit_hashes, summary.modules
             )
         }
+        #[cfg(unix)]
         ["installer", "inspect-target", test_dir, reports] => {
             target::inspect(&repo()?, &absolute(test_dir)?, &absolute(reports)?)?;
             "PASS: account/credentials, root/fstab, firmware, audio, console, \
              update hooks and signed boot metadata"
                 .into()
         }
+        #[cfg(unix)]
         ["test", "smoke", media_dir, test_dir] => {
             smoke::run(&absolute(media_dir)?, &absolute(test_dir)?)?;
             "PASS: generic d-i menu and applicable diagnostic FAT readback; physical boot/Wi-Fi NOT TESTED.".into()
         }
+        #[cfg(unix)]
         ["test", "install", media_dir, test_dir] => {
             emulate::install(&absolute(media_dir)?, &absolute(test_dir)?)?;
             "PASS: emulated d-i installation powered off; medium unchanged".into()
         }
+        #[cfg(unix)]
         ["test", "kernel-update", test_dir] => {
             emulate::kernel_update(&absolute(test_dir)?)?;
             "PASS (emulated): slot 1 blessed; Debian hook wrote slot 2 as a one-shot try.\n\
@@ -159,6 +181,7 @@ fn dispatch(args: &[String]) -> Result<String> {
     })
 }
 
+#[cfg(unix)]
 fn absolute(path: &str) -> Result<PathBuf> {
     std::path::absolute(Path::new(path)).map_err(|source| Error::Io {
         path: PathBuf::from(path),
@@ -166,7 +189,7 @@ fn absolute(path: &str) -> Result<PathBuf> {
     })
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
     use std::os::unix::ffi::OsStringExt;

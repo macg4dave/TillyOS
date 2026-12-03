@@ -107,6 +107,7 @@ create a crate or binary per operation.
 | `sha2` | SHA-256 for pins, checksums and reports |
 | `crc32fast` | GPT header/table and FIT `crc32` hash verification |
 | `rustix` | Linux file locking across firmware reads, writes and read-back in TillyOS Settings |
+| `zip` | Read GitHub Actions ZIP artifacts and verify entry CRCs on Windows and Linux |
 
 The FDT/FIT and newc readers are small and specific, so they are implemented in
 `crates/tillyos` with tests; downloads, compression, cpio, vboot and GPT
@@ -137,7 +138,8 @@ APT hook stays shell because Debian Installer dictates that integration format.
 | 2026-12-02 | `tests/installer-smoke.sh` | `tillyos test smoke`; triggered by adding diagnostic virtual-USB FAT readback, fresh-log and source-preservation checks. Both variants reuse the existing QEMU runner |
 | 2026-12-02 | `tools/magneton-doctor.sh`, `tools/board-functions.sh`, `tests/doctor-smoke.sh`, `tests/board-check.sh` | `tillyos hardware report` and Rust fixture/CLI tests; triggered by the missing SDIO driver/ID/RFKill diagnostics. `tillyos-tools` uses standard Debian packaging; one shared board list remains |
 | 2026-12-02 | `tests/installer-install.sh`, `tests/installer-update.sh` | `tillyos test install`, `tillyos test kernel-update`. Triggered by deriving the QEMU command line from the signed one and running `bless` |
-| 2026-12-02 | `tools/installer-media.py`, `tools/validate-installer.py`, `tools/inspect-kernel.sh`, d-i acquisition in `tools/images.py`, `tests/installer-media-test.py`, `tests/installer-target-test.py` | `tillyos installer acquire/build/validate/inspect-target`; 31 tests. Triggered by the `console=tty0` fix |
+| 2026-12-02 | Legacy installer builder, validator, kernel inspection, d-i acquisition and their tests | `tillyos installer acquire/build/validate/inspect-target`; 31 tests. Triggered by the `console=tty0` fix |
+| 2026-12-03 | Image catalogue, candidate downloader, reports retrieval and their Python/PowerShell tests | `tillyos image download/list/validate/decompress` and offline Rust tests on Windows and Debian |
 
 ## Audit of remaining code
 
@@ -146,11 +148,7 @@ Rows below are what remains.
 
 | Component | Lines | Language | Classification | Future Rust home |
 | --- | --- | --- | --- | --- |
-| `tools/images.py` (download, checksum, decompress, list) | ~110 | Python | Migrate when changed | `tillyos image download/decompress/list`. Its d-i acquisition already moved to `tillyos installer acquire` |
-| `tools/artifact-reports.py` + `tools/download-candidate.ps1` | 228 | Python + PowerShell | Migrate together when changed | `tillyos image download` (one cross-platform binary for Windows and Linux) |
 | `tools/validate-repository.py` | 38 | Python | Migrate when changed | `tillyos repo check`, merged with `tools/check.sh` |
-| `tests/artifact-reports-test.py`, `tests/images-test.py` | ~150 | Python | Migrate with the code they test | `cargo test` |
-| `tests/download-candidate-test.ps1` | 71 | PowerShell | Migrate with the downloader | `cargo test` |
 | d-i overlay hooks (`01tillyos-media.sh`, `31tillyos-media-hide.sh`, `05tillyos-firmware.sh`, `06tillyos-depthcharge.sh`, `08tillyos-audio.sh`, `S12tillyos-log`) and their shared `usr/lib/tillyos/medium.sh` | ~110 | POSIX sh | **Keep**: Debian Installer integration format | Stay shell; keep them minimal |
 | `usr/lib/tillyos/diagnostic-log.sh` (diagnostic media only) | ~70 | POSIX sh | Kept in shell: runs inside d-i, which has only its own userland; a Rust binary there needs an ARM64 build of the workspace in the installer, not yet available | Rust (static ARM64 binary in the overlay) once the workspace cross-builds or CI supplies it |
 | `tools/check.sh`, `Makefile`, `docker/Dockerfile` | 104 | Shell/Make | Keep as entry points | `check.sh` folds into `tillyos repo check` |

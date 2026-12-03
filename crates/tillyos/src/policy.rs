@@ -70,6 +70,7 @@ impl Variant {
 pub const REQUIRED_INSTALLER_PARAMS: [&str; 2] = ["console=tty0", "kern_guid=%U"];
 
 /// Installer-only diagnostic options, matched by parameter name.
+#[cfg(any(unix, test))]
 pub(crate) fn has_installer_diagnostics(cmdline: &str) -> bool {
     cmdline.split_whitespace().any(|word| {
         let name = word.split_once('=').map_or(word, |(name, _)| name);

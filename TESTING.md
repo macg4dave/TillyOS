@@ -14,9 +14,7 @@ CI runs the same test target.
 
 - `tools/check.sh`: parses every shell script, checks required files and local
   documentation links.
-- `tests/artifact-reports-test.py` (7) and `tests/images-test.py` (3): range
-  download transport, checksum corruption, path escape and empty directories.
-- `cargo test --workspace` (72 library unit, 1 CLI and 15 integration): GPT primary/backup header and table corruption
+- `cargo test --workspace` covers GPT primary/backup header and table corruption
   and overlap; FDT round trip, property replacement and malformed blobs; newc
   overlay order, modes, truncation and Linux-compatible filename NUL padding; required hashes on every FIT payload, hash recomputation and unsupported
   algorithms; reproducible overlay mtimes and modes; pinned d-i acquisition and
@@ -56,10 +54,10 @@ CI runs the same test target.
   smoke command lines carrying no module block, menu/log evidence and exact expected exit
   status. Nothing touches devices.
 
-Focused lint: `shellcheck -x tools/*.sh` plus the overlay hooks (see
-`.github/workflows/magneton-checks.yml`). Windows: `powershell -File
-tests/download-candidate-test.ps1` runs nine offline ZIP/digest/extraction and
-artifact-selection cases.
+Focused lint uses `shellcheck -x tools/*.sh` plus the overlay hooks (see
+`.github/workflows/magneton-checks.yml`). On Windows, `cargo test --locked -p
+tillyos-cli` runs offline artifact selection, ZIP extraction, resume, range
+validation and checksum tests.
 
 ### Rust gates
 

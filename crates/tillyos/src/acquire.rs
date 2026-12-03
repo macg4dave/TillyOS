@@ -116,7 +116,7 @@ pub fn firmware(cache: &Path, lock: &FirmwareLock, fetch: &dyn Fetch) -> Result<
     )
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
     use crate::error::Error;

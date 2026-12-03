@@ -46,25 +46,29 @@ pub struct BootRecord {
 }
 
 pub fn parse(text: &str) -> Result<FirmwareLog> {
-    let mut records: Vec<BootRecord> = Vec::new();
-    let mut current: Option<BootRecord> = None;
+    let mut boot_records = 0;
+    let mut previous_boot = None;
+    let mut current_boot: Option<BootRecord> = None;
     for line in text.lines() {
         // coreboot prefixes each console line with a log-level marker byte.
         let line = line
             .trim_start_matches(|c: char| c.is_ascii_control())
             .trim_end();
         if line.starts_with("coreboot-") && line.contains(BOOT_BANNER) {
-            records.extend(current.take());
-            current = Some(BootRecord {
+            let finished_boot = current_boot.replace(BootRecord {
                 complete: true,
                 ..BootRecord::default()
             });
+            if let Some(record) = finished_boot {
+                previous_boot = Some(record);
+                boot_records += 1;
+            }
             continue;
         }
         if line.is_empty() {
             continue;
         }
-        let record = current.get_or_insert_with(BootRecord::default);
+        let record = current_boot.get_or_insert_with(BootRecord::default);
         if let Some(cause) = after(line, RESET_CAUSE) {
             record.reset_cause = Some(token(&cause.to_ascii_lowercase().replace(' ', "-"))?);
         } else if let Some(mode) = after(line, BOOT_MODE) {
@@ -85,12 +89,8 @@ pub fn parse(text: &str) -> Result<FirmwareLog> {
             record.firmware_wake_count += 1;
         }
     }
-    records.extend(current);
-    let boot_records = records.len();
-    let current_boot = records.pop();
-    let previous_boot = records.pop();
     Ok(FirmwareLog {
-        boot_records,
+        boot_records: boot_records + usize::from(current_boot.is_some()),
         previous_boot,
         current_boot,
     })

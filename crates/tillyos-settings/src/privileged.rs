@@ -9,9 +9,11 @@
 //! Arguments are matched exactly against closed sets, so the root side
 //! accepts nothing it does not already know.
 
-use std::path::Path;
 use std::process::ExitCode;
+use std::{fs, path::Path};
 
+#[cfg(target_os = "linux")]
+use tillyos::error::IoContext;
 use tillyos::error::{Error, Result};
 use tillyos::process::Cmd;
 
@@ -86,7 +88,57 @@ fn usage() -> Error {
 }
 
 fn apply_keyboard(change: KeyboardChange) -> Result<()> {
+    let _lock = lock_at(Path::new("/run/tillyos-keyboard.lock"))?;
     ChromebookKeyboard::discover(Path::new("/sys"))?
         .ok_or_else(|| Error::invalid("this machine has no Chromebook keyboard"))?
         .apply(change)
+}
+
+/// Serialize a hardware transaction across privileged helper processes.
+#[cfg(target_os = "linux")]
+pub(crate) fn lock_at(path: &Path) -> Result<fs::File> {
+    use rustix::fs::{FlockOperation, Mode, OFlags, flock, open};
+
+    let fd = open(
+        path,
+        OFlags::CREATE | OFlags::RDWR | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+        Mode::RUSR | Mode::WUSR,
+    )
+    .map_err(std::io::Error::from)
+    .at(path)?;
+    flock(&fd, FlockOperation::LockExclusive)
+        .map_err(std::io::Error::from)
+        .at(path)?;
+    Ok(fd.into())
+}
+
+#[cfg(not(target_os = "linux"))]
+pub(crate) fn lock_at(_: &Path) -> Result<fs::File> {
+    Err(Error::invalid("hardware settings require Linux"))
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use super::*;
+    use rustix::fs::{FlockOperation, flock};
+    use rustix::io::Errno;
+    use tillyos::fsutil::TempDir;
+
+    #[test]
+    fn lock_is_held_until_the_transaction_handle_is_dropped() -> Result<()> {
+        let dir = TempDir::new("tillyos-hardware-lock-")?;
+        let path = dir.path().join("settings.lock");
+        let lock = lock_at(&path)?;
+        let other = fs::File::open(&path).at(&path)?;
+        assert_eq!(
+            flock(&other, FlockOperation::NonBlockingLockExclusive),
+            Err(Errno::WOULDBLOCK)
+        );
+        drop(lock);
+        assert_eq!(
+            flock(&other, FlockOperation::NonBlockingLockExclusive),
+            Ok(())
+        );
+        Ok(())
+    }
 }

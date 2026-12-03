@@ -292,8 +292,8 @@ firmware fallback itself can only be tested on the device.
 ## Write the image (Windows, Rufus)
 
 1. Download the CI artifact (or build locally) and verify it:
-   `python tools/images.py download --run-id <run-id>`, then
-   `python tools/images.py decompress build/images/github-<run-id>`.
+   `cargo run --locked --bin tillyos -- image download --run-id <run-id>`, then
+   `cargo run --locked --bin tillyos -- image decompress build/images/github-<run-id>`.
    Decompression checks the raw SHA256 in `SHA256SUMS`.
 2. Use the standalone Rufus download from [rufus.ie](https://rufus.ie/), rather
    than the Microsoft Store build. The Store build cannot use Windows VDS to

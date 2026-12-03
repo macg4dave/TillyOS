@@ -1,12 +1,11 @@
 .PHONY: help build check rust-check test packages docker-build docker-test hardware-report candidate-download images image-verify image-decompress installer-download installer-build
 .DEFAULT_GOAL := help
-PYTHON ?= python3
 TILLYOS = cargo run --locked --quiet --release --bin tillyos --
 
 help:
-	@printf '%s\n' 'make build           Build the release CLI for the current architecture' 'make check / test    Safe static and regression checks (includes cargo fmt/clippy/test)' 'make docker-build    Build the Debian development container' 'make docker-test     Run the safe checks in the development container' 'make hardware-report Read-only hardware summary (review before sharing)'
+	@printf '%s\n' 'make build           Build the release CLI and Settings app' 'make check           Check required files, shell syntax and documentation links' 'make test            Run static checks and the regression suites' 'make docker-build    Build the Debian development container' 'make docker-test     Run the safe checks in the development container' 'make hardware-report Read-only hardware summary (review before sharing)'
 	@printf '%s\n' 'make packages      Build the TillyOS .deb files the installer puts on every install' 'make installer-download  Acquire pinned official Debian d-i input' 'make installer-build OUTPUT=build/images/tillyos-installer  Build and validate installer media'
-	@printf '%s\n' 'make candidate-download / images' 'make image-verify / image-decompress DIRECTORY=build/images/<candidate>' 'Windows: python tools/images.py --help'
+	@printf '%s\n' 'make candidate-download / images' 'make image-verify / image-decompress DIRECTORY=build/images/<candidate>' 'Windows: cargo run --locked --bin tillyos -- image --help'
 
 build:
 	cargo build --release --workspace --locked
@@ -19,10 +18,9 @@ rust-check:
 	cargo clippy --workspace --all-targets --locked -- -D warnings
 	cargo test --workspace --locked
 
-test: check rust-check
+test: check
 	$(MAKE) -s -C branding check-wallpapers
-	python3 tests/artifact-reports-test.py
-	python3 tests/images-test.py
+	$(MAKE) rust-check
 
 docker-build:
 	docker compose build dev
@@ -33,18 +31,17 @@ docker-test:
 hardware-report:
 	@$(TILLYOS) hardware report
 
-# Windows: python tools/images.py <action>; these targets use the same manager.
 candidate-download:
-	$(PYTHON) tools/images.py download
+	$(TILLYOS) image download
 
 images:
-	$(PYTHON) tools/images.py list
+	$(TILLYOS) image list
 
 image-verify:
-	$(PYTHON) tools/images.py validate "$(DIRECTORY)"
+	$(TILLYOS) image validate "$(DIRECTORY)"
 
 image-decompress:
-	$(PYTHON) tools/images.py decompress "$(DIRECTORY)"
+	$(TILLYOS) image decompress "$(DIRECTORY)"
 
 # The TillyOS .deb files every installation gets, with no opt-out; the
 # installer build requires all of them at the debian/changelog version.

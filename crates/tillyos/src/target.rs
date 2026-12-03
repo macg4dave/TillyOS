@@ -3,6 +3,7 @@
 
 use std::collections::BTreeMap;
 use std::fs;
+use std::os::unix::fs::FileExt;
 use std::path::Path;
 
 use serde::Serialize;
@@ -227,12 +228,16 @@ pub fn inspect(repo: &Repo, test_dir: &Path, reports: &Path) -> Result<()> {
         format!("root=partuuid={}", parts[2].partuuid()),
     ];
     let mut populated = 0;
+    let disk = fs::File::open(&image).at(&image)?;
     for (index, slot) in parts[..2].iter().enumerate() {
-        let packed = work.path().join(format!("kernel-{}", index + 1));
-        fsutil::copy_sectors(&image, slot.first, slot.sectors(), &packed)?;
-        if fsutil::read(&packed)?.get(..8) == Some(&[0; 8]) {
+        let mut magic = [0; 8];
+        disk.read_exact_at(&mut magic, slot.first * 512)
+            .at(&image)?;
+        if magic == [0; 8] {
             continue; // d-i writes one slot; the first update fills the other.
         }
+        let packed = work.path().join(format!("kernel-{}", index + 1));
+        fsutil::copy_sectors(&image, slot.first, slot.sectors(), &packed)?;
         let report = kernel::inspect(&packed, &reports.join(format!("kernel-{}", index + 1)))?;
         let lower = report.cmdline.to_lowercase();
         ensure(

@@ -2,6 +2,7 @@
 
 use std::fs::{self, File};
 use std::io::{Read, Seek, SeekFrom, Write};
+#[cfg(unix)]
 use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -32,17 +33,44 @@ pub fn sha256_file(path: &Path) -> Result<String> {
     ensure(fs::metadata(path).at(path)?.is_file(), || {
         format!("expected a regular file for SHA256: {}", path.display())
     })?;
-    let mut file = File::open(path).at(path)?;
+    let file = File::open(path).at(path)?;
+    hash_reader(file).map(|(digest, _)| digest).at(path)
+}
+
+/// Hash a complete sector range without copying it to a second file.
+#[cfg(unix)]
+pub(crate) fn sha256_sectors(path: &Path, first: u64, sectors: u64) -> Result<String> {
+    let start = first
+        .checked_mul(512)
+        .ok_or_else(|| Error::invalid("partition offset overflow"))?;
+    let length = sectors
+        .checked_mul(512)
+        .ok_or_else(|| Error::invalid("partition size overflow"))?;
+    let mut source = File::open(path).at(path)?;
+    source.seek(SeekFrom::Start(start)).at(path)?;
+    let (digest, bytes) = hash_reader(source.take(length)).at(path)?;
+    ensure(bytes == length, || {
+        format!(
+            "{} is truncated: hashed {bytes} of {length} bytes",
+            path.display()
+        )
+    })?;
+    Ok(digest)
+}
+
+fn hash_reader(mut source: impl Read) -> std::io::Result<(String, u64)> {
     let mut hasher = Sha256::new();
     let mut buffer = vec![0; CHUNK];
+    let mut bytes = 0;
     loop {
-        let read = file.read(&mut buffer).at(path)?;
+        let read = source.read(&mut buffer)?;
         if read == 0 {
             break;
         }
         hasher.update(&buffer[..read]);
+        bytes += read as u64;
     }
-    Ok(hex(&hasher.finalize()))
+    Ok((hex(&hasher.finalize()), bytes))
 }
 
 /// A directory removed (recursively) when dropped.
@@ -62,7 +90,15 @@ impl TempDir {
         for _ in 0..16 {
             let n = COUNTER.fetch_add(1, Ordering::Relaxed);
             let path = parent.join(format!("{prefix}{}-{nanos}-{n}", std::process::id()));
-            match fs::DirBuilder::new().mode(0o700).create(&path) {
+            #[cfg(unix)]
+            let builder = {
+                let mut builder = fs::DirBuilder::new();
+                builder.mode(0o700);
+                builder
+            };
+            #[cfg(not(unix))]
+            let builder = fs::DirBuilder::new();
+            match builder.create(&path) {
                 Ok(()) => return Ok(TempDir { path }),
                 Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
                 Err(e) => return Err(e).at(&path),
@@ -140,7 +176,7 @@ pub fn read(path: &Path) -> Result<Vec<u8>> {
 }
 
 /// Check whether a path is occupied, including by a dangling symlink.
-pub(crate) fn path_occupied(path: &Path) -> Result<bool> {
+pub fn path_occupied(path: &Path) -> Result<bool> {
     match fs::symlink_metadata(path) {
         Ok(_) => Ok(true),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
@@ -242,7 +278,7 @@ pub fn walk(root: &Path) -> Result<Vec<PathBuf>> {
     Ok(out)
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
     use std::os::unix::fs::{PermissionsExt, symlink};
@@ -347,6 +383,8 @@ mod tests {
         let copied = read(&out)?;
         assert_eq!(copied.len(), 1024);
         assert_eq!(copied[512], 7);
+        assert_eq!(sha256_sectors(&image, 1, 2)?, sha256_bytes(&copied));
+        assert!(sha256_sectors(&image, 3, 2).is_err());
         assert!(copy_sectors(&image, 3, 2, &out).is_err());
         Ok(())
     }

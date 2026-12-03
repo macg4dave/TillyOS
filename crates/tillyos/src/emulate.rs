@@ -138,8 +138,16 @@ pub fn install(media: &Path, test_dir: &Path) -> Result<()> {
 
     let preseed = preseed(test_dir)?;
     let stop = Arc::new(AtomicBool::new(false));
-    let http = serve_preseed(preseed, stop.clone())?;
-    let syslog = capture_syslog(&test_dir.join("syslog.log"), stop.clone())?;
+    let listener = TcpListener::bind(("127.0.0.1", HTTP_PORT)).at(Path::new("tcp:18080"))?;
+    let http = serve_preseed(listener, preseed, stop.clone())?;
+    let syslog = match capture_syslog(&test_dir.join("syslog.log"), stop.clone()) {
+        Ok(syslog) => syslog,
+        Err(error) => {
+            stop.store(true, Ordering::Relaxed);
+            join(http)?;
+            return Err(error);
+        }
+    };
     let result = boot
         .boot(qemu(INSTALL_TIMEOUT))
         .arg("-append")
@@ -156,8 +164,10 @@ pub fn install(media: &Path, test_dir: &Path) -> Result<()> {
         ])
         .stdout_to(&test_dir.join("console.log"));
     stop.store(true, Ordering::Relaxed);
-    join(http)?;
-    join(syslog)?;
+    let http_result = join(http);
+    let syslog_result = join(syslog);
+    http_result?;
+    syslog_result?;
     write(
         &test_dir.join("result.txt"),
         format!("qemu={}\nappend={append}\n", status_text(&result)),
@@ -261,16 +271,38 @@ d-i debian-installer/exit/poweroff boolean true
 /// Serve `body` to every HTTP request on 127.0.0.1 (QEMU user networking maps
 /// the guest's 10.0.2.2 there) until `stop` is set. The accept loop polls so
 /// it can notice `stop`; the poll interval is not a retry of a failure.
-fn serve_preseed(body: Vec<u8>, stop: Arc<AtomicBool>) -> Result<JoinHandle<Result<()>>> {
-    let listener = TcpListener::bind(("127.0.0.1", HTTP_PORT)).at(Path::new("tcp:18080"))?;
+fn serve_preseed(
+    listener: TcpListener,
+    body: Vec<u8>,
+    stop: Arc<AtomicBool>,
+) -> Result<JoinHandle<Result<()>>> {
     listener.set_nonblocking(true).at(Path::new("tcp:18080"))?;
     Ok(thread::spawn(move || {
         while !stop.load(Ordering::Relaxed) {
             match listener.accept() {
                 Ok((mut stream, _)) => {
                     stream.set_nonblocking(false).at(Path::new("tcp:18080"))?;
+                    let timeout = Some(Duration::from_secs(2));
+                    stream
+                        .set_read_timeout(timeout)
+                        .at(Path::new("tcp:18080"))?;
+                    stream
+                        .set_write_timeout(timeout)
+                        .at(Path::new("tcp:18080"))?;
                     let mut request = [0u8; 4096];
-                    let _ = stream.read(&mut request);
+                    match stream.read(&mut request) {
+                        Ok(0) => continue,
+                        Ok(_) => {}
+                        Err(error)
+                            if matches!(
+                                error.kind(),
+                                std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+                            ) =>
+                        {
+                            continue;
+                        }
+                        Err(error) => return Err(error).at(Path::new("tcp:18080")),
+                    }
                     let header = format!(
                         "HTTP/1.0 200 OK\r\nContent-Type: text/plain\r\nContent-Length: {}\r\n\r\n",
                         body.len()
@@ -347,16 +379,13 @@ struct Slot {
 
 fn slots(image: &Path) -> Result<Vec<Slot>> {
     let parts = gpt::read(image)?;
-    let work = fsutil::TempDir::new("tillyos-slot-")?;
     let mut slots = Vec::new();
-    for (index, part) in parts.iter().take(2).enumerate() {
-        let copy = work.path().join(format!("slot-{index}"));
-        fsutil::copy_sectors(image, part.first, part.sectors(), &copy)?;
+    for part in parts.iter().take(2) {
         slots.push(Slot {
             successful: part.successful(),
             priority: part.priority(),
             tries: part.tries(),
-            sha256: sha256_file(&copy)?,
+            sha256: fsutil::sha256_sectors(image, part.first, part.sectors())?,
         });
     }
     ensure(slots.len() == 2, || {
@@ -494,6 +523,29 @@ fn file_nonempty(path: &Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::net::TcpStream;
+
+    #[test]
+    fn silent_connection_does_not_block_preseed() -> std::io::Result<()> {
+        let listener = TcpListener::bind(("127.0.0.1", 0))?;
+        let address = listener.local_addr()?;
+        let stop = Arc::new(AtomicBool::new(false));
+        let helper = serve_preseed(listener, b"test preseed".to_vec(), stop.clone())
+            .map_err(std::io::Error::other)?;
+        let result = (|| {
+            let _silent = TcpStream::connect(address)?;
+            let mut client = TcpStream::connect(address)?;
+            client.set_read_timeout(Some(Duration::from_secs(5)))?;
+            client.write_all(b"GET /preseed.cfg HTTP/1.0\r\n\r\n")?;
+            let mut response = String::new();
+            client.read_to_string(&mut response)?;
+            Ok::<_, std::io::Error>(response)
+        })();
+        stop.store(true, Ordering::Relaxed);
+        join(helper).map_err(std::io::Error::other)?;
+        assert!(result?.ends_with("\r\n\r\ntest preseed"));
+        Ok(())
+    }
 
     #[test]
     fn qemu_drive_escapes_commas_and_preserves_filename_bytes() {

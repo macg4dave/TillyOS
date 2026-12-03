@@ -12,6 +12,8 @@ use tillyos::error::{Error, IoContext, Result};
 use tillyos::fsutil::TempDir;
 use tillyos::process::Cmd;
 
+use crate::privileged::lock_at;
+
 const FLASHROM: &str = "/usr/sbin/flashrom";
 
 /// Keep flash access serialized across settings processes for the full transaction.
@@ -52,38 +54,11 @@ pub(crate) fn programmer() -> Result<String> {
     }
 }
 
-#[cfg(target_os = "linux")]
-fn lock() -> Result<fs::File> {
-    lock_at(Path::new("/run/tillyos-firmware.lock"))
-}
-
-#[cfg(target_os = "linux")]
-fn lock_at(path: &Path) -> Result<fs::File> {
-    use rustix::fs::{FlockOperation, Mode, OFlags, flock, open};
-
-    let fd = open(
-        path,
-        OFlags::CREATE | OFlags::RDWR | OFlags::NOFOLLOW | OFlags::CLOEXEC,
-        Mode::RUSR | Mode::WUSR,
-    )
-    .map_err(std::io::Error::from)
-    .at(path)?;
-    flock(&fd, FlockOperation::LockExclusive)
-        .map_err(std::io::Error::from)
-        .at(path)?;
-    Ok(fd.into())
-}
-
-#[cfg(not(target_os = "linux"))]
-fn lock() -> Result<fs::File> {
-    Err(Error::invalid("firmware access requires Linux"))
-}
-
 impl Flash {
     pub(crate) fn open() -> Result<Self> {
         Ok(Self {
             programmer: programmer()?,
-            _lock: lock()?,
+            _lock: lock_at(Path::new("/run/tillyos-firmware.lock"))?,
         })
     }
 
@@ -108,30 +83,5 @@ impl Flash {
             .args(["-p", &self.programmer, "--fmap", "-i", region, "-N", "-w"])
             .arg(&file)
             .run()
-    }
-}
-
-#[cfg(all(test, target_os = "linux"))]
-mod tests {
-    use super::*;
-    use rustix::fs::{FlockOperation, flock};
-    use rustix::io::Errno;
-
-    #[test]
-    fn lock_is_held_until_the_transaction_handle_is_dropped() -> Result<()> {
-        let dir = TempDir::new("tillyos-flash-lock-")?;
-        let path = dir.path().join("firmware.lock");
-        let lock = lock_at(&path)?;
-        let other = fs::File::open(&path).at(&path)?;
-        assert_eq!(
-            flock(&other, FlockOperation::NonBlockingLockExclusive),
-            Err(Errno::WOULDBLOCK)
-        );
-        drop(lock);
-        assert_eq!(
-            flock(&other, FlockOperation::NonBlockingLockExclusive),
-            Ok(())
-        );
-        Ok(())
     }
 }

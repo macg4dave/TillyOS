@@ -127,12 +127,16 @@ image, SHA256SUMS and reports for seven days. Trigger it from the Actions tab
 
 ## Downloading a CI image on Windows
 
+Run from the checkout with Rust, curl and an authenticated GitHub CLI.
+Decompression uses the Docker development image on Windows and `zstd` on Linux.
+
 ```
-python tools/images.py download --run-id <run-id>
-python tools/images.py decompress build/images/github-<run-id>
+cargo run --locked --bin tillyos -- image download --run-id <run-id>
+cargo run --locked --bin tillyos -- image decompress build/images/github-<run-id>
 ```
 
 Without `--run-id` the latest successful unexpired installer run on `main` is used.
+Pass `--reports-only` to fetch reports through HTTPS range requests.
 The downloader verifies GitHub's artifact SHA256 and the compressed-image checksum;
 decompression publishes the raw `.img` only after its raw SHA256 matches. The raw
 `.img` is the Rufus input.
