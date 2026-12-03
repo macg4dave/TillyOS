@@ -20,7 +20,9 @@ and recovery media until it passes.
 | Firmware | Debian backports `firmware-mediatek 20260916-1~bpo13+1` | SHA256-pinned in [firmware.lock.json](../systems/chromebook_corsola/installer/firmware.lock.json); copied into the installer initrd and installed in the target |
 | ChromeOS partitioning | Debian `partman-cros` (from the mirror) | Overlay offers a `tillyos` recipe: two 512 MB kernel slots, an ext4 root and swap of up to 8 GiB (at least 1 GB on small disks) |
 | Target boot and kernel updates | Debian `depthcharge-tools-installer` / `depthcharge-tools` | Signed with the public ChromeOS developer keys, as Debian does |
-| Audio UCM | TillyOS overlay | Installs the reviewed alsa-ucm-conf PR #814 MT8186 SOF profile into the target until Debian ships it; no audio module is blocked |
+| Audio UCM | TillyOS overlay | Installs the MT8186 SOF profile from alsa-ucm-conf PR #814 with the Magneton digital mic receiver setting |
+| Internal mic gain | WirePlumber | Uses the ChromeOS Magneton calibration of +19 dB for the internal mic when the user has no saved input level |
+| GNOME Camera | Camera desktop launcher | Uses software VP8 playback and avoids DMA-BUF graphics offload in Camera on Magneton. The launcher appears when Debian installs GNOME Camera |
 | Sound card kernel fixes | Debian `dkms` + pinned upstream sources | Registers the IT6505 audio series (v9, unmerged) and the 7.3.6 stable `snd-soc-mtk-common` fixes before the kernel is installed, so DKMS builds them for 7.3.4 before the first boot image. Other kernels build nothing and have no sound card |
 | CPU SVS | Debian `dkms` + v7.3.4 `mtk-svs` with two TillyOS patches | Gives the MT8186 CPU and CCI banks the DT thermal zones ChromeOS uses and leaves the GPU bank out, because its readings on Magneton were invalid. SVS then trims CPU voltages per chip. Other kernels build nothing and keep stock SVS, which fails to probe |
 | Built-in keyboard | TillyOS udev rule | The ten keys after Esc send F1–F10 in physical order in d-i and in the installed system |
@@ -282,7 +284,11 @@ first failure and report it.
     touchpad, top-row F1–F10 and Ctrl+Alt+F3 console access, brightness through
     desktop settings, battery (`upower -d`), Bluetooth and
     suspend/resume. Audio: `aplay -l` lists `sof-mt8186_rt1019_rt5682s`; test
-    headphones first and speakers attended at low volume.
+    headphones first and speakers attended at low volume. In a new GNOME
+    account, check that the internal mic starts at +19 dB (about 207% on the
+    PulseAudio scale), then change its level and verify it is saved across a
+    login. Record speech in GNOME Camera from the application menu and confirm
+    the clip has visible video and intelligible audio.
 
 **C. Kernel update and fallback (spare disk)**
 

@@ -21,6 +21,22 @@ Installer. `main` is the development branch.
 
 ## Durable installer findings
 
+- Magneton microphone and GNOME Camera defaults (2026-12-03, ARM64
+  worktree based on `b99cba3`): `make test` passed 110 Rust and 10
+  artifact/image tests. WirePlumber 0.5.8 loaded the mic hook on an isolated
+  PipeWire instance. A `wpexec` harness checked route scope, +19 dB gain,
+  preservation of saved gain, mute and channel map. `desktop-file-validate`
+  passed. The owner's existing Magneton install verified the equivalent
+  settings and a new Camera recording. See [HARDWARE.md](HARDWARE.md).
+- Installer verification for these defaults uses the isolated source snapshot
+  `/tmp/tillyos-av-installer.88eSSR`. The dev container
+  `tillyos-av-installer-build` builds `build/images/magneton-av` and logs to
+  `build/installer.log` in that snapshot. On success the same job runs install
+  and target inspection in `tillyos-av-installer-vm`, using Docker volume
+  `tillyos-av-installer-88essr` and log `build/installer-vm.log`.
+  The expected VM output is `/vm/install-1/reports`. Fresh physical
+  installation and x86-64 verification remain pending.
+
 - Package inventory and kernel pins (2026-12-02): Debian 13 ARM64
   `make test` on a clean `463265e` snapshot passed 88 Rust and 10
   artifact/image tests. The dpkg fixture reproduced the

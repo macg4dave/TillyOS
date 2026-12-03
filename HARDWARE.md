@@ -21,7 +21,7 @@ observations, not independently collected diagnostic results.
 | Wi-Fi, Bluetooth | Not recorded | **Installer pass (2026-12-02, `reset-gpio` candidate `31908407…`).** Installed Wi-Fi works over IPv4. No IPv6 default route. Bluetooth adapter powered | Compare IPv6 networks; reconnect, pair and test coexistence |
 | Keyboard, touchpad, USB-C | Not recorded | Synaptics TM3553-003 (`hid-rmi`, F11) works; owner reports poor feel. **Measured 2026-12-02:** ~130 Hz, smooth motion, taps and two-finger tracking clean; no quirk or kernel defect indicated. EC Type-C detected | Owner trial of GNOME speed 0 and tap-and-drag off; keys, USB data/PD and display hot-plug |
 | Audio | Disabled by policy | **Speaker works (2026-12-02, owner's installed system, local DKMS modules only).** Kernel 7.3.4 plus DKMS `ite-it6505` (upstream v9 series) and `snd-soc-mtk-common` (7.3.6 stable fixes). Card `sof-mt8186_rt1019_rt5682s` with the UCM profile. Owner heard clean output via raw ALSA at −30 dBFS, then via PipeWire at volume 1.00. `EN_SPKR` high only during playback. Native ARM64 run 46978570363 verified DKMS registration and both built modules on the emulated target. See [follow-up](docs/MAGNETON-HARDWARE-FOLLOWUP.md) | A fresh physical install with attended speaker playback; sustained loud playback; mic, headphones (deferred by owner); UBSAN `soc-ops.c:117` on a mixer read |
-| Webcam | Not recorded | Chicony UVC and PipeWire camera source detected. Direct V4L2 capture produced non-black frames on the owner's install. GNOME Camera recording playback remains open. | [Microphone and webcam follow-up](#microphone-and-webcam-on-the-owners-install-2026-12-03) |
+| Webcam | Not recorded | Direct V4L2 capture worked on the owner's install. The owner confirmed GNOME Camera recording and playback with a per-process graphics workaround. | [Microphone and webcam follow-up](#microphone-and-webcam-on-the-owners-install-2026-12-03) |
 | Battery, suspend and thermals | Not recorded | Battery and ten thermal zones report. Zero CPUFreq policies at boot: `mediatek-cpufreq` is never autoloaded and the little cluster sat at 2.0 GHz. **Approved one-time `modprobe mediatek-cpufreq` (2026-12-02, kernel 7.3.4+deb13):** `mtk-cpufreq` policies for CPUs 0–5 (0.5–2.0 GHz) and 6–7 (0.774–2.05 GHz) with `schedutil`. CCI devfreq starts in `passive` mode, and the little and big CPU zones bind `cpufreq-cpu0` and `cpufreq-cpu6`. SVS still fails because the driver requests `cpu-big-thermal` and the DT names `cpu-big0/1-thermal`. Two 60 s battery samples under desktop load (4.32 W before, 5.09 W after) are uncontrolled and inconclusive. An interleaved A/B test (A: pinned pre-driver clocks; B: `schedutil`) was invalidated when the charger was connected. Battery saving is therefore unmeasured. **90 s all-core load (on AC):** the big cluster held at its 85 °C passive trip by stepping down from 2.05 GHz to 1.73–1.92 GHz, peaking at 88.3 °C. The little cluster stayed at 2.0 GHz, about 76 °C. 15 s after the load, the little cluster was at 500 MHz. The policy file is installed on the owner's system for the next boot. **A/B on battery (2026-12-02, partial: one 5 min A block, 72 s of B):** near-idle desktop at full backlight drew 4.20 W pinned and 4.23 W with `schedutil` (sd about 0.3 W), so there was no measurable difference. The little cluster ran 2.3 °C cooler. **Attended SVS test (2026-12-02, approved):** a local `mtk-svs` build with the zone names ChromeOS 5.15 uses (cpu-big0, cpu-little0, cpu-little0 for CCI) bound, and all five banks completed init02. Big-core OPPs dropped 6–37 mV (mean −19 mV); little cores and CCI were unchanged. In a 90 s all-core load it was stable with no kernel errors, and the big cores held 2.05 GHz for 30 s, then 1.923 GHz at 85 °C. **The GPU bank is not credible:** every VOP equals `vmin` (0x20, 600 mV), and its OPPs dropped by up to 200 mV (850 MHz: 800 → 600 mV). The GPU was capped at 299 MHz for the rest of that boot. **Two-patch DKMS build (`tillyos-mtk-svs-7.3.4+cpu1`, GPU bank removed), after a clean boot:** the GPU OPPs were unchanged (0/16), and big-core OPPs were the same as before (13/16 lower, mean −19.1 mV, max −37.5 mV); calibration VOPs were identical across boots. **10 min all-core stress** (on battery, then charging from about 3.5 min): no kernel, CPU or SVS errors. Little cores averaged 1.99 GHz and big cores 1.78 GHz. The big zones mostly held 84–87 °C, but `step_wise` twice released the cluster while hot, peaking at 90.4 °C and 96.8 °C (above the 95 °C hot trip, below the 100 °C critical trip). The owner accepted this. Installed with DKMS on the owner's system; the initramfs rebuild wrote slot 2 (next boot, one try), with slot 1 as the fallback. Physical confirmation on the next boot is pending. **Suspend fails (owner-reported, 2026-12-02):** firmware log shows deep suspend, EINT wake, then AP reset before Linux resumed | Approved `pm_test` sequence, then s2idle; lid wake and idle drain |
 | Developer Mode screen | Not recorded | Works with the stock 30 s delay. GBB `0x0`; NV default internal, external boot enabled; GBB inside hardware-WP range | Confirm Ctrl+D and Ctrl+U; `0x19` needs Ti50 CCD/WP removal (owner decision) |
 | Kernel update / rollback | Not recorded | Not run | Physical test plan C |
@@ -64,12 +64,65 @@ changes. Installed image SHA256 was unavailable for this check.
 - A one-process test with
   `GST_PLUGIN_FEATURE_RANK=v4l2slvp8dec:NONE GDK_DISABLE=dmabuf,offload snapshot`
   selected software VP8 in an independent GStreamer decode test. Snapshot
-  emitted none of the buffer errors during a second recording test. That
+  emitted none of the buffer errors during a second recording test, and
+  the owner confirmed video recorded and played back in that session. That
   clip decoded to 66 frames and again had quiet audio (peak −53.7 dBFS).
   A short direct capture from the internal microphone over PipeWire's
   PulseAudio interface also had low levels (peak −90.3 dBFS in an
-  uncontrolled room sample). Compare a spoken sample through that explicit
-  source with the next Snapshot recording before changing the UCM route.
+  uncontrolled room sample). An attended spoken sample on that source peaked
+  at −44.9 dBFS at unity gain. A second spoken sample peaked at −27.6 dBFS
+  with a temporary +20 dB input gain. No audio was saved by the level tests.
+  A separate spoken sample at unity with `MTKAIF_DMIC Switch` enabled peaked
+  at −39.2 dBFS. The speech level and distance were uncontrolled, and the
+  switch was restored after the test. The
+  [ChromeOS Magneton SOF profile](https://chromium.googlesource.com/chromiumos/overlays/board-overlays/+/d8b0d1e4980db7de263b47c055035595106f81cd/overlay-corsola/chromeos-base/chromeos-bsp-corsola/files/magneton/audio/ucm-config/sof-mt8186_rt1019_rt5682s.1mic.magneton/HiFi.conf)
+  enables that switch and provides CRAS with a mic sensitivity calibration.
+  With +20 dB applied to the owner's internal mic, a third Snapshot clip's
+  audio peaked at −31.2 dBFS (maximum 100 ms RMS −41.0 dBFS). This was a
+  session adjustment. A fresh install and the owner's regular Chrome profile
+  still need application-level capture verification.
+- After restoring 100% input gain, direct ALSA capture on SOF PCM 27
+  (`arecord`, S16_LE, stereo, 48 kHz) showed a silent left channel in speech
+  blocks, right-channel peak −35.7 dBFS, and downmixed peak −41.7 dBFS.
+  Opening a fresh capture with `MTKAIF_DMIC Switch` enabled carried speech on
+  both hardware channels (left peak −37.7, right −38.6, mono −38.2 dBFS in
+  the measured speech blocks). The source profile now switches the MT8186
+  receiver to DMIC mode along with the codec. The owner’s running system was
+  set to the same mixer state at unity input gain. Fresh-install verification
+  remains pending.
+- The owner still could not hear their voice in Sound Recorder at 100% mic
+  gain. A direct capture with the ChromeOS codec PGA setting (4 on each
+  channel) peaked at −28.3 dBFS left and −34.1 dBFS right. The spoken samples
+  were uncalibrated, so the difference does not establish the PGA's effect.
+  The PGA was restored to 0 on both channels.
+- ChromeOS's Magneton profile specifies −25 dBFS/Pa intrinsic sensitivity
+  for PCM 27. CRAS subtracts that value from its −6 dBFS target to set
+  **+19 dB** of baseline software capture gain for this node. This is
+  separate from the codec PGA. The stock board's `dsp.ini` defines playback
+  processing. See the pinned CRAS
+  [gain calculation](https://chromium.googlesource.com/chromiumos/third_party/adhd/+/613a7db3998674ffc8c8e25b360763b8bac6c803/cras/src/server/cras_alsa_io.c)
+  and [target constant](https://chromium.googlesource.com/chromiumos/third_party/adhd/+/613a7db3998674ffc8c8e25b360763b8bac6c803/cras/src/server/cras_system_state.h).
+- ChromeOS 5.15 (`d122701f36d033afff76d06429a4fefd099a0b77`) and
+  upstream Linux v7.3 both select one-wire codec mode. Their
+  `mt6358_dmic_enable()` and `mtk_adda_ul_event()` source excerpts were
+  byte-identical. The active Debian DT confirms one-wire mode. This
+  comparison covers those enable routines. A matched raw PCM 27 capture
+  from stock ChromeOS and Debian on the same Magneton, using a fixed
+  external acoustic level, remains necessary to quantify any additional
+  loss in the platform or SOF path. Stock ChromeOS firmware and topology
+  binaries were unavailable for this comparison.
+- On the owner's installed system, the corrected UCM profile was installed
+  and the mic receiver switch was enabled in the running session. The
+  internal input was set to +19 dB (207% in the PulseAudio interface),
+  matching ChromeOS's baseline calibration. WirePlumber saved the gain
+  against the internal mic route. The previous UCM file was backed up under
+  the owner's local data directory. GNOME Camera's user desktop entry now
+  applies the verified software VP8 and graphics settings when launched.
+  Removing that user desktop entry restores the packaged launcher.
+  A new clip with both fixes decoded to 65 non-black VP8 frames and about
+  4.2 s of audio (peak −16.4 dBFS, maximum 100 ms RMS −25.4 dBFS).
+  The gain and Camera settings apply to the owner's account. Fresh installer
+  verification and the regular Chrome profile remain open.
 
 ## Read-only baseline commands (native Debian)
 

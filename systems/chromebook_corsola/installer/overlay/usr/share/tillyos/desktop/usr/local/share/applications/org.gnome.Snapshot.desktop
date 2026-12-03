@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=Camera
+Type=Application
+TryExec=snapshot
+Exec=env GST_PLUGIN_FEATURE_RANK=v4l2slvp8dec:NONE GDK_DISABLE=dmabuf,offload snapshot
+Icon=org.gnome.Snapshot
+Terminal=false
+StartupNotify=true
+Categories=AudioVideo;Video;Recorder;GNOME;GTK;

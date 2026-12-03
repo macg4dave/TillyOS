@@ -679,10 +679,31 @@ fn audio_hook_installs_the_reviewed_ucm_profile_and_conf_link() -> Result<()> {
         )
     );
     assert!(read_text(&link)?.contains("init.conf"));
-    let speaker = read_text(&source.join(profile).join("HiFi.conf"))?;
+    let hifi = read_text(&source.join(profile).join("HiFi.conf"))?;
     // The speaker is enabled only when its UCM device is selected.
     let boot = read_text(&source.join(profile).join("init.conf"))?;
-    assert!(!boot.contains("Speakers Switch") && speaker.contains("Speakers Switch' on"));
+    assert!(!boot.contains("Speakers Switch") && hifi.contains("Speakers Switch' on"));
+    let (_, mic) = hifi
+        .split_once("SectionDevice.\"Mic\" {")
+        .ok_or_else(|| Error::invalid("missing internal mic stanza"))?;
+    let (enable, disable) = mic
+        .split_once("DisableSequence")
+        .ok_or_else(|| Error::invalid("missing internal mic disable sequence"))?;
+    assert!(enable.contains("MTKAIF_DMIC Switch' on"));
+    assert!(disable.contains("MTKAIF_DMIC Switch' off"));
+    let desktop = share.join("desktop");
+    let installed_files = [
+        "etc/wireplumber/wireplumber.conf.d/90-tillyos-magneton-mic.conf",
+        "usr/local/share/wireplumber/scripts/tillyos-magneton-mic.lua",
+        "usr/local/share/applications/org.gnome.Snapshot.desktop",
+    ];
+    for file in installed_files {
+        assert_eq!(
+            read_text(&dir.path().join("target").join(file))?,
+            read_text(&desktop.join(file))?,
+            "{file}"
+        );
+    }
     Ok(())
 }
 
@@ -811,12 +832,10 @@ fn audio_hook_registers_the_pinned_kernel_fixes_with_dkms() -> Result<()> {
     let dir = TempDir::new("tillyos-dkms-missing-")?;
     let empty = dir.path().join("share");
     mkdirs(dir.path(), &["target/tmp", "share/dkms"])?;
-    fsutil_copy_ucm(&share, &empty)?;
+    for component in ["ucm2", "desktop"] {
+        tillyos::fsutil::copy_tree(&share.join(component), &empty.join(component))?;
+    }
     let (code, _) = run_audio_hook(dir.path(), &empty, 0, 0)?;
     assert_ne!(code, 0, "hook accepted media without DKMS trees");
     Ok(())
-}
-
-fn fsutil_copy_ucm(share: &Path, to: &Path) -> Result<()> {
-    tillyos::fsutil::copy_tree(&share.join("ucm2"), &to.join("ucm2"))
 }

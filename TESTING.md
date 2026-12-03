@@ -119,7 +119,8 @@ Magneton is Tier 3.
   logger separately with a USB-storage boot and FAT readback.
 - `tillyos installer inspect-target <test dir> <reports>`: inspects the target
   without mounting: only the requested account, locked root, matching password
-  hash, Debian kernel, MT8186 UCM profile, `dkms` and matching headers, all
+  hash, Debian kernel, MT8186 UCM profile, per-route WirePlumber mic calibration,
+  GNOME Camera launcher, `dkms` and matching headers, all
   overlay-declared DKMS modules in `updates/dkms`, Steelix override, top-row udev rule,
   pinned firmware, depthcharge-tools update hooks, fstab root UUID and a signed
   kernel slot whose command line names the new root and carries the installed

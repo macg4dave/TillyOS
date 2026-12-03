@@ -94,6 +94,18 @@ pub fn inspect(repo: &Repo, test_dir: &Path, reports: &Path) -> Result<()> {
             "usr/share/tillyos/ucm2/MediaTek/mt8186-sof/mt6366-rt1019-rt5682s/sof-mt8186-mt6366-rt1019-rt5682s.conf",
         ),
         (
+            "/etc/wireplumber/wireplumber.conf.d/90-tillyos-magneton-mic.conf",
+            "usr/share/tillyos/desktop/etc/wireplumber/wireplumber.conf.d/90-tillyos-magneton-mic.conf",
+        ),
+        (
+            "/usr/local/share/wireplumber/scripts/tillyos-magneton-mic.lua",
+            "usr/share/tillyos/desktop/usr/local/share/wireplumber/scripts/tillyos-magneton-mic.lua",
+        ),
+        (
+            "/usr/local/share/applications/org.gnome.Snapshot.desktop",
+            "usr/share/tillyos/desktop/usr/local/share/applications/org.gnome.Snapshot.desktop",
+        ),
+        (
             "/etc/depthcharge-tools/config.d/tillyos-steelix",
             "usr/share/tillyos/depthcharge-tools-steelix.conf",
         ),
