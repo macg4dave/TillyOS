@@ -1,0 +1,74 @@
+# TillyOS boot and shutdown splash for Plymouth's script module.
+# A static logo with no animation or progress bar, so nothing here waits or
+# redraws. Passwords, questions and messages use plain text, so they need no
+# extra images. Plymouth itself falls back to its text splash when no
+# graphics device is available.
+
+# Boot surface, #17141C.
+Window.SetBackgroundTopColor(0.090, 0.078, 0.110);
+Window.SetBackgroundBottomColor(0.090, 0.078, 0.110);
+
+screen.x = Window.GetX();
+screen.y = Window.GetY();
+screen.width = Window.GetWidth();
+screen.height = Window.GetHeight();
+
+# The logo is rendered at 600 px wide; show it at a quarter of the screen
+# width at most, and never larger than rendered.
+logo.image = Image("logo.png");
+logo.width = Math.Int(Math.Min(screen.width / 4, logo.image.GetWidth()));
+logo.height = Math.Int(logo.image.GetHeight() * logo.width / logo.image.GetWidth());
+logo.image = logo.image.Scale(logo.width, logo.height);
+logo.sprite = Sprite(logo.image);
+logo.sprite.SetPosition(screen.x + (screen.width - logo.width) / 2,
+                        screen.y + (screen.height - logo.height) / 2, 1);
+
+text_y = screen.y + (screen.height + logo.height) / 2 + 48;
+line_height = 40;
+
+prompt_sprite = Sprite();
+entry_sprite = Sprite();
+message_sprite = Sprite();
+
+# Soft white, #F7F3FA.
+fun text_image(text) {
+    return Image.Text(text, 0.969, 0.953, 0.980);
+}
+
+fun show_line(sprite, text, y) {
+    if (text == "") {
+        sprite.SetOpacity(0);
+        return;
+    }
+    image = text_image(text);
+    sprite.SetImage(image);
+    sprite.SetPosition(screen.x + (screen.width - image.GetWidth()) / 2, y, 2);
+    sprite.SetOpacity(1);
+}
+
+fun display_normal_callback() {
+    prompt_sprite.SetOpacity(0);
+    entry_sprite.SetOpacity(0);
+}
+
+fun display_password_callback(prompt, bullets) {
+    show_line(prompt_sprite, prompt, text_y);
+    entry = "";
+    for (i = 0; i < bullets && i < 48; i++)
+        entry = entry + "*";
+    show_line(entry_sprite, entry, text_y + line_height);
+}
+
+fun display_question_callback(prompt, entry) {
+    show_line(prompt_sprite, prompt, text_y);
+    show_line(entry_sprite, entry, text_y + line_height);
+}
+
+fun message_callback(text) {
+    show_line(message_sprite, text, screen.y + screen.height - 2 * line_height);
+}
+
+Plymouth.SetDisplayNormalFunction(display_normal_callback);
+Plymouth.SetDisplayPasswordFunction(display_password_callback);
+Plymouth.SetDisplayQuestionFunction(display_question_callback);
+Plymouth.SetMessageFunction(message_callback);

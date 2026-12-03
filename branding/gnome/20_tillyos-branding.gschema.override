@@ -1,0 +1,11 @@
+# TillyOS defaults. These change only the defaults: settings a user has
+# chosen are kept, and removing tillyos-branding restores Debian's defaults.
+# The light wallpaper and lock screen follow desktop-base's desktop-theme
+# alternative (10_desktop-base.gschema.override); GNOME has no equivalent
+# for the dark wallpaper, so it is named here.
+
+[org.gnome.desktop.background]
+picture-uri-dark='file:///usr/share/desktop-base/tillyos-theme/wallpaper/contents/images_dark/1920x1080.svg'
+
+[org.gnome.desktop.interface]
+accent-color='purple'

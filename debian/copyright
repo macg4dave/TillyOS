@@ -33,6 +33,13 @@ Comment: TillyOS code is GPL-3; the linked dependencies below use MIT,
  unicode-ident, version_check and zmij. MIT is selected where dual licensed.
  Some dependencies are build-time only; their notices are retained here too.
 
+Files: images/* branding/*
+Copyright: 2026 TillyOS contributors
+License: GPL-3
+Comment: TillyOS artwork and branding configuration, added to this
+ repository by its owner (commit 6ff258b). The packages install the SVG
+ masters and PNG exports generated from them at build time.
+
 License: GPL-3
  This program is free software: you can redistribute it and/or modify
  it under the terms of the GNU General Public License version 3.

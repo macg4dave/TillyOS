@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE wallpapers SYSTEM "gnome-wp-list.dtd">
+<wallpapers>
+  <wallpaper deleted="false">
+    <name>TillyOS</name>
+    <filename>/usr/share/desktop-base/tillyos-theme/wallpaper/contents/images/1920x1080.svg</filename>
+    <filename-dark>/usr/share/desktop-base/tillyos-theme/wallpaper/contents/images_dark/1920x1080.svg</filename-dark>
+    <options>zoom</options>
+    <shade_type>solid</shade_type>
+    <pcolor>#F7F3FA</pcolor>
+    <scolor>#211A29</scolor>
+  </wallpaper>
+</wallpapers>

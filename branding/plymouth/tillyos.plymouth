@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=TillyOS
+Description=TillyOS logo on a plain dark background, with text prompts
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/tillyos
+ScriptFile=/usr/share/plymouth/themes/tillyos/tillyos.script

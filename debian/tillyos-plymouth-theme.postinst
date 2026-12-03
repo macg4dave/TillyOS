@@ -1,0 +1,18 @@
+#!/bin/sh
+# The theme is selected only by an administrator (plymouth-set-default-theme).
+# When it is the selected theme, refresh the initramfs copy after an upgrade.
+set -e
+
+case "$1" in
+    configure)
+        if command -v plymouth-set-default-theme >/dev/null &&
+            [ "$(plymouth-set-default-theme)" = tillyos ] &&
+            command -v update-initramfs >/dev/null; then
+            dpkg-trigger --no-await update-initramfs
+        fi
+        ;;
+esac
+
+#DEBHELPER#
+
+exit 0

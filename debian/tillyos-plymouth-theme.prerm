@@ -1,0 +1,19 @@
+#!/bin/sh
+# When the selected theme is removed, Plymouth falls back to its text splash.
+# Refresh the initramfs afterwards so it no longer carries this theme. The
+# administrator's selection in plymouthd.conf is left as it is.
+set -e
+
+case "$1" in
+    remove|deconfigure)
+        if command -v plymouth-set-default-theme >/dev/null &&
+            [ "$(plymouth-set-default-theme)" = tillyos ] &&
+            command -v update-initramfs >/dev/null; then
+            dpkg-trigger --no-await update-initramfs
+        fi
+        ;;
+esac
+
+#DEBHELPER#
+
+exit 0

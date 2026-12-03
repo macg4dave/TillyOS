@@ -33,7 +33,8 @@ USER root
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
     apt-get update && apt-get install -y --no-install-recommends \
-      build-essential debhelper dpkg-dev
+      build-essential debhelper dpkg-dev \
+      librsvg2-bin libglib2.0-bin gsettings-desktop-schemas
 USER developer
 
 # Keep the default target identical to the Actions development/build tools image.

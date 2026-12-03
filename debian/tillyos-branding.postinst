@@ -1,0 +1,34 @@
+#!/bin/sh
+# Register TillyOS through desktop-base's documented alternatives for
+# derivatives. An administrator's manual selection is kept by
+# update-alternatives; priority 60 is above Debian's own 50.
+set -e
+
+case "$1" in
+    configure|abort-upgrade|abort-remove|abort-deconfigure)
+        update-alternatives --install /usr/share/desktop-base/active-theme \
+            desktop-theme /usr/share/desktop-base/tillyos-theme 60
+
+        # The same secondary links desktop-base registers for Debian's logo.
+        set --
+        for size in 64 128 256 scalable; do
+            if [ "$size" = scalable ]; then
+                dir=scalable ext=svg
+            else
+                dir="${size}x${size}" ext=png
+            fi
+            for variant in '' -symbolic -white; do
+                set -- "$@" --slave \
+                    "/usr/share/icons/vendor/$dir/emblems/emblem-vendor$variant.$ext" \
+                    "emblem-vendor$variant-$size" \
+                    "/usr/share/tillyos/emblems/$dir/emblem-tillyos$variant.$ext"
+            done
+        done
+        update-alternatives --install /usr/share/images/vendor-logos \
+            vendor-logos /usr/share/tillyos/vendor-logos 60 "$@"
+        ;;
+esac
+
+#DEBHELPER#
+
+exit 0
