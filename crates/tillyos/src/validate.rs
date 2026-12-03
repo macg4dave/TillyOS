@@ -3,6 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::Path;
+use std::thread;
 
 use serde::Serialize;
 
@@ -229,13 +230,52 @@ fn check_overlay(overlay: &Path, entries: &BTreeMap<String, Entry>) -> Result<()
 /// Module ABI and driver-declared MT7921 firmware.
 fn check_modules(entries: &BTreeMap<String, Entry>, abi: &str) -> Result<usize> {
     let tree = format!("usr/lib/modules/{abi}/");
-    let mut modules = 0;
-    let mut required_firmware = BTreeSet::new();
-    for (name, entry) in entries
+    let modules: Vec<_> = entries
         .iter()
         .filter(|(name, _)| name.ends_with(".ko") || name.ends_with(".ko.xz"))
-    {
-        ensure(name.starts_with(&tree), || {
+        .collect();
+    ensure(!modules.is_empty(), || "no installer modules".into())?;
+    // Each XZ invocation is single-threaded. Bound the number of simultaneous
+    // invocations so large initrds do not monopolise the build host.
+    let workers = thread::available_parallelism().map_or(1, |count| count.get().min(4));
+    let per_worker = modules.len().div_ceil(workers);
+    let required_firmware = thread::scope(|scope| {
+        let workers = modules
+            .chunks(per_worker)
+            .map(|chunk| {
+                let tree = &tree;
+                thread::Builder::new()
+                    .spawn_scoped(scope, move || check_module_group(chunk, abi, tree))
+                    .map_err(|error| {
+                        Error::invalid(format!("cannot start module validation: {error}"))
+                    })
+            })
+            .collect::<Result<Vec<_>>>()?;
+        let mut firmware = BTreeSet::new();
+        for worker in workers {
+            firmware.extend(
+                worker
+                    .join()
+                    .map_err(|_| Error::invalid("module validation worker panicked"))??,
+            );
+        }
+        Ok(firmware)
+    })?;
+    ensure(!required_firmware.is_empty(), || {
+        "MT7921 driver firmware declarations missing".into()
+    })?;
+    check_firmware(entries, &required_firmware)?;
+    Ok(modules.len())
+}
+
+fn check_module_group(
+    modules: &[(&String, &Entry)],
+    abi: &str,
+    tree: &str,
+) -> Result<BTreeSet<String>> {
+    let mut required_firmware = BTreeSet::new();
+    for &(name, entry) in modules {
+        ensure(name.starts_with(tree), || {
             format!("module outside the {abi} tree: {name}")
         })?;
         ensure(entry.is_regular_file(), || {
@@ -257,14 +297,8 @@ fn check_modules(entries: &BTreeMap<String, Entry>, abi: &str) -> Result<usize> 
         if name.contains("/mt7921/") {
             required_firmware.extend(modinfo_values(module, "firmware"));
         }
-        modules += 1;
     }
-    ensure(modules > 0, || "no installer modules".into())?;
-    ensure(!required_firmware.is_empty(), || {
-        "MT7921 driver firmware declarations missing".into()
-    })?;
-    check_firmware(entries, &required_firmware)?;
-    Ok(modules)
+    Ok(required_firmware)
 }
 
 fn check_firmware(entries: &BTreeMap<String, Entry>, required: &BTreeSet<String>) -> Result<()> {
@@ -388,6 +422,33 @@ mod tests {
             },
         );
         assert!(check_modules(&entries, "test").is_err());
+    }
+
+    #[test]
+    fn module_checks_collect_firmware_across_the_installer_tree() -> Result<()> {
+        let mut entries = BTreeMap::new();
+        for index in 0..8 {
+            let module = format!("usr/lib/modules/test/kernel/mt7921/wifi-{index}.ko");
+            let firmware = format!("fixture-{index}.bin");
+            entries.insert(
+                module,
+                Entry {
+                    mode: 0o100644,
+                    data: format!("vermagic=test SMP\0firmware={firmware}\0").into_bytes(),
+                },
+            );
+            entries.insert(
+                format!("usr/lib/firmware/{firmware}"),
+                Entry {
+                    mode: 0o100644,
+                    data: vec![1],
+                },
+            );
+        }
+        assert_eq!(check_modules(&entries, "test")?, 8);
+        entries.remove("usr/lib/firmware/fixture-7.bin");
+        assert!(check_modules(&entries, "test").is_err());
+        Ok(())
     }
 
     #[test]
