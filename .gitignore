@@ -11,6 +11,7 @@ __pycache__/
 /debian/debhelper-build-stamp
 /debian/files
 /debian/tillyos-tools/
+/debian/tillyos-settings/
 /debian/*.debhelper.log
 /debian/*.substvars
 /debian/tillyos-branding/
