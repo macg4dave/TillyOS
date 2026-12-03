@@ -228,7 +228,6 @@ fn check_overlay(overlay: &Path, entries: &BTreeMap<String, Entry>) -> Result<()
 
 /// Module ABI and driver-declared MT7921 firmware.
 fn check_modules(entries: &BTreeMap<String, Entry>, abi: &str) -> Result<usize> {
-    let vermagic = format!("vermagic={abi} ");
     let tree = format!("usr/lib/modules/{abi}/");
     let mut modules = 0;
     let mut required_firmware = BTreeSet::new();
@@ -240,7 +239,7 @@ fn check_modules(entries: &BTreeMap<String, Entry>, abi: &str) -> Result<usize> 
             .args(["-dc", "-T1"])
             .stdin(entry.data.clone())
             .output()?;
-        ensure(contains(&module, vermagic.as_bytes()), || {
+        ensure(matches_module_abi(&module, abi), || {
             format!("mismatched module ABI: {name}")
         })?;
         if name.contains("/mt7921/") {
@@ -271,8 +270,11 @@ fn check_firmware(entries: &BTreeMap<String, Entry>, required: &BTreeSet<String>
     Ok(())
 }
 
-fn contains(haystack: &[u8], needle: &[u8]) -> bool {
-    haystack.windows(needle.len()).any(|w| w == needle)
+fn matches_module_abi(module: &[u8], abi: &str) -> bool {
+    matches!(
+        modinfo_values(module, "vermagic").as_slice(),
+        [value] if value.split_ascii_whitespace().next() == Some(abi)
+    )
 }
 
 /// Values of `key=` entries in a module's NUL-separated .modinfo strings.
@@ -333,6 +335,17 @@ mod tests {
             modinfo_values(module, "firmware"),
             ["mediatek/A.bin", "mediatek/B.bin"]
         );
+    }
+
+    #[test]
+    fn module_abi_requires_a_vermagic_field() {
+        let abi = "7.3.4+deb13-arm64";
+        let vermagic = format!("vermagic={abi} SMP\0");
+        assert!(matches_module_abi(vermagic.as_bytes(), abi));
+        let description = format!("description=mentions {vermagic}");
+        assert!(!matches_module_abi(description.as_bytes(), abi));
+        let conflicting = format!("{vermagic}vermagic=6.12 SMP\0");
+        assert!(!matches_module_abi(conflicting.as_bytes(), abi));
     }
 
     #[test]
