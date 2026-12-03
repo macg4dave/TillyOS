@@ -1,0 +1,60 @@
+import { Theme } from "../theme.slint";
+
+// A libadwaita button: flat grey, or the accent colour for the suggested
+// action (the one most people will press, such as Next).
+export component AdwButton inherits Rectangle {
+    in property <string> text;
+    in property <bool> suggested;
+    in property <bool> enabled: true;
+    callback clicked();
+
+    height: Theme.button-height;
+    min-width: label.preferred-width + 2 * Theme.button-padding;
+    horizontal-stretch: 0;
+    border-radius: Theme.button-radius;
+    background: root.suggested ? Theme.accent
+        : touch.has-hover ? Theme.button-hover : Theme.button-background;
+    opacity: root.enabled ? 1 : 0.5;
+
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { touch.clicked(); }
+
+    focus := FocusScope {
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if event.text == " " || event.text == "\n" {
+                touch.clicked();
+                return accept;
+            }
+            reject
+        }
+    }
+
+    // After the FocusScope, so a click reaches it (see AdwSwitch).
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+
+    label := Text {
+        text: root.text;
+        color: root.suggested ? Theme.accent-foreground : Theme.foreground;
+        font-size: Theme.body-font-size;
+        font-weight: Theme.heading-font-weight;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    if focus.has-focus: Rectangle {
+        width: parent.width + 6px;
+        height: parent.height + 6px;
+        border-radius: Theme.button-radius + 3px;
+        border-width: 2px;
+        border-color: Theme.accent.with-alpha(0.5);
+    }
+}

@@ -1,5 +1,6 @@
 # Installs TillyOS Settings: the program, its polkit action, its menu entry
-# and icon, and the GNOME Shell extension for the top bar. Debian packaging
+# and icon, the first-run wizard's autostart entry, and the GNOME Shell
+# extension for the top bar. Debian packaging
 # calls this with DESTDIR; `sudo make install` installs it on a development
 # machine (polkit's password rules apply only to the installed /usr/bin path,
 # and GNOME on Wayland finds a new extension only after the next login).
@@ -10,6 +11,7 @@ BINARY ?= ../../target/release/tillyos-settings
 ICON = ../../images/logos/tillyos-dark.svg
 EXTENSION = tillyos-settings@tillyos.org
 EXTENSIONS = $(DESTDIR)$(PREFIX)/share/gnome-shell/extensions
+AUTOSTART = $(DESTDIR)/etc/xdg/autostart/org.tillyos.FirstRun.desktop
 SCHEMA_CHECK = ../../build/tillyos-settings-schema-check
 
 .PHONY: install uninstall check
@@ -18,6 +20,7 @@ install:
 	install -D -m0755 $(BINARY) $(DESTDIR)$(PREFIX)/bin/tillyos-settings
 	install -D -m0644 data/org.tillyos.settings.policy $(DESTDIR)$(PREFIX)/share/polkit-1/actions/org.tillyos.settings.policy
 	install -D -m0644 data/org.tillyos.Settings.desktop $(DESTDIR)$(PREFIX)/share/applications/org.tillyos.Settings.desktop
+	install -D -m0644 data/org.tillyos.FirstRun.desktop $(AUTOSTART)
 	install -D -m0644 $(ICON) $(DESTDIR)$(PREFIX)/share/icons/hicolor/scalable/apps/org.tillyos.Settings.svg
 	install -D -m0644 -t $(EXTENSIONS)/$(EXTENSION) gnome-shell/$(EXTENSION)/metadata.json gnome-shell/$(EXTENSION)/extension.js
 	install -D -m0644 data/20_tillyos-settings.gschema.override $(DESTDIR)$(PREFIX)/share/glib-2.0/schemas/20_tillyos-settings.gschema.override
@@ -28,6 +31,7 @@ uninstall:
 	rm -f $(DESTDIR)$(PREFIX)/bin/tillyos-settings \
 	  $(DESTDIR)$(PREFIX)/share/polkit-1/actions/org.tillyos.settings.policy \
 	  $(DESTDIR)$(PREFIX)/share/applications/org.tillyos.Settings.desktop \
+	  $(AUTOSTART) \
 	  $(DESTDIR)$(PREFIX)/share/icons/hicolor/scalable/apps/org.tillyos.Settings.svg
 	rm -rf $(EXTENSIONS)/$(EXTENSION)
 	rm -f $(DESTDIR)$(PREFIX)/share/glib-2.0/schemas/20_tillyos-settings.gschema.override
@@ -35,7 +39,7 @@ uninstall:
 
 check:
 	xmllint --noout data/org.tillyos.settings.policy
-	desktop-file-validate data/org.tillyos.Settings.desktop
+	desktop-file-validate data/org.tillyos.Settings.desktop data/org.tillyos.FirstRun.desktop
 	# The override must name an existing key and a valid value; a typo would
 	# otherwise be ignored silently on the installed system.
 	rm -rf $(SCHEMA_CHECK) && mkdir -p $(SCHEMA_CHECK)

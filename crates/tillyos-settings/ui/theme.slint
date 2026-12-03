@@ -2,10 +2,15 @@
 // light and dark. Every component takes its look from here.
 
 import { Palette } from "std-widgets.slint";
+import { AppearanceState } from "state.slint";
 
 export global Theme {
-    // Follows the desktop's light/dark preference.
-    out property <bool> dark: Palette.color-scheme == ColorScheme.dark;
+    // Follows the desktop's light/dark preference. Where Rust can read the
+    // desktop setting it gives the style, so a change made on the
+    // Appearance page shows at once in this window too.
+    out property <bool> dark: AppearanceState.available
+        ? AppearanceState.dark
+        : Palette.color-scheme == ColorScheme.dark;
 
     // Sizes
     out property <length> spacing: 12px;
@@ -19,8 +24,16 @@ export global Theme {
     out property <length> card-radius: 12px;
     out property <length> sidebar-radius: 6px;
     out property <length> icon-size: 16px;
+    out property <length> header-bar-height: 47px;
+    out property <length> button-height: 34px;
+    out property <length> button-radius: 6px;
+    out property <length> button-padding: 16px;
+    out property <length> logo-size: 128px;
+    out property <length> style-preview-width: 160px;
+    out property <length> style-preview-height: 100px;
 
     // Type
+    out property <length> display-font-size: 28px;
     out property <length> title-font-size: 20px;
     out property <length> heading-font-size: 15px;
     out property <length> body-font-size: 15px;
@@ -43,4 +56,16 @@ export global Theme {
     out property <color> switch-off: dark ? #ffffff26 : #00000626;
     out property <color> switch-knob: #ffffff;
     out property <color> error: dark ? #ff938c : #c01c28;
+    out property <color> header-bar-background: dark ? #2e2e32 : #ffffff;
+    out property <color> button-background: dark ? #ffffff1a : #0000061a;
+    out property <color> button-hover: dark ? #ffffff26 : #00000626;
+
+    // The light and dark previews on the Appearance page always show their
+    // own style, whichever one this window is in.
+    out property <color> preview-light-window: #fafafb;
+    out property <color> preview-light-card: #ffffff;
+    out property <color> preview-light-line: #0000061a;
+    out property <color> preview-dark-window: #222226;
+    out property <color> preview-dark-card: #36363a;
+    out property <color> preview-dark-line: #ffffff26;
 }

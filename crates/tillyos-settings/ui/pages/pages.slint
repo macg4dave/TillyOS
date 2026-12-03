@@ -1,0 +1,28 @@
+import { SettingsPage } from "../state.slint";
+import { AppearancePage } from "appearance-page.slint";
+import { KeyboardPage } from "keyboard-page.slint";
+
+// Every settings page, by SettingsPage value. The settings window and the
+// first-run wizard both show pages only through Pages and PageView, so a
+// page added here appears in both.
+export global Pages {
+    public pure function title(page: SettingsPage) -> string {
+        page == SettingsPage.appearance ? @tr("Appearance")
+            : page == SettingsPage.keyboard ? @tr("Keyboard")
+            : ""
+    }
+
+    public pure function icon(page: SettingsPage) -> image {
+        page == SettingsPage.appearance ? @image-url("../icons/appearance-symbolic.svg")
+            : page == SettingsPage.keyboard ? @image-url("../icons/input-keyboard-symbolic.svg")
+            : @image-url("")
+    }
+}
+
+// Shows one page.
+export component PageView inherits VerticalLayout {
+    in property <SettingsPage> page;
+
+    if root.page == SettingsPage.appearance: AppearancePage { }
+    if root.page == SettingsPage.keyboard: KeyboardPage { }
+}

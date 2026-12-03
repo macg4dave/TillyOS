@@ -1,0 +1,127 @@
+import { Theme } from "theme.slint";
+import { Navigation } from "state.slint";
+import { AdwButton } from "components/adw-button.slint";
+import { Pages, PageView } from "pages/pages.slint";
+
+// A welcome or closing step: the logo, a heading and a line of text.
+component MessageStep inherits Rectangle {
+    in property <string> heading;
+    in property <string> body;
+
+    background: Theme.window-background;
+
+    VerticalLayout {
+        padding: Theme.page-padding;
+        spacing: Theme.page-padding;
+        alignment: center;
+
+        Image {
+            source: Theme.dark
+                ? @image-url("../../../images/logos/tillyos-dark.svg")
+                : @image-url("../../../images/logos/tillyos-light.svg");
+            height: Theme.logo-size;
+            image-fit: contain;
+            accessible-role: image;
+            accessible-label: @tr("TillyOS");
+        }
+        Text {
+            text: root.heading;
+            color: Theme.foreground;
+            font-size: Theme.display-font-size;
+            font-weight: Theme.heading-font-weight;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+        HorizontalLayout {
+            alignment: center;
+            Text {
+                max-width: Theme.page-max-width;
+                text: root.body;
+                color: Theme.foreground;
+                opacity: Theme.dim-opacity;
+                font-size: Theme.body-font-size;
+                horizontal-alignment: center;
+                wrap: word-wrap;
+            }
+        }
+    }
+}
+
+// The first-run wizard: a welcome, then each settings page in turn (the
+// same pages as the settings window), then a closing step. Every change
+// applies at once, as in the settings window, so Back, Next and closing
+// the window never lose a choice.
+export component FirstRunView inherits VerticalLayout {
+    // 0 is the welcome, 1 to the page count are the pages, then the end.
+    property <int> step: 0;
+    property <int> last-step: Navigation.pages.length + 1;
+
+    Rectangle {
+        height: Theme.header-bar-height;
+        background: Theme.header-bar-background;
+
+        HorizontalLayout {
+            padding-left: Theme.spacing-small;
+            padding-right: Theme.spacing-small;
+            spacing: Theme.spacing;
+            alignment: space-between;
+
+            VerticalLayout {
+                alignment: center;
+                AdwButton {
+                    text: @tr("Back");
+                    // Hidden, not removed, so the title stays centred.
+                    visible: root.step > 0;
+                    clicked => {
+                        root.step -= 1;
+                    }
+                }
+            }
+
+            Text {
+                text: root.step == 0 ? @tr("Welcome")
+                    : root.step == root.last-step ? @tr("All Set")
+                    : Pages.title(Navigation.pages[root.step - 1]);
+                color: Theme.foreground;
+                font-size: Theme.body-font-size;
+                font-weight: Theme.heading-font-weight;
+                vertical-alignment: center;
+                accessible-role: text;
+            }
+
+            VerticalLayout {
+                alignment: center;
+                AdwButton {
+                    text: root.step == root.last-step ? @tr("Done") : @tr("Next");
+                    suggested: true;
+                    clicked => {
+                        if root.step == root.last-step {
+                            Navigation.first-run-finished();
+                        } else {
+                            root.step += 1;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    Rectangle {
+        height: 1px;
+        background: Theme.separator;
+    }
+
+    if root.step == 0: MessageStep {
+        heading: @tr("Welcome to TillyOS");
+        body: @tr("A few choices to make this computer yours. Each one takes effect at once, and you can change any of them later in TillyOS Settings.");
+    }
+
+    if root.step > 0 && root.step < root.last-step: PageView {
+        page: Navigation.pages[root.step - 1];
+    }
+
+    if root.step == root.last-step: MessageStep {
+        heading: @tr("All Set");
+        body: @tr("TillyOS is ready. To change these settings later, open TillyOS Settings.");
+    }
+}

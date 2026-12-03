@@ -1,0 +1,47 @@
+import { Theme } from "../theme.slint";
+import { AppearanceState, ApplyState } from "../state.slint";
+import { PageClamp } from "../components/page-clamp.slint";
+import { PreferencesGroup } from "../components/preferences-group.slint";
+import { StyleCard } from "../components/style-card.slint";
+import { ApplyStatus } from "../components/apply-status.slint";
+
+export component AppearancePage inherits PageClamp {
+    if !AppearanceState.available: PreferencesGroup {
+        title: @tr("Appearance");
+        description: @tr("Light and dark styles are set by the desktop, which this window cannot reach.");
+    }
+
+    if AppearanceState.available: PreferencesGroup {
+        title: @tr("Style");
+        description: @tr("Applications that follow the desktop style change at once.");
+
+        HorizontalLayout {
+            alignment: center;
+            spacing: Theme.page-padding;
+
+            StyleCard {
+                label: @tr("Light");
+                dark: false;
+                selected: !AppearanceState.dark;
+                enabled: AppearanceState.apply-state != ApplyState.applying;
+                chosen => {
+                    AppearanceState.dark-requested(false);
+                }
+            }
+            StyleCard {
+                label: @tr("Dark");
+                dark: true;
+                selected: AppearanceState.dark;
+                enabled: AppearanceState.apply-state != ApplyState.applying;
+                chosen => {
+                    AppearanceState.dark-requested(true);
+                }
+            }
+        }
+    }
+
+    ApplyStatus {
+        state: AppearanceState.apply-state;
+        detail: AppearanceState.error-detail;
+    }
+}

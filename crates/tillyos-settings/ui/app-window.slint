@@ -1,13 +1,16 @@
 import { Theme } from "theme.slint";
-import { KeyboardState, ApplyState } from "state.slint";
+import { KeyboardState, AppearanceState, Navigation, ApplyState, SettingsPage } from "state.slint";
 import { Sidebar } from "components/sidebar.slint";
-import { KeyboardPage } from "pages/keyboard-page.slint";
+import { PageView } from "pages/pages.slint";
+import { FirstRunView } from "first-run.slint";
 
 // Re-exported so Rust can reach them.
-export { KeyboardState, ApplyState }
+export { KeyboardState, AppearanceState, Navigation, ApplyState, SettingsPage }
 
+// One window for both modes: TillyOS Settings, or the first-run wizard.
+// Both show the same pages (pages/pages.slint).
 export component AppWindow inherits Window {
-    title: @tr("TillyOS Settings");
+    title: Navigation.first-run ? @tr("Welcome to TillyOS") : @tr("TillyOS Settings");
     icon: @image-url("../../../images/logos/tillyos-dark.svg");
     background: Theme.window-background;
     preferred-width: 900px;
@@ -15,20 +18,24 @@ export component AppWindow inherits Window {
     min-width: 600px;
     min-height: 400px;
 
-    HorizontalLayout {
-        // The page list. Each settings area gets one entry and one page.
-        sidebar := Sidebar {
-            width: Theme.sidebar-width;
-            items: [
-                { icon: @image-url("icons/input-keyboard-symbolic.svg"), label: @tr("Keyboard") },
-            ];
+    VerticalLayout {
+        if !Navigation.first-run: HorizontalLayout {
+            // The page list: one entry and one page per settings area.
+            sidebar := Sidebar {
+                width: Theme.sidebar-width;
+                items: Navigation.pages;
+            }
+
+            Rectangle {
+                width: 1px;
+                background: Theme.separator;
+            }
+
+            PageView {
+                page: Navigation.pages[sidebar.current];
+            }
         }
 
-        Rectangle {
-            width: 1px;
-            background: Theme.separator;
-        }
-
-        KeyboardPage { }
+        if Navigation.first-run: FirstRunView { }
     }
 }
