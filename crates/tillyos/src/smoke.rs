@@ -6,12 +6,12 @@ use std::path::Path;
 
 use serde::Serialize;
 
-use crate::emulate::{contains, drive_options, qemu};
+use crate::emulate::{InstallerBoot, contains, drive_options, qemu};
 use crate::error::{Error, IoContext, Result, ensure};
 use crate::fsutil::{read, read_text, sha256_file, write};
+use crate::gpt;
 use crate::policy::{IMAGE_NAME, Variant};
 use crate::process::Cmd;
-use crate::{gpt, kernel};
 
 #[derive(Serialize)]
 struct Report {
@@ -34,9 +34,8 @@ pub fn run(media: &Path, test_dir: &Path) -> Result<()> {
     ensure(!test_dir.exists(), || {
         "preserve previous smoke results; choose a new directory".into()
     })?;
-    let signed =
-        kernel::signed_cmdline(&read_text(&media.join("reports/kernel-verification.txt"))?)?;
-    let variant = Variant::from_cmdline(&signed)
+    let boot = InstallerBoot::read(&image)?;
+    let variant = Variant::from_cmdline(&boot.signed)
         .ok_or_else(|| Error::invalid("unknown signed installer variant"))?;
     let image_sha256 = sha256_file(&image)?;
     if let Some(parent) = test_dir.parent() {
@@ -83,11 +82,7 @@ pub fn run(media: &Path, test_dir: &Path) -> Result<()> {
         None
     };
     let append = command_line(variant, guid.as_deref())?;
-    command
-        .arg("-kernel")
-        .arg(media.join("reports/linux"))
-        .arg("-initrd")
-        .arg(media.join("reports/installer-initrd.xz"))
+    boot.boot(command)
         .arg("-append")
         .arg(&append)
         .args(["-nic", "none"])

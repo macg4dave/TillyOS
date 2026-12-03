@@ -14,7 +14,7 @@ CI runs the same test target.
   documentation links.
 - `tests/artifact-reports-test.py` (7) and `tests/images-test.py` (3): range
   download transport, checksum corruption, path escape and empty directories.
-- `cargo test --workspace` (71 library unit, 1 CLI and 15 integration): GPT primary/backup header and table corruption
+- `cargo test --workspace` (72 library unit, 1 CLI and 15 integration): GPT primary/backup header and table corruption
   and overlap; FDT round trip, property replacement and malformed blobs; newc
   overlay order, modes, truncation and Linux-compatible filename NUL padding; required hashes on every FIT payload, hash recomputation and unsupported
   algorithms; reproducible overlay mtimes and modes; pinned d-i acquisition and
@@ -81,6 +81,11 @@ must pass the same Tier 2 checks as the code it replaces.
   DTBs, every FIT hash, kernel/module ABI, driver-declared firmware and exact
   overlay content/modes. The validation report identifies the image by filename
   and SHA256 so it stays usable after the artifact is downloaded.
+- `tillyos test smoke <dir> <new test dir>` and `tillyos test install` verify
+  the image's first signed ChromeOS kernel slot and extract the QEMU kernel
+  and initramfs from it. A candidate directory containing the raw image is
+  sufficient. Standard and diagnostic policy come from the signed command
+  line in that slot.
 - `tillyos test smoke <dir> <new test dir>` replaces the shell smoke test.
   Standard media get a 90-second diskless, networkless generic ARM64 QEMU boot
   that must reach both the d-i menu and language prompt. Diagnostic media use

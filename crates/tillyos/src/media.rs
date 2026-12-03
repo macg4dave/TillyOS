@@ -46,7 +46,7 @@ pub fn build(
     variant: Variant,
     fetch: &dyn Fetch,
 ) -> Result<validate::Summary> {
-    ensure(!destination.exists(), || {
+    ensure(!fsutil::path_occupied(destination)?, || {
         format!(
             "{} already exists; preserve it or choose a new directory",
             destination.display()
@@ -114,13 +114,11 @@ pub fn build(
         .arg("show")
         .arg(&image)
         .stdout_to(&reports.join("gpt.txt"))?;
-    fs::copy(&kernel.initrd, reports.join("installer-initrd.xz")).at(&kernel.initrd)?;
-    fs::copy(&kernel.vmlinuz, reports.join("linux")).at(&kernel.vmlinuz)?;
     Cmd::new("dpkg-query")
         .arg("-W")
         .stdout_to(&reports.join("host-packages.tsv"))?;
     Cmd::new("lsinitramfs")
-        .arg(reports.join("installer-initrd.xz"))
+        .arg(&kernel.initrd)
         .stdout_to(&reports.join("initrd-files.txt"))?;
     let compressed = w.join(format!("{IMAGE_NAME}.zst"));
     Cmd::new("zstd")
@@ -424,7 +422,7 @@ fn publish(
         &pending.join("reports/validation"),
     )?;
     write(&pending.join("SHA256SUMS"), sums)?;
-    fs::rename(&pending, destination).at(destination)?;
+    fsutil::publish_directory(&pending, destination)?;
     Ok(summary)
 }
 

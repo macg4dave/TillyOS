@@ -75,6 +75,8 @@ dependency chain, regulatory/WPA files and all three DT power links. The passive
 hardware report records actual SDIO IDs, RFKill and link state and is delivered
 as a standard `tillyos-tools` Debian package. These checks make the next physical
 Wi-Fi investigation reproducible; they do not establish radio functionality.
+The package inventory now includes installed packages on hold. Regenerating
+installer kernel pins publishes the complete lockfile atomically.
 
 ## Ongoing engineering requirement: incremental Rust migration
 

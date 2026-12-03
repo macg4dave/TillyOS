@@ -148,6 +148,20 @@ pub(crate) fn path_occupied(path: &Path) -> Result<bool> {
     }
 }
 
+/// Publish a completed directory on the same filesystem without clobbering.
+pub(crate) fn publish_directory(staged: &Path, destination: &Path) -> Result<()> {
+    crate::process::Cmd::new("mv")
+        .args([
+            "--no-copy",
+            "--no-target-directory",
+            "--update=none-fail",
+            "--",
+        ])
+        .arg(staged)
+        .arg(destination)
+        .run()
+}
+
 pub fn read_text(path: &Path) -> Result<String> {
     fs::read_to_string(path).at(path)
 }
@@ -232,6 +246,25 @@ pub fn walk(root: &Path) -> Result<Vec<PathBuf>> {
 mod tests {
     use super::*;
     use std::os::unix::fs::{PermissionsExt, symlink};
+
+    #[test]
+    fn directory_publication_preserves_an_empty_destination_created_first() -> Result<()> {
+        let dir = TempDir::new("tillyos-publish-")?;
+        let stage = dir.path().join("staged");
+        let destination = dir.path().join("destination");
+        fs::create_dir(&stage).at(&stage)?;
+        fs::create_dir(&destination).at(&destination)?;
+        write(&stage.join("artifact"), b"complete")?;
+
+        assert!(publish_directory(&stage, &destination).is_err());
+        assert_eq!(fs::read_dir(&destination).at(&destination)?.count(), 0);
+        assert_eq!(read(&stage.join("artifact"))?, b"complete");
+        fs::remove_dir(&destination).at(&destination)?;
+        publish_directory(&stage, &destination)?;
+        assert_eq!(read(&destination.join("artifact"))?, b"complete");
+        assert!(!stage.exists());
+        Ok(())
+    }
 
     #[test]
     fn copy_tree_follows_directory_aliases_and_reports_cycles() -> Result<()> {

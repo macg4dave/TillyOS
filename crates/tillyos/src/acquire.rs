@@ -3,12 +3,11 @@
 //! are kept for inspection, never overwritten.
 
 use std::fs;
-use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use crate::error::{IoContext, Result, ensure};
 use crate::fetch::{self, Fetch};
-use crate::fsutil::{TempDir, path_occupied, sha256_file, write};
+use crate::fsutil::{TempDir, path_occupied, publish_directory, sha256_file, write};
 use crate::process::Cmd;
 use crate::repo::{FirmwareLock, InstallerLock, Repo, to_json};
 
@@ -60,17 +59,11 @@ pub fn installer(repo: &Repo, fetch: &dyn Fetch) -> Result<PathBuf> {
             lock.version
         ),
     )?;
-    match fs::rename(&pending, &destination) {
-        Ok(()) => {}
-        Err(error)
-            if matches!(
-                error.kind(),
-                ErrorKind::AlreadyExists | ErrorKind::DirectoryNotEmpty
-            ) =>
-        {
-            verify_installer_cache(&destination, &lock)?;
+    if let Err(error) = publish_directory(&pending, &destination) {
+        if !path_occupied(&destination)? {
+            return Err(error);
         }
-        Err(error) => return Err(error).at(&destination),
+        verify_installer_cache(&destination, &lock)?;
     }
     Ok(destination)
 }

@@ -29,6 +29,52 @@ const INSTALL_TIMEOUT: &str = "3600";
 const UPDATE_TIMEOUT: &str = "2400";
 const TARGET_BYTES: u64 = 12 * 1024 * 1024 * 1024;
 
+/// Private files extracted from the signed kernel slot of the image under test.
+pub(crate) struct InstallerBoot {
+    files: fsutil::TempDir,
+    pub signed: String,
+    pub kernel_guid: String,
+}
+
+impl InstallerBoot {
+    pub(crate) fn read(image: &Path) -> Result<Self> {
+        ensure(fs::metadata(image).at(image)?.is_file(), || {
+            "expected a regular installer image".into()
+        })?;
+        let parts = gpt::read(image)?;
+        let slot = parts
+            .first()
+            .filter(|part| part.is_chromeos_kernel())
+            .ok_or_else(|| Error::invalid("installer image has no first ChromeOS kernel slot"))?;
+        let files = fsutil::TempDir::new("tillyos-installer-boot-")?;
+        let packed = files.path().join("packed");
+        fsutil::copy_sectors(image, slot.first, slot.sectors(), &packed)?;
+        let kernel = kernel::inspect(&packed, files.path())?;
+        fs::remove_file(&packed).at(&packed)?;
+        write(
+            &files.path().join("linux"),
+            kernel.fit.require_prop("/images/kernel-1", "data")?,
+        )?;
+        write(
+            &files.path().join("initrd"),
+            kernel.fit.require_prop("/images/ramdisk-1", "data")?,
+        )?;
+        Ok(Self {
+            files,
+            signed: kernel.cmdline,
+            kernel_guid: slot.partuuid(),
+        })
+    }
+
+    pub(crate) fn boot(&self, command: Cmd) -> Cmd {
+        command
+            .arg("-kernel")
+            .arg(self.files.path().join("linux"))
+            .arg("-initrd")
+            .arg(self.files.path().join("initrd"))
+    }
+}
+
 pub(crate) fn qemu(timeout: &str) -> Cmd {
     Cmd::new("timeout")
         .args(["--kill-after=10", timeout, "qemu-system-aarch64"])
@@ -62,20 +108,11 @@ pub(crate) fn drive_options(attachment: &str, path: &Path) -> OsString {
 /// new 12 GiB regular-file disk in `test_dir` (which must not exist).
 pub fn install(media: &Path, test_dir: &Path) -> Result<()> {
     let image = media.join(IMAGE_NAME);
-    let reports = media.join("reports");
-    ensure(image.is_file(), || format!("{} missing", image.display()))?;
     ensure(!test_dir.exists(), || {
         "preserve the previous test; choose a new test directory".into()
     })?;
-    let signed = kernel::signed_cmdline(&fsutil::read_text(
-        &reports.join("kernel-verification.txt"),
-    )?)?;
-    ensure(
-        Variant::from_cmdline(&signed) == Some(Variant::Standard),
-        || {
-            "immutable-medium installation test requires standard media; diagnostic logging intentionally writes its FAT partition".into()
-        },
-    )?;
+    let boot = InstallerBoot::read(&image)?;
+    require_standard_installer(&boot.signed)?;
     if let Some(parent) = test_dir.parent() {
         fs::create_dir_all(parent).at(parent)?;
     }
@@ -97,23 +134,14 @@ pub fn install(media: &Path, test_dir: &Path) -> Result<()> {
     let before = sha256_file(&medium)?;
 
     // Depthcharge passes kern_guid in upper case; keep exercising that path.
-    let parts = gpt::read(&medium)?;
-    let guid = parts
-        .first()
-        .ok_or_else(|| Error::invalid("medium has no kernel partition"))?
-        .partuuid()
-        .to_uppercase();
-    let append = installer_append(&signed, &guid)?;
+    let append = installer_append(&boot.signed, &boot.kernel_guid.to_uppercase())?;
 
     let preseed = preseed(test_dir)?;
     let stop = Arc::new(AtomicBool::new(false));
     let http = serve_preseed(preseed, stop.clone())?;
     let syslog = capture_syslog(&test_dir.join("syslog.log"), stop.clone())?;
-    let result = qemu(INSTALL_TIMEOUT)
-        .args(["-kernel"])
-        .arg(reports.join("linux"))
-        .arg("-initrd")
-        .arg(reports.join("installer-initrd.xz"))
+    let result = boot
+        .boot(qemu(INSTALL_TIMEOUT))
         .arg("-append")
         .arg(&append)
         .arg("-drive")
@@ -147,6 +175,15 @@ pub fn install(media: &Path, test_dir: &Path) -> Result<()> {
     ensure(contains(&console, b"Power down"), || {
         format!("no power-off in {}/console.log", test_dir.display())
     })
+}
+
+fn require_standard_installer(signed: &str) -> Result<()> {
+    ensure(
+        Variant::from_cmdline(signed) == Some(Variant::Standard),
+        || {
+            "immutable-medium installation test requires standard media; diagnostic logging intentionally writes its FAT partition".into()
+        },
+    )
 }
 
 /// The signed installer command line with the real GUID substituted, plus
@@ -481,27 +518,29 @@ mod tests {
     }
 
     #[test]
-    fn writable_or_unknown_media_is_refused_before_test_files_are_created() -> Result<()> {
+    fn report_cannot_admit_an_invalid_disk() -> Result<()> {
         let dir = fsutil::TempDir::new("tillyos-media-admission-")?;
         let media = dir.path().join("media");
         fs::create_dir_all(media.join("reports")).at(&media)?;
-        write(&media.join(IMAGE_NAME), b"not needed for admission")?;
-        for (index, cmdline) in [crate::policy::DIAGNOSTIC_CMDLINE, "kern_guid=%U unknown"]
-            .into_iter()
-            .enumerate()
-        {
-            write(
-                &media.join("reports/kernel-verification.txt"),
-                format!("Config:\n{cmdline}\n"),
-            )?;
-            let test_dir = dir.path().join(format!("test-{index}"));
-            let error = install(&media, &test_dir)
-                .err()
-                .ok_or_else(|| Error::invalid("unsafe test medium accepted"))?;
-            assert!(error.to_string().contains("standard"));
-            assert!(!test_dir.exists());
-        }
+        write(&media.join(IMAGE_NAME), b"invalid GPT")?;
+        write(
+            &media.join("reports/kernel-verification.txt"),
+            format!("Config:\n{}\n", Variant::Standard.cmdline()),
+        )?;
+        let test_dir = dir.path().join("install");
+        assert!(install(&media, &test_dir).is_err());
+        assert!(!test_dir.exists());
+        let smoke_dir = dir.path().join("smoke");
+        assert!(crate::smoke::run(&media, &smoke_dir).is_err());
+        assert!(!smoke_dir.exists());
         Ok(())
+    }
+
+    #[test]
+    fn immutable_install_requires_standard_signed_policy() {
+        assert!(require_standard_installer(Variant::Standard.cmdline()).is_ok());
+        assert!(require_standard_installer(Variant::Diagnostic.cmdline()).is_err());
+        assert!(require_standard_installer("kern_guid=%U unknown").is_err());
     }
 
     #[test]

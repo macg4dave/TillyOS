@@ -21,6 +21,14 @@ Installer. `main` is the development branch.
 
 ## Durable installer findings
 
+- Package inventory and kernel pins (2026-12-02): Debian 13 ARM64
+  `make test` on a clean `463265e` snapshot passed 88 Rust and 10
+  artifact/image tests. The dpkg fixture reproduced the
+  missing held-package result before `70c3409`. The lockfile replacement
+  fixture checks that existing readers retain the previous contents and a
+  failed rename leaves no staging directory. x86-64 and an isolated
+  installer image build remain pending. The local account cannot access the
+  Docker socket.
 - Top-row F-keys (2026-12-02, worktree based on `7ab88b2`): on Debian 13 ARM64
   with kernel `7.3.4+deb13-arm64` and udev `257.13-1~deb13u1`, `make test`
   passed all 73 Rust and 10 artifact/image tests. ShellCheck and
@@ -58,6 +66,76 @@ Installer. `main` is the development branch.
 
 ## Verification record
 
+- Download and GPT validation (2026-12-02, `9a5bce0` and `9d373a4`):
+  Debian 13 ARM64 `make test` passed 91 Rust and 10 artifact/image tests
+  with the existing local installer edits. The curl config and GPT backup
+  table checksum regressions both failed before their respective fixes.
+  Standalone validation of the retained run 46978570363 image passed
+  with `/usr/sbin` on PATH (140 FIT hashes, 1,548 modules, ABI
+  `7.3.4+deb13-arm64`). All five reports match the previous baseline,
+  including image SHA256
+  `1868e6ec6064a882620b25c8a5367aa2340f27ee29851be492c2e8740c2dce01`.
+- Overlay staging (2026-12-02, `21a7e39`): a clean source snapshot on
+  Debian 13 ARM64 passed `make test` with 91 Rust and 10 artifact/image
+  tests. The copy fixture verifies that ordinary directory symlinks are
+  copied and a link to an ancestor fails before creating the cyclic branch.
+  An isolated installer rebuild remains pending.
+- Installer cache (2026-12-02, `71a50ec`): Debian 13 ARM64 `make test`
+  passed 93 Rust and 10 artifact/image tests with the existing local edits.
+  The warm-cache fixture failed before the fix. Cached and fresh raw images
+  now share the size and SHA256 check.
+- Devicetree bounds (2026-12-02, `c895299`): Debian 13 ARM64
+  `make test` passed 95 Rust and 10 artifact/image tests with existing
+  local edits. The undersized total-size regression failed before the fix.
+  The release build passed. Retained run 46978570363 validated with
+  140 FIT hashes and 1,548 modules. All five reports matched the baseline.
+- Overlay entry types (2026-12-02, `909ecc3`): Debian 13 ARM64
+  `make test` passed 96 Rust and 10 artifact/image tests with existing
+  local edits. The matching-payload symlink regression failed before the
+  fix. The release build and retained run 46978570363 validation passed.
+  All five reports matched the baseline (140 FIT hashes, 1,548 modules).
+- Regular checksum inputs (2026-12-02, `91191aa`): Debian 13 ARM64
+  `make test` passed 97 Rust and 10 artifact/image tests with existing
+  local edits. The test covers rejection of a FIFO and a directory and
+  acceptance of a regular file through a symlink.
+- GPT usable bounds (`cf24ce8`): Debian 13 ARM64 `make test` passed
+  101 Rust and 10 artifact/image tests with existing local edits.
+  The out-of-range partition fixture failed before the fix. The release
+  build and validation of retained run 46978570363 passed. All five
+  reports matched the baseline (140 FIT hashes, 1,548 modules).
+- Independent backup GPT (2026-12-03, `6af6fb2`): clean Debian 13.8 ARM64
+  `make test` passed 102 Rust and 10 artifact/image tests. The
+  primary-as-backup regression failed before the fix. The release build
+  and retained run 46978570363 validation passed (140 FIT hashes, 1,548
+  modules). All five reports matched the baseline. The release GPT reader
+  agreed with `cgpt` on partition starts, sizes and identifiers for both the
+  retained image and the pinned upstream Debian image acquired under
+  `build/images/debian-installer-20250803+deb13u8/`. Both upstream image hashes
+  and the upstream checksum record matched the lock. The release CLI also
+  successfully re-verified the cache on reuse.
+- Magneton SKU coverage (`189794a`): Debian 13 ARM64 `make test` passed
+  104 Rust and 10 artifact/image tests with existing local edits. The
+  duplicate-DTB regression failed before the fix. The release build and
+  retained image validation passed, with all five reports matching the baseline.
+- Magneton FIT references (`07775fc`): Debian 13 ARM64 `make test` passed
+  105 Rust and 10 artifact/image tests with existing local edits. The
+  wrong-SKU configuration regression failed before the fix. Release build
+  and retained-image validation passed, with all five reports matching.
+- Module ABI fields (`25f7454`): Debian 13 ARM64 `make test` passed
+  106 Rust and 10 artifact/image tests with existing local edits. The
+  substring regression failed before the fix. The release build passed
+  retained-image validation with all five reports matching.
+- Uncompressed installer modules (`8b8adf6`): Debian 13 ARM64 `make test`
+  passed 107 Rust and 10 artifact/image tests with existing local edits.
+  Release build and retained-image validation passed. All five reports matched.
+- Module validation workers (2026-12-03, `45e5d13`): release validation
+  of retained run 46978570363 took 31.551 seconds serially and 20.675
+  seconds with up to four workers on Debian 13 ARM64. All five reports
+  were identical. `make test` passed 108 Rust and 10 artifact/image tests
+  with existing local edits. In a reverse-order repeat the worker run
+  took 21.046 seconds and all five reports again matched. The repeat
+  serial run took 33.998 seconds while a regression test compiled, so use
+  the first serial run for the timing comparison.
 - Initramfs filename parsing (2026-12-02, `8e822ff`): Debian 13.8
   ARM64, Rust 1.85.1, kernel `7.3.4+deb13-arm64`. The focused filename
   regression failed against `dcbca78`, which treated a padded trailer as a
@@ -81,7 +159,7 @@ Installer. `main` is the development branch.
   the retained 46978570363 candidate found all eight configured inputs,
   totalling 142,058 bytes before compression, with no image, extracted boot
   binaries or console logs. The full candidate archive remains available
-  for image verification and QEMU use. Live upload and download verification
+  for image verification and QEMU use after decompression. Live upload and download verification
   are pending the next run of the updated workflow. Run 46993362951 uses
   the earlier workflow revision.
 
