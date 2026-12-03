@@ -70,8 +70,8 @@ pub fn validate(repo: &Repo, image: &Path, reports: &Path) -> Result<Summary> {
         ))
     })?;
     match variant {
-        Variant::Standard => ensure(parts.len() == 2, || {
-            "standard media must have exactly two partitions".into()
+        Variant::Standard | Variant::Text => ensure(parts.len() == 2, || {
+            "standard and text media must have exactly two partitions".into()
         })?,
         Variant::Diagnostic => {
             ensure(parts.len() == 3, || {
@@ -89,6 +89,7 @@ pub fn validate(repo: &Repo, image: &Path, reports: &Path) -> Result<Summary> {
         .output()?;
     let entries = newc::parse(&cpio)?;
     check_usrmerge(&entries)?;
+    check_frontends(&entries)?;
     check_overlay(&repo.overlay(), &entries)?;
     let abi = repo.kernel_lock()?.abi;
     let modules = check_modules(&entries, &abi)?;
@@ -194,6 +195,23 @@ fn check_usrmerge(entries: &BTreeMap<String, Entry>) -> Result<()> {
             .get(name)
             .is_some_and(|e| e.is_symlink() && e.data == format!("usr/{name}").as_bytes());
         ensure(ok, || format!("broken usrmerge symlink: {name}"))?;
+    }
+    Ok(())
+}
+
+/// The graphical frontend, Xorg and both text frontends it falls back to.
+fn check_frontends(entries: &BTreeMap<String, Entry>) -> Result<()> {
+    for name in [
+        "usr/lib/cdebconf/frontend/gtk.so",
+        "usr/lib/cdebconf/frontend/newt.so",
+        "usr/lib/cdebconf/frontend/text.so",
+        "usr/lib/debian-installer.d/S62Xorg",
+        "usr/bin/Xorg",
+    ] {
+        ensure(
+            entries.get(name).is_some_and(Entry::is_regular_file),
+            || format!("installer frontend file missing from initrd: {name}"),
+        )?;
     }
     Ok(())
 }
@@ -339,6 +357,35 @@ fn modinfo_values(module: &[u8], key: &str) -> Vec<String> {
 mod tests {
     use super::*;
     use crate::fdt::Node;
+
+    #[test]
+    fn media_need_the_graphical_and_both_text_frontends() {
+        let names = [
+            "usr/lib/cdebconf/frontend/gtk.so",
+            "usr/lib/cdebconf/frontend/newt.so",
+            "usr/lib/cdebconf/frontend/text.so",
+            "usr/lib/debian-installer.d/S62Xorg",
+            "usr/bin/Xorg",
+        ];
+        let entry = |mode| Entry {
+            mode,
+            data: b"x".to_vec(),
+        };
+        let mut entries: BTreeMap<String, Entry> = names
+            .iter()
+            .map(|name| ((*name).to_owned(), entry(0o100644)))
+            .collect();
+        assert!(check_frontends(&entries).is_ok());
+        for name in names {
+            let original = entries.insert(name.to_owned(), entry(0o120777));
+            assert!(check_frontends(&entries).is_err(), "{name} as symlink");
+            entries.remove(name);
+            assert!(check_frontends(&entries).is_err(), "{name} missing");
+            if let Some(original) = original {
+                entries.insert(name.to_owned(), original);
+            }
+        }
+    }
 
     #[test]
     fn overlay_requires_regular_files_even_when_inode_payload_matches() -> Result<()> {

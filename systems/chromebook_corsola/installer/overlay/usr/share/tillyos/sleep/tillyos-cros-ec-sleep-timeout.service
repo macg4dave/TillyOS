@@ -1,0 +1,16 @@
+# Installed in /etc/systemd/system and required by systemd-suspend.service.
+#
+# In s2idle Linux sends the EC an S0ix sleep event. The MT8186 EC has no
+# S0ix state and never sees the AP's S3 signal, so its sleep-hang timer
+# wakes the host after about 10 s and its hard-hang timer then resets the AP.
+# 65535 (EC_HOST_SLEEP_TIMEOUT_INFINITE) disables that timer for the sleep
+# event. If the write fails, the suspend is refused rather than allowed to
+# end in a reset.
+[Unit]
+Description=Disable the ChromeOS EC sleep-hang timer for suspend-to-idle
+Before=systemd-suspend.service
+RequiresMountsFor=/sys/kernel/debug
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'echo 65535 > /sys/kernel/debug/cros_ec/suspend_timeout_ms'

@@ -50,6 +50,7 @@ jobs:
         run: |
           docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/workspace" magneton-dev:trixie make test
           docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/workspace" magneton-dev:trixie make installer-build OUTPUT=build/images/tillyos-installer
+          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/workspace" magneton-dev:trixie make installer-build INSTALLER_FLAGS=--text OUTPUT=build/images/tillyos-installer-text
       - name: Generic ARM64 d-i userspace smoke (no disks or network)
         run: |
           docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/workspace" -v "$RUNNER_TEMP:/runner" \

@@ -624,6 +624,57 @@ fn cpufreq_hook_installs_the_module_load_policy_and_rejects_a_missing_source() -
 }
 
 #[test]
+fn sleep_hook_selects_s2idle_and_requires_the_ec_timeout_unit() -> Result<()> {
+    let unit = "tillyos-cros-ec-sleep-timeout.service";
+    let conf = overlay_file("usr/share/tillyos/sleep/magneton-sleep.conf")?;
+    let service = overlay_file(&format!("usr/share/tillyos/sleep/{unit}"))?;
+    let settings = |text: &str| -> Vec<String> {
+        text.lines()
+            .filter(|line| !line.starts_with('#') && !line.trim().is_empty())
+            .map(str::to_owned)
+            .collect()
+    };
+    assert_eq!(settings(&conf), ["[Sleep]", "MemorySleepMode=s2idle"]);
+    // 65535 is EC_HOST_SLEEP_TIMEOUT_INFINITE; the unit must run before the
+    // suspend it protects.
+    assert!(service.contains("Before=systemd-suspend.service"));
+    assert!(service.contains(
+        "ExecStart=/bin/sh -c 'echo 65535 > /sys/kernel/debug/cros_ec/suspend_timeout_ms'"
+    ));
+    let original = overlay_file("usr/lib/post-base-installer.d/12tillyos-sleep.sh")?;
+    let dir = TempDir::new("tillyos-sleep-hook-")?;
+    let root = dir.path();
+    let share = root.join("installer/usr/share/tillyos/sleep");
+    mkdirs(root, &["installer/usr/share/tillyos/sleep"])?;
+    write(&share.join("magneton-sleep.conf"), &conf)?;
+    write(&share.join(unit), &service)?;
+    let script = original
+        .replace("/target", &format!("{}/target", root.display()))
+        .replace(
+            "/usr/share/tillyos/",
+            &format!("{}/installer/usr/share/tillyos/", root.display()),
+        );
+    let system = root.join("target/etc/systemd/system");
+    let link = system.join("systemd-suspend.service.requires").join(unit);
+    // A fresh target and a rerun.
+    for _ in 0..2 {
+        let (status, stderr) = run("sh", &script, &[])?;
+        assert_eq!(status, 0, "{stderr}");
+        let installed = root.join("target/etc/systemd/sleep.conf.d/tillyos-magneton.conf");
+        assert_eq!(read_text(&installed)?, conf);
+        assert_eq!(read_text(&system.join(unit))?, service);
+        let target = fs::read_link(&link).map_err(io(&link))?;
+        assert_eq!(target, Path::new("/etc/systemd/system").join(unit));
+    }
+    let missing = share.join(unit);
+    fs::remove_file(&missing).map_err(io(&missing))?;
+    let (status, stderr) = run("sh", &script, &[])?;
+    assert_ne!(status, 0, "hook accepted a missing unit");
+    assert!(stderr.contains(unit), "{stderr}");
+    Ok(())
+}
+
+#[test]
 fn tmp_hook_masks_the_tmpfs_mount_and_replaces_an_existing_unit() -> Result<()> {
     let original = overlay_file("usr/lib/post-base-installer.d/11tillyos-tmp.sh")?;
     let dir = TempDir::new("tillyos-tmp-hook-")?;
@@ -837,5 +888,93 @@ fn audio_hook_registers_the_pinned_kernel_fixes_with_dkms() -> Result<()> {
     }
     let (code, _) = run_audio_hook(dir.path(), &empty, 0, 0)?;
     assert_ne!(code, 0, "hook accepted media without DKMS trees");
+    Ok(())
+}
+
+/// Source the frontend hook under `set -e` in a fake root; returns the exit
+/// status and the resulting "frontend|display" (or stderr on failure).
+fn run_frontend_hook(
+    root: &Path,
+    frontend: &str,
+    xorg_running: bool,
+    extra: &str,
+) -> Result<(i32, String)> {
+    let r = root.display().to_string();
+    let hook = overlay_file("usr/lib/debian-installer.d/S63tillyos-frontend")?
+        .replace("/tmp/.X11-unix/", &format!("{r}/tmp/.X11-unix/"))
+        .replace("/usr/lib/cdebconf/", &format!("{r}/usr/lib/cdebconf/"))
+        .replace("/dev/kmsg", &format!("{r}/dev/kmsg"));
+    write(&root.join("hook"), hook)?;
+    let script = format!(
+        "set -e\npidof() {{ [ \"$1\" = Xorg ] && [ \"$XORG\" = 1 ]; }}\n{extra}\n\
+         DEBIAN_FRONTEND={frontend}; export DEBIAN_FRONTEND; DISPLAY=:0; export DISPLAY\n\
+         . \"$ROOT/hook\"\necho \"$DEBIAN_FRONTEND|${{DISPLAY-unset}}\" >&2"
+    );
+    run(
+        "sh",
+        &script,
+        &[
+            ("ROOT", r),
+            ("XORG", if xorg_running { "1" } else { "0" }.into()),
+        ],
+    )
+}
+
+#[test]
+fn frontend_hook_falls_back_to_text_only_when_x_is_not_running() -> Result<()> {
+    let dir = TempDir::new("tillyos-frontend-hook-")?;
+    let root = dir.path();
+    mkdirs(root, &["tmp/.X11-unix", "usr/lib/cdebconf/frontend", "dev"])?;
+    for name in ["gtk.so", "newt.so", "text.so"] {
+        write(&root.join("usr/lib/cdebconf/frontend").join(name), b"")?;
+    }
+    let kmsg = root.join("dev/kmsg");
+    write(&kmsg, b"")?;
+    let socket = root.join("tmp/.X11-unix/X0");
+    let listener = std::os::unix::net::UnixListener::bind(&socket).map_err(io(&socket))?;
+
+    // X running with its socket: the graphical installer is kept.
+    assert_eq!(
+        run_frontend_hook(root, "gtk", true, "")?,
+        (0, "gtk|:0\n".into())
+    );
+    assert_eq!(read_text(&kmsg)?, "tillyos: installer frontend gtk\n");
+    // X exited: newt, and no stale DISPLAY for the text frontend.
+    assert_eq!(
+        run_frontend_hook(root, "gtk", false, "")?,
+        (0, "newt|unset\n".into())
+    );
+    // An already chosen text frontend and the live installer are left alone.
+    assert_eq!(
+        run_frontend_hook(root, "newt", false, "")?,
+        (0, "newt|:0\n".into())
+    );
+    let live = "LIVE_INSTALLER_MODE=1";
+    assert_eq!(
+        run_frontend_hook(root, "gtk", false, live)?,
+        (0, "gtk|:0\n".into())
+    );
+
+    // X process present but no display socket.
+    drop(listener);
+    fs::remove_file(&socket).map_err(io(&socket))?;
+    assert_eq!(
+        run_frontend_hook(root, "gtk", true, "")?,
+        (0, "newt|unset\n".into())
+    );
+    // Without newt the plain text frontend is used.
+    let newt = root.join("usr/lib/cdebconf/frontend/newt.so");
+    fs::remove_file(&newt).map_err(io(&newt))?;
+    assert_eq!(
+        run_frontend_hook(root, "gtk", false, "")?,
+        (0, "text|unset\n".into())
+    );
+    // Logging is best effort under set -e.
+    fs::remove_file(&kmsg).map_err(io(&kmsg))?;
+    fs::remove_dir(root.join("dev")).map_err(io(root))?;
+    assert_eq!(
+        run_frontend_hook(root, "gtk", true, "")?,
+        (0, "text|unset\n".into())
+    );
     Ok(())
 }

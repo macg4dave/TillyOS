@@ -155,6 +155,53 @@ callbacks: late/noirq callbacks, PSCI `SYSTEM_SUSPEND`/TF-A/SPM resume, or the
 EC. Steps 3–5 were not run: the session's permission policy refused the
 `platform` attempt.
 
+### Third pass (2026-12-03): s2idle works with the EC sleep timer disabled
+
+Same installation, kernel `7.3.4+deb13-arm64` with the SVS, IT6505 and
+sound-card DKMS modules loaded, charger connected. Owner-approved. Each
+step wrote `/sys/power/state` directly, with `pm_print_times` and
+`pm_debug_messages` on.
+
+- A second field failure: on boot `f225d0fe…`, a lid close at 08:53 ended in
+  `PM: suspend entry (deep)`, and the EC had also been reset when the
+  machine came back.
+- `pm_test` `platform`, `processors` and `core` passed (5.7–5.8 s each,
+  `suspend_stats` success 1→3, fail 0). Late/noirq callbacks, CPU hotplug,
+  SVS re-init and syscore are clean, so the deep failure is below Linux's
+  PSCI call.
+- **s2idle as shipped fails.** Debian's `CONFIG_ACPI=y` makes `cros_ec` send
+  `HOST_SLEEP_EVENT_S0IX_SUSPEND`. The MT8186 EC has no S0ix state, and the
+  AP never asserts its S3 signal in s2idle, so the EC's sleep-hang timer
+  expires. The host woke after 9.9 s from IRQ 29, not from the 20 s RTC
+  alarm. `cros_ec` then warned `EC detected sleep transition timeout. Total
+  sleep transitions: 0`, and the AP was reset about 20 s later. In the
+  referenced EC source, the soft hang arms a hard-hang timer that calls
+  `chipset_reset(CHIPSET_RESET_HANG_REBOOT)`. Its counters reset only on an
+  S3→S0 transition, which s2idle never makes.
+  [host_sleep.c](https://chromium.googlesource.com/chromiumos/platform/ec/+/cb2ee202a12a40154b2ce9c7a522af6d22271c36/power/host_sleep.c)
+- **s2idle with `suspend_timeout_ms` = 65535** (`EC_HOST_SLEEP_TIMEOUT_INFINITE`,
+  written to `/sys/kernel/debug/cros_ec/suspend_timeout_ms`) passed. It
+  suspended for 19.2 s and woke on the RTC (IRQ 217). The EC reported no
+  warning and `last_resume_result` 0. The boot ID was unchanged 105 s after
+  resume.
+- Deep suspend remains broken. In `power/mt8186.c` the EC forces shutdown
+  (`CHIPSET_SHUTDOWN_WAIT`) if AP reset stays asserted for one second during
+  S3→S0. That matches a firmware wake followed by the machine being off, but
+  it is not proven: the 16 KB EC console had been overwritten by USB-PD
+  messages when it was read.
+- Incident: the session that ran the tests resent an interrupted suspend
+  command after each reset, causing two unintended s2idle attempts. The
+  test runner now needs a separately written, single-use arming token.
+
+The installer now installs `MemorySleepMode=s2idle` and
+`tillyos-cros-ec-sleep-timeout.service`, which `systemd-suspend.service`
+requires. A failed timeout write therefore refuses the suspend instead of
+letting it end in a reset. The same files are installed on the owner's
+system. Still required before this is the accepted policy: an attended
+`systemctl suspend` and lid close/open through logind, a keyboard wake, and
+an idle-drain measurement. s2idle saves less power than deep, so the drain
+figure decides whether deep needs further work.
+
 ## Audio before the block was removed
 
 The installer and installed boot command lines block `snd,snd_sof_mt8186`

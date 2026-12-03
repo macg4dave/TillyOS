@@ -26,8 +26,8 @@ TillyOS is in early development and currently supports one device: the
 **Lenovo IdeaPad Slim 3 Chromebook 14M868 (82XJ)** — board Magneton,
 Corsola / MediaTek MT8186, ARM64 — booting with its original Depthcharge firmware.
 
-The installer is the official Debian 13 Debian Installer (text mode) with a small
-Magneton overlay: Debian's MediaTek firmware, ChromeOS kernel partitioning
+The installer is the official Debian 13 Debian Installer (graphical, falling
+back to text mode) with a small Magneton overlay: Debian's MediaTek firmware, ChromeOS kernel partitioning
 (`partman-cros`), Debian's `depthcharge-tools` for signed kernels and updates,
 protection of the installation medium and the MT8186 audio UCM profile.
 An earlier 7.3.4 diagnostic image with the Wi-Fi reset driver reached the Debian

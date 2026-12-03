@@ -5,14 +5,16 @@ board Magneton, MediaTek MT8186 / Corsola, with its original Depthcharge
 firmware. The directory name is kept for continuity; it does not imply support
 for other Corsola devices.
 
-- `installer.lock.json`: pinned official Debian d-i depthcharge image.
+- `installer.lock.json`: pinned official Debian d-i graphical depthcharge image
+  (the text medium uses the same image with `DEBIAN_FRONTEND=newt`).
 - `installer/kernel.lock.json`: generated pins for the Debian backports kernel
   udebs, replacing the official initrd's kernel modules while keeping its d-i
   userland, and for the same kernel's `linux-modules` package, from which only
   `reset-gpio` (Wi-Fi power sequence, not in any udeb) is added.
   Regenerate with `tillyos installer pin-kernel <abi>`.
 - `installer/firmware.lock.json`: pinned Debian `firmware-mediatek` package.
-- `installer/overlay/`: files appended to the d-i initrd: `preseed.cfg` (loads
+- `installer/overlay/`: files appended to the d-i initrd: the graphical-to-text
+  frontend fallback (`usr/lib/debian-installer.d/S63tillyos-frontend`), `preseed.cfg` (loads
   `partman-cros` and `depthcharge-tools-installer`, enables non-free-firmware,
   offers the `tillyos` recipe with an 8 GiB swap partition; no personal or disk
   answers), two

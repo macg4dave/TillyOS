@@ -56,7 +56,7 @@ The development container runs as UID 1000,
 drops all capabilities and mounts no devices or Docker socket.
 
 Pinned Debian inputs are cached under ignored `build/images/` (the official d-i
-image as `debian-installer-<version>/`, packages under `dependencies/`) and are
+image as `debian-installer-<version>-<raw SHA256 prefix>/`, packages under `dependencies/`) and are
 re-verified against the locks on reuse. The official d-i check verifies the
 upstream checksum record, the raw image size and the hashes of both image
 formats. Package downloads stage separately and use a hard link on the cache

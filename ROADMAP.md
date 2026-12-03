@@ -39,6 +39,7 @@ overlay described in [DEBIAN-INSTALLER.md](docs/DEBIAN-INSTALLER.md).
 | Debian kernel update writes the other slot as a one-shot try | `tillyos test kernel-update` (emulated, no Depthcharge) | Passed with guided swap in run 46978570363: slot 1 blessed and preserved, slot 2 marked for one try (HANDOFF.md) |
 | Native ARM64 Actions build running the same checks | `magneton-installer.yml` run | See HANDOFF.md |
 | External boot reaches d-i; display, keyboard, Wi-Fi, storage | Owner, physical test plan A | The 7.3.4 diagnostic image `31908407…` reached the mirror over Wi-Fi and installed to eMMC. Recheck the latest standard image and verify its medium protection on hardware |
+| Graphical installer on the internal display; text fallback when X fails | Owner, physical test plan A (`dmesg \| grep tillyos:`); hook tests in `cargo test` | Hook, validator and emulated text-mode checks only. Physical graphical boot and the `--text` medium pending |
 | Built-in F-keys reach a shell in d-i and a text login after installation | Owner, physical test plans A and B | F1–F10 kernel mappings verified on the existing Magneton installation with a local rule. Installer and freshly installed system console switching pending |
 | Interactive install to a spare external disk, login, cold boot | Owner, physical test plan B | Spare external disk not tested. Diagnostic candidate installed to eMMC and observed running GNOME Wayland with password/keyring login |
 | Kernel update and firmware fallback | Owner, physical test plan C | Emulated slot update passed on the earlier standard image. Physical update and fallback remain pending |
@@ -49,15 +50,16 @@ known-good dual-stack network, and test a kernel update and firmware fallback
 with a recovery path. GNOME Wayland hardware acceleration is verified.
 Performance, codec execution and suspend remain to be tested.
 
-Treat the reported deep-suspend session loss as critical. The firmware log
-proves deep suspend was entered and woken, then the AP was reset before Linux
-resumed. An attended `pm_test=devices` passed with audio blocked. Continue
-the approved test sequence in the hardware follow-up using the current
-configuration, including the platform, processors and core stages and one
-s2idle cycle. Capture the EC console on first read after any reset. Choose a
-permanent power policy only after an attended
-success, lid wake and idle drain. Exit evidence: suspend/resume and lid
-close/open keep the session, and the report shows a firmware wake with no reset.
+Treat the suspend session loss as critical. All `pm_test` stages pass. Deep
+suspend wakes in firmware, but the machine is then reset or powered off
+before Linux resumes. Stock s2idle is reset by the EC sleep-hang timer. With
+that timer disabled, one s2idle cycle resumed and stayed up, so new
+installations now use s2idle with the EC timeout set to infinite (hardware
+follow-up, third pass). Before accepting it as the permanent policy, run an
+attended `systemctl suspend`, lid close/open and key wake, and measure idle
+drain; that measurement decides whether deep needs further work. Capture the
+EC console on first read after any reset. Exit evidence: suspend/resume and
+lid close/open keep the session, with no reset in the report.
 
 Audio: the speaker works on the owner's installed system (2026-12-02) with two
 pinned DKMS kernel fixes. Native ARM64 run 46978570363 verified their
@@ -92,8 +94,9 @@ physical evidence on the current installer and recovery path.
   OpenGL, Wi-Fi over IPv4, keyboard and touchpad, attended speaker playback,
   webcam capture and CPU frequency scaling. The CPU-only SVS trial held up
   under load, with two temperature overshoots and no proven battery savings.
-- **High severity:** deep suspend resets the AP on wake. Physical kernel
-  update, failed-slot fallback, external recovery and a fresh installation
+- **High severity:** deep suspend resets the AP on wake. s2idle (now the
+  installed default) resumed in one direct test; lid close and idle drain
+  are not yet tested. Physical kernel update, failed-slot fallback, external recovery and a fresh installation
   with the current overlay are release gates.
 - **Known limitations:** Vulkan uses software rendering. GNOME Camera
   playback worked with an application-local software decode workaround and

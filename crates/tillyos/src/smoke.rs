@@ -46,7 +46,9 @@ pub fn run(media: &Path, test_dir: &Path) -> Result<()> {
         .create(test_dir)
         .at(test_dir)?;
     let diagnostic = variant == Variant::Diagnostic;
-    let mut command = qemu(if diagnostic { "180" } else { "90" });
+    // Windows sized for the graphical initrd: on a native ARM64 host the menu
+    // appeared after 124 s, against 98 s for the 113 MiB text initrd (2026-12-03).
+    let mut command = qemu(if diagnostic { "240" } else { "150" });
     let mut fat = None;
     let guid = if diagnostic {
         let medium = test_dir.join("medium.img");

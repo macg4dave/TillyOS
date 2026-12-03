@@ -1,0 +1,23 @@
+# Sourced by the Debian Installer (rootskel's debian-installer, under set -e)
+# right after rootskel-gtk's S62Xorg has started X for the graphical frontend.
+# d-i already chooses the text frontend when there is no framebuffer or too
+# little memory (rootskel S60frontend), but if X itself fails to start it
+# still selects the graphical frontend and the installer has no display.
+# In that case use the text frontend the image also contains.
+if [ "${DEBIAN_FRONTEND:-}" = gtk ] && [ -z "${LIVE_INSTALLER_MODE:-}" ]; then
+	if ! pidof Xorg >/dev/null 2>&1 || [ ! -S /tmp/.X11-unix/X0 ]; then
+		for tillyos_frontend in newt text; do
+			if [ -e "/usr/lib/cdebconf/frontend/$tillyos_frontend.so" ]; then
+				DEBIAN_FRONTEND=$tillyos_frontend
+				export DEBIAN_FRONTEND
+				unset DISPLAY
+				break
+			fi
+		done
+		unset tillyos_frontend
+	fi
+fi
+# The kernel log reaches the serial console, the diagnostic log partition and
+# dmesg. Logging is best effort: a missing /dev/kmsg must not stop the
+# installer, which runs this file under set -e.
+{ echo "tillyos: installer frontend ${DEBIAN_FRONTEND:-unset}" >/dev/kmsg; } 2>/dev/null || :

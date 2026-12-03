@@ -23,6 +23,12 @@ pub const SIGNED_CMDLINE: &str = "kern_guid=%U console=tty0 --- quiet";
 pub const DIAGNOSTIC_CMDLINE: &str =
     "kern_guid=%U console=tty0 tillyos.log --- loglevel=7 ignore_loglevel";
 
+/// Text-only variant: the same graphical medium, but `DEBIAN_FRONTEND=newt`
+/// (before `---`, so it reaches the installer environment and not the
+/// installed system) makes d-i skip X and use the newt text frontend. It is
+/// the manual fallback when the graphical frontend does not work on a device.
+pub const TEXT_CMDLINE: &str = "kern_guid=%U console=tty0 DEBIAN_FRONTEND=newt --- quiet";
+
 /// FAT volume label of the diagnostic log partition (read by Windows and by
 /// the overlay's diagnostic-log.sh).
 pub const LOG_LABEL: &str = "TILLYOSLOG";
@@ -32,6 +38,7 @@ pub const LOG_LABEL: &str = "TILLYOSLOG";
 pub enum Variant {
     Standard,
     Diagnostic,
+    Text,
 }
 
 impl Variant {
@@ -39,12 +46,13 @@ impl Variant {
         match self {
             Variant::Standard => SIGNED_CMDLINE,
             Variant::Diagnostic => DIAGNOSTIC_CMDLINE,
+            Variant::Text => TEXT_CMDLINE,
         }
     }
 
     /// The variant whose signed command line is exactly `cmdline`.
     pub fn from_cmdline(cmdline: &str) -> Option<Variant> {
-        [Variant::Standard, Variant::Diagnostic]
+        [Variant::Standard, Variant::Diagnostic, Variant::Text]
             .into_iter()
             .find(|v| v.cmdline() == cmdline.trim())
     }
@@ -53,6 +61,7 @@ impl Variant {
         match self {
             Variant::Standard => "standard",
             Variant::Diagnostic => "DIAGNOSTIC (verbose kernel log, TILLYOSLOG log partition)",
+            Variant::Text => "text installer",
         }
     }
 }
@@ -72,9 +81,14 @@ pub(crate) fn has_installer_diagnostics(cmdline: &str) -> bool {
 /// the `-<abi>-di` suffix: the netboot initrd's own set plus every module udeb
 /// d-i otherwise downloads during an installation, because the archive's
 /// default suite has no modules for the backports kernel (an installation then
-/// never needs kernel modules from the network). `tillyos installer
-/// pin-kernel` adds their dependencies.
-pub const KERNEL_UDEBS: [&str; 26] = [
+/// never needs kernel modules from the network). `speakup-modules` (the
+/// console screen reader) comes from Debian's graphical initrd.
+/// `sound-modules`, also in that initrd, is deliberately left out: its stock
+/// MT8186 drivers produce no Magneton audio without the DKMS fixes, and d-i's
+/// alsa-utils startup raises mixer levels next to the unprotected RT1019P
+/// amplifier. Installer audio needs the fixed drivers and an attended test.
+/// `tillyos installer pin-kernel` adds dependencies.
+pub const KERNEL_UDEBS: [&str; 27] = [
     "linux-binary",
     "ata-modules",
     "btrfs-modules",
@@ -96,6 +110,7 @@ pub const KERNEL_UDEBS: [&str; 26] = [
     "sata-modules",
     "scsi-core-modules",
     "scsi-modules",
+    "speakup-modules",
     "uinput-modules",
     "usb-modules",
     "usb-serial-modules",
@@ -142,7 +157,7 @@ mod tests {
 
     #[test]
     fn signed_cmdline_has_every_required_parameter() {
-        for variant in [Variant::Standard, Variant::Diagnostic] {
+        for variant in [Variant::Standard, Variant::Diagnostic, Variant::Text] {
             let cmdline = variant.cmdline();
             assert!(missing_params(cmdline, &REQUIRED_INSTALLER_PARAMS).is_empty());
         }
@@ -162,7 +177,21 @@ mod tests {
             Variant::from_cmdline(DIAGNOSTIC_CMDLINE),
             Some(Variant::Diagnostic)
         );
+        assert_eq!(Variant::from_cmdline(TEXT_CMDLINE), Some(Variant::Text));
         assert_eq!(Variant::from_cmdline("kern_guid=%U --- quiet"), None);
+    }
+
+    #[test]
+    fn text_variant_sets_the_frontend_only_for_the_installer() {
+        let (installer, target) = TEXT_CMDLINE.split_once(" --- ").unwrap_or_default();
+        assert!(
+            installer
+                .split_whitespace()
+                .any(|w| w == "DEBIAN_FRONTEND=newt")
+        );
+        assert!(!target.contains("DEBIAN_FRONTEND"));
+        assert!(!SIGNED_CMDLINE.contains("DEBIAN_FRONTEND"));
+        assert!(!has_installer_diagnostics(TEXT_CMDLINE));
     }
 
     #[test]
@@ -176,8 +205,13 @@ mod tests {
     }
 
     #[test]
+    fn installer_carries_no_audio_drivers_until_tested() {
+        assert!(!KERNEL_UDEBS.contains(&"sound-modules"));
+    }
+
+    #[test]
     fn signed_command_lines_block_no_modules() {
-        for cmdline in [SIGNED_CMDLINE, DIAGNOSTIC_CMDLINE] {
+        for cmdline in [SIGNED_CMDLINE, DIAGNOSTIC_CMDLINE, TEXT_CMDLINE] {
             assert!(!cmdline.contains("blacklist"), "{cmdline}");
         }
     }

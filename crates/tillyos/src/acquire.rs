@@ -19,7 +19,7 @@ const UPSTREAM_SUMS: &str = "upstream-SHA256SUMS";
 pub fn installer(repo: &Repo, fetch: &dyn Fetch) -> Result<PathBuf> {
     let lock = repo.installer_lock()?;
     let output = repo.output();
-    let destination = output.join(format!("debian-installer-{}", lock.version));
+    let destination = output.join(cache_name(&lock)?);
     if path_occupied(&destination)? {
         verify_installer_cache(&destination, &lock)?;
         return Ok(destination);
@@ -66,6 +66,16 @@ pub fn installer(repo: &Repo, fetch: &dyn Fetch) -> Result<PathBuf> {
         verify_installer_cache(&destination, &lock)?;
     }
     Ok(destination)
+}
+
+/// One directory per pinned image: a release publishes several images.
+fn cache_name(lock: &InstallerLock) -> Result<String> {
+    let id = lock
+        .raw_sha256
+        .get(..12)
+        .filter(|id| id.bytes().all(|b| b.is_ascii_hexdigit()))
+        .ok_or_else(|| crate::error::Error::invalid("invalid pinned installer raw_sha256"))?;
+    Ok(format!("debian-installer-{}-{id}", lock.version))
 }
 
 fn verify_installer_cache(directory: &Path, lock: &InstallerLock) -> Result<()> {
@@ -188,7 +198,11 @@ mod tests {
             write(&dir.join("installer.lock.json"), self.lock.to_string())
         }
         fn published(&self) -> PathBuf {
-            self.repo.output().join("debian-installer-fixture")
+            let id = self.lock["raw_sha256"].as_str().unwrap_or_default();
+            let id = id.get(..12).unwrap_or_default();
+            self.repo
+                .output()
+                .join(format!("debian-installer-fixture-{id}"))
         }
     }
 
@@ -278,6 +292,30 @@ mod tests {
         assert!(f.fake.calls.borrow().is_empty());
         assert_eq!(fs::read_link(&installer_link).at(&installer_link)?, missing);
         assert_eq!(fs::read_link(&firmware_link).at(&firmware_link)?, missing);
+        Ok(())
+    }
+
+    #[test]
+    fn each_pinned_image_has_its_own_cache_directory() -> Result<()> {
+        let mut f = fixture()?;
+        let first = installer(&f.repo, &f.fake)?;
+        assert_eq!(first, f.published());
+        // Another image of the same release (the text and graphical media share
+        // a version) must not be checked against, or replace, the cached one.
+        let other = b"another installer image".to_vec();
+        let compressed = gzip(&other)?;
+        f.lock["compressed_sha256"] = serde_json::json!(sha256_bytes(&compressed));
+        f.lock["raw_sha256"] = serde_json::json!(sha256_bytes(&other));
+        f.lock["raw_size"] = serde_json::json!(other.len());
+        f.fake.bodies.insert("image.gz", compressed);
+        f.write_lock()?;
+        let second = installer(&f.repo, &f.fake)?;
+        assert_ne!(first, second);
+        assert_eq!(read(&second.join(INSTALLER_RAW))?, other);
+        assert_eq!(read(&first.join(INSTALLER_RAW))?, f.raw);
+        f.lock["raw_sha256"] = serde_json::json!("not-a-hash");
+        f.write_lock()?;
+        assert!(installer(&f.repo, &f.fake).is_err());
         Ok(())
     }
 
