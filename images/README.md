@@ -47,6 +47,6 @@ The TillyOS project owner owns Ruby and Dusty. The illustrated wallpapers in [th
 | Ruby and Dusty: Nap | [light](../themes/light/background/ruby-and-dusty-nap-light.png) | [dark](../themes/dark/background/ruby-and-dusty-nap-dark.png) |
 | Ruby and Dusty: Cocoa, PC Build, Moon | | [cocoa](../themes/dark/background/ruby-and-dusty-cocoa.png), [PC build](../themes/dark/background/ruby-and-dusty-pc-build.png), [moon](../themes/dark/background/ruby-and-dusty-moon.png) |
 | Ruby and Dusty: Desk, Beanbag, Cables | [desk](../themes/light/background/ruby-and-dusty-desk.png), [beanbag](../themes/light/background/ruby-and-dusty-beanbag.png), [cables](../themes/light/background/ruby-and-dusty-cables.png) | |
-| Dusty: Study | [light](../themes/light/background/dusty-study-light.png) | [dark](../themes/dark/background/dusty-study-dark.png) |
+| Dusty: Study | | [dark](../themes/dark/background/dusty-study-dark.png) |
 | Dusty: Blanket | [light](../themes/light/background/dusty-blanket-light.png) | [dark](../themes/dark/background/dusty-blanket-dark.png) |
-| Dusty: Headset, Lounge | [lounge](../themes/light/background/dusty-lounge.png) | [headset](../themes/dark/background/dusty-headset.png) |
+| Dusty: Headset | | [headset](../themes/dark/background/dusty-headset.png) |

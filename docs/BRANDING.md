@@ -18,7 +18,7 @@ PNG exports at build time. Generated files are never committed.
 | Package | Contents | Mechanism |
 | --- | --- | --- |
 | `tillyos-branding` | Default light/dark wallpapers (TillyOS Iris and Amethyst), lock screen and login background, vendor logos, emblems, application icons (16–512 px, scalable, symbolic), GNOME defaults | desktop-base `desktop-theme` and `vendor-logos` alternatives (priority 60, Debian's own are 50); a GSettings vendor override |
-| `tillyos-wallpapers` | 19 more GNOME background entries (30 files): the abstract TillyOS collection and illustrated Ruby and Dusty scenes, mostly light/dark pairs | Files in `/usr/share/backgrounds/tillyos` and a `gnome-background-properties` list; recommended by `tillyos-branding` |
+| `tillyos-wallpapers` | 18 more GNOME background entries (28 files): the abstract TillyOS collection and illustrated Ruby and Dusty scenes, mostly light/dark pairs | Files in `/usr/share/backgrounds/tillyos` and a `gnome-background-properties` list; recommended by `tillyos-branding` |
 | `tillyos-plymouth-theme` | Static logo on the boot surface colour, text prompts for disk passwords and messages | Plymouth's `script` module; installed on every installation but not selected (see the Plymouth gate in the roadmap) |
 
 The wallpapers are a separate package because they are about 23 MB; every
