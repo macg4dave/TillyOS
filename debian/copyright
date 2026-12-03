@@ -40,8 +40,9 @@ Comment: TillyOS artwork and branding configuration, added to this
  repository by its owner (commit 6ff258b). The packages install the SVG
  masters and PNG exports generated from them at build time. The themes/
  wallpapers were added by the owner (commits b14db3a, 8c325dc, 47cdeaf);
- 8c325dc records AI-assisted artwork. Provenance of the illustrated PNG
- scenes is not yet recorded.
+ 8c325dc records AI-assisted artwork. The TillyOS project owner owns Ruby
+ and Dusty and added the illustrated PNG scenes in commits 47cdeaf and
+ 2cd162d.
 
 License: GPL-3
  This program is free software: you can redistribute it and/or modify

@@ -76,9 +76,13 @@ install-branding: all
 	install -D -m0644 $(DEFAULT_LIGHT) $(DESTDIR)$(THEME)/wallpaper/contents/images/1920x1080.svg
 	install -D -m0644 $(DEFAULT_DARK) $(DESTDIR)$(THEME)/wallpaper/contents/images_dark/1920x1080.svg
 	install -m0644 theme/wallpaper/gnome-background.xml theme/wallpaper/metadata.json $(DESTDIR)$(THEME)/wallpaper/
+	install -d $(DESTDIR)/usr/share/wallpapers
+	ln -sfn ../desktop-base/tillyos-theme/wallpaper $(DESTDIR)/usr/share/wallpapers/TillyOS
 	install -D -m0644 theme/lockscreen/gnome-background.xml $(DESTDIR)$(THEME)/lockscreen/gnome-background.xml
 	install -d $(DESTDIR)$(THEME)/login
 	ln -sf ../wallpaper/contents/images_dark/1920x1080.svg $(DESTDIR)$(THEME)/login/background.svg
+	# Keep desktop-base's GRUB artwork usable when this theme is selected.
+	ln -sfn ../ceratopsian-theme/grub $(DESTDIR)$(THEME)/grub
 	install -D -m0644 $(IMAGES)/icons/tillyos-lavender.svg $(DESTDIR)$(VENDOR)/logo.svg
 	install -m0644 $(IMAGES)/logos/tillyos-light.svg $(DESTDIR)$(VENDOR)/logo-text.svg
 	install -m0644 $(IMAGES)/logos/tillyos-dark.svg $(DESTDIR)$(VENDOR)/logo-text-version.svg

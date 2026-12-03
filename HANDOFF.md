@@ -82,6 +82,26 @@ Installer. `main` is the development branch.
 
 ## Verification record
 
+- Branding compatibility (2026-12-03, `664a12525c613ad3358d004f34c5286400458515`
+  plus the local GRUB fallback and lifecycle test changes): Windows Docker
+  Desktop, disposable Debian 13 x86-64 containers. `make test` passed
+  110 Rust and 10 artifact/image tests and checked 30 optional wallpaper
+  files plus the default pair. ShellCheck passed for the package scripts.
+  `dpkg-buildpackage --build=all --no-sign` built all three branding packages.
+  The extended lifecycle suite reproduced the dangling GRUB link on
+  `0.1.0~dev2` and passed 46 checks on `0.1.0~dev3`. A separate upgrade
+  of all three packages preserved the manual desktop alternative and
+  Plymouth selection, with clean `apt-get check` and `dpkg --audit`.
+  [CI for the base commit](https://github.com/macg4dave/TillyOS/actions/runs/47041864555)
+  passed on native ARM64 and x86-64. The local changes still need native
+  ARM64 validation. No installer media or physical boot was tested for
+  this change.
+  The follow-up added Plasma's named wallpaper discovery path for the
+  existing light/dark pack. A fresh build of all three branding packages
+  passed 52 lifecycle checks in disposable Debian 13 x86-64, including
+  desktop-base's Plasma wallpaper link and manual vendor-logo selection.
+  A live Plasma session was not exercised.
+
 - Branding packages (2026-12-03, uncommitted on `main` after `47cdeaf`):
   - **Environment:** Debian 13.8 ARM64 on Magneton, kernel 7.3.4+deb13.
   - **Safe gate:** `make test` passed 92 + 15 + 3 Rust tests, 10

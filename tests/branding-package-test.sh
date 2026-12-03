@@ -21,6 +21,7 @@ branding=$(ls /packages/tillyos-branding_*_all.deb)
 plymouth_theme=$(ls /packages/tillyos-plymouth-theme_*_all.deb)
 wallpapers=$(ls /packages/tillyos-wallpapers_*_all.deb)
 theme=/usr/share/desktop-base/tillyos-theme
+plasma_wallpaper=/usr/share/wallpapers/TillyOS
 dark="'file://$theme/wallpaper/contents/images_dark/1920x1080.svg'"
 
 export DEBIAN_FRONTEND=noninteractive
@@ -30,15 +31,36 @@ apt-get install -y -qq --no-install-recommends desktop-base plymouth \
 
 theme_before=$(alt desktop-theme)
 logos_before=$(alt vendor-logos)
+plasma_default_before=$(alt desktop-plasma5-wallpaper)
+grub_before=$(readlink -f /usr/share/images/desktop-base/desktop-grub.png)
+grub_script_before=$(readlink -f /usr/share/desktop-base/grub_background.sh)
+release_before=$(sha256sum /etc/os-release /usr/lib/os-release /etc/debian_version)
+light_before=$(default org.gnome.desktop.background picture-uri)
 dark_before=$(default org.gnome.desktop.background picture-uri-dark)
 accent_before=$(default org.gnome.desktop.interface accent-color)
 plymouth_before=$(plymouth-set-default-theme)
 user set org.gnome.desktop.background picture-uri "'file:///root/user/own.png'"
+user set org.gnome.desktop.background picture-uri-dark "'file:///root/user/own-dark.png'"
+user set org.gnome.desktop.interface accent-color "'green'"
+
+check_user_preferences() {
+    expect "user wallpaper kept" "$(user get org.gnome.desktop.background picture-uri)" "'file:///root/user/own.png'"
+    expect "user dark wallpaper kept" "$(user get org.gnome.desktop.background picture-uri-dark)" "'file:///root/user/own-dark.png'"
+    expect "user accent kept" "$(user get org.gnome.desktop.interface accent-color)" "'green'"
+}
 
 echo "== tillyos-branding install"
 dpkg -i "$branding" >/dev/null
 expect "desktop-theme" "$(alt desktop-theme)" "$theme"
 expect "vendor-logos" "$(alt vendor-logos)" /usr/share/tillyos/vendor-logos
+expect "Plasma's DebianTheme follows desktop-theme" "$(readlink -f /usr/share/wallpapers/DebianTheme)" "$theme/wallpaper"
+expect "Plasma can select TillyOS by name" "$(readlink -f "$plasma_wallpaper")" "$theme/wallpaper"
+for file in metadata.json contents/images/1920x1080.svg contents/images_dark/1920x1080.svg; do
+    [ -f "$plasma_wallpaper/$file" ] || fail "Plasma wallpaper package lacks $file"
+done
+expect "Debian GRUB background kept" "$(readlink -f /usr/share/images/desktop-base/desktop-grub.png)" "$grub_before"
+expect "Debian GRUB script kept" "$(readlink -f /usr/share/desktop-base/grub_background.sh)" "$grub_script_before"
+expect "Debian identification kept" "$(sha256sum /etc/os-release /usr/lib/os-release /etc/debian_version)" "$release_before"
 expect "desktop background" "$(readlink -f /usr/share/images/desktop-base/desktop-background)" \
     "$theme/wallpaper/contents/images/1920x1080.svg"
 for link in /usr/share/images/desktop-base/desktop-background.xml \
@@ -62,8 +84,9 @@ for dir in 64x64 128x128 256x256 scalable; do
     done
 done
 expect "default dark wallpaper" "$(default org.gnome.desktop.background picture-uri-dark)" "$dark"
+expect "default light wallpaper follows desktop-base" "$(default org.gnome.desktop.background picture-uri)" "$light_before"
 expect "default accent" "$(default org.gnome.desktop.interface accent-color)" "'purple'"
-expect "user wallpaper kept" "$(user get org.gnome.desktop.background picture-uri)" "'file:///root/user/own.png'"
+check_user_preferences
 # Every file belongs to this package alone.
 dpkg -L tillyos-branding | while read -r path; do
     [ -d "$path" ] && [ ! -L "$path" ] && continue
@@ -73,18 +96,29 @@ done
 
 echo "== upgrade keeps an administrator's choice"
 update-alternatives --set desktop-theme /usr/share/desktop-base/emerald-theme >/dev/null
+update-alternatives --set vendor-logos "$logos_before" >/dev/null
 dpkg -i "$branding" >/dev/null
 expect "manual desktop-theme kept" "$(alt desktop-theme)" /usr/share/desktop-base/emerald-theme
+expect "manual vendor-logos kept" "$(alt vendor-logos)" "$logos_before"
+expect "Plasma's DebianTheme follows the manual choice" "$(readlink -f /usr/share/wallpapers/DebianTheme)" \
+    /usr/share/desktop-base/emerald-theme/wallpaper
+expect "TillyOS stays selectable in Plasma" "$(readlink -f "$plasma_wallpaper")" "$theme/wallpaper"
+check_user_preferences
 update-alternatives --auto desktop-theme
+update-alternatives --auto vendor-logos
 expect "automatic desktop-theme" "$(alt desktop-theme)" "$theme"
 
 echo "== tillyos-branding removal"
 dpkg -r tillyos-branding >/dev/null
 expect "desktop-theme restored" "$(alt desktop-theme)" "$theme_before"
 expect "vendor-logos restored" "$(alt vendor-logos)" "$logos_before"
+expect "Plasma wallpaper alternative restored" "$(alt desktop-plasma5-wallpaper)" "$plasma_default_before"
+if [ -e "$plasma_wallpaper" ] || [ -L "$plasma_wallpaper" ]; then
+    fail "TillyOS Plasma wallpaper link left after removal"
+fi
 expect "dark wallpaper restored" "$(default org.gnome.desktop.background picture-uri-dark)" "$dark_before"
 expect "accent restored" "$(default org.gnome.desktop.interface accent-color)" "$accent_before"
-expect "user wallpaper kept" "$(user get org.gnome.desktop.background picture-uri)" "'file:///root/user/own.png'"
+check_user_preferences
 if [ -e "$theme" ] || [ -e /usr/share/tillyos ]; then fail "files left after removal"; fi
 [ -f "$(readlink -f /usr/share/images/vendor-logos/logo-text-version-64.png)" ] || fail "Debian logo missing"
 

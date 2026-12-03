@@ -38,7 +38,7 @@ All variants are self-contained 1920×1080 SVGs with subtle bottom-right brandin
 
 ## Illustrated wallpapers
 
-Ruby and Dusty scenes in [themes/](../themes/), 1672×941 PNG. Matching light and dark scenes are paired in GNOME. Higher-resolution masters (at least 1920×1080) and a recorded source and licence are still needed.
+The TillyOS project owner owns Ruby and Dusty. The illustrated wallpapers in [themes/](../themes/) are 1672×941 PNGs, with matching light and dark scenes paired in GNOME. Higher-resolution masters (at least 1920×1080) would avoid upscaling on Magneton. See the [artwork copyright record](../debian/copyright).
 
 | Scene | Light | Dark |
 | --- | --- | --- |

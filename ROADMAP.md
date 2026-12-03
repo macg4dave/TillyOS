@@ -83,27 +83,41 @@ installer kernel pins publishes the complete lockfile atomically.
 
 ## Hardware readiness and user experience (2026-12-03)
 
-The hardware foundation is mature enough to start operating-system experience
-work in parallel. It is not complete:
+The existing Magneton installation supports desktop experience work in parallel
+with hardware validation. General installation readiness still requires
+physical evidence on the current installer and recovery path.
 
-- **Verified on Magneton:** eMMC boot, GNOME Wayland with Panfrost, Wi-Fi
-  over IPv4, keyboard and touchpad, the speaker, and CPUFreq with CPU SVS.
-- **Open and critical:** deep suspend resets the machine.
-- **Pending physical evidence:** kernel update and firmware fallback, a fresh
-  install with the current overlay, IPv6, Bluetooth pairing, microphone,
-  video decode, and the slot-2 one-shot boot with SVS.
+- **Observed on Magneton:** USB installer boot and interactive eMMC install
+  with the diagnostic image, signed eMMC boot, GNOME Wayland with Panfrost
+  OpenGL, Wi-Fi over IPv4, keyboard and touchpad, attended speaker playback,
+  webcam capture and CPU frequency scaling. The CPU-only SVS trial held up
+  under load, with two temperature overshoots and no proven battery savings.
+- **High severity:** deep suspend resets the AP on wake. Physical kernel
+  update, failed-slot fallback, external recovery and a fresh installation
+  with the current overlay are release gates.
+- **Known limitations:** Vulkan uses software rendering. GNOME Camera
+  playback worked with an application-local software decode workaround and
+  corrected microphone routing and gain on the owner's installation. Those
+  defaults still need a fresh-install test.
+- **Coverage pending:** verify IPv6 on a known-good dual-stack network,
+  Bluetooth pairing, headset and jack detection, USB-C display and PD,
+  hardware video acceleration in representative apps, and post-reboot SVS.
+  Required Wi-Fi and SOF firmware is identified in the current build inputs.
+  Recheck loaded firmware and deferred probes on the fresh installation.
 
-Hardware fixes keep priority over branding.
+See the [hardware matrix](HARDWARE.md) and [installer test plan](docs/DEBIAN-INSTALLER.md#physical-test-plan)
+for the underlying evidence and outstanding tests.
 
 Branding is packaged and tested in containers ([Branding](docs/BRANDING.md)).
 Exit evidence for this stage:
 
 - the packages installed on a test Magneton show the default light and dark
   wallpapers, the GDM logo and the accent colour;
-- removal returns Debian's theme;
-- the Plymouth splash is measured with `splash` (boot time, slot-image size,
-  password prompt) before the installer adds `tillyos-branding` to new
-  installations.
+- removal returns Debian's theme and keeps user preferences before desktop
+  branding is offered by the installer;
+- Plymouth has its own activation gate: measure boot time and signed
+  slot-image size, check password prompts and text fallback, and verify
+  recovery on Magneton.
 
 ## Ongoing engineering requirement: incremental Rust migration
 
