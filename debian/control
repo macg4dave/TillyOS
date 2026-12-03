@@ -23,6 +23,7 @@ Architecture: all
 Multi-Arch: foreign
 Section: misc
 Depends: desktop-base, ${misc:Depends}
+Recommends: tillyos-wallpapers
 Description: TillyOS artwork and default desktop appearance
  TillyOS logos, icons and light and dark wallpapers for an ordinary Debian
  desktop. The package registers a desktop-base theme pack and vendor logos
@@ -45,3 +46,15 @@ Description: TillyOS boot splash for Plymouth
  Installing the package does not select the theme. An administrator
  selects it with plymouth-set-default-theme and adds "splash" to the
  kernel command line.
+
+Package: tillyos-wallpapers
+Architecture: all
+Multi-Arch: foreign
+Section: misc
+Depends: ${misc:Depends}
+Description: TillyOS wallpaper collection
+ Additional TillyOS wallpapers, most in light and dark pairs: abstract
+ designs and illustrated scenes. GNOME lists them under Appearance in
+ Settings; other desktops find them in /usr/share/backgrounds/tillyos.
+ .
+ Installing the package does not change the current wallpaper.

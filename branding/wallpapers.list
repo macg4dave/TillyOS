@@ -1,0 +1,26 @@
+# Wallpapers in tillyos-wallpapers, one GNOME background entry per line:
+#   name|light file|dark file
+# Paths are relative to the repository root; "-" means no variant (the other
+# file is then used in both styles). Files install to
+# /usr/share/backgrounds/tillyos/. The default pair (TillyOS Iris and
+# Amethyst) is installed by tillyos-branding instead and is not repeated here.
+# Ruby is the mascot and Dusty is her cat.
+TillyOS Classic|images/wallpapers/tillyos-light.svg|images/wallpapers/tillyos-dark.svg
+TillyOS Peach and Ember|themes/light/background/tillyos-peach.svg|themes/dark/background/tillyos-ember.svg
+TillyOS Rose and Mulberry|themes/light/background/tillyos-rose.svg|themes/dark/background/tillyos-mulberry.svg
+TillyOS Lagoon and Abyss|themes/light/background/tillyos-lagoon.svg|themes/dark/background/tillyos-abyss.svg
+TillyOS Porcelain and Eclipse|themes/light/background/tillyos-porcelain.svg|themes/dark/background/tillyos-eclipse.svg
+TillyOS Glass and Flow|themes/light/background/tillyos-glass.svg|themes/dark/background/tillyos-flow.svg
+Ruby and Dusty: Box|themes/light/background/ruby-and-dusty-box-light.png|themes/dark/background/ruby-and-dusty-box-dark.png
+Ruby and Dusty: Laptop|themes/light/background/ruby-and-dusty-laptop-light.png|themes/dark/background/ruby-and-dusty-laptop-dark.png
+Ruby and Dusty: Nap|themes/light/background/ruby-and-dusty-nap-light.png|themes/dark/background/ruby-and-dusty-nap-dark.png
+Ruby and Dusty: Cocoa|-|themes/dark/background/ruby-and-dusty-cocoa.png
+Ruby and Dusty: PC Build|-|themes/dark/background/ruby-and-dusty-pc-build.png
+Ruby and Dusty: Moon|-|themes/dark/background/ruby-and-dusty-moon.png
+Ruby and Dusty: Desk|themes/light/background/ruby-and-dusty-desk.png|-
+Ruby and Dusty: Beanbag|themes/light/background/ruby-and-dusty-beanbag.png|-
+Ruby and Dusty: Cables|themes/light/background/ruby-and-dusty-cables.png|-
+Dusty: Study|themes/light/background/dusty-study-light.png|themes/dark/background/dusty-study-dark.png
+Dusty: Blanket|themes/light/background/dusty-blanket-light.png|themes/dark/background/dusty-blanket-dark.png
+Dusty: Headset|-|themes/dark/background/dusty-headset.png
+Dusty: Lounge|themes/light/background/dusty-lounge.png|-

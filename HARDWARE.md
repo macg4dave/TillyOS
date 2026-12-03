@@ -21,7 +21,7 @@ observations, not independently collected diagnostic results.
 | Wi-Fi, Bluetooth | Not recorded | **Installer pass (2026-12-02, `reset-gpio` candidate `31908407…`).** Installed Wi-Fi works over IPv4. No IPv6 default route. Bluetooth adapter powered | Compare IPv6 networks; reconnect, pair and test coexistence |
 | Keyboard, touchpad, USB-C | Not recorded | Synaptics TM3553-003 (`hid-rmi`, F11) works; owner reports poor feel. **Measured 2026-12-02:** ~130 Hz, smooth motion, taps and two-finger tracking clean; no quirk or kernel defect indicated. EC Type-C detected | Owner trial of GNOME speed 0 and tap-and-drag off; keys, USB data/PD and display hot-plug |
 | Audio | Disabled by policy | **Speaker works (2026-12-02, owner's installed system, local DKMS modules only).** Kernel 7.3.4 plus DKMS `ite-it6505` (upstream v9 series) and `snd-soc-mtk-common` (7.3.6 stable fixes). Card `sof-mt8186_rt1019_rt5682s` with the UCM profile. Owner heard clean output via raw ALSA at −30 dBFS, then via PipeWire at volume 1.00. `EN_SPKR` high only during playback. Native ARM64 run 46978570363 verified DKMS registration and both built modules on the emulated target. See [follow-up](docs/MAGNETON-HARDWARE-FOLLOWUP.md) | A fresh physical install with attended speaker playback; sustained loud playback; mic, headphones (deferred by owner); UBSAN `soc-ops.c:117` on a mixer read |
-| Webcam | Not recorded | Chicony UVC and PipeWire camera source detected | Capture test |
+| Webcam | Not recorded | Chicony UVC and PipeWire camera source detected. Direct V4L2 capture produced non-black frames on the owner's install. GNOME Camera recording playback remains open. | [Microphone and webcam follow-up](#microphone-and-webcam-on-the-owners-install-2026-12-03) |
 | Battery, suspend and thermals | Not recorded | Battery and ten thermal zones report. Zero CPUFreq policies at boot: `mediatek-cpufreq` is never autoloaded and the little cluster sat at 2.0 GHz. **Approved one-time `modprobe mediatek-cpufreq` (2026-12-02, kernel 7.3.4+deb13):** `mtk-cpufreq` policies for CPUs 0–5 (0.5–2.0 GHz) and 6–7 (0.774–2.05 GHz) with `schedutil`. CCI devfreq starts in `passive` mode, and the little and big CPU zones bind `cpufreq-cpu0` and `cpufreq-cpu6`. SVS still fails because the driver requests `cpu-big-thermal` and the DT names `cpu-big0/1-thermal`. Two 60 s battery samples under desktop load (4.32 W before, 5.09 W after) are uncontrolled and inconclusive. An interleaved A/B test (A: pinned pre-driver clocks; B: `schedutil`) was invalidated when the charger was connected. Battery saving is therefore unmeasured. **90 s all-core load (on AC):** the big cluster held at its 85 °C passive trip by stepping down from 2.05 GHz to 1.73–1.92 GHz, peaking at 88.3 °C. The little cluster stayed at 2.0 GHz, about 76 °C. 15 s after the load, the little cluster was at 500 MHz. The policy file is installed on the owner's system for the next boot. **A/B on battery (2026-12-02, partial: one 5 min A block, 72 s of B):** near-idle desktop at full backlight drew 4.20 W pinned and 4.23 W with `schedutil` (sd about 0.3 W), so there was no measurable difference. The little cluster ran 2.3 °C cooler. **Attended SVS test (2026-12-02, approved):** a local `mtk-svs` build with the zone names ChromeOS 5.15 uses (cpu-big0, cpu-little0, cpu-little0 for CCI) bound, and all five banks completed init02. Big-core OPPs dropped 6–37 mV (mean −19 mV); little cores and CCI were unchanged. In a 90 s all-core load it was stable with no kernel errors, and the big cores held 2.05 GHz for 30 s, then 1.923 GHz at 85 °C. **The GPU bank is not credible:** every VOP equals `vmin` (0x20, 600 mV), and its OPPs dropped by up to 200 mV (850 MHz: 800 → 600 mV). The GPU was capped at 299 MHz for the rest of that boot. **Two-patch DKMS build (`tillyos-mtk-svs-7.3.4+cpu1`, GPU bank removed), after a clean boot:** the GPU OPPs were unchanged (0/16), and big-core OPPs were the same as before (13/16 lower, mean −19.1 mV, max −37.5 mV); calibration VOPs were identical across boots. **10 min all-core stress** (on battery, then charging from about 3.5 min): no kernel, CPU or SVS errors. Little cores averaged 1.99 GHz and big cores 1.78 GHz. The big zones mostly held 84–87 °C, but `step_wise` twice released the cluster while hot, peaking at 90.4 °C and 96.8 °C (above the 95 °C hot trip, below the 100 °C critical trip). The owner accepted this. Installed with DKMS on the owner's system; the initramfs rebuild wrote slot 2 (next boot, one try), with slot 1 as the fallback. Physical confirmation on the next boot is pending. **Suspend fails (owner-reported, 2026-12-02):** firmware log shows deep suspend, EINT wake, then AP reset before Linux resumed | Approved `pm_test` sequence, then s2idle; lid wake and idle drain |
 | Developer Mode screen | Not recorded | Works with the stock 30 s delay. GBB `0x0`; NV default internal, external boot enabled; GBB inside hardware-WP range | Confirm Ctrl+D and Ctrl+U; `0x19` needs Ti50 CCD/WP removal (owner decision) |
 | Kernel update / rollback | Not recorded | Not run | Physical test plan C |
@@ -36,6 +36,40 @@ routing gap, and the remaining physical tests.
 The [hardware follow-up](docs/MAGNETON-HARDWARE-FOLLOWUP.md) records the
 deep-suspend failure, audio restrictions, touchpad measurements and stock
 Depthcharge options.
+
+## Microphone and webcam on the owner's install (2026-12-03)
+
+Magneton SKU 393221, Debian 13 ARM64, kernel `7.3.4+deb13-arm64`, Mesa
+`25.0.7-2+deb13u1`. Development checkout at `47cdeaf` with unrelated local
+changes. Installed image SHA256 was unavailable for this check.
+
+- The owner reports Chrome could not see a microphone. PipeWire 1.4.2 and its
+  PulseAudio interface both exposed the internal microphone as default, with
+  WirePlumber 0.5.8 using the SOF UCM capture PCM 27. A temporary headless
+  Chrome profile (158.0.8127.107), with capture permission granted for a local
+  test page, enumerated an audio input and opened a live default audio track
+  via `getUserMedia({ audio: true })`. Audio levels and the owner's regular
+  Chrome profile and affected site remain unverified.
+- The owner reports a visible GNOME Camera (Snapshot 48.0.1) preview, with
+  audible mic audio and black video on playback. GStreamer 1.26.2 captured
+  eight 640×480 frames directly from the Chicony UVC device (`/dev/video1` in
+  this boot). The frames remained non-black after a software VP8
+  encode/decode round trip (8-bit grayscale range 19–61).
+- The owner's follow-up clip contained 126 decodable 1920×1080 VP8 frames
+  (software-decoded grayscale range 4–82 after downscaling) and about 7.8 s
+  of mono Vorbis audio (peak −56.8 dBFS). The owner also reported slow live
+  preview. GStreamer's default VP8 decoder was `v4l2slvp8dec`. During
+  playback Snapshot logged NV12 DMA-BUF import failures at 1920×1088,
+  Panfrost offset/stride alignment errors and GTK subsurface assertions.
+- A one-process test with
+  `GST_PLUGIN_FEATURE_RANK=v4l2slvp8dec:NONE GDK_DISABLE=dmabuf,offload snapshot`
+  selected software VP8 in an independent GStreamer decode test. Snapshot
+  emitted none of the buffer errors during a second recording test. That
+  clip decoded to 66 frames and again had quiet audio (peak −53.7 dBFS).
+  A short direct capture from the internal microphone over PipeWire's
+  PulseAudio interface also had low levels (peak −90.3 dBFS in an
+  uncontrolled room sample). Compare a spoken sample through that explicit
+  source with the next Snapshot recording before changing the UCM route.
 
 ## Read-only baseline commands (native Debian)
 

@@ -13,6 +13,12 @@ VENDOR := /usr/share/tillyos/vendor-logos
 EMBLEMS := /usr/share/tillyos/emblems
 HICOLOR := /usr/share/icons/hicolor
 PLYMOUTH := /usr/share/plymouth/themes/tillyos
+BACKGROUNDS := /usr/share/backgrounds/tillyos
+
+# The default light and dark wallpapers, installed by tillyos-branding as the
+# desktop-base theme pack. Every other wallpaper is listed in wallpapers.list.
+DEFAULT_LIGHT := ../themes/light/background/tillyos-iris.svg
+DEFAULT_DARK := ../themes/dark/background/tillyos-amethyst.svg
 
 ICON_SIZES := 16 24 32 48 64 128 256 512
 LOGO_SIZES := 64 128 256
@@ -24,7 +30,7 @@ EMBLEM_PNGS := $(foreach s,$(LOGO_SIZES),$(foreach v,lavender symbolic white,$(O
 LOGO_PNGS := $(foreach s,$(LOGO_SIZES),$(OUT)/logos/logo-$(s).png $(OUT)/logos/logo-text-$(s).png $(OUT)/logos/logo-text-version-$(s).png)
 PLYMOUTH_PNG := $(OUT)/plymouth/logo.png
 
-.PHONY: all check install-branding install-plymouth clean
+.PHONY: all check check-wallpapers install-branding install-wallpapers install-plymouth clean
 all: $(ICON_PNGS) $(EMBLEM_PNGS) $(LOGO_PNGS) $(PLYMOUTH_PNG)
 
 $(OUT)/icons/tillyos-%.png: $(IMAGES)/icons/tillyos-lavender.svg
@@ -60,15 +66,15 @@ $(PLYMOUTH_PNG): $(IMAGES)/logos/tillyos-dark.svg
 
 # The override must name existing keys and valid values; a typo would
 # otherwise be ignored silently on the installed system.
-check:
+check: check-wallpapers
 	rm -rf $(OUT)/schemas
 	mkdir -p $(OUT)/schemas
 	cp $(SYSTEM_SCHEMAS)/*.xml gnome/20_tillyos-branding.gschema.override $(OUT)/schemas/
 	$(GLIB_COMPILE_SCHEMAS) --strict --dry-run $(OUT)/schemas
 
 install-branding: all
-	install -D -m0644 $(IMAGES)/wallpapers/tillyos-light.svg $(DESTDIR)$(THEME)/wallpaper/contents/images/1920x1080.svg
-	install -D -m0644 $(IMAGES)/wallpapers/tillyos-dark.svg $(DESTDIR)$(THEME)/wallpaper/contents/images_dark/1920x1080.svg
+	install -D -m0644 $(DEFAULT_LIGHT) $(DESTDIR)$(THEME)/wallpaper/contents/images/1920x1080.svg
+	install -D -m0644 $(DEFAULT_DARK) $(DESTDIR)$(THEME)/wallpaper/contents/images_dark/1920x1080.svg
 	install -m0644 theme/wallpaper/gnome-background.xml theme/wallpaper/metadata.json $(DESTDIR)$(THEME)/wallpaper/
 	install -D -m0644 theme/lockscreen/gnome-background.xml $(DESTDIR)$(THEME)/lockscreen/gnome-background.xml
 	install -d $(DESTDIR)$(THEME)/login
@@ -92,6 +98,50 @@ install-branding: all
 	install -D -m0644 $(IMAGES)/icons/tillyos-symbolic.svg $(DESTDIR)$(HICOLOR)/symbolic/apps/tillyos-symbolic.svg
 	install -D -m0644 gnome/tillyos.xml $(DESTDIR)/usr/share/gnome-background-properties/tillyos.xml
 	install -D -m0644 gnome/20_tillyos-branding.gschema.override $(DESTDIR)/usr/share/glib-2.0/schemas/20_tillyos-branding.gschema.override
+
+# Every wallpaper in the repository is either the default pair or listed in
+# wallpapers.list, every listed file exists, and installed names are unique.
+check-wallpapers:
+	@set -eu; \
+	listed=$$(grep -v '^#' wallpapers.list | grep -v '^$$' | cut -d'|' -f2,3 | tr '|' '\n' | grep -vx -- - | tr '\n' ' '); \
+	for file in $$listed; do test -f "../$$file" || { echo "wallpapers.list: missing $$file" >&2; exit 1; }; done; \
+	dups=$$(for file in $$listed; do basename "$$file"; done | sort | uniq -d); \
+	test -z "$$dups" || { echo "wallpapers.list: duplicate file names: $$dups" >&2; exit 1; }; \
+	if grep -v '^#' wallpapers.list | cut -d'|' -f1 | grep -q '[&<>"]'; then \
+	    echo 'wallpapers.list: names must not contain & < > or "' >&2; exit 1; fi; \
+	for file in ../themes/*/background/* ../images/wallpapers/*; do \
+	    case " $$listed $(DEFAULT_LIGHT:../%=%) $(DEFAULT_DARK:../%=%) " in \
+	    *" $${file#../} "*) ;; \
+	    *) echo "$${file#../} is not in wallpapers.list" >&2; exit 1;; \
+	    esac; \
+	done; \
+	echo "wallpapers.list covers $$(echo $$listed | wc -w) files plus the default pair."
+
+# Files and a GNOME background list of light and dark pairs, generated from
+# wallpapers.list.
+install-wallpapers: check-wallpapers
+	@set -eu; \
+	install -d $(DESTDIR)$(BACKGROUNDS) $(DESTDIR)/usr/share/gnome-background-properties; \
+	xml=$(DESTDIR)/usr/share/gnome-background-properties/tillyos-wallpapers.xml; \
+	{ echo '<?xml version="1.0" encoding="UTF-8"?>'; \
+	  echo '<!DOCTYPE wallpapers SYSTEM "gnome-wp-list.dtd">'; \
+	  echo '<wallpapers>'; } >"$$xml"; \
+	grep -v '^#' wallpapers.list | grep -v '^$$' | while IFS='|' read -r name light dark; do \
+	    [ "$$light" != - ] || light=$$dark; \
+	    [ "$$dark" != - ] || dark=$$light; \
+	    install -m0644 "../$$light" $(DESTDIR)$(BACKGROUNDS)/; \
+	    [ "$$dark" = "$$light" ] || install -m0644 "../$$dark" $(DESTDIR)$(BACKGROUNDS)/; \
+	    { echo '  <wallpaper deleted="false">'; \
+	      echo "    <name>$$name</name>"; \
+	      echo "    <filename>$(BACKGROUNDS)/$$(basename "$$light")</filename>"; \
+	      echo "    <filename-dark>$(BACKGROUNDS)/$$(basename "$$dark")</filename-dark>"; \
+	      echo '    <options>zoom</options>'; \
+	      echo '    <shade_type>solid</shade_type>'; \
+	      echo '    <pcolor>#F7F3FA</pcolor>'; \
+	      echo '    <scolor>#211A29</scolor>'; \
+	      echo '  </wallpaper>'; } >>"$$xml"; \
+	done; \
+	echo '</wallpapers>' >>"$$xml"
 
 install-plymouth: $(PLYMOUTH_PNG)
 	install -D -m0644 plymouth/tillyos.plymouth $(DESTDIR)$(PLYMOUTH)/tillyos.plymouth

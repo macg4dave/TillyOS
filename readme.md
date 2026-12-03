@@ -54,12 +54,14 @@ The following screenshots show standard Debian 13 with GNOME. They are temporary
 | --- | --- |
 | [systems/chromebook_corsola/](systems/chromebook_corsola/) | Magneton installer pins and Debian Installer overlay |
 | [crates/](crates/) | Rust installer construction, validation, diagnostics and emulated tests |
-| [debian/](debian/) | Standard Debian packaging for `tillyos-tools` |
+| [debian/](debian/) | Standard Debian packaging: `tillyos-tools`, `tillyos-branding`, `tillyos-wallpapers` and `tillyos-plymouth-theme` |
+| [branding/](branding/) | Branding package configuration and wallpaper list ([Branding](docs/BRANDING.md)) |
 | [tools/](tools/) | Artifact download and repository-check entry points |
-| [tests/](tests/) | Offline artifact download regression tests |
+| [tests/](tests/) | Offline artifact download and branding package tests |
 | [docker/](docker/) | Development and VM tool containers |
 | [docs/](docs/) | Installer, development and recovery documentation |
-| [images/](images/) | Logos, icons, wallpapers and other artwork |
+| [images/](images/) | Logos, icons, mascots, wallpapers and other artwork |
+| [themes/](themes/) | Light and dark wallpaper collection |
 
 On Debian 13 ARM64, use `make build` for the native CLI and `make test` for the
 safe checks. Docker supports ARM64 and x86-64 development hosts, including

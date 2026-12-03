@@ -19,6 +19,7 @@ user() { HOME=/root/user GSETTINGS_BACKEND=keyfile gsettings "$@"; }
 
 branding=$(ls /packages/tillyos-branding_*_all.deb)
 plymouth_theme=$(ls /packages/tillyos-plymouth-theme_*_all.deb)
+wallpapers=$(ls /packages/tillyos-wallpapers_*_all.deb)
 theme=/usr/share/desktop-base/tillyos-theme
 dark="'file://$theme/wallpaper/contents/images_dark/1920x1080.svg'"
 
@@ -96,6 +97,23 @@ plymouth_hook() {
         /usr/share/initramfs-tools/hooks/plymouth >/tmp/plymouth-hook.log 2>&1 ||
         { cat /tmp/plymouth-hook.log >&2; fail "Plymouth initramfs hook failed"; }
 }
+
+echo "== tillyos-wallpapers"
+user set org.gnome.desktop.background picture-uri "'file:///root/user/own.png'"
+dpkg -i "$wallpapers" >/dev/null
+list=/usr/share/gnome-background-properties/tillyos-wallpapers.xml
+entries=$(grep -c '<wallpaper ' "$list")
+[ "$entries" -gt 0 ] || fail "no wallpaper entries"
+sed -n 's/.*<filename[^>]*>\(.*\)<\/filename[^>]*>.*/\1/p' "$list" | while read -r image; do
+    [ -f "$image" ] || fail "$list names missing $image"
+    dpkg -S "$image" | grep -q '^tillyos-wallpapers:' || fail "$image is not owned by tillyos-wallpapers"
+done
+echo "ok: $entries wallpaper entries resolve"
+expect "wallpaper unchanged by install" "$(user get org.gnome.desktop.background picture-uri)" "'file:///root/user/own.png'"
+expect "default dark wallpaper unchanged" "$(default org.gnome.desktop.background picture-uri-dark)" "$dark_before"
+dpkg -r tillyos-wallpapers >/dev/null
+if [ -e /usr/share/backgrounds/tillyos ] || [ -e "$list" ]; then fail "wallpapers left after removal"; fi
+echo "ok: wallpapers removed"
 
 echo "== tillyos-plymouth-theme"
 apt-get install -y -qq --no-install-recommends initramfs-tools plymouth-label >/dev/null

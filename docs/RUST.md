@@ -82,7 +82,9 @@ create a crate or binary per operation.
 - Small modules with one responsibility; no speculative traits or abstractions.
 - Few dependencies: maintained, licence-compatible crates (record why each is
   needed). Prefer the standard library and Debian-packaged tools.
-- Must build and test natively on ARM64 and x86-64.
+- Must build and test natively on ARM64, the target. x86-64 is a supported
+  development host but not a required gate; do not run x86-64 builds or tests
+  from an ARM64 machine.
 - All existing storage, firmware, installation and audio safety rules apply
   unchanged.
 

@@ -28,6 +28,7 @@ jobs:
           sudo apt-get install -y shellcheck
           shellcheck -x tools/*.sh systems/chromebook_corsola/installer/overlay/usr/lib/*/*.sh systems/chromebook_corsola/installer/overlay/usr/lib/partman/init.d/*.sh
           shellcheck -s sh systems/chromebook_corsola/installer/overlay/usr/lib/debian-installer-startup.d/S12tillyos-log
+          shellcheck -s sh tests/branding-package-test.sh debian/*.postinst debian/*.prerm
       - name: Compose tools and VM use the same architecture
         run: |
           DEV_PLATFORM= docker compose config --format json |
@@ -86,3 +87,10 @@ jobs:
               dpkg --purge tillyos-tools
               test ! -e /usr/bin/tillyos
             '
+      # Same pinned Debian 13 base as the build images; needs the network for APT.
+      - name: Install, upgrade and remove branding packages in a disposable container
+        run: |
+          image=$(awk '/^FROM/ { print $2; exit }' docker/Dockerfile)
+          docker run --rm --security-opt no-new-privileges \
+            -v "$PWD/build/packages:/packages:ro" -v "$PWD/tests:/tests:ro" \
+            "$image" sh /tests/branding-package-test.sh

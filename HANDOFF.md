@@ -66,6 +66,22 @@ Installer. `main` is the development branch.
 
 ## Verification record
 
+- Branding packages (2026-12-03, uncommitted on `main` after `47cdeaf`):
+  - **Environment:** Debian 13.8 ARM64 on Magneton, kernel 7.3.4+deb13.
+  - **Safe gate:** `make test` passed 92 + 15 + 3 Rust tests, 10
+    artifact/image tests and the wallpaper list check (30 files plus the
+    default pair).
+  - **Package build:** `dpkg-buildpackage --build=all` in the
+    `tools-package` container built `tillyos-branding`, `tillyos-wallpapers`
+    (22.5 MB) and `tillyos-plymouth-theme`; lintian reported no tags.
+  - **Lifecycle test:** `tests/branding-package-test.sh` passed 35 checks in a
+    disposable native ARM64 Debian 13 container.
+  - **Regressions caught during development:** the schema check rejects an
+    invalid accent value, and the list check rejects an unlisted wallpaper.
+    Removing the selected Plymouth theme falls back to the default theme, and
+    the initramfs hook still succeeds.
+  - **Not run:** physical display of the theme, GDM or Plymouth on Magneton;
+    the installer does not install the packages yet.
 - Download and GPT validation (2026-12-02, `9a5bce0` and `9d373a4`):
   Debian 13 ARM64 `make test` passed 91 Rust and 10 artifact/image tests
   with the existing local installer edits. The curl config and GPT backup

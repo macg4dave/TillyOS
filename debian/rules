@@ -23,6 +23,7 @@ override_dh_auto_install-arch:
 override_dh_auto_install-indep:
 	$(BRANDING) install-branding DESTDIR=$(CURDIR)/debian/tillyos-branding
 	$(BRANDING) install-plymouth DESTDIR=$(CURDIR)/debian/tillyos-plymouth-theme
+	$(BRANDING) install-wallpapers DESTDIR=$(CURDIR)/debian/tillyos-wallpapers
 
 override_dh_installdocs-arch:
 	dh_installdocs -a LICENSE.md

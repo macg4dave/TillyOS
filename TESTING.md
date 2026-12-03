@@ -7,7 +7,9 @@ HANDOFF.md; implementation alone is not a passing result.
 ## Tier 0/1: safe local gate (no root, no devices, no network)
 
 Run `make test` on Debian 13 ARM64 with the [native build tools](docs/DEVELOPMENT.md#native-development-on-debian-13-arm64),
-or run `make docker-test` with the development container on ARM64 or x86-64.
+or run `make docker-test` with the development container. ARM64 is the target:
+on an ARM64 machine, run the native ARM64 checks only; x86-64 results (from CI
+or an x86-64 development host) are optional and never required evidence.
 CI runs the same test target.
 
 - `tools/check.sh`: parses every shell script, checks required files and local
@@ -72,6 +74,17 @@ cargo test --workspace --locked
 
 A migration ports the replaced component's tests, including failure paths, and
 must pass the same Tier 2 checks as the code it replaces.
+
+### Branding packages
+
+`make test` checks that every wallpaper is listed in `branding/wallpapers.list`.
+The arch-independent package build validates the GNOME override with
+`glib-compile-schemas --strict`. `tests/branding-package-test.sh` installs,
+upgrades and removes the branding packages as root inside a disposable Debian 13
+container only (it refuses to run elsewhere). CI runs it after the package build
+on native ARM64 (x86-64 CI results are optional). The commands are in [Branding](docs/BRANDING.md#building-and-testing).
+It does not show the theme on a display: GNOME, GDM and Plymouth rendering on
+Magneton is Tier 3.
 
 ## Tier 2: construction and emulated installation
 

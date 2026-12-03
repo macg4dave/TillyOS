@@ -78,6 +78,30 @@ Wi-Fi investigation reproducible; they do not establish radio functionality.
 The package inventory now includes installed packages on hold. Regenerating
 installer kernel pins publishes the complete lockfile atomically.
 
+## Hardware readiness and user experience (2026-12-03)
+
+The hardware foundation is mature enough to start operating-system experience
+work in parallel. It is not complete:
+
+- **Verified on Magneton:** eMMC boot, GNOME Wayland with Panfrost, Wi-Fi
+  over IPv4, keyboard and touchpad, the speaker, and CPUFreq with CPU SVS.
+- **Open and critical:** deep suspend resets the machine.
+- **Pending physical evidence:** kernel update and firmware fallback, a fresh
+  install with the current overlay, IPv6, Bluetooth pairing, microphone,
+  video decode, and the slot-2 one-shot boot with SVS.
+
+Hardware fixes keep priority over branding.
+
+Branding is packaged and tested in containers ([Branding](docs/BRANDING.md)).
+Exit evidence for this stage:
+
+- the packages installed on a test Magneton show the default light and dark
+  wallpapers, the GDM logo and the accent colour;
+- removal returns Debian's theme;
+- the Plymouth splash is measured with `splash` (boot time, slot-image size,
+  password prompt) before the installer adds `tillyos-branding` to new
+  installations.
+
 ## Ongoing engineering requirement: incremental Rust migration
 
 Rust is the primary language ([AGENTS.md](AGENTS.md#languages-rust-first),

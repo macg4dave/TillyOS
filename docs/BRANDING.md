@@ -1,0 +1,125 @@
+# TillyOS branding
+
+TillyOS is ordinary Debian 13 with a thin, removable branding layer. Everything
+uses mechanisms Debian already provides for derivatives; no Debian package is
+patched, forked or overwritten. Removing the packages returns a standard
+Debian desktop. Artwork rules are in the [style guide](../images/STYLE-GUIDE.md).
+
+## Packages
+
+All three are architecture-independent binary packages built from the
+repository's existing `debian/` source (`dpkg-buildpackage --build=all`).
+Artwork masters stay in [images/](../images/) and [themes/](../themes/);
+[branding/](../branding/) holds the configuration and a Makefile that renders
+PNG exports at build time. Generated files are never committed.
+
+| Package | Contents | Mechanism |
+| --- | --- | --- |
+| `tillyos-branding` | Default light/dark wallpapers (TillyOS Iris and Amethyst), lock screen and login background, vendor logos, emblems, application icons (16–512 px, scalable, symbolic), GNOME defaults | desktop-base `desktop-theme` and `vendor-logos` alternatives (priority 60, Debian's own are 50); a GSettings vendor override |
+| `tillyos-wallpapers` | 19 more GNOME background entries (30 files): the abstract TillyOS collection and illustrated Ruby and Dusty scenes, mostly light/dark pairs | Files in `/usr/share/backgrounds/tillyos` and a `gnome-background-properties` list; recommended by `tillyos-branding` |
+| `tillyos-plymouth-theme` | Static logo on the boot surface colour, text prompts for disk passwords and messages | Plymouth's `script` module; not selected on installation |
+
+The wallpapers are a separate package because they are about 28 MB and
+optional. The Plymouth theme is separate because selecting it rebuilds the
+initramfs, which on Depthcharge writes the other kernel slot.
+
+### What changes when tillyos-branding is installed
+
+- desktop-base's active theme becomes `tillyos-theme`. GNOME, Xfce, MATE,
+  LightDM and SDDM already follow that theme for the wallpaper, lock screen
+  and login background.
+- `/usr/share/images/vendor-logos` points to the TillyOS logos. GDM's default
+  greeter shows `logo-text-version-64.png` from there, so the login screen
+  shows the TillyOS lockup without any GDM change.
+- `20_tillyos-branding.gschema.override` sets two GNOME defaults: the dark-style
+  wallpaper (Debian leaves it at GNOME's Adwaita image) and the `purple`
+  accent colour, the closest GNOME accent to TillyOS lavender.
+
+These are defaults only. A wallpaper, accent colour or theme the user has
+chosen is kept, and so is an administrator's manual `update-alternatives`
+selection. Nothing runs at login or startup. There are no services and no
+GNOME extensions.
+
+GRUB artwork is not provided because Magneton boots with Depthcharge.
+desktop-base's GRUB alternative therefore points to a missing file while the
+TillyOS theme is active, which is harmless without GRUB.
+
+## Boot splash
+
+Signed Magneton kernels currently boot with `console=tty0 quiet` and no
+`splash`, so no Plymouth theme is shown, Debian's included. Turning on the
+splash is a Tier 3 boot change and stays a manual step until it is tested on
+Magneton:
+
+```sh
+sudo apt install tillyos-plymouth-theme
+sudo plymouth-set-default-theme tillyos
+# add "splash" to /etc/kernel/cmdline, then rebuild the initramfs:
+sudo update-initramfs -u
+```
+
+`update-initramfs` makes depthcharge-tools write the kernel slot that is not
+booted as a one-shot try, with the current slot kept as the fallback. Still
+unmeasured: initramfs and kernel-image size, boot time, DRM handover with
+`console=tty0`, and password prompts.
+
+The theme shows a static image only: no animation, no progress bar and no
+added delay. Without a graphics device, Plymouth uses its text splash. When
+the selected theme is removed, Plymouth falls back to Debian's default theme.
+The package then refreshes the initramfs without editing Plymouth's
+configuration file.
+
+## Decisions
+
+- **Distribution identification:** `/etc/os-release` is owned by `base-files`
+  and stays Debian's (`ID=debian`, `VERSION_ID=13`). Third-party software,
+  APT sources, security updates and support tools therefore keep detecting
+  Debian. GNOME's About page names Debian accordingly, which is accurate: TillyOS installs
+  Debian. Adding an `ID_LIKE` derivative or a `LOGO` field would mean diverting
+  a `base-files` file, and is not done.
+- **Debian Installer:** the Magneton installer uses d-i's text (newt) frontend,
+  which has no logo or artwork hook. Its title comes from Debian's translated
+  templates, so it stays unchanged and Debian's attribution stays visible.
+- **GDM:** apart from the vendor logo, there is no supported way to restyle the
+  greeter without replacing the GNOME Shell theme, so it is left unchanged.
+- **Launcher icon:** the GNOME Shell "Show Apps" icon belongs to the shell
+  theme. It is left unchanged.
+- **Mascots:** Ruby (the mascot) and Dusty (her cat) appear only in the
+  optional illustrated wallpapers, never in defaults or system UI.
+
+## Building and testing
+
+```sh
+make test                      # includes the wallpaper list completeness check
+docker compose build dev       # or: docker build --target tools-package ...
+dpkg-buildpackage --build=all --no-sign      # in the tools-package container
+docker run --rm -v "$PWD/build/packages:/packages:ro" -v "$PWD/tests:/tests:ro" \
+    "$(awk '/^FROM/ { print $2; exit }' docker/Dockerfile)" sh /tests/branding-package-test.sh
+```
+
+The package build validates the GSettings override with
+`glib-compile-schemas --strict`. [tests/branding-package-test.sh](../tests/branding-package-test.sh)
+runs as root only inside a disposable Debian 13 container. It checks:
+
+- installation, alternatives and every resolved link;
+- GSettings defaults, and that user settings are preserved;
+- that every installed file is owned by its own package;
+- that an upgrade keeps an administrator's manual choice;
+- that removal restores Debian's alternatives and defaults and leaves no files;
+- that every wallpaper entry resolves;
+- that Plymouth's initramfs hook copies the theme and the label plugin, and
+  still succeeds after removal.
+
+CI runs it after the package build; the native ARM64 result is the required one.
+
+To add a wallpaper, put it under `themes/{light,dark}/background/` and add a
+line to [branding/wallpapers.list](../branding/wallpapers.list). `make test`
+fails if a wallpaper file is not listed.
+
+## Artwork still needed
+
+| Asset | Size and format | Purpose |
+| --- | --- | --- |
+| Illustrated wallpapers at full resolution | PNG at least 1920×1080 (3840×2160 preferred) | Current scenes are 1672×941 and are upscaled on Magneton's 1920×1080 panel |
+| Provenance and licence for the illustrated scenes | Text in `debian/copyright` | Required before public distribution |
+| Optional Plymouth password field and bullet images | PNG, about 300×40 and 12×12 | Only if text prompts look poor on hardware |

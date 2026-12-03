@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080" role="img" aria-label="TillyOS light wallpaper">
-<title>tilly-glass</title>
+<title>TillyOS Glass</title>
 <defs>
 <linearGradient id="base" x2="1" y2="1"><stop stop-color="#F7F3FA"/><stop offset="1" stop-color="#cfdee5"/></linearGradient>
 <linearGradient id="glass1" x2="1" y2="1"><stop stop-color="#d4e9e9" stop-opacity=".75"/><stop offset="1" stop-color="#348B85" stop-opacity=".38"/></linearGradient>

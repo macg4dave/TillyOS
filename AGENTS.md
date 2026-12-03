@@ -81,7 +81,7 @@ Permanent policy; detailed standards, workspace layout and the audit of existing
 - **Shell** only for small integration points whose format another system dictates (Debian Installer, systemd, initramfs and kernel hooks), package-installation steps and minimal entry points. No complex validation, state or business logic in shell. Do not wrap Rust binaries in scripts without an integration need.
 - **No Python** for TillyOS-owned code, including tests and committed utilities. Existing Python is migrated when it needs a functional change. Debian or third-party software that uses Python internally is fine.
 - Coordinate established tools (APT, dpkg, d-i, cgpt, vboot, mkimage, cpio, e2fsprogs, QEMU) instead of reimplementing them; Rust validates their inputs and outputs and reports failures.
-- Rust changes pass `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test` on ARM64 and x86-64. Use typed errors and validated, checked parsing of external data; no unchecked results, silent fallbacks, blind retries or panics on external input; `unsafe` only with justification. Commit `Cargo.lock`. Ship device-side tools as Debian packages.
+- Rust changes pass `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test` on ARM64, the only target. On an ARM64 machine, do not build or test on x86-64 (natively or under emulation); x86-64 remains a supported development host and CI may still run it, but it is not required evidence. Use typed errors and validated, checked parsing of external data; no unchecked results, silent fallbacks, blind retries or panics on external input; `unsafe` only with justification. Commit `Cargo.lock`. Ship device-side tools as Debian packages.
 
 ## Build and verification
 

@@ -20,6 +20,7 @@ rust-check:
 	cargo test --workspace --locked
 
 test: check rust-check
+	$(MAKE) -s -C branding check-wallpapers
 	python3 tests/artifact-reports-test.py
 	python3 tests/images-test.py
 
