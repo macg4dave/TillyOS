@@ -2,7 +2,9 @@ Source: tillyos
 Section: admin
 Priority: optional
 Maintainer: TillyOS contributors <noreply@github.com>
-Build-Depends: debhelper-compat (= 13), cargo (>= 1.85), rustc (>= 1.85)
+Build-Depends: debhelper-compat (= 13)
+Build-Depends-Arch: cargo (>= 1.85), rustc (>= 1.85)
+Build-Depends-Indep: librsvg2-bin, libglib2.0-bin, gsettings-desktop-schemas
 Standards-Version: 4.7.0
 Rules-Requires-Root: no
 Homepage: https://github.com/macg4dave/TillyOS
@@ -15,3 +17,31 @@ Description: TillyOS Magneton diagnostics and installer host tools
  package versions and module availability without activating hardware.
  The same command provides host-side Debian Installer construction and
  validation; those commands require the documented Debian build tools.
+
+Package: tillyos-branding
+Architecture: all
+Multi-Arch: foreign
+Section: misc
+Depends: desktop-base, ${misc:Depends}
+Description: TillyOS artwork and default desktop appearance
+ TillyOS logos, icons and light and dark wallpapers for an ordinary Debian
+ desktop. The package registers a desktop-base theme pack and vendor logos
+ through desktop-base's own alternatives, and sets GNOME defaults for the
+ dark wallpaper and the purple accent colour.
+ .
+ Only defaults change: users keep the settings they choose, and removing
+ the package restores Debian's theme. It installs no services and does not
+ change the operating system's identification.
+
+Package: tillyos-plymouth-theme
+Architecture: all
+Multi-Arch: foreign
+Section: misc
+Depends: plymouth, plymouth-label, ${misc:Depends}
+Description: TillyOS boot splash for Plymouth
+ A static TillyOS logo on a dark background, with text prompts for disk
+ passwords and messages. It uses Plymouth's script module.
+ .
+ Installing the package does not select the theme. An administrator
+ selects it with plymouth-set-default-theme and adds "splash" to the
+ kernel command line.

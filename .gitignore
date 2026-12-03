@@ -13,3 +13,5 @@ __pycache__/
 /debian/tillyos-tools/
 /debian/*.debhelper.log
 /debian/*.substvars
+/debian/tillyos-branding/
+/debian/tillyos-plymouth-theme/

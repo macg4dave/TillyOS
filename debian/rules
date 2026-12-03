@@ -1,18 +1,35 @@
 #!/usr/bin/make -f
 export CARGO_TARGET_DIR = $(CURDIR)/build/target-package-$(shell dpkg --print-architecture)
+BRANDING = $(MAKE) -C branding OUT=$(CURDIR)/build/branding-package
 
 %:
 	dh $@ --buildsystem=none
 
-override_dh_auto_build:
+override_dh_auto_build-arch:
 	cargo build --release --locked --offline --bin tillyos
 
-override_dh_auto_test:
+override_dh_auto_build-indep:
+	$(BRANDING) all
+
+override_dh_auto_test-arch:
 	cargo test --workspace --locked --offline
 
-override_dh_auto_install:
+override_dh_auto_test-indep:
+	$(BRANDING) check
+
+override_dh_auto_install-arch:
 	install -D -m0755 $(CARGO_TARGET_DIR)/release/tillyos debian/tillyos-tools/usr/bin/tillyos
 
-override_dh_installdocs:
-	dh_installdocs LICENSE.md debian/README.Debian
+override_dh_auto_install-indep:
+	$(BRANDING) install-branding DESTDIR=$(CURDIR)/debian/tillyos-branding
+	$(BRANDING) install-plymouth DESTDIR=$(CURDIR)/debian/tillyos-plymouth-theme
+
+override_dh_installdocs-arch:
+	dh_installdocs -a LICENSE.md
 	install -m0644 /usr/share/doc/rustc/copyright debian/tillyos-tools/usr/share/doc/tillyos-tools/rust-runtime-copyright
+
+override_dh_installdocs-indep:
+	dh_installdocs -i LICENSE.md
+
+override_dh_auto_clean:
+	rm -rf build/branding-package

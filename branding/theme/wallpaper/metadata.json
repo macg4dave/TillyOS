@@ -1,0 +1,12 @@
+{
+    "KPlugin": {
+        "Name": "TillyOS",
+        "Id": "TillyOS",
+        "License": "GPL-3.0-only",
+        "Authors": [
+            {
+                "Name": "TillyOS contributors"
+            }
+        ]
+    }
+}
