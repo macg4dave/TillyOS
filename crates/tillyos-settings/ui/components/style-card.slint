@@ -1,0 +1,103 @@
+import { Theme } from "../theme.slint";
+
+// One choice on the Appearance page: a small picture of a window in that
+// style, and its name. The chosen card has an accent border, as in GNOME
+// Settings.
+export component StyleCard inherits VerticalLayout {
+    in property <string> label;
+    // Which style the picture shows.
+    in property <bool> dark;
+    in property <bool> selected;
+    in property <bool> enabled: true;
+    callback chosen();
+
+    spacing: Theme.spacing-small;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-checkable: true;
+    accessible-checked: root.selected;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { touch.clicked(); }
+
+    preview := Rectangle {
+        width: Theme.style-preview-width;
+        height: Theme.style-preview-height;
+        border-radius: Theme.card-radius;
+        background: root.dark ? Theme.preview-dark-window : Theme.preview-light-window;
+        clip: true;
+
+        // A card with two lines of "text", and an accent "button".
+        Rectangle {
+            x: 16px;
+            y: 16px;
+            width: parent.width - 32px;
+            height: parent.height - 32px;
+            border-radius: Theme.sidebar-radius;
+            background: root.dark ? Theme.preview-dark-card : Theme.preview-light-card;
+
+            Rectangle {
+                x: 10px;
+                y: 12px;
+                width: parent.width * 0.6;
+                height: 6px;
+                border-radius: 3px;
+                background: root.dark ? Theme.preview-dark-line : Theme.preview-light-line;
+            }
+            Rectangle {
+                x: 10px;
+                y: 26px;
+                width: parent.width * 0.4;
+                height: 6px;
+                border-radius: 3px;
+                background: root.dark ? Theme.preview-dark-line : Theme.preview-light-line;
+            }
+            Rectangle {
+                x: parent.width - self.width - 10px;
+                y: parent.height - self.height - 10px;
+                width: 28px;
+                height: 12px;
+                border-radius: 6px;
+                background: Theme.accent;
+            }
+        }
+
+        // The selection (accent) or a thin outline.
+        Rectangle {
+            border-radius: Theme.card-radius;
+            border-width: root.selected ? 3px : 1px;
+            border-color: root.selected ? Theme.accent : Theme.card-border;
+        }
+
+        if focus.has-focus: Rectangle {
+            border-radius: Theme.card-radius;
+            border-width: 2px;
+            border-color: Theme.accent.with-alpha(0.5);
+        }
+
+        focus := FocusScope {
+            enabled: root.enabled;
+            key-pressed(event) => {
+                if event.text == " " || event.text == "\n" {
+                    touch.clicked();
+                    return accept;
+                }
+                reject
+            }
+        }
+
+        touch := TouchArea {
+            enabled: root.enabled;
+            mouse-cursor: pointer;
+            clicked => {
+                root.chosen();
+            }
+        }
+    }
+
+    Text {
+        text: root.label;
+        color: Theme.foreground;
+        font-size: Theme.body-font-size;
+        horizontal-alignment: center;
+    }
+}

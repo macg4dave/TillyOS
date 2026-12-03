@@ -1,12 +1,17 @@
 //! TillyOS Settings: Chromebook hardware settings for TillyOS.
 //!
 //! - No arguments: the settings window, as the user.
+//! - `first-run`: the first-run wizard, as the user, once per user (see
+//!   [`first_run`]).
 //! - `keyboard status`: a read-only report for desktop integrations such as
 //!   the GNOME Shell extension, as the user.
 //! - Anything else: a change, run as root through `pkexec` (see
 //!   [`privileged`]); nothing else runs as root.
 
 mod app;
+mod appearance;
+mod first_run;
+mod gsettings;
 mod keyboard;
 mod privileged;
 mod top_bar;
@@ -18,7 +23,8 @@ use std::process::ExitCode;
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let result = match args.as_slice() {
-        [] => app::run().map_err(|error| error.to_string()),
+        [] => app::run_settings(),
+        [command] if command == "first-run" => app::run_first_run(),
         [area, command] if area == "keyboard" && command == "status" => print_status(),
         _ => return privileged::run(&args),
     };

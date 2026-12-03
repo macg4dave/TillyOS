@@ -8,6 +8,35 @@ export enum ApplyState {
     failed,
 }
 
+// One entry per settings page. Adding a page means a value here, an entry
+// in pages/pages.slint and in Rust's ALL_PAGES (src/app.rs); the settings
+// window and the first-run wizard both show every page from that list.
+export enum SettingsPage {
+    appearance,
+    keyboard,
+}
+
+// Which pages to show, and whether this is the first-run wizard.
+export global Navigation {
+    // The settings window lists every page; the first-run wizard only the
+    // pages this computer can use.
+    in property <[SettingsPage]> pages;
+    in property <bool> first-run;
+    // The wizard's last step was confirmed.
+    callback first-run-finished();
+}
+
+// Light or dark style, for this user.
+export global AppearanceState {
+    // True on a desktop with GNOME's style setting.
+    in property <bool> available;
+    // The style the desktop has now.
+    in-out property <bool> dark;
+    in property <ApplyState> apply-state;
+    in property <string> error-detail;
+    callback dark-requested(dark: bool);
+}
+
 export global KeyboardState {
     // True when this machine has a Chromebook keyboard Rust can change.
     in property <bool> available;

@@ -11,7 +11,8 @@
 use std::path::Path;
 
 use tillyos::error::Result;
-use tillyos::process::Cmd;
+
+use crate::gsettings;
 
 pub(crate) const EXTENSION_UUID: &str = "tillyos-settings@tillyos.org";
 const EXTENSION_DIR: &str = "/usr/share/gnome-shell/extensions/tillyos-settings@tillyos.org";
@@ -51,10 +52,7 @@ pub(crate) fn set_enabled(on: bool) -> Result<()> {
 }
 
 fn read_list(key: &str) -> Result<Vec<String>> {
-    let text = Cmd::new("gsettings").args(["get", SCHEMA, key]).text()?;
-    parse_string_array(&text).ok_or_else(|| {
-        tillyos::Error::invalid(format!("{SCHEMA} {key}: unexpected value {text:?}"))
-    })
+    gsettings::get_string_array(SCHEMA, key)
 }
 
 fn update_list(key: &str, change: impl FnOnce(&mut Vec<String>)) -> Result<()> {
@@ -64,75 +62,5 @@ fn update_list(key: &str, change: impl FnOnce(&mut Vec<String>)) -> Result<()> {
     if list == before {
         return Ok(());
     }
-    Cmd::new("gsettings")
-        .args(["set", SCHEMA, key, &format_string_array(&list)])
-        .run()
-}
-
-/// Parse a GVariant string array as `gsettings get` prints it
-/// (`@as []` or `['a', 'b']`). `None` for anything else.
-fn parse_string_array(text: &str) -> Option<Vec<String>> {
-    let text = text.trim();
-    let text = text.strip_prefix("@as ").unwrap_or(text);
-    let inner = text.strip_prefix('[')?.strip_suffix(']')?.trim();
-    if inner.is_empty() {
-        return Some(Vec::new());
-    }
-    inner
-        .split(',')
-        .map(|item| {
-            let item = item.trim();
-            item.strip_prefix('\'')
-                .and_then(|item| item.strip_suffix('\''))
-                .or_else(|| {
-                    item.strip_prefix('"')
-                        .and_then(|item| item.strip_suffix('"'))
-                })
-                .filter(|item| !item.contains(['\'', '"', '\\']))
-                .map(str::to_owned)
-        })
-        .collect()
-}
-
-/// Format a GVariant string array for `gsettings set`. Extension UUIDs
-/// never contain quotes or backslashes (`parse_string_array` refuses them).
-fn format_string_array(items: &[String]) -> String {
-    let quoted: Vec<String> = items.iter().map(|item| format!("'{item}'")).collect();
-    format!("[{}]", quoted.join(", "))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn parses_what_gsettings_prints() {
-        assert_eq!(parse_string_array("@as []\n"), Some(vec![]));
-        assert_eq!(parse_string_array("[]"), Some(vec![]));
-        assert_eq!(
-            parse_string_array("['a@b.org', 'tillyos-settings@tillyos.org']\n"),
-            Some(vec!["a@b.org".to_owned(), EXTENSION_UUID.to_owned()])
-        );
-    }
-
-    #[test]
-    fn refuses_values_it_cannot_round_trip() {
-        assert_eq!(parse_string_array("nothing"), None);
-        assert_eq!(parse_string_array("['it\\'s']"), None);
-        assert_eq!(parse_string_array("[a]"), None);
-    }
-
-    #[test]
-    fn formats_for_gsettings_set() {
-        let items = vec!["a@b.org".to_owned(), EXTENSION_UUID.to_owned()];
-        assert_eq!(
-            format_string_array(&items),
-            "['a@b.org', 'tillyos-settings@tillyos.org']"
-        );
-        assert_eq!(
-            parse_string_array(&format_string_array(&items)),
-            Some(items)
-        );
-        assert_eq!(format_string_array(&[]), "[]");
-    }
+    gsettings::set(SCHEMA, key, &gsettings::format_string_array(&list))
 }

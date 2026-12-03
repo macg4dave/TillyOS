@@ -52,6 +52,8 @@ build.rs                 compiles ui/app-window.slint
 ui/app-window.slint      the window; re-exports the globals Rust uses
 ui/theme.slint           global Theme: every size, spacing and font size
 ui/state.slint           globals and enums shared with Rust
+ui/first-run.slint       the first-run wizard around the pages
+ui/pages/pages.slint     the page list (Pages, PageView) both modes use
 ui/pages/<area>.slint    one page per settings area
 ui/components/*.slint    Adwaita-style pieces, one per file
 ui/icons/*.svg           16 px symbolic icons, tinted with `colorize`
@@ -72,6 +74,27 @@ src/app.rs               connects the UI to the model
 - One component per concern, in its own file. Reuse an existing component
   before writing a variant. Keep a component under about 200 lines; past
   that, split it by responsibility.
+
+## Pages and the first-run wizard
+
+TillyOS Settings has two modes in one program and one window: the settings
+window (`tillyos-settings`) and the first-run wizard (`tillyos-settings
+first-run`), which an XDG autostart entry opens once per user at their first
+login. Both show the same page components, so every setting added to
+TillyOS Settings is also offered at first login.
+
+- A page is a value of `SettingsPage` (`ui/state.slint`), a title and icon
+  in `Pages` and an arm in `PageView` (`ui/pages/pages.slint`), and an entry
+  in `ALL_PAGES` with an `is_available` arm (`src/app.rs`). MUST NOT show a
+  page any other way, which would leave it out of one of the modes.
+- A page works the same in both modes: it applies each change at once and
+  reads it back, so Back, Next and closing the wizard never lose a choice.
+  MUST NOT add wizard-only state or an "apply at the end" step.
+- The settings window lists every page, and an unavailable one says why.
+  The wizard skips pages `is_available` rules out, so it never asks about
+  hardware the computer does not have.
+- Finishing or closing the wizard writes `~/.config/tillyos/first-run-done`;
+  the autostart entry checks that path too. Delete it to see the wizard again.
 
 ## Rust owns the data; Slint presents it
 

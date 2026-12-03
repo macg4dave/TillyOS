@@ -1,0 +1,21 @@
+import { Theme } from "../theme.slint";
+
+// A page's body: a centred column no wider than page-max-width, like
+// libadwaita's AdwClamp. Pages put their preferences groups inside.
+export component PageClamp inherits Rectangle {
+    background: Theme.window-background;
+
+    HorizontalLayout {
+        padding: Theme.page-padding;
+        alignment: center;
+
+        VerticalLayout {
+            max-width: Theme.page-max-width;
+            horizontal-stretch: 1;
+            spacing: Theme.page-padding;
+            alignment: start;
+
+            @children
+        }
+    }
+}

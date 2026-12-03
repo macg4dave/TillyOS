@@ -1,13 +1,10 @@
 import { Theme } from "../theme.slint";
-
-export struct SidebarItem {
-    icon: image,
-    label: string,
-}
+import { SettingsPage } from "../state.slint";
+import { Pages } from "../pages/pages.slint";
 
 // The page list on the left, as in GNOME Settings.
 export component Sidebar inherits Rectangle {
-    in property <[SidebarItem]> items;
+    in property <[SettingsPage]> items;
     in-out property <int> current: 0;
 
     background: Theme.sidebar-background;
@@ -24,7 +21,7 @@ export component Sidebar inherits Rectangle {
             background: index == root.current ? Theme.sidebar-selected
                 : touch.has-hover ? Theme.sidebar-hover : transparent;
             accessible-role: list-item;
-            accessible-label: item.label;
+            accessible-label: Pages.title(item);
             accessible-item-selected: index == root.current;
             accessible-action-default => { root.current = index; }
 
@@ -39,13 +36,13 @@ export component Sidebar inherits Rectangle {
                 padding-right: Theme.spacing;
                 spacing: Theme.spacing;
                 Image {
-                    source: item.icon;
+                    source: Pages.icon(item);
                     width: Theme.icon-size;
                     colorize: Theme.foreground;
                     vertical-alignment: center;
                 }
                 Text {
-                    text: item.label;
+                    text: Pages.title(item);
                     color: Theme.foreground;
                     font-size: Theme.body-font-size;
                     vertical-alignment: center;
