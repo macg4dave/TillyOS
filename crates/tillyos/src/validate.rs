@@ -231,19 +231,31 @@ fn check_modules(entries: &BTreeMap<String, Entry>, abi: &str) -> Result<usize> 
     let tree = format!("usr/lib/modules/{abi}/");
     let mut modules = 0;
     let mut required_firmware = BTreeSet::new();
-    for (name, entry) in entries.iter().filter(|(n, _)| n.ends_with(".ko.xz")) {
+    for (name, entry) in entries
+        .iter()
+        .filter(|(name, _)| name.ends_with(".ko") || name.ends_with(".ko.xz"))
+    {
         ensure(name.starts_with(&tree), || {
             format!("module outside the {abi} tree: {name}")
         })?;
-        let module = Cmd::new("xz")
-            .args(["-dc", "-T1"])
-            .stdin(entry.data.clone())
-            .output()?;
-        ensure(matches_module_abi(&module, abi), || {
+        ensure(entry.is_regular_file(), || {
+            format!("module is not a regular file: {name}")
+        })?;
+        let decompressed;
+        let module = if name.ends_with(".xz") {
+            decompressed = Cmd::new("xz")
+                .args(["-dc", "-T1"])
+                .stdin(entry.data.clone())
+                .output()?;
+            decompressed.as_slice()
+        } else {
+            entry.data.as_slice()
+        };
+        ensure(matches_module_abi(module, abi), || {
             format!("mismatched module ABI: {name}")
         })?;
         if name.contains("/mt7921/") {
-            required_firmware.extend(modinfo_values(&module, "firmware"));
+            required_firmware.extend(modinfo_values(module, "firmware"));
         }
         modules += 1;
     }
@@ -346,6 +358,36 @@ mod tests {
         assert!(!matches_module_abi(description.as_bytes(), abi));
         let conflicting = format!("{vermagic}vermagic=6.12 SMP\0");
         assert!(!matches_module_abi(conflicting.as_bytes(), abi));
+    }
+
+    #[test]
+    fn uncompressed_modules_participate_in_installer_abi_checks() {
+        let driver = "usr/lib/modules/test/kernel/mt7921/wifi.ko";
+        let mut entries = BTreeMap::from([
+            (
+                driver.to_owned(),
+                Entry {
+                    mode: 0o100644,
+                    data: b"vermagic=test SMP\0firmware=fixture.bin\0".to_vec(),
+                },
+            ),
+            (
+                "usr/lib/firmware/fixture.bin".to_owned(),
+                Entry {
+                    mode: 0o100644,
+                    data: vec![1],
+                },
+            ),
+        ]);
+        assert_eq!(check_modules(&entries, "test").ok(), Some(1));
+        entries.insert(
+            "usr/lib/modules/test/kernel/wrong.ko".to_owned(),
+            Entry {
+                mode: 0o100644,
+                data: b"vermagic=wrong SMP\0".to_vec(),
+            },
+        );
+        assert!(check_modules(&entries, "test").is_err());
     }
 
     #[test]
