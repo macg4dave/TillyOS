@@ -177,9 +177,24 @@ pub fn read(path: &Path) -> Result<Vec<Partition>> {
         ensure(pair[0].1 < pair[1].0, || "overlapping partitions".into())?;
     }
     // The backup copy is checked independently of cgpt's own display.
-    let backup = read_at(&mut file, path, sector(u64_at(&header, 32))?, 512)?;
+    let backup_lba = (disk_size / 512).saturating_sub(1);
+    ensure(
+        backup_lba > 1 && u64_at(&header, 24) == 1 && u64_at(&header, 32) == backup_lba,
+        || "invalid primary GPT header location".into(),
+    )?;
+    let backup = read_at(&mut file, path, sector(backup_lba)?, 512)?;
     check_header(&backup, "backup")?;
-    let backup_table = read_at(&mut file, path, sector(u64_at(&backup, 72))?, table.len())?;
+    ensure(
+        u64_at(&backup, 24) == backup_lba && u64_at(&backup, 32) == 1,
+        || "invalid backup GPT header location".into(),
+    )?;
+    let backup_table_lba = u64_at(&backup, 72);
+    let backup_table_end = backup_table_lba.checked_add(table.len().div_ceil(512) as u64);
+    ensure(
+        backup_table_lba > last_usable && backup_table_end.is_some_and(|end| end <= backup_lba),
+        || "invalid backup GPT table location".into(),
+    )?;
+    let backup_table = read_at(&mut file, path, sector(backup_table_lba)?, table.len())?;
     ensure(backup_table == table, || "backup GPT table differs".into())?;
     ensure(table_crc == u32_at(&backup, 88), || {
         "backup GPT table CRC mismatch".into()
@@ -334,6 +349,23 @@ mod tests {
                 .err()
                 .ok_or_else(|| Error::invalid("non-regular GPT image accepted"))?;
             assert!(error.to_string().contains("expected a regular GPT image"));
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn backup_gpt_must_use_its_own_header_and_table() -> Result<()> {
+        let dir = TempDir::new("tillyos-gpt-")?;
+        let path = dir.path().join("disk.img");
+        for (lba, field, value) in [(1, 32, 1), (2047, 72, 2)] {
+            let mut image = fixture(128);
+            let header = &mut image[lba * 512..][..512];
+            put64(header, field, value);
+            put32(header, 16, 0);
+            let crc = crc32fast::hash(&header[..92]);
+            put32(header, 16, crc);
+            write(&path, image)?;
+            assert!(read(&path).is_err(), "primary GPT accepted as backup");
         }
         Ok(())
     }
