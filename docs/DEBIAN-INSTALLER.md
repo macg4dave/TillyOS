@@ -97,7 +97,8 @@ Outputs: `tillyos-magneton-debian13-installer-arm64.img`,
 list, d-i udeb status, host tool versions, FIT description, kernel verification,
 validation JSON). Every build passes `tillyos installer validate`
 ([validate.rs](../crates/tillyos/src/validate.rs)) before it is published.
-The three Magneton DTBs must cover all supported SKU compatibles.
+The three Magneton DTBs must cover all supported SKU compatibles, and
+each must be referenced by its matching FIT boot configuration.
 Native ARM64 CI builds and tests the same way; see [DEVELOPMENT.md](DEVELOPMENT.md).
 
 ### Signed kernel command line

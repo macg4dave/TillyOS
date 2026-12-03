@@ -65,6 +65,7 @@ pub fn inspect(packed: &Path, reports: &Path) -> Result<KernelReport> {
 
 /// Embedded Magneton DTB descriptions, each checked by its root compatible.
 fn magneton_dtbs(fit: &Fdt) -> Result<Vec<String>> {
+    let configurations = fit.require("/configurations")?;
     let mut found = Vec::new();
     let mut missing_skus: BTreeSet<_> = board::magneton_compatibles()
         .filter(|compatible| compatible.starts_with("google,steelix-sku"))
@@ -77,6 +78,20 @@ fn magneton_dtbs(fit: &Fdt) -> Result<Vec<String>> {
         {
             continue;
         }
+        let mut configs = configurations
+            .children
+            .iter()
+            .filter(|config| config.prop_str("description") == Some(description));
+        ensure(
+            configs.next().and_then(|config| config.prop_str("fdt")) == Some(image.name.as_str())
+                && configs.next().is_none(),
+            || {
+                format!(
+                    "{description}: expected one FIT configuration referencing {}",
+                    image.name
+                )
+            },
+        )?;
         let data = image
             .prop("data")
             .ok_or_else(|| Error::invalid(format!("{description}: DTB data missing")))?;
@@ -121,8 +136,7 @@ mod tests {
     use super::*;
     use crate::fdt::Node;
 
-    #[test]
-    fn magneton_dtb_count_does_not_substitute_for_sku_coverage() -> Result<()> {
+    fn magneton_fit() -> Result<Fdt> {
         let mut fit = Fdt {
             boot_cpuid: 0,
             reservations: vec![],
@@ -130,6 +144,10 @@ mod tests {
         };
         let mut images = Node {
             name: "images".into(),
+            ..Node::default()
+        };
+        let mut configurations = Node {
+            name: "configurations".into(),
             ..Node::default()
         };
         for (sku, pair) in [(393216, 393219), (393217, 393220), (393218, 393221)] {
@@ -142,10 +160,8 @@ mod tests {
                 name: format!("fdt-{sku}"),
                 ..Node::default()
             };
-            image.set_prop(
-                "description",
-                format!("mt8186-corsola-magneton-sku{sku}\0").into_bytes(),
-            );
+            let description = format!("mt8186-corsola-magneton-sku{sku}\0").into_bytes();
+            image.set_prop("description", description.clone());
             image.set_prop(
                 "data",
                 Fdt {
@@ -155,9 +171,34 @@ mod tests {
                 }
                 .to_bytes()?,
             );
+            let mut config = Node {
+                name: format!("conf-{sku}"),
+                ..Node::default()
+            };
+            config.set_prop("description", description);
+            config.set_prop("fdt", format!("{}\0", image.name).into_bytes());
             images.children.push(image);
+            configurations.children.push(config);
         }
         fit.root.children.push(images);
+        fit.root.children.push(configurations);
+        Ok(fit)
+    }
+
+    #[test]
+    fn magneton_configurations_must_reference_the_matching_dtb() -> Result<()> {
+        let mut fit = magneton_fit()?;
+        assert_eq!(magneton_dtbs(&fit)?.len(), 3);
+        fit.node_mut("/configurations/conf-393217")
+            .ok_or_else(|| Error::invalid("fixture missing configuration"))?
+            .set_prop("fdt", b"fdt-393216\0".to_vec());
+        assert!(magneton_dtbs(&fit).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn magneton_dtb_count_does_not_substitute_for_sku_coverage() -> Result<()> {
+        let mut fit = magneton_fit()?;
         assert_eq!(magneton_dtbs(&fit)?.len(), 3);
         let images = fit
             .node_mut("/images")
