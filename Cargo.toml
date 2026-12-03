@@ -1,6 +1,6 @@
 [workspace]
-resolver = "2"
-members = ["crates/tillyos", "crates/tillyos-cli"]
+resolver = "3"
+members = ["crates/tillyos", "crates/tillyos-cli", "crates/tillyos-settings"]
 
 [workspace.package]
 version = "0.1.0"

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=TillyOS Settings
+Comment=Chromebook keyboard and hardware settings
+Exec=tillyos-settings
+Icon=org.tillyos.Settings
+Terminal=false
+Categories=Settings;HardwareSettings;
+Keywords=keyboard;function keys;media keys;top row;search key;caps lock;chromebook;
+StartupNotify=true

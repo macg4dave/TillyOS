@@ -1,0 +1,27 @@
+import { Theme } from "../theme.slint";
+import { ApplyState } from "../state.slint";
+
+// Shown only when a change fails: the switch itself shows a change that
+// worked, as in GNOME Settings.
+export component ApplyStatus inherits VerticalLayout {
+    in property <ApplyState> state;
+    in property <string> detail;
+
+    spacing: 2px;
+    visible: root.state == ApplyState.failed;
+
+    Text {
+        text: @tr("The change was not applied.");
+        color: Theme.error;
+        font-size: Theme.caption-font-size;
+        wrap: word-wrap;
+    }
+
+    if root.detail != "": Text {
+        text: root.detail;
+        color: Theme.foreground;
+        opacity: Theme.dim-opacity;
+        font-size: Theme.caption-font-size;
+        wrap: word-wrap;
+    }
+}

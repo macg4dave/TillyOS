@@ -1,7 +1,6 @@
 # Rust development standards and migration map
 
-Rust is TillyOS's primary language. The binding rules are in
-[AGENTS.md](../AGENTS.md#languages-rust-first); this document holds the
+Rust is TillyOS's primary language. This document holds the
 detailed standards, the planned workspace layout and the audit of existing code.
 Migration is incremental and driven by real work. It is not a separate rewrite
 project.
@@ -60,6 +59,8 @@ crates/tillyos/       library: typed config/locks, GPT, FIT/newc reading,
 crates/tillyos-cli/   `tillyos` host tool: subcommands such as
                       installer acquire|build|validate, image download|decompress|list,
                       test install|target|update, repo check
+crates/tillyos-settings/ TillyOS Settings: Slint GUI for Chromebook
+                      hardware settings (see SLINT.md)
 ```
 
 Add a separate binary crate only for a different deployment target, for
@@ -98,7 +99,7 @@ create a crate or binary per operation.
 
 The FDT/FIT and newc readers are small and specific, so they are implemented in
 `crates/tillyos` with tests; downloads, compression, cpio, vboot and GPT
-creation use the Debian tools listed in AGENTS.md.
+creation use established Debian tools.
 
 ## Build, CI and packaging
 

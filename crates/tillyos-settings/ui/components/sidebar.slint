@@ -1,0 +1,56 @@
+import { Theme } from "../theme.slint";
+
+export struct SidebarItem {
+    icon: image,
+    label: string,
+}
+
+// The page list on the left, as in GNOME Settings.
+export component Sidebar inherits Rectangle {
+    in property <[SidebarItem]> items;
+    in-out property <int> current: 0;
+
+    background: Theme.sidebar-background;
+    accessible-role: list;
+
+    VerticalLayout {
+        padding: Theme.spacing-small;
+        spacing: 2px;
+        alignment: start;
+
+        for item[index] in root.items: Rectangle {
+            height: Theme.sidebar-row-height;
+            border-radius: Theme.sidebar-radius;
+            background: index == root.current ? Theme.sidebar-selected
+                : touch.has-hover ? Theme.sidebar-hover : transparent;
+            accessible-role: list-item;
+            accessible-label: item.label;
+            accessible-item-selected: index == root.current;
+            accessible-action-default => { root.current = index; }
+
+            touch := TouchArea {
+                clicked => {
+                    root.current = index;
+                }
+            }
+
+            HorizontalLayout {
+                padding-left: Theme.spacing;
+                padding-right: Theme.spacing;
+                spacing: Theme.spacing;
+                Image {
+                    source: item.icon;
+                    width: Theme.icon-size;
+                    colorize: Theme.foreground;
+                    vertical-alignment: center;
+                }
+                Text {
+                    text: item.label;
+                    color: Theme.foreground;
+                    font-size: Theme.body-font-size;
+                    vertical-alignment: center;
+                }
+            }
+        }
+    }
+}

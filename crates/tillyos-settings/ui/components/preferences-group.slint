@@ -1,0 +1,30 @@
+import { Theme } from "../theme.slint";
+
+// libadwaita's preferences group: a bold heading, an optional description,
+// then the group's content (usually a BoxedList).
+export component PreferencesGroup inherits VerticalLayout {
+    in property <string> title;
+    in property <string> description;
+
+    spacing: Theme.spacing;
+
+    VerticalLayout {
+        spacing: 2px;
+        Text {
+            text: root.title;
+            color: Theme.foreground;
+            font-size: Theme.heading-font-size;
+            font-weight: Theme.heading-font-weight;
+            accessible-role: text;
+        }
+        if root.description != "": Text {
+            text: root.description;
+            color: Theme.foreground;
+            opacity: Theme.dim-opacity;
+            font-size: Theme.caption-font-size;
+            wrap: word-wrap;
+        }
+    }
+
+    @children
+}

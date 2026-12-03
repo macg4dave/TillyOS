@@ -1,0 +1,25 @@
+// State shared between Rust and the UI. Rust owns the values; the UI shows
+// them and raises the callbacks.
+
+export enum ApplyState {
+    idle,
+    applying,
+    done,
+    failed,
+}
+
+export global KeyboardState {
+    // True when this machine has a Chromebook keyboard Rust can change.
+    in property <bool> available;
+    in property <bool> search-key-available;
+    in property <int> function-key-count: 10;
+    // The settings udev has applied.
+    in-out property <bool> function-keys;
+    in-out property <bool> search-is-caps-lock;
+    // Both settings share one rule file, so one change runs at a time.
+    in property <ApplyState> apply-state;
+    // A failure's technical detail, shown as given.
+    in property <string> error-detail;
+    callback top-row-requested(function-keys: bool);
+    callback search-key-requested(caps-lock: bool);
+}

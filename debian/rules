@@ -6,7 +6,7 @@ BRANDING = $(MAKE) -C branding OUT=$(CURDIR)/build/branding-package
 	dh $@ --buildsystem=none
 
 override_dh_auto_build-arch:
-	cargo build --release --locked --offline --bin tillyos
+	cargo build --release --locked --offline --bin tillyos --bin tillyos-settings
 
 override_dh_auto_build-indep:
 	$(BRANDING) all
@@ -19,6 +19,7 @@ override_dh_auto_test-indep:
 
 override_dh_auto_install-arch:
 	install -D -m0755 $(CARGO_TARGET_DIR)/release/tillyos debian/tillyos-tools/usr/bin/tillyos
+	$(MAKE) -C crates/tillyos-settings install BINARY=$(CARGO_TARGET_DIR)/release/tillyos-settings DESTDIR=$(CURDIR)/debian/tillyos-settings
 
 override_dh_auto_install-indep:
 	$(BRANDING) install-branding DESTDIR=$(CURDIR)/debian/tillyos-branding
@@ -28,6 +29,7 @@ override_dh_auto_install-indep:
 override_dh_installdocs-arch:
 	dh_installdocs -a LICENSE.md
 	install -m0644 /usr/share/doc/rustc/copyright debian/tillyos-tools/usr/share/doc/tillyos-tools/rust-runtime-copyright
+	install -m0644 /usr/share/doc/rustc/copyright debian/tillyos-settings/usr/share/doc/tillyos-settings/rust-runtime-copyright
 
 override_dh_installdocs-indep:
 	dh_installdocs -i LICENSE.md

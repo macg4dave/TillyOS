@@ -38,7 +38,7 @@ for other Corsola devices.
   by the Rust tool and the shell diagnostics.
 
 Audio is not blocked. Abnormal speaker noise was reported downstream; fix its
-cause rather than hiding it, and test speakers attended at low volume (AGENTS.md).
+cause rather than hiding it, and test speakers attended at low volume.
 
 See [the installer documentation](../../docs/DEBIAN-INSTALLER.md) and
 [hardware status](../../HARDWARE.md).
