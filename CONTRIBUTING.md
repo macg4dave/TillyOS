@@ -4,7 +4,7 @@ Contributions are welcome, particularly Chromebook hardware testing, installer f
 
 ## Getting started
 
-Read the [roadmap](ROADMAP.md), [hardware notes](HARDWARE.md) and [development rules](AGENTS.md). Use a separate branch and keep changes focused. Prefer upstream Debian solutions before introducing custom tools.
+Read the [roadmap](ROADMAP.md), [hardware notes](HARDWARE.md) and [testing guide](TESTING.md). Use a separate branch and keep changes focused. Prefer upstream Debian solutions before introducing custom tools.
 
 Installer construction is unprivileged and works on regular files; see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md). Inspect anything before running it, and use disposable environments or dedicated test hardware, not your everyday system.
 

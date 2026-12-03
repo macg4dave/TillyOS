@@ -143,7 +143,7 @@ pub fn build(
              Debian d-i {} userland; kernel {} {} ({}); {} {}
              Variant: {}; signed command line: {}
              Signed FIT and Magneton DTBs checked. No physical hardware validation.
-             Installation and kernel-update acceptance: see docs/DEBIAN-INSTALLER.md and HANDOFF.md.
+             Installation and kernel-update acceptance: see docs/DEBIAN-INSTALLER.md.
 ",
             debian.version,
             kernel_lock.abi,

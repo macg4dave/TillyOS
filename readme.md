@@ -69,7 +69,7 @@ installer media construction and emulated tests. See [Development](docs/DEVELOPM
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for the development and testing process, and [AGENTS.md](AGENTS.md) for coding-agent rules.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the development and testing process.
 
 Hardware testing, driver fixes, installer improvements and clear documentation are welcome. Please include the Chromebook model, board codename and relevant logs when reporting a hardware issue. GitHub Issues must be enabled before reports can be submitted here.
 

@@ -193,7 +193,7 @@ The owner's diagnostic logs (`installer_output/boot-1/`, private and ignored)
 locate the stall in netcfg bringing up wlan0: MT7921S reports message
 `000046ed` timeout at 29.4 seconds. netcfg holds rtnl_lock in mt7921_start;
 mt76-sdio-txrx is blocked in mmc_wait_for_req_done and the reset worker is stuck.
-The handover's source investigation found upstream startup firmware-freeze fix
+An earlier source investigation found upstream startup firmware-freeze fix
 `fbce6136da0a` absent from Debian 6.12.117. The owner reports Wi-Fi works on
 their existing 6.18 installation. These observations motivate the pinned
 7.3.4 backports candidate; they do not prove that candidate fixes the device.

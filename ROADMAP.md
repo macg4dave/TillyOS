@@ -10,7 +10,7 @@ The current test Chromebook boots the diagnostic Debian Installer candidate's
 internal installation. Its [first-boot baseline](docs/MAGNETON-FIRST-BOOT.md)
 tracks hardware and integration gaps. Preserve the working installation and
 recovery path for future physical tests. Earlier hardware observations live
-in [HARDWARE.md](HARDWARE.md) and build evidence in [HANDOFF.md](HANDOFF.md).
+in [HARDWARE.md](HARDWARE.md).
 
 | Stage | Work | Exit evidence |
 | --- | --- | --- |
@@ -35,9 +35,9 @@ overlay described in [DEBIAN-INSTALLER.md](docs/DEBIAN-INSTALLER.md).
 | --- | --- | --- |
 | Debian kernel, udebs and modules share one ABI; Magneton DT drivers present | Validator ABI check; DT-compatible-to-module audit | 7.3.4 ABI validation passed; full DT driver audit recorded for the earlier 6.12 baseline only |
 | Signed FIT, three Magneton DTBs, GPT kernel attributes, command line, medium protection | `tillyos installer validate`, `cargo test` | Done (structural) |
-| Unattended install onto a throwaway virtual disk; medium unchanged | `tillyos test install`, `tillyos installer inspect-target` | Passed with guided swap, DKMS modules and the on-disk `/tmp` policy in native ARM64 run 46978570363 (HANDOFF.md) |
-| Debian kernel update writes the other slot as a one-shot try | `tillyos test kernel-update` (emulated, no Depthcharge) | Passed with guided swap in run 46978570363: slot 1 blessed and preserved, slot 2 marked for one try (HANDOFF.md) |
-| Native ARM64 Actions build running the same checks | `magneton-installer.yml` run | See HANDOFF.md |
+| Unattended install onto a throwaway virtual disk; medium unchanged | `tillyos test install`, `tillyos installer inspect-target` | Passed with guided swap, DKMS modules and the on-disk `/tmp` policy in native ARM64 run 46978570363 |
+| Debian kernel update writes the other slot as a one-shot try | `tillyos test kernel-update` (emulated, no Depthcharge) | Passed with guided swap in run 46978570363: slot 1 blessed and preserved, slot 2 marked for one try |
+| Native ARM64 Actions build running the same checks | `magneton-installer.yml` run | Run 46978570363 |
 | External boot reaches d-i; display, keyboard, Wi-Fi, storage | Owner, physical test plan A | The 7.3.4 diagnostic image `31908407…` reached the mirror over Wi-Fi and installed to eMMC. Recheck the latest standard image and verify its medium protection on hardware |
 | Graphical installer on the internal display; text fallback when X fails | Owner, physical test plan A (`dmesg \| grep tillyos:`); hook tests in `cargo test` | Hook, validator and emulated text-mode checks only. Physical graphical boot and the `--text` medium pending |
 | Built-in F-keys reach a shell in d-i and a text login after installation | Owner, physical test plans A and B | F1–F10 kernel mappings verified on the existing Magneton installation with a local rule. Installer and freshly installed system console switching pending |
@@ -124,7 +124,7 @@ Exit evidence for this stage:
 
 ## Ongoing engineering requirement: incremental Rust migration
 
-Rust is the primary language ([AGENTS.md](AGENTS.md#languages-rust-first),
+Rust is the primary language (
 [docs/RUST.md](docs/RUST.md)). This is not a separate rewrite stage: each
 Python or substantial shell component moves to Rust when it next needs a
 functional change, and the old version is removed in the same change. The Cargo

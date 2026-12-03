@@ -8,7 +8,7 @@ import xml.etree.ElementTree as ET
 ROOT = Path(__file__).resolve().parents[1]
 errors = []
 documents = [
-    "readme.md", "AGENTS.md", "ROADMAP.md", "HARDWARE.md",
+    "readme.md", "ROADMAP.md", "HARDWARE.md",
     "CONTRIBUTING.md", "docs/RELEASING.md", "images/README.md",
     "images/STYLE-GUIDE.md", "images/screenshots/README.md", "LICENSE.md",
 ]

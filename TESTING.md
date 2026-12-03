@@ -1,8 +1,8 @@
 # Testing and merge readiness
 
-Read AGENTS.md for the binding tier definitions. Run from a clean checkout and
+Run from a clean checkout and
 record the commit, host architecture and exact output. Execution results live in
-HANDOFF.md; implementation alone is not a passing result.
+the changelog and hardware documents; implementation alone is not a passing result.
 
 ## Tier 0/1: safe local gate (no root, no devices, no network)
 
