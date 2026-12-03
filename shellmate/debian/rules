@@ -1,0 +1,19 @@
+#!/usr/bin/make -f
+# Runs in an unpacked upstream ShellMate release tarball with this directory
+# copied in as debian/ (shellmate/build-package.sh). Upstream files are
+# installed unchanged; its own installer, updater and tool bootstrap scripts
+# are left out: APT installs ShellMate and its dependencies.
+SHARE = debian/shellmate/usr/share/shellmate
+
+%:
+	dh $@ --buildsystem=none
+
+override_dh_auto_install:
+	install -D -m0644 .bash_profile $(SHARE)/shellmate.bash
+	install -m0644 VERSION debian/tillyos/session.bash debian/tillyos/bash.bashrc $(SHARE)/
+	install -d $(SHARE)/profile.d
+	install -m0644 $(filter-out profile.d/local.sh,$(wildcard profile.d/*.sh)) $(SHARE)/profile.d/
+	install -D -m0644 debian/tillyos/default debian/shellmate/etc/default/shellmate
+
+override_dh_installchangelogs:
+	dh_installchangelogs CHANGELOG.md
