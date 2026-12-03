@@ -116,6 +116,9 @@ fn sector(lba: u64) -> Result<u64> {
 /// Verify the protective MBR, primary/backup headers and tables, bounds and
 /// overlaps; return the used partition entries in table order.
 pub fn read(path: &Path) -> Result<Vec<Partition>> {
+    ensure(std::fs::metadata(path).at(path)?.is_file(), || {
+        format!("expected a regular GPT image: {}", path.display())
+    })?;
     let mut file = File::open(path).at(path)?;
     let disk_size = file.metadata().at(path)?.len();
     let mbr = read_at(&mut file, path, 0, 512)?;
@@ -317,6 +320,20 @@ mod tests {
                 .err()
                 .ok_or_else(|| Error::invalid("out-of-range partition was accepted"))?;
             assert!(error.to_string().contains("partition outside usable disk"));
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn gpt_rejects_nonregular_inputs_before_opening_them() -> Result<()> {
+        let dir = TempDir::new("tillyos-gpt-")?;
+        let fifo = dir.path().join("fifo");
+        crate::process::Cmd::new("mkfifo").arg(&fifo).run()?;
+        for path in [dir.path(), fifo.as_path()] {
+            let error = read(path)
+                .err()
+                .ok_or_else(|| Error::invalid("non-regular GPT image accepted"))?;
+            assert!(error.to_string().contains("expected a regular GPT image"));
         }
         Ok(())
     }
