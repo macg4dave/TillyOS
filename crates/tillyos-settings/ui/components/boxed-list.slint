@@ -1,0 +1,15 @@
+import { Theme } from "../theme.slint";
+
+// libadwaita's boxed list: a rounded card holding rows.
+export component BoxedList inherits Rectangle {
+    background: Theme.card-background;
+    border-radius: Theme.card-radius;
+    border-width: 1px;
+    border-color: Theme.card-border;
+    clip: true;
+    accessible-role: list;
+
+    VerticalLayout {
+        @children
+    }
+}

@@ -25,7 +25,13 @@ failed change even if the program works.
   `renderer-software` as the fallback. Default features stay off. MUST NOT add
   `backend-qt` (it pulls in a Qt build dependency) or other features without a
   reason given in the change.
-- Style: `fluent`. It has light and dark variants and follows the desktop.
+- Style: `cosmic` as the base, under TillyOS's own libadwaita-style
+  components. TillyOS's desktop is GNOME, so apps follow the
+  [GNOME HIG](https://developer.gnome.org/hig/) and look like libadwaita
+  apps: a sidebar, a centred page no wider than 600 px, preferences groups
+  and boxed lists, Adwaita colours with the purple TillyOS accent, light and
+  dark from the desktop setting. Title-case headings, sentence-case
+  descriptions, as in GNOME Settings.
 
 ## Generated code and lints
 
@@ -47,16 +53,22 @@ ui/app-window.slint      the window; re-exports the globals Rust uses
 ui/theme.slint           global Theme: every size, spacing and font size
 ui/state.slint           globals and enums shared with Rust
 ui/pages/<area>.slint    one page per settings area
-ui/components/*.slint    small reusable pieces, one per file
+ui/components/*.slint    Adwaita-style pieces, one per file
+ui/icons/*.svg           16 px symbolic icons, tinted with `colorize`
 src/ui.rs                generated code only
 src/app.rs               connects the UI to the model
 ```
 
-- Sizes, spacing and font sizes come from `Theme`. Colours come from the
-  style's `Palette`, so light and dark both work. MUST NOT scatter literal
-  sizes or colours through components.
-- Use `std-widgets` (`Switch`, `GroupBox`, `ComboBox`, `Button`,
-  `StandardListView`, `ScrollView` and so on) instead of building look-alikes.
+- Sizes, spacing, font sizes and colours (light and dark) come from `Theme`,
+  which follows `Palette.color-scheme`. MUST NOT scatter literal sizes or
+  colours through components.
+- Visible controls come from the Adwaita-style components in
+  `ui/components/` (`Sidebar`, `PreferencesGroup`, `BoxedList`, `SwitchRow`,
+  `AdwSwitch`). Add a new one (for example a combo row) in the same style
+  when a page needs it; MUST NOT mix in `std-widgets` controls, which look
+  different. Non-visual `std-widgets` (`Palette`, `ScrollView`) are fine.
+- Every custom control sets its `accessible-role`, label and state, and
+  works from the keyboard (focus ring, Space/Enter).
 - One component per concern, in its own file. Reuse an existing component
   before writing a variant. Keep a component under about 200 lines; past
   that, split it by responsibility.

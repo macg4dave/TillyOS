@@ -1,44 +1,47 @@
-import { GroupBox } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { KeyboardState, ApplyState } from "../state.slint";
-import { SettingRow } from "../components/setting-row.slint";
+import { PreferencesGroup } from "../components/preferences-group.slint";
+import { BoxedList } from "../components/boxed-list.slint";
+import { SwitchRow } from "../components/switch-row.slint";
 import { ApplyStatus } from "../components/apply-status.slint";
 
-export component KeyboardPage inherits VerticalLayout {
-    padding: Theme.page-padding;
-    spacing: Theme.spacing;
-    alignment: start;
+export component KeyboardPage inherits Rectangle {
+    background: Theme.window-background;
 
-    Text {
-        text: @tr("Keyboard");
-        font-size: Theme.title-font-size;
-        accessible-role: text;
-    }
-
-    GroupBox {
-        title: @tr("Top-row keys");
+    // A centred column no wider than page-max-width, like AdwClamp.
+    HorizontalLayout {
+        padding: Theme.page-padding;
+        alignment: center;
 
         VerticalLayout {
+            max-width: Theme.page-max-width;
+            horizontal-stretch: 1;
             spacing: Theme.spacing;
+            alignment: start;
 
-            if !KeyboardState.top-row-available: Text {
-                text: @tr("This computer has no Chromebook top row.");
-                wrap: word-wrap;
-            }
+            PreferencesGroup {
+                title: @tr("Top Row");
+                description: KeyboardState.top-row-available ? ""
+                    : @tr("This computer has no Chromebook top row.");
 
-            if KeyboardState.top-row-available: SettingRow {
-                label: @tr("Use the top row as function keys (F1–F{})", KeyboardState.function-key-count);
-                description: @tr("Off: the keys do what is printed on them, such as brightness and volume. On: they send F1–F{}, which text consoles and many applications use.", KeyboardState.function-key-count);
-                enabled: KeyboardState.top-row-state != ApplyState.applying;
-                checked <=> KeyboardState.function-keys;
-                toggled(checked) => {
-                    KeyboardState.top-row-requested(checked);
+                if KeyboardState.top-row-available: BoxedList {
+                    SwitchRow {
+                        title: @tr("Function Keys");
+                        subtitle: KeyboardState.function-keys
+                            ? @tr("The top row sends F1–F{}. Text consoles and many applications use these.", KeyboardState.function-key-count)
+                            : @tr("The top row controls brightness, volume and the rest, as printed on the keys.");
+                        enabled: KeyboardState.top-row-state != ApplyState.applying;
+                        checked <=> KeyboardState.function-keys;
+                        toggled(checked) => {
+                            KeyboardState.top-row-requested(checked);
+                        }
+                    }
                 }
-            }
 
-            ApplyStatus {
-                state: KeyboardState.top-row-state;
-                detail: KeyboardState.error-detail;
+                ApplyStatus {
+                    state: KeyboardState.top-row-state;
+                    detail: KeyboardState.error-detail;
+                }
             }
         }
     }

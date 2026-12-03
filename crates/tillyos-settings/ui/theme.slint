@@ -1,12 +1,46 @@
-// Design tokens. Every size and spacing in the UI comes from here; colours
-// come from the style's Palette so light and dark themes both work.
+// Design tokens, after GNOME's libadwaita: sizes, radii and colours for
+// light and dark. Every component takes its look from here.
+
+import { Palette } from "std-widgets.slint";
 
 export global Theme {
+    // Follows the desktop's light/dark preference.
+    out property <bool> dark: Palette.color-scheme == ColorScheme.dark;
+
+    // Sizes
     out property <length> spacing: 12px;
     out property <length> spacing-small: 6px;
     out property <length> page-padding: 24px;
-    out property <length> sidebar-width: 200px;
+    out property <length> page-max-width: 600px;
+    out property <length> sidebar-width: 240px;
+    out property <length> sidebar-row-height: 40px;
+    out property <length> row-min-height: 64px;
+    out property <length> row-padding: 12px;
+    out property <length> card-radius: 12px;
+    out property <length> sidebar-radius: 6px;
+    out property <length> icon-size: 16px;
+
+    // Type
     out property <length> title-font-size: 20px;
-    out property <length> body-font-size: 14px;
-    out property <length> detail-font-size: 12px;
+    out property <length> heading-font-size: 15px;
+    out property <length> body-font-size: 15px;
+    out property <length> caption-font-size: 13px;
+    out property <int> heading-font-weight: 700;
+    // libadwaita's .dim-label
+    out property <float> dim-opacity: 0.55;
+
+    // Colours (libadwaita 1.7). The accent is purple, the TillyOS default.
+    out property <color> accent: #9141ac;
+    out property <color> accent-foreground: #ffffff;
+    out property <color> window-background: dark ? #222226 : #fafafb;
+    out property <color> sidebar-background: dark ? #2e2e32 : #ebebed;
+    out property <color> sidebar-selected: dark ? #ffffff1a : #0000061a;
+    out property <color> sidebar-hover: dark ? #ffffff0f : #0000060f;
+    out property <color> card-background: dark ? #36363a : #ffffff;
+    out property <color> card-border: dark ? #00000024 : #00000612;
+    out property <color> separator: dark ? #ffffff17 : #0000061a;
+    out property <color> foreground: dark ? #ffffff : #000006cc;
+    out property <color> switch-off: dark ? #ffffff26 : #00000626;
+    out property <color> switch-knob: #ffffff;
+    out property <color> error: dark ? #ff938c : #c01c28;
 }

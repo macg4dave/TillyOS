@@ -53,10 +53,14 @@ struct TopRowKey {
 /// The built-in keyboard that has a ChromeOS top row.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct TopRowKeyboard {
-    /// The evdev node's sysfs directory, for `udevadm`.
-    event_syspath: PathBuf,
+    /// The keyboard controller's sysfs directory. Its input and event nodes
+    /// are looked up when needed, because re-attaching the keyboard replaces them.
+    controller_syspath: PathBuf,
     /// The keyboard controller's sysfs name, which the rule matches.
     controller: String,
+    /// The keyboard input device's name. The controller may have other input
+    /// devices (such as `cros_ec_buttons`).
+    input_name: String,
     keys: Vec<TopRowKey>,
 }
 
@@ -79,13 +83,13 @@ impl TopRowKeyboard {
             let controller = event.join("device/device");
             let physmap = controller.join("function_row_physmap");
             if physmap.is_file() {
-                return Self::read(&event, &controller, &physmap).map(Some);
+                return Self::read(&event.join("device/name"), &controller, &physmap).map(Some);
             }
         }
         Ok(None)
     }
 
-    fn read(event: &Path, controller: &Path, physmap: &Path) -> Result<Self> {
+    fn read(input_name: &Path, controller: &Path, physmap: &Path) -> Result<Self> {
         let controller = fs::canonicalize(controller).at(controller)?;
         let name = controller
             .file_name()
@@ -112,7 +116,8 @@ impl TopRowKeyboard {
             })
             .collect::<Result<_>>()?;
         Ok(TopRowKeyboard {
-            event_syspath: fs::canonicalize(event).at(event)?,
+            input_name: fsutil::read_text(input_name)?.trim().to_owned(),
+            controller_syspath: controller,
             controller: name,
             keys,
         })
@@ -151,9 +156,32 @@ impl TopRowKeyboard {
     pub(crate) fn current_mode(&self) -> Result<TopRowMode> {
         let properties = Cmd::new("udevadm")
             .args(["info", "--query=property", "--path"])
-            .arg(&self.event_syspath)
+            .arg(self.event_syspath()?)
             .text()?;
         Ok(self.mode_from_properties(&properties))
+    }
+
+    /// The keyboard's current evdev node: the `event*` directory of the
+    /// controller's input device named `input_name`.
+    fn event_syspath(&self) -> Result<PathBuf> {
+        for input in sorted_entries(&self.controller_syspath.join("input"))? {
+            let name = fsutil::read_text(&input.join("name"))?;
+            if name.trim() != self.input_name {
+                continue;
+            }
+            if let Some(event) = sorted_entries(&input)?.into_iter().find(|path| {
+                path.file_name()
+                    .and_then(|name| name.to_str())
+                    .is_some_and(|name| name.starts_with("event"))
+            }) {
+                return Ok(event);
+            }
+        }
+        Err(Error::invalid(format!(
+            "{}: no {} event device",
+            self.controller_syspath.display(),
+            self.input_name
+        )))
     }
 
     fn mode_from_properties(&self, properties: &str) -> TopRowMode {
@@ -174,11 +202,31 @@ impl TopRowKeyboard {
         // udevd rereads changed rules only every few seconds; without this a
         // second switch soon after the first applies the old rule.
         Cmd::new("udevadm").args(["control", "--reload"]).run()?;
-        Cmd::new("udevadm")
-            .args(["trigger", "--action=change", "--settle"])
-            .arg(&self.event_syspath)
-            .run()
+        self.reattach()?;
+        Cmd::new("udevadm").arg("settle").run()
     }
+
+    /// Unbind and rebind the keyboard driver, so the keyboard comes back as a
+    /// new device with the new keymap. A `change` event alone updates the
+    /// kernel keymap, but libinput keeps the key list it read when it opened
+    /// the device and drops keycodes that were not on it, so keys switched to
+    /// media codes in a session started in F-key mode did nothing.
+    fn reattach(&self) -> Result<()> {
+        let link = self.controller_syspath.join("driver");
+        let driver = fs::canonicalize(&link).at(&link)?;
+        fsutil::write(&driver.join("unbind"), &self.controller)?;
+        fsutil::write(&driver.join("bind"), &self.controller)
+    }
+}
+
+/// The entries of `dir`, sorted by path.
+fn sorted_entries(dir: &Path) -> Result<Vec<PathBuf>> {
+    let mut entries = fs::read_dir(dir)
+        .at(dir)?
+        .map(|entry| entry.map(|entry| entry.path()).at(dir))
+        .collect::<Result<Vec<_>>>()?;
+    entries.sort();
+    Ok(entries)
 }
 
 /// `function_row_physmap`: hexadecimal scancodes separated by spaces.
@@ -272,9 +320,17 @@ mod tests {
             .collect();
         keymap.extend(keymap_cell(0x7c, 30)); // an ordinary key ('a') elsewhere
         fsutil::write(&node.join("linux,keymap"), keymap)?;
-        let event = root.join("class/input/event1/device");
-        fs::create_dir_all(&event).at(&event)?;
-        symlink(&controller, event.join("device")).at(&event)?;
+        // The controller's input devices: buttons first, then the keyboard.
+        for (input, name) in [("input0", "cros_ec_buttons"), ("input1", "cros_ec")] {
+            let dir = controller.join("input").join(input);
+            let event = dir.join(format!("event{}", &input[5..]));
+            fs::create_dir_all(&event).at(&event)?;
+            fsutil::write(&dir.join("name"), format!("{name}\n"))?;
+            symlink(&controller, dir.join("device")).at(&dir)?;
+        }
+        let class = root.join("class/input/event1");
+        fs::create_dir_all(&class).at(&class)?;
+        symlink(controller.join("input/input1"), class.join("device")).at(&class)?;
         Ok(sys)
     }
 
@@ -294,6 +350,21 @@ mod tests {
             .map(|k| (k.scancode, k.media_keycode))
             .collect();
         assert_eq!(found, MAGNETON);
+        Ok(())
+    }
+
+    #[test]
+    fn finds_the_keyboard_event_node_not_the_buttons() -> Result<()> {
+        let sys = fake_sys()?;
+        let keyboard = TopRowKeyboard::discover(sys.path())?
+            .ok_or_else(|| Error::invalid("no keyboard found"))?;
+        assert_eq!(keyboard.input_name, "cros_ec");
+        let event = keyboard.event_syspath()?;
+        assert!(
+            event.ends_with("input/input1/event1"),
+            "{}",
+            event.display()
+        );
         Ok(())
     }
 

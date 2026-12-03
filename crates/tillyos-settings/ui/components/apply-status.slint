@@ -1,17 +1,19 @@
 import { Theme } from "../theme.slint";
 import { ApplyState } from "../state.slint";
 
-// What happened to the last change the user asked for.
+// What happened to the last change the user asked for, under the list.
 export component ApplyStatus inherits VerticalLayout {
     in property <ApplyState> state;
     in property <string> detail;
 
-    spacing: Theme.spacing-small;
+    spacing: 2px;
     visible: root.state != ApplyState.idle;
 
     Text {
-        font-size: Theme.detail-font-size;
+        font-size: Theme.caption-font-size;
         wrap: word-wrap;
+        color: root.state == ApplyState.failed ? Theme.error : Theme.foreground;
+        opacity: root.state == ApplyState.failed ? 1 : Theme.dim-opacity;
         text: root.state == ApplyState.applying ? @tr("Applying… enter your password if asked.")
             : root.state == ApplyState.done ? @tr("Applied. The change is in effect now.")
             : root.state == ApplyState.failed ? @tr("The change was not applied.")
@@ -20,8 +22,9 @@ export component ApplyStatus inherits VerticalLayout {
 
     if root.state == ApplyState.failed && root.detail != "": Text {
         text: root.detail;
-        font-size: Theme.detail-font-size;
+        color: Theme.foreground;
+        opacity: Theme.dim-opacity;
+        font-size: Theme.caption-font-size;
         wrap: word-wrap;
-        opacity: 0.75;
     }
 }
