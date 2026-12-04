@@ -29,6 +29,21 @@ const KERNEL_FIRST: u64 = 2048;
 const KERNEL_SECTORS: u64 = 524_288; // 256 MiB
 const LOG_SECTORS: u64 = 262_144; // 128 MiB
 
+/// Stage messages on stderr with the elapsed time, so a long build (about 20
+/// minutes under ARM64 emulation) shows where it is.
+struct Progress(std::time::Instant);
+
+impl Progress {
+    fn start() -> Self {
+        Self(std::time::Instant::now())
+    }
+
+    fn step(&self, what: &str) {
+        let seconds = self.0.elapsed().as_secs();
+        eprintln!("tillyos: [+{:02}:{:02}] {what}", seconds / 60, seconds % 60);
+    }
+}
+
 #[derive(Serialize)]
 struct Source<'a> {
     commit: &'a str,
@@ -66,6 +81,8 @@ pub fn build(
             destination.display()
         )
     })?;
+    let progress = Progress::start();
+    progress.step("Checking the TillyOS packages and pinned inputs");
     crate::packages::check(repo)?;
     // Fail before downloading anything if a DVD input is missing.
     let dvd_lock = repo.dvd_packages_lock()?;
@@ -83,6 +100,7 @@ pub fn build(
     let udebs = pin::fetch_udebs(&kernel_lock, &kernel_cache, fetch)?;
     let modules_package = pin::fetch_modules_package(&kernel_lock, &kernel_cache, fetch)?;
 
+    progress.step("Extracting the Debian installer initrd");
     let work = TempDir::new("tillyos-installer-")?;
     let w = work.path();
     let upstream_parts = gpt::read(&upstream)?;
@@ -107,6 +125,7 @@ pub fn build(
     let fit = Fdt::parse(&fsutil::read(&itb)?)?;
     let ramdisk = fit.require_prop("/images/ramdisk-1", "data")?;
 
+    progress.step("Staging the TillyOS overlay, firmware and packages");
     let overlay = w.join("overlay");
     fsutil::copy_tree(&repo.overlay(), &overlay)?;
     let overlay_sha256 = file_hashes(&overlay)?;
@@ -114,6 +133,7 @@ pub fn build(
     stage_banner(repo, &overlay)?;
     stage_cursors(&cursor_package, &overlay, w)?;
     let tillyos_packages = crate::packages::stage(repo, &overlay)?;
+    progress.step("Assembling the initrd (backports kernel modules, xz)");
     let kernel = initrd::assemble(
         ramdisk,
         &kernel_lock.abi,
@@ -123,6 +143,7 @@ pub fn build(
         w,
     )?;
 
+    progress.step("Building and signing the Depthcharge kernel image");
     let candidate = depthcharge_image(&kernel, &kernel_lock.abi, variant, w)?;
     let image = w.join(IMAGE_NAME);
     let extra = crate::dvd::Extra {
@@ -132,6 +153,7 @@ pub fn build(
         firmware_deb: &archive,
         local: &local_packages,
     };
+    progress.step("Building the DVD package partition");
     let iso = crate::dvd::stage(repo, &dvd_lock, &extra, fetch, w)?;
     let iso_sectors = fs::metadata(&iso).at(&iso)?.len().div_ceil(512);
     let dvd_source = DvdSource {
@@ -156,11 +178,13 @@ pub fn build(
     ensure(image_bytes <= DVD_MAX_BYTES, || {
         format!("the image would be {image_bytes} bytes, over the {DVD_MAX_BYTES}-byte limit")
     })?;
+    progress.step("Assembling the disk image");
     assemble(&iso, iso_sectors, &candidate, &image, image_bytes)?;
     if variant.has_log_volume() {
         add_log_partition(&image, data_end, image_bytes, w)?;
     }
 
+    progress.step("Writing the build reports");
     let reports = w.join("reports");
     kernel::inspect(&candidate, &reports)?;
     Cmd::new("cgpt")
@@ -173,6 +197,7 @@ pub fn build(
     Cmd::new("lsinitramfs")
         .arg(&kernel.initrd)
         .stdout_to(&reports.join("initrd-files.txt"))?;
+    progress.step("Compressing the image (zstd)");
     let compressed = w.join(format!("{IMAGE_NAME}.zst"));
     Cmd::new("zstd")
         .args(["-q", "-T0", "-10"])
@@ -215,7 +240,10 @@ pub fn build(
             variant.cmdline()
         ),
     )?;
-    publish(repo, destination, &image, &compressed, &reports)
+    progress.step("Validating and publishing the image");
+    let summary = publish(repo, destination, &image, &compressed, &reports)?;
+    progress.step("Done");
+    Ok(summary)
 }
 
 /// Build and sign the boot image the way Debian's installer build does

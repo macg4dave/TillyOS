@@ -16,16 +16,25 @@
 #      development container. Its Cargo output goes to build/target-arm64,
 #      kept apart from build/target, which native `make docker-test` uses.
 #
+# Output is live on the terminal: timestamped steps, full Docker and Cargo
+# progress, and a heartbeat every HEARTBEAT seconds (default 60) with the
+# container's CPU and memory. The heartbeat warns when Docker stops answering.
+#
 # Output: build/images/tillyos-test; the previous one is kept as
 # build/images/tillyos-test-previous. Test images include the TILLYOSLOG log
 # partition (DEBUGVOL in the Makefile).
 set -eu
 
+started=$(date +%s)
+stamp() {
+    elapsed=$(($(date +%s) - started))
+    printf '[%s +%02d:%02d]' "$(date +%H:%M:%S)" $((elapsed / 60)) $((elapsed % 60))
+}
+log() { printf '\n%s ==> %s\n' "$(stamp)" "$*"; }
 fail() {
-    printf 'test-image: %s\n' "$*" >&2
+    printf '%s test-image: %s\n' "$(stamp)" "$*" >&2
     exit 1
 }
-log() { printf '==> %s\n' "$*"; }
 
 root=$(git rev-parse --show-toplevel)
 cd "$root"
@@ -33,22 +42,53 @@ cd "$root"
 export MSYS_NO_PATHCONV=1
 host_path() { (cd "$1" && { pwd -W 2>/dev/null || pwd; }); }
 command -v docker >/dev/null 2>&1 || fail "docker is not installed"
+heartbeat_every=${HEARTBEAT:-60}
+
+# Run a named container in the foreground while a background loop reports
+# that it is alive. `docker stats` timing out means the engine is hung (as
+# Docker Desktop did on 2026-12-04, silently, for over an hour).
+run_watched() {
+    name=$1
+    shift
+    docker rm -f "$name" >/dev/null 2>&1 || true
+    (
+        while sleep "$heartbeat_every"; do
+            if usage=$(timeout 20 docker stats --no-stream \
+                --format '{{.CPUPerc}} CPU, {{.MemUsage}}' "$name" 2>/dev/null); then
+                printf '%s ... %s still running: %s\n' "$(stamp)" "$name" "$usage"
+            elif timeout 20 docker version >/dev/null 2>&1; then
+                printf '%s ... %s is starting (no container yet)\n' "$(stamp)" "$name"
+            else
+                printf '%s !!! WARNING: Docker is not responding. Restart Docker Desktop and run again.\n' "$(stamp)"
+            fi
+        done
+    ) &
+    watcher=$!
+    status=0
+    docker run --name "$name" "$@" || status=$?
+    kill "$watcher" 2>/dev/null || true
+    wait "$watcher" 2>/dev/null || true
+    return "$status"
+}
 
 state=$(git describe --always --dirty)
 log "Test image from $state (working tree, incremental)"
+timeout 20 docker version --format 'Docker engine {{.Server.Version}} ({{.Server.Arch}})' ||
+    fail "Docker is not responding; start or restart Docker Desktop"
 mkdir -p build/cargo build/images
 
 # Layer-cached: quick unless docker/Dockerfile or the tool list changed. The
 # ARM64 image gets its own tag so a native magneton-dev:trixie for tests and
 # this one do not replace each other.
 log "Container images"
-docker build -q --target cross-package -f docker/Dockerfile -t tillyos-cross-package:trixie . >/dev/null
-docker build -q --platform linux/arm64 --target dev -f docker/Dockerfile -t magneton-dev-arm64:trixie . >/dev/null
+docker build --progress=plain --target cross-package -f docker/Dockerfile -t tillyos-cross-package:trixie .
+docker build --progress=plain --platform linux/arm64 --target dev -f docker/Dockerfile -t magneton-dev-arm64:trixie .
 
 repo_host=$(host_path "$root")
 
-log "Packages (incremental)"
-docker run --rm --init --security-opt no-new-privileges:true --cap-drop ALL \
+log "Packages (incremental, cross-built for ARM64)"
+run_watched tillyos-test-packages --rm --init \
+    --security-opt no-new-privileges:true --cap-drop ALL \
     -v "$repo_host:/tmp/source" -w /tmp/source \
     -e CARGO_HOME=/tmp/source/build/cargo -e PACKAGE_ARCH=arm64 \
     tillyos-cross-package:trixie sh tools/package-build.sh
@@ -59,14 +99,16 @@ if [ -e "$output" ]; then
     mv "$output" "$output-previous"
 fi
 
-log "Installer image (incremental)"
-docker run --rm --init --platform linux/arm64 \
+log "Installer image (incremental, ARM64 emulation: about 20 minutes)"
+run_watched tillyos-test-image --rm --init --platform linux/arm64 \
     -v "$repo_host:/workspace" -w /workspace \
     -e CARGO_TARGET_DIR=/workspace/build/target-arm64 \
-    magneton-dev-arm64:trixie make installer-build OUTPUT="$output"
+    magneton-dev-arm64:trixie make installer-build OUTPUT="$output" \
+    TILLYOS='cargo run --locked --release --bin tillyos --'
 
 image=tillyos-magneton-debian13-dvd-installer-arm64.img
 [ -f "$output/$image" ] || fail "the build produced no $image"
 (cd "$output" && sha256sum --check --quiet SHA256SUMS) || fail "build checksums do not match"
 printf '%s\n' "$state" >"$output/SOURCE"
 log "Test image ready: $root/$output/$image ($state)"
+cat "$output/SHA256SUMS"

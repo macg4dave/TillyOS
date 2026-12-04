@@ -90,7 +90,12 @@ Cargo target directory is kept, so a rebuild compiles only what changed. The
 image step uses `build/target-arm64` and the `magneton-dev-arm64:trixie` tag,
 which keeps its output separate from native `make docker-test` runs. The image goes
 to `build/images/tillyos-test` with the TILLYOSLOG log partition. The previous
-one is kept as `tillyos-test-previous`. Releases never use this path:
+one is kept as `tillyos-test-previous`. Progress is shown live: timestamped
+steps, full Docker and Cargo output, the installer build's stages with their
+elapsed time, and a heartbeat every minute with the container's CPU and memory.
+If Docker stops answering, the heartbeat warns you to restart Docker Desktop.
+On Windows without `make`, run `sh tools/test-image.sh` from Git Bash.
+Releases never use this path:
 `make release` always builds from a clean clone ([RELEASING.md](RELEASING.md)).
 
 On Windows, `docker compose build` (recent Compose releases build through
