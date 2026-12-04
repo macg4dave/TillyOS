@@ -124,13 +124,20 @@ fn suspend(root: &Path) -> Result<Suspend> {
     })
 }
 
-/// The coreboot memory console is world-readable through `memconsole`. It is
-/// not guaranteed to be UTF-8, and only validated tokens leave the parser.
+/// Read the optional coreboot memory console when the running user has access.
+/// It is not guaranteed to be UTF-8, and only validated tokens leave the parser.
 fn firmware_console(root: &Path) -> Result<Option<FirmwareLog>> {
     let path = root.join("sys/firmware/log");
     match fs::read(&path) {
         Ok(bytes) => firmware_log::parse(&String::from_utf8_lossy(&bytes)).map(Some),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(error)
+            if matches!(
+                error.kind(),
+                io::ErrorKind::NotFound | io::ErrorKind::PermissionDenied
+            ) =>
+        {
+            Ok(None)
+        }
         Err(source) => Err(Error::Io { path, source }),
     }
 }
@@ -520,7 +527,7 @@ fn driver(path: &Path) -> Result<Option<String>> {
 mod tests {
     use super::*;
     use crate::fsutil::{TempDir, write};
-    use std::os::unix::fs::symlink;
+    use std::os::unix::fs::{PermissionsExt, symlink};
 
     fn put(root: &Path, name: &str, data: &str) -> Result<()> {
         let path = root.join(name);
@@ -750,6 +757,24 @@ mod tests {
             .ok_or_else(|| Error::invalid("missing previous boot"))?;
         assert_eq!(previous.firmware_wake_count, 1);
         assert!(!crate::repo::to_json(&report)?.contains("PRIVATE"));
+        Ok(())
+    }
+
+    #[test]
+    fn unreadable_firmware_console_does_not_block_inventory() -> Result<()> {
+        let dir = TempDir::new("tillyos-firmware-permissions-")?;
+        let root = dir.path();
+        put(root, "proc/meminfo", "MemTotal: 8000000 kB\n")?;
+        put(root, "sys/firmware/log", "jumping to kernel\n")?;
+        let console = root.join("sys/firmware/log");
+        fs::set_permissions(&console, fs::Permissions::from_mode(0o000)).at(&console)?;
+        // Root with DAC override can still read a mode-000 file.
+        if fs::File::open(&console).is_ok() {
+            return Ok(());
+        }
+        let report = collect(root, "tty")?;
+        assert!(report.firmware_log.is_none());
+        assert_eq!(report.memory_kib, Some(8_000_000));
         Ok(())
     }
 
