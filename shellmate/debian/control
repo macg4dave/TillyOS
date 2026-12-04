@@ -11,8 +11,8 @@ Package: shellmate
 Architecture: all
 Multi-Arch: foreign
 Depends: ${misc:Depends}
-Recommends: curl | wget, iproute2, procps, unzip, xz-utils
-Suggests: 7zip, bind9-dnsutils, unrar, wireless-tools
+Recommends: bzip2, curl, iproute2, procps, unzip, wget, xz-utils
+Suggests: 7zip, bind9-dnsutils, python3, sudo, systemd-resolved, unrar
 Description: friendly defaults and helpers for interactive Bash
  ShellMate adds helpers to ordinary interactive Bash shells: sysinfo and
  netinfo summaries, extract for any archive, jdir and pathinfo, a short

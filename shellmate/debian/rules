@@ -2,18 +2,30 @@
 # Runs in an unpacked upstream ShellMate release tarball with this directory
 # copied in as debian/ (shellmate/build-package.sh). Upstream files are
 # installed unchanged; its own installer, updater and tool bootstrap scripts
-# are left out: APT installs ShellMate and its dependencies.
+# are left out: APT installs ShellMate and its dependencies. The layout
+# follows upstream's downstream packaging contract
+# (docs/v2.0/compatibility_contract.md in ShellMate).
 SHARE = debian/shellmate/usr/share/shellmate
+MODULES = $(filter-out profile.d/local.sh,$(wildcard profile.d/*.sh))
 
 %:
 	dh $@ --buildsystem=none
 
 override_dh_auto_install:
 	install -D -m0644 .bash_profile $(SHARE)/shellmate.bash
-	install -m0644 VERSION debian/tillyos/session.bash debian/tillyos/bash.bashrc $(SHARE)/
+	install -m0644 VERSION $(wildcard COMMIT) debian/tillyos/PACKAGED \
+		debian/tillyos/session.bash debian/tillyos/bash.bashrc $(SHARE)/
 	install -d $(SHARE)/profile.d
-	install -m0644 $(filter-out profile.d/local.sh,$(wildcard profile.d/*.sh)) $(SHARE)/profile.d/
+	# Modules with a #! line can also be run directly (bash netinfo.sh --kv).
+	set -e; for module in $(MODULES); do \
+		if head -c2 $$module | grep -q '^#!'; then mode=0755; else mode=0644; fi; \
+		install -m$$mode $$module $(SHARE)/profile.d/; \
+	done
 	install -D -m0644 debian/tillyos/default debian/shellmate/etc/default/shellmate
 
 override_dh_installchangelogs:
 	dh_installchangelogs CHANGELOG.md
+
+# dependencies.tsv: the external commands each helper uses (releases after 3.1.1).
+override_dh_installdocs:
+	dh_installdocs $(wildcard dependencies.tsv)

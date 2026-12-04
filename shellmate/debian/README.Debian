@@ -18,7 +18,9 @@ shellmate moves it back.
 
 ShellMate loads before ~/.bashrc, so personal settings, such as the prompt
 from Debian's default ~/.bashrc, take precedence. ShellMate's own overrides
-in ~/.config/my-mac-bash-profile/local.sh still work.
+in ~/.config/shellmate/local.sh still work. shellmate_doctor shows where
+ShellMate was loaded from, and that APT updates it
+(/usr/share/shellmate/PACKAGED).
 
 Turning it off or on
 --------------------
@@ -34,8 +36,9 @@ Updates
 -------
 
 APT updates ShellMate. Its standalone installer (shellmate-install.sh) is not
-included. Anyone who still runs it gets a personal copy in their home
-directory, linked from ~/.bash_profile. The system copy then steps aside for
-that user, and the installer never writes to files that APT manages.
+included. Anyone who still runs it is told about the system copy, and gets
+a personal copy in ~/.shellmate, linked from ~/.bash_profile. The system copy
+then steps aside for that user, and the installer never writes to files that
+APT manages.
 
  -- TillyOS contributors <noreply@github.com>

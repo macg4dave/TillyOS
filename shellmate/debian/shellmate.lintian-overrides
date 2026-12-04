@@ -1,5 +1,2 @@
-# Upstream's profile and modules carry #! lines but are only ever sourced
-# by Bash, never run; they are installed unchanged.
-script-not-executable [usr/share/shellmate/*]
 # Packaged for the TillyOS archive, not for Debian: there is no ITP bug.
 initial-upload-closes-no-bugs

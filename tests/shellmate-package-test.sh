@@ -122,16 +122,33 @@ dpkg-divert --list /etc/bash.bashrc | grep -q 'to /etc/bash.bashrc.distrib by sh
     fail "bash.bashrc not diverted"
 [ ! -e /usr/share/shellmate/scripts ] || fail "the standalone installer is shipped"
 ok "installed; Debian's bash.bashrc diverted unchanged"
+# Upstream's downstream packaging contract: PACKAGED note, release COMMIT,
+# runnable modules executable, everything else only sourced.
+grep -q '^TillyOS (apt): ' /usr/share/shellmate/PACKAGED || fail "no PACKAGED note"
+commit=$(cat /usr/share/shellmate/COMMIT)
+# Debian container images leave out /usr/share/doc, so read the .deb itself.
+dpkg-deb --fsys-tarfile "$deb" | tar -xO ./usr/share/doc/shellmate/changelog.Debian.gz | gzip -dc |
+    grep -q "Upstream commit $commit\." || fail "COMMIT $commit is not the packaged commit"
+[ -x /usr/share/shellmate/profile.d/sysinfo.sh ] || fail "sysinfo.sh is not executable"
+[ ! -x /usr/share/shellmate/profile.d/10-common.sh ] || fail "a sourced-only module is executable"
+run alice /usr/share/shellmate/profile.d/sysinfo.sh --kv | grep -q '^os=Linux' || fail "sysinfo.sh --kv"
+ok "PACKAGED note, COMMIT $commit, runnable modules"
 
 echo "== interactive shells"
 useradd -m -s /bin/bash bob
 expect /usr/share/shellmate alice
 clean_stderr alice
-out=$(run alice bash -i -c 'declare -F sysinfo netinfo extract jdir motd mm_bash_profile_doctor >/dev/null &&
+out=$(run alice bash -i -c 'declare -F sysinfo netinfo extract jdir motd shellmate_doctor >/dev/null &&
     echo "$PS1|$(alias ls)|$ALICE_BASHRC"' 2>/tmp/stderr </dev/null)
 [ "$out" = "alice> |alias ls='ls --alice'|1" ] || fail "alice's ~/.bashrc does not win: $out"
 clean_stderr "alice helpers"
 ok "existing user: ShellMate helpers loaded, ~/.bashrc still applies last"
+out=$(run alice bash -i -c 'echo "$SHELLMATE_PACKAGED_ROOT"; shellmate_doctor' 2>/dev/null </dev/null)
+printf '%s
+' "$out" | head -n1 | grep -qx /usr/share/shellmate || fail "SHELLMATE_PACKAGED_ROOT not exported"
+printf '%s
+' "$out" | grep -q '^packaged=TillyOS (apt)' || fail "shellmate_doctor does not report the package: $out"
+ok "shellmate_doctor reports the TillyOS package"
 expect /usr/share/shellmate bob
 clean_stderr bob
 ok "new user"
@@ -171,13 +188,27 @@ expect /usr/share/shellmate bob
 cp /tmp/default /etc/default/shellmate
 # A personal copy from ShellMate's own installer: no second ShellMate.
 useradd -m -s /bin/bash dave
-mkdir /home/dave/.my-mac-bash-profile
-cp -R /usr/share/shellmate/profile.d /home/dave/.my-mac-bash-profile/
-cp /usr/share/shellmate/shellmate.bash /home/dave/.my-mac-bash-profile/.bash_profile
-ln -s /home/dave/.my-mac-bash-profile/.bash_profile /home/dave/.bash_profile
+mkdir /home/dave/.shellmate
+cp -R /usr/share/shellmate/profile.d /usr/share/shellmate/VERSION /home/dave/.shellmate/
+cp /usr/share/shellmate/shellmate.bash /home/dave/.shellmate/.bash_profile
+ln -s /home/dave/.shellmate/.bash_profile /home/dave/.bash_profile
 chown -R dave: /home/dave
 expect none dave
 ok "per-user, per-shell and system-wide switches; personal installs respected"
+
+echo "== upstream test suite against the installed package"
+# ShellMate's own tests, from its source at the packaged COMMIT, run against
+# /usr/share/shellmate (SHELLMATE_ROOT, upstream's packaging contract).
+apt-get install -y -qq --no-install-recommends make >/dev/null
+mkdir /tmp/upstream
+curl -fsSL "https://codeload.github.com/macg4dave/ShellMate/tar.gz/$commit" |
+    tar -xz -C /tmp/upstream --strip-components=1
+chown -R alice: /tmp/upstream
+run alice SHELLMATE_ROOT=/usr/share/shellmate SHELLMATE_PROFILE=/usr/share/shellmate/shellmate.bash     make -C /tmp/upstream test >/tmp/upstream.log 2>&1 || {
+    tail -n 40 /tmp/upstream.log >&2
+    fail "upstream tests fail against the package"
+}
+ok "upstream make test passes against /usr/share/shellmate"
 
 echo "== failures fall back to plain Bash"
 printf 'if then\nexit 3\nset -e\nfalse\n' >/usr/share/shellmate/profile.d/zz-broken.sh

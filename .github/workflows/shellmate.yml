@@ -2,8 +2,9 @@ name: ShellMate package
 # Packages the latest stable ShellMate release (github.com/macg4dave/ShellMate)
 # as shellmate for the TillyOS APT archive. Daily, it looks for a new release
 # and stops when that version is already published. The release is resolved
-# once, to a tag and commit, and every job uses that one. A failed build or
-# test publishes nothing, so users keep the last good package.
+# once, to a tag, commit and attested tarball, and every job uses that one.
+# A failed build or test publishes nothing, so users keep the last good
+# package.
 on:
   schedule:
     - cron: '41 4 * * *'
@@ -29,6 +30,7 @@ jobs:
       commit: ${{ steps.release.outputs.commit }}
       version: ${{ steps.release.outputs.version }}
       build: ${{ steps.published.outputs.build }}
+      sha256: ${{ steps.attested.outputs.sha256 }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -65,6 +67,21 @@ jobs:
           else
             echo "build=true" >>"$GITHUB_OUTPUT"
           fi
+      # Upstream signs a build-provenance attestation for each release asset.
+      # Only a tarball built by its release workflow from this tag is used:
+      # the build checks it has exactly this SHA-256.
+      - name: Verify the release's provenance attestation
+        id: attested
+        if: steps.published.outputs.build == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          name="shellmate-${TAG#v}.tar.gz"
+          gh release download "$TAG" --repo macg4dave/ShellMate --pattern "$name" --dir "$RUNNER_TEMP"
+          gh attestation verify "$RUNNER_TEMP/$name" --repo macg4dave/ShellMate \
+            --source-ref "refs/tags/$TAG" --signer-workflow macg4dave/ShellMate/.github/workflows/release.yml
+          echo "sha256=$(sha256sum "$RUNNER_TEMP/$name" | cut -d' ' -f1)" | tee -a "$GITHUB_OUTPUT"
   build:
     needs: resolve
     if: needs.resolve.outputs.build == 'true'
@@ -78,11 +95,12 @@ jobs:
         env:
           SHELLMATE_TAG: ${{ needs.resolve.outputs.tag }}
           SHELLMATE_COMMIT: ${{ needs.resolve.outputs.commit }}
+          SHELLMATE_SHA256: ${{ needs.resolve.outputs.sha256 }}
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           image=$(awk '/^FROM/ { print $2; exit }' docker/Dockerfile)
           mkdir -p build/shellmate-package
-          docker run --rm --security-opt no-new-privileges -e SHELLMATE_TAG -e SHELLMATE_COMMIT -e GITHUB_TOKEN \
+          docker run --rm --security-opt no-new-privileges -e SHELLMATE_TAG -e SHELLMATE_COMMIT -e SHELLMATE_SHA256 -e GITHUB_TOKEN \
             -v "$PWD:/src:ro" -v "$PWD/build/shellmate-package:/out" "$image" sh -ec '
               apt-get update -qq
               DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \

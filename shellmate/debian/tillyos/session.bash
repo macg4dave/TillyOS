@@ -27,8 +27,9 @@ __shellmate_wanted() {
     [[ ${TERM-} != dumb && -n ${HOME-} && -d $HOME ]] || return 1
     [[ $SHELLMATE_MIN_UID =~ ^[0-9]+$ ]] || SHELLMATE_MIN_UID=1000
     ((EUID >= SHELLMATE_MIN_UID && EUID != 65534)) || return 1
-    # ShellMate's own installer links ~/.bash_profile to a copy in $HOME,
-    # which ~/.bashrc then loads: don't load a second one.
+    # ShellMate's own installer links ~/.bash_profile to a personal copy
+    # (~/.shellmate or a checkout), which ~/.bashrc then loads: don't load a
+    # second one. Upstream keeps this layout stable for this check.
     if [[ -L $HOME/.bash_profile ]]; then
         target=$(readlink -f -- "$HOME/.bash_profile" 2>/dev/null) || target=
         [[ -z $target || ! -r ${target%/*}/profile.d/10-common.sh ]] || return 1

@@ -9,14 +9,18 @@
 # A workflow resolves it once and passes it on, so every step of one build
 # uses the same release:
 #
-#   SHELLMATE_TAG     release tag, e.g. v3.1.1 (default: the latest release)
+#   SHELLMATE_TAG     release tag, e.g. v4.0.0 (default: the latest release)
 #   SHELLMATE_COMMIT  the commit that tag must point to (checked when set)
+#   SHELLMATE_SHA256  the SHA-256 the release tarball must have (checked when
+#                     set; the workflow passes the one whose GitHub build
+#                     provenance attestation it verified)
 #   GITHUB_TOKEN      optional, for the GitHub API rate limit
 #
 # The Debian version is <upstream version>-<shellmate/revision>. Raise the
 # revision when the packaging in shellmate/debian changes.
 # The release tarball is checked against the release's SHA256SUMS, its
-# VERSION file against the tag, and every shell file with bash -n.
+# VERSION and COMMIT files against the tag and commit (upstream's downstream
+# packaging contract), and every shell file with bash -n.
 # Needs curl, jq, tar, bash, dpkg-dev and debhelper.
 set -eu
 export LC_ALL=C
@@ -78,6 +82,10 @@ fetch() {
     get "$base/SHA256SUMS" "$work/download/SHA256SUMS" || fail "cannot download SHA256SUMS"
     (cd "$work/download" && grep -E "^[0-9a-f]{64}  \*?$name\.tar\.gz\$" SHA256SUMS | sha256sum -c --strict) >&2 ||
         fail "$name.tar.gz does not match the release's SHA256SUMS"
+    if [ -n "${SHELLMATE_SHA256:-}" ]; then
+        [ "$(sha256sum <"$work/download/$name.tar.gz" | cut -d' ' -f1)" = "$SHELLMATE_SHA256" ] ||
+            fail "$name.tar.gz is not the attested file ($SHELLMATE_SHA256)"
+    fi
     # Only plain files and directories, all under $name/.
     tar -tzvf "$work/download/$name.tar.gz" | awk -v n="$name" '
         substr($1, 1, 1) !~ /^[-d]$/ { print "not a plain file: " $NF; bad = 1 }
@@ -87,6 +95,10 @@ fetch() {
     tar -xzf "$work/download/$name.tar.gz" -C "$work/source" --no-same-owner --no-same-permissions
     src=$work/source/$name
     [ "$(tr -d '[:space:]' <"$src/VERSION")" = "$upstream" ] || fail "VERSION in $name.tar.gz is not $upstream"
+    # Releases after 3.1.1 record the commit they were built from.
+    if [ -f "$src/COMMIT" ]; then
+        [ "$(tr -d '[:space:]' <"$src/COMMIT")" = "$commit" ] || fail "COMMIT in $name.tar.gz is not $commit"
+    fi
     for file in .bash_profile profile.d/10-common.sh; do
         [ -f "$src/$file" ] || fail "$name.tar.gz lacks $file"
     done
