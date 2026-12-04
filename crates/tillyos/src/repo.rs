@@ -49,9 +49,16 @@ impl Repo {
         self.root.join("build/packages")
     }
 
-    /// Ignored directory for pinned inputs and generated images.
+    /// Ignored directory for the images TillyOS builds, and nothing else.
     pub fn output(&self) -> PathBuf {
         self.root.join("build/images")
+    }
+
+    /// Ignored cache of pinned downloads (Debian's installer image, kernel,
+    /// firmware and DVD packages), kept apart from the images so clearing
+    /// old images never forces a download.
+    pub fn downloads(&self) -> PathBuf {
+        self.root.join("build/downloads")
     }
 
     pub fn installer_lock(&self) -> Result<InstallerLock> {

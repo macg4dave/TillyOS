@@ -89,6 +89,19 @@ pub(crate) fn verify_file(path: &Path, expected: &str) -> Result<()> {
     })
 }
 
+/// Check every file `directory/SHA256SUMS` lists (`sha256sum --check`):
+/// a missing or changed file fails.
+pub(crate) fn verify_directory(directory: &Path) -> Result<Checksums> {
+    let sums = checksums(directory)?;
+    ensure(!sums.is_empty(), || {
+        format!("{}/SHA256SUMS lists no files", directory.display())
+    })?;
+    for (name, expected) in &sums {
+        verify_file(&directory.join(name), expected)?;
+    }
+    Ok(sums)
+}
+
 fn validate(directory: &Path, sums: &Checksums) -> Result<String> {
     let mut passes = Vec::new();
     for (name, expected) in sums {

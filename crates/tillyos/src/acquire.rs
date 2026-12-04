@@ -18,7 +18,7 @@ const UPSTREAM_SUMS: &str = "upstream-SHA256SUMS";
 /// Return the verified official installer directory, downloading it if absent.
 pub fn installer(repo: &Repo, fetch: &dyn Fetch) -> Result<PathBuf> {
     let lock = repo.installer_lock()?;
-    let output = repo.output();
+    let output = repo.downloads();
     let destination = output.join(cache_name(&lock)?);
     if path_occupied(&destination)? {
         verify_installer_cache(&destination, &lock)?;
@@ -201,7 +201,7 @@ mod tests {
             let id = self.lock["raw_sha256"].as_str().unwrap_or_default();
             let id = id.get(..12).unwrap_or_default();
             self.repo
-                .output()
+                .downloads()
                 .join(format!("debian-installer-fixture-{id}"))
         }
     }
@@ -278,7 +278,7 @@ mod tests {
     #[test]
     fn broken_cache_links_are_preserved_without_downloading() -> Result<()> {
         let f = fixture()?;
-        let cache = f.repo.output();
+        let cache = f.repo.downloads();
         fs::create_dir_all(&cache).at(&cache)?;
         let missing = Path::new("missing");
         let installer_link = f.published();

@@ -66,8 +66,7 @@ jobs:
       - uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809
         with:
           path: |
-            build/images/debian-installer-*
-            build/images/dependencies
+            build/downloads
           key: installer-inputs-${{ hashFiles('systems/chromebook_corsola/installer.lock.json', 'systems/chromebook_corsola/installer/firmware.lock.json', 'systems/chromebook_corsola/installer/cursor.lock.json', 'systems/chromebook_corsola/installer/kernel.lock.json', 'systems/chromebook_corsola/installer/dvd-packages.lock.json') }}
       - uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809
         with:

@@ -27,22 +27,24 @@ Only publish an image after it has been tested on the hardware.
 
 ## Building and publishing
 
-On the build computer (Linux, or Windows with Docker Desktop and Git Bash),
-logged in with `gh auth login` as an account that can push to the repository:
+On the build computer (Linux, or Windows with Docker Desktop), with Rust and
+git installed and logged in with `gh auth login` as an account that can push
+to the repository:
 
 ```sh
 DRY_RUN=1 make release VERSION=1.0.0   # build and prepare only
 make release VERSION=1.0.0             # build, confirm, tag, publish
 ```
 
-Without `make`: `sh tools/release.sh 1.0.0`.
+Without `make`:
+`cargo run --locked --release --bin tillyos -- release 1.0.0 [--dry-run]`.
 
-[tools/release.sh](../tools/release.sh):
+`tillyos release` ([release.rs](../crates/tillyos-cli/src/release.rs)):
 
 1. Checks the version against `debian/changelog` and `CHANGELOG.md`, that the
    commit is on GitHub, and that neither the tag nor the release exists.
 2. Clones that commit into `build/release/vX.Y.Z/source`. Uncommitted changes
-   in the checkout are never built. Pinned downloads in `build/images` and the
+   in the checkout are never built. Pinned downloads in `build/downloads` and the
    Cargo registry are shared with the checkout.
 3. Builds the TillyOS, application and ShellMate packages (`cross-packages`
    container, native speed) and then the installer image with its structural

@@ -1,0 +1,538 @@
+//! `tillyos release X.Y.Z`: build a TillyOS release image locally and
+//! publish it as a GitHub release (docs/RELEASING.md has the checklist).
+//!
+//! The release is built from a fresh clone of the commit HEAD names, never
+//! from the working tree, so uncommitted edits cannot reach a release.
+//! Pinned downloads (build/downloads) and Cargo's registry are shared with
+//! the checkout; the compilation and the packages are the clone's own.
+//! Needs git, Docker and gh (logged in, with push rights).
+
+use std::fs::{self, File};
+use std::io::{self, BufRead, Read, Write};
+use std::path::{Path, PathBuf};
+
+use tillyos::error::{Error, IoContext, Result, ensure};
+use tillyos::fsutil::{self, sha256_file};
+use tillyos::process::Cmd;
+
+use crate::docker::{self, Docker, Progress};
+use crate::images;
+use crate::test_image::IMAGE;
+
+pub(crate) const HELP: &str = "\
+Usage:
+  tillyos release <X.Y.Z> [--dry-run]
+      Build the installer image from a clean clone of HEAD and publish it as
+      GitHub release vX.Y.Z (asks first). --dry-run builds and prepares the
+      files in build/release/vX.Y.Z only. See docs/RELEASING.md.";
+
+/// GitHub refuses release files of 2 GiB or more.
+const GITHUB_LIMIT: u64 = 2 << 30;
+/// Size of each part of a split image (`split -b 2000m`).
+const PART_BYTES: u64 = 2000 << 20;
+
+pub(crate) fn dispatch(args: &[&str], root: impl FnOnce() -> Result<PathBuf>) -> Result<String> {
+    match args {
+        [version] if !version.starts_with('-') => run(&root()?, version, false),
+        [version, "--dry-run"] | ["--dry-run", version] => run(&root()?, version, true),
+        _ => Err(Error::invalid(HELP)),
+    }
+}
+
+fn run(root: &Path, version: &str, dry_run: bool) -> Result<String> {
+    let progress = Progress::new();
+    let docker = Docker::new();
+    let version = parse_version(version)?;
+    let tag = format!("v{version}");
+    let git = || Cmd::new("git").cwd(root);
+
+    let (status, _) = Cmd::new("gh").args(["auth", "status"]).probe()?;
+    ensure(status == 0, || "gh is not logged in (gh auth login)".into())?;
+
+    // --- What is released ---------------------------------------------------
+    let commit = git().args(["rev-parse", "HEAD"]).text()?.trim().to_owned();
+    progress.step(&format!("Release {tag} from commit {commit}"));
+    git()
+        .args(["fetch", "--quiet", "--tags", "origin"])
+        .stream()?;
+    let remote = git().args(["branch", "-r", "--contains", &commit]).text()?;
+    ensure(!remote.trim().is_empty(), || {
+        format!("commit {commit} is not on GitHub; push it first")
+    })?;
+    let (status, stderr) = git()
+        .args(["rev-parse", "-q", "--verify", &format!("refs/tags/{tag}")])
+        .probe()?;
+    match status {
+        0 => return Err(Error::invalid(format!("tag {tag} already exists"))),
+        1 => {}
+        _ => return Err(Error::invalid(format!("git rev-parse: {}", stderr.trim()))),
+    }
+    let (status, stderr) = Cmd::new("gh")
+        .args(["release", "view", &tag])
+        .cwd(root)
+        .probe()?;
+    ensure(status != 0, || {
+        format!("GitHub release {tag} already exists")
+    })?;
+    ensure(stderr.contains("release not found"), || {
+        format!("cannot check GitHub release {tag}: {}", stderr.trim())
+    })?;
+
+    let show = |file: &str| git().args(["show", &format!("{commit}:{file}")]).text();
+    let debian_changelog = show("debian/changelog")?;
+    let debian = debian_version(&debian_changelog).unwrap_or_default();
+    ensure(debian == version, || {
+        format!(
+            "debian/changelog is at '{debian}', not {version} \
+             (add a {version} entry and commit it)"
+        )
+    })?;
+    let changes = release_notes(&show("CHANGELOG.md")?, version).ok_or_else(|| {
+        Error::invalid(format!(
+            "CHANGELOG.md has no '## {version}' section with the release notes"
+        ))
+    })?;
+
+    let out = root.join("build/release").join(&tag);
+    let source = out.join("source");
+    let assets = out.join("assets");
+    docker::remove(&out)?;
+    for dir in [
+        assets.clone(),
+        root.join("build/cargo"),
+        root.join("build/images"),
+        root.join("build/downloads"),
+    ] {
+        fs::create_dir_all(&dir).at(&dir)?;
+    }
+
+    progress.step(&format!("Cloning {commit}"));
+    Cmd::new("git")
+        .args(["clone", "--quiet", "--no-local", "--no-checkout"])
+        .arg(root)
+        .arg(&source)
+        .stream()?;
+    Cmd::new("git")
+        .arg("-C")
+        .arg(&source)
+        .args([
+            "-c",
+            "advice.detachedHead=false",
+            "checkout",
+            "--quiet",
+            "--detach",
+            &commit,
+        ])
+        .stream()?;
+    for dir in ["build/cargo", "build/images", "build/downloads"] {
+        let dir = source.join(dir);
+        fs::create_dir_all(&dir).at(&dir)?;
+    }
+
+    // --- Build --------------------------------------------------------------
+    progress.step("Container images");
+    docker.check_engine(&progress)?;
+    docker.build(
+        &source,
+        "cross-package",
+        "tillyos-cross-package:trixie",
+        None,
+    )?;
+    docker.build(
+        &source,
+        "dev",
+        "magneton-dev-arm64:trixie",
+        Some("linux/arm64"),
+    )?;
+
+    let source_mount = |at: &str| docker::mount(&source, at);
+    let cargo = |at: &str| docker::mount(&root.join("build/cargo"), at);
+    let built_name = format!("release-{tag}");
+    let built = root.join("build/images").join(&built_name);
+    docker::remove(&built)?;
+
+    progress.step("Building the TillyOS, application and ShellMate packages");
+    docker.run_watched(
+        &progress,
+        "tillyos-release-packages",
+        &[
+            "--rm",
+            "--init",
+            "--security-opt",
+            "no-new-privileges:true",
+            "--cap-drop",
+            "ALL",
+            "-v",
+            &source_mount("/tmp/source")?,
+            "-v",
+            &cargo("/tmp/source/build/cargo")?,
+            "-w",
+            "/tmp/source",
+            "-e",
+            "CARGO_HOME=/tmp/source/build/cargo",
+            "-e",
+            "PACKAGE_ARCH=arm64",
+            "tillyos-cross-package:trixie",
+            "sh",
+            "tools/package-build.sh",
+        ],
+    )?;
+
+    progress.step("Building and validating the installer image (about 30 minutes)");
+    docker.run_watched(
+        &progress,
+        "tillyos-release-image",
+        &[
+            "--rm",
+            "--init",
+            "--platform",
+            "linux/arm64",
+            "-v",
+            &source_mount("/workspace")?,
+            "-v",
+            &cargo("/workspace/build/cargo")?,
+            "-v",
+            &docker::mount(&root.join("build/images"), "/workspace/build/images")?,
+            "-v",
+            &docker::mount(&root.join("build/downloads"), "/workspace/build/downloads")?,
+            "-w",
+            "/workspace",
+            "magneton-dev-arm64:trixie",
+            "make",
+            "installer-build",
+            "DEBUGVOL=",
+            "INSTALLER_FLAGS=",
+            &format!("OUTPUT=build/images/{built_name}"),
+        ],
+    )?;
+
+    let compressed = format!("{IMAGE}.zst");
+    ensure(built.join(&compressed).is_file(), || {
+        format!("the build produced no {compressed}")
+    })?;
+    let sums = images::verify_directory(&built)
+        .map_err(|error| Error::invalid(format!("build checksums do not match: {error}")))?;
+    let raw_sha = sums.get(IMAGE).ok_or_else(|| {
+        Error::invalid(format!("no checksum for {IMAGE} in the build's SHA256SUMS"))
+    })?;
+
+    // --- Assets -------------------------------------------------------------
+    let name = format!("tillyos-{version}-magneton-dvd-arm64.img");
+    let report = format!("tillyos-{version}-build-report.txt");
+    let pins = format!("tillyos-{version}-source.json");
+    let zst = assets.join(format!("{name}.zst"));
+    for (from, to) in [
+        (built.join(&compressed), zst.clone()),
+        (built.join("reports/build-report.txt"), assets.join(&report)),
+        (built.join("reports/source.json"), assets.join(&pins)),
+    ] {
+        fs::copy(&from, &to).at(&from)?;
+    }
+    let zst_sha = sha256_file(&zst)?;
+    let parts = split(&zst, GITHUB_LIMIT, PART_BYTES)?;
+    if !parts.is_empty() {
+        progress.note(&format!(
+            "Image split into {} parts under 2 GiB",
+            parts.len()
+        ));
+    }
+    let mut sums = format!("{raw_sha}  {name}\n{zst_sha}  {name}.zst\n");
+    for file in parts.iter().chain([&report, &pins]) {
+        sums.push_str(&format!("{}  {file}\n", sha256_file(&assets.join(file))?));
+    }
+    fsutil::write(&assets.join("SHA256SUMS"), sums)?;
+    let notes_path = out.join("notes.md");
+    fsutil::write(
+        &notes_path,
+        notes(
+            version,
+            &commit,
+            &name,
+            &changes,
+            !parts.is_empty(),
+            raw_sha,
+        ),
+    )?;
+
+    let files = sorted_files(&assets)?;
+    let mut listing = format!("Release {tag} is ready in {}", assets.display());
+    for file in &files {
+        let size = fs::metadata(file).at(file)?.len();
+        listing.push_str(&format!("\n  {size:>12}  {}", file_name(file)));
+    }
+    if dry_run {
+        return Ok(format!(
+            "{listing}\nDRY RUN: not tagging, pushing or uploading. Notes: {}",
+            notes_path.display()
+        ));
+    }
+    println!("{listing}");
+
+    // --- Publish ------------------------------------------------------------
+    print!("Publish TillyOS {version} publicly on GitHub (tag {tag} at {commit})? [y/N] ");
+    io::stdout().flush().at(Path::new("<stdout>"))?;
+    let mut answer = String::new();
+    io::stdin()
+        .lock()
+        .read_line(&mut answer)
+        .at(Path::new("<stdin>"))?;
+    ensure(matches!(answer.trim(), "y" | "Y" | "yes" | "YES"), || {
+        format!(
+            "not published; the release files stay in {}",
+            assets.display()
+        )
+    })?;
+
+    git()
+        .args([
+            "tag",
+            "-a",
+            &tag,
+            "-m",
+            &format!("TillyOS {version}"),
+            &commit,
+        ])
+        .stream()?;
+    git()
+        .args(["push", "origin", &format!("refs/tags/{tag}")])
+        .stream()?;
+    // gh uploads every file before it publishes the release.
+    Cmd::new("gh")
+        .args(["release", "create", &tag, "--verify-tag", "--latest"])
+        .args(["--title", &format!("TillyOS {version}"), "--notes-file"])
+        .arg(&notes_path)
+        .args(&files)
+        .cwd(root)
+        .stream()?;
+    let url = Cmd::new("gh")
+        .args(["release", "view", &tag, "--json", "url", "--jq", ".url"])
+        .cwd(root)
+        .text()?;
+    Ok(format!("Published: {}", url.trim()))
+}
+
+/// `X.Y.Z`, each part one or more digits.
+fn parse_version(version: &str) -> Result<&str> {
+    let parts: Vec<_> = version.split('.').collect();
+    ensure(
+        parts.len() == 3
+            && parts
+                .iter()
+                .all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit())),
+        || format!("the version must be X.Y.Z (got '{version}')\n{HELP}"),
+    )?;
+    Ok(version)
+}
+
+/// The version in the first line of a Debian changelog: `name (1.0.0) …`.
+fn debian_version(changelog: &str) -> Option<&str> {
+    let first = changelog.lines().next()?;
+    let start = first.find('(')? + 1;
+    let length = first[start..].find(')')?;
+    Some(&first[start..start + length])
+}
+
+/// The body of `## X.Y.Z` (or `## vX.Y.Z`, `## [X.Y.Z]`) in CHANGELOG.md, up
+/// to the next `## ` heading; `None` if it is missing or empty.
+fn release_notes(changelog: &str, version: &str) -> Option<String> {
+    let headings = [
+        version.to_owned(),
+        format!("v{version}"),
+        format!("[{version}]"),
+    ];
+    let mut body = Vec::new();
+    let mut found = false;
+    for line in changelog.lines() {
+        if line.starts_with("## ") {
+            if found {
+                break;
+            }
+            let heading = line.split_whitespace().nth(1).unwrap_or_default();
+            found = headings.iter().any(|candidate| candidate == heading);
+        } else if found {
+            body.push(line);
+        }
+    }
+    let body = body.join("\n");
+    let body = body.trim_end();
+    (!body.trim().is_empty()).then(|| body.to_owned())
+}
+
+/// Split `file` into `file.partNN` pieces of `part` bytes when it is `limit`
+/// bytes or more, deleting the whole file; returns the part names, or none.
+fn split(file: &Path, limit: u64, part: u64) -> Result<Vec<String>> {
+    let size = fs::metadata(file).at(file)?.len();
+    if size < limit {
+        return Ok(Vec::new());
+    }
+    ensure(size.div_ceil(part) <= 100, || {
+        format!("{} needs more than 100 parts", file.display())
+    })?;
+    let mut input = File::open(file).at(file)?;
+    let mut names = Vec::new();
+    for index in 0..size.div_ceil(part) {
+        let name = format!("{}.part{index:02}", file_name(file));
+        let path = file.with_file_name(&name);
+        let mut output = File::create_new(&path).at(&path)?;
+        let copied = io::copy(&mut (&mut input).take(part), &mut output).at(&path)?;
+        ensure(copied > 0, || format!("{} ended early", file.display()))?;
+        names.push(name);
+    }
+    fs::remove_file(file).at(file)?;
+    Ok(names)
+}
+
+fn file_name(path: &Path) -> String {
+    path.file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default()
+}
+
+fn sorted_files(dir: &Path) -> Result<Vec<PathBuf>> {
+    let mut files = Vec::new();
+    for entry in fs::read_dir(dir).at(dir)? {
+        files.push(entry.at(dir)?.path());
+    }
+    files.sort();
+    Ok(files)
+}
+
+fn notes(
+    version: &str,
+    commit: &str,
+    name: &str,
+    changes: &str,
+    split: bool,
+    raw_sha: &str,
+) -> String {
+    let tag = format!("v{version}");
+    let download = if split {
+        format!(
+            "Download every `{name}.zst.partNN` file and join them:\n\n\
+             ```sh\ncat {name}.zst.part* > {name}.zst\n```"
+        )
+    } else {
+        format!("Download `{name}.zst`.")
+    };
+    format!(
+        "TillyOS {version}: Debian 13 for Magneton Chromebooks (MediaTek MT8186, ARM64).
+
+## Changes
+
+{changes}
+
+## Install
+
+{download} Check it and decompress it:
+
+```sh
+sha256sum --check --ignore-missing SHA256SUMS
+zstd -d {name}.zst
+```
+
+Write `{name}` to a USB stick or SD card of at least 4 GB (it erases the
+stick), then follow the [installation guide](https://github.com/macg4dave/TillyOS/blob/{tag}/readme.md).
+The image carries everything a default installation needs, so no network is
+required; with one, the installer also uses Debian's mirror and security
+updates.
+
+## Build
+
+- Source: commit `{commit}` (tag `{tag}`), built with `tillyos release`
+- Image SHA-256: `{raw_sha}` (`{name}`)
+- Build report and pinned sources: `tillyos-{version}-build-report.txt`, `tillyos-{version}-source.json`
+"
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tillyos::fsutil::TempDir;
+
+    #[test]
+    fn versions_are_three_numbers() {
+        for good in ["1.0.0", "10.2.33"] {
+            assert!(parse_version(good).is_ok(), "{good}");
+        }
+        for bad in [
+            "",
+            "1.0",
+            "1.0.0.0",
+            "v1.0.0",
+            "1..0",
+            ".1.0",
+            "1.0.",
+            "1.0.0~dev1",
+            "1.a.0",
+        ] {
+            assert!(parse_version(bad).is_err(), "{bad}");
+        }
+        assert!(dispatch(&["--dry-run"], || Ok(PathBuf::new())).is_err());
+        assert!(dispatch(&[], || Ok(PathBuf::new())).is_err());
+    }
+
+    #[test]
+    fn debian_and_release_notes_versions_come_from_the_commit_files() {
+        assert_eq!(
+            debian_version("tillyos (1.0.0) unstable; urgency=medium\n\n  * x\n"),
+            Some("1.0.0")
+        );
+        assert_eq!(debian_version("broken line\n"), None);
+        let changelog = "# TillyOS changelog\n\n## Unreleased\n- next\n\n\
+                         ## 1.0.0\n- first\n- second\n\n## 0.9.0\n- old\n";
+        assert_eq!(
+            release_notes(changelog, "1.0.0").as_deref(),
+            Some("- first\n- second")
+        );
+        assert_eq!(
+            release_notes("## [2.0.0]\n- big\n", "2.0.0").as_deref(),
+            Some("- big")
+        );
+        assert_eq!(
+            release_notes("## v3.0.0\n- v\n", "3.0.0").as_deref(),
+            Some("- v")
+        );
+        assert_eq!(
+            release_notes("## 1.0.0\n\n## 0.9.0\n- old\n", "1.0.0"),
+            None
+        );
+        assert_eq!(release_notes(changelog, "1.0"), None);
+    }
+
+    #[test]
+    fn large_images_split_into_ordered_parts_that_join_back() -> Result<()> {
+        let dir = TempDir::new("tillyos-release-split-")?;
+        let file = dir.path().join("image.img.zst");
+        let data: Vec<u8> = (0..=250u8).collect();
+        fs::write(&file, &data).at(&file)?;
+        assert!(split(&file, 1000, 100)?.is_empty());
+        assert!(file.exists());
+        let parts = split(&file, 251, 100)?;
+        assert_eq!(
+            parts,
+            [
+                "image.img.zst.part00",
+                "image.img.zst.part01",
+                "image.img.zst.part02"
+            ]
+        );
+        assert!(!file.exists());
+        let mut joined = Vec::new();
+        for part in &parts {
+            joined.extend(fs::read(dir.path().join(part)).at(dir.path())?);
+        }
+        assert_eq!(joined, data);
+        Ok(())
+    }
+
+    #[test]
+    fn notes_explain_how_to_get_a_split_or_whole_image() {
+        let whole = notes("1.0.0", "abc", "img", "- change", false, "f00");
+        assert!(whole.contains("Download `img.zst`."));
+        assert!(whole.contains("blob/v1.0.0/readme.md"));
+        assert!(whole.contains("- change") && whole.contains("`f00`"));
+        let parts = notes("1.0.0", "abc", "img", "- change", true, "f00");
+        assert!(parts.contains("cat img.zst.part* > img.zst"));
+    }
+}

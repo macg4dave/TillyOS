@@ -143,6 +143,7 @@ APT hook stays shell because Debian Installer dictates that integration format.
 | 2026-12-02 | Legacy installer builder, validator, kernel inspection, d-i acquisition and their tests | `tillyos installer acquire/build/validate/inspect-target`; 31 tests. Triggered by the `console=tty0` fix |
 | 2026-12-03 | Image catalogue, candidate downloader, reports retrieval and their Python/PowerShell tests | `tillyos image download/list/validate/decompress` and offline Rust tests on Windows and Debian |
 | 2026-12-03 | Repository validator and shell check scripts | `tillyos repo check` checks Markdown links, SVG artwork, required files and shell syntax |
+| 2026-12-04 | `tools/test-image.sh`, `tools/release.sh`, `tests/test-image-test.sh` | `tillyos dev test-image` and `tillyos release`, run on the host (Windows or Linux) with live Docker output and the engine heartbeat. Triggered by moving Debian downloads to `build/downloads` and keeping only the newest test image. Tests use a fake Docker; image splitting, version and changelog checks are unit-tested |
 
 ## Audit of remaining code
 

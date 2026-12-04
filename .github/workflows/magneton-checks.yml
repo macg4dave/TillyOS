@@ -33,7 +33,6 @@ jobs:
           shellcheck -s sh systems/chromebook_corsola/installer/overlay/usr/lib/debian-installer-startup.d/S12tillyos-log
           shellcheck -s sh systems/chromebook_corsola/installer/overlay/usr/lib/debian-installer.d/S63tillyos-frontend
           shellcheck -s sh tests/branding-package-test.sh tools/package-build.sh debian/*.postinst debian/*.prerm
-          shellcheck -s sh tools/test-image.sh tests/test-image-test.sh
           shellcheck -s sh kernel/magneton-keyboard-ready.sh tests/magneton-keyboard-test.sh
       - name: Compose services use the same architecture
         run: |

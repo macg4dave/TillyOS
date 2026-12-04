@@ -461,9 +461,9 @@ pub fn stage(
     fetch: &dyn Fetch,
     work: &Path,
 ) -> Result<PathBuf> {
-    let cache = repo.output().join("dependencies/dvd-pool");
+    let cache = repo.downloads().join("dvd-pool");
     // Build the tree next to the cache so pool files are hard links.
-    let tree_dir = TempDir::new_in(&repo.output(), ".dvd-tree-")?;
+    let tree_dir = TempDir::new_in(&repo.downloads(), ".dvd-tree-")?;
     let tree = tree_dir.path();
     let mut overrides: BTreeMap<&str, String> = BTreeMap::new();
     for (kind, files) in [("deb", &lock.packages), ("udeb", &lock.udebs)] {

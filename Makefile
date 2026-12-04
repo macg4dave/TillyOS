@@ -22,7 +22,6 @@ rust-check:
 
 test: check
 	$(MAKE) -s -C branding check-wallpapers
-	sh tests/test-image-test.sh
 	sh tests/magneton-keyboard-test.sh
 	$(MAKE) rust-check
 
@@ -92,8 +91,8 @@ installer-build:
 # Incremental test image from the working tree, on the host (Docker). Not
 # for releases: those build from a clean clone (make release).
 test-image:
-	sh tools/test-image.sh
+	$(TILLYOS) dev test-image
 
 # Runs on the host (Docker and gh), not in the development container.
 release:
-	sh tools/release.sh "$(VERSION)"
+	$(TILLYOS) release "$(VERSION)" $(if $(DRY_RUN),--dry-run)

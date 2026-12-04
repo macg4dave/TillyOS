@@ -91,7 +91,7 @@ pub fn build(
     let debian = repo.installer_lock()?;
     let upstream = acquire::installer(repo, fetch)?.join(acquire::INSTALLER_RAW);
     let firmware_lock = repo.firmware_lock()?;
-    let dependencies = repo.output().join("dependencies");
+    let dependencies = repo.downloads();
     let archive = acquire::package(&dependencies, &firmware_lock, fetch)?;
     let cursor_lock = repo.cursor_lock()?;
     let cursor_package = acquire::package(&dependencies, &cursor_lock, fetch)?;

@@ -19,8 +19,11 @@ use tillyos::{Error, Result};
 use tillyos::{acquire, emulate, fsutil, hardware, media, pin, smoke, target, validate};
 
 mod artifact;
+mod docker;
 mod images;
+mod release;
 mod repo_check;
+mod test_image;
 
 const USAGE: &str = "\
 Usage:
@@ -28,6 +31,11 @@ Usage:
       Manage installer artifacts on Windows or Linux (see image --help).
   tillyos repo check
       Check required files, Markdown links, SVG artwork and shell syntax.
+  tillyos dev test-image
+      Incremental test image from this checkout's working tree, built in Docker
+      (build/images/tillyos-test; only the newest is kept).
+  tillyos release <X.Y.Z> [--dry-run]
+      Build from a clean clone of HEAD and publish on GitHub (docs/RELEASING.md).
   tillyos hardware report
       Passive JSON inventory: SDIO identifiers/driver, RFKill, modules and versions.
       No probing, network traffic, device writes or root privileges.
@@ -106,6 +114,10 @@ fn dispatch(args: &[String]) -> Result<String> {
         ["image", "--help" | "-h" | "help"] | ["image"] => images::HELP.into(),
         ["image", rest @ ..] => images::dispatch(rest, || Ok(repo()?.root))?,
         ["repo", "check"] => repo_check::run(&repo()?.root)?,
+        ["dev", "--help" | "-h" | "help"] | ["dev"] => test_image::HELP.into(),
+        ["dev", rest @ ..] => test_image::dispatch(rest, || Ok(repo()?.root))?,
+        ["release", "--help" | "-h" | "help"] | ["release"] => release::HELP.into(),
+        ["release", rest @ ..] => release::dispatch(rest, || Ok(repo()?.root))?,
         ["hardware" | "installer" | "test", rest @ ..]
             if rest.iter().any(|word| matches!(*word, "--help" | "-h")) =>
         {

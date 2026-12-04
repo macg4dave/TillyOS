@@ -20,8 +20,8 @@
 # progress, and a heartbeat every HEARTBEAT seconds (default 60) with the
 # container's CPU and memory. The heartbeat warns when Docker stops answering.
 #
-# Output: build/images/tillyos-test; the previous one is kept as
-# build/images/tillyos-test-previous. Test images include the TILLYOSLOG log
+# Output: build/images/tillyos-test, replacing the previous image once the new
+# one is built and checked. Test images include the TILLYOSLOG log
 # partition (DEBUGVOL in the Makefile).
 set -eu
 
@@ -75,7 +75,7 @@ state=$(git describe --always --dirty)
 log "Test image from $state (working tree, incremental)"
 timeout 20 docker version --format 'Docker engine {{.Server.Version}} ({{.Server.Arch}})' ||
     fail "Docker is not responding; start or restart Docker Desktop"
-mkdir -p build/cargo build/images
+mkdir -p build/cargo build/images build/downloads
 
 # Layer-cached: quick unless docker/Dockerfile or the tool list changed. The
 # ARM64 image gets its own tag so a native magneton-dev:trixie for tests and
@@ -94,6 +94,9 @@ run_watched tillyos-test-packages --rm --init \
     tillyos-cross-package:trixie sh tools/package-build.sh
 
 output=build/images/tillyos-test
+# Work directories left by interrupted builds (one test build runs at a time:
+# run_watched replaces a container of the same name).
+rm -rf build/images/.tillyos-test-* build/images/.installer-pending-* build/downloads/.dvd-tree-*
 stage=$(mktemp -d build/images/.tillyos-test-XXXXXX)
 trap 'rm -rf "$stage"' EXIT
 # The bind-mounted build directory can be owned by a different host UID.
@@ -111,10 +114,9 @@ image=tillyos-magneton-debian13-dvd-installer-arm64.img
 [ -f "$candidate/$image" ] || fail "the build produced no $image"
 (cd "$candidate" && sha256sum --check --quiet SHA256SUMS) || fail "build checksums do not match"
 printf '%s\n' "$state" >"$candidate/SOURCE"
-if [ -e "$output" ]; then
-    rm -rf "$output-previous"
-    mv "$output" "$output-previous"
-fi
+# Only the newest image is kept: the old one goes once its replacement is
+# built and checked (a failed build leaves the old one in place).
+rm -rf "$output" "$output-previous"
 mv "$candidate" "$output"
 log "Test image ready: $root/$output/$image ($state)"
 cat "$output/SHA256SUMS"

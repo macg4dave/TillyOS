@@ -3,10 +3,12 @@
 
 use std::ffi::{OsStr, OsString};
 use std::fs::File;
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::mpsc;
 use std::thread;
+use std::time::Duration;
 
 use crate::error::{Error, IoContext, Result};
 
@@ -92,23 +94,120 @@ impl Cmd {
         self.execute(Stdio::from(file)).map(drop)
     }
 
-    fn execute(self, stdout: Stdio) -> Result<Vec<u8>> {
-        let mut command = Command::new(&self.program);
+    /// Run with stdout and stderr shown live on the terminal, for long builds.
+    pub fn stream(self) -> Result<()> {
+        let mut command = self.command();
         command
-            .args(&self.args)
-            .stdout(stdout)
+            .stdin(Stdio::null())
+            .stdout(Stdio::inherit())
+            .stderr(Stdio::inherit());
+        let status = command
+            .status()
+            .map_err(|e| self.failed(format!("cannot start: {e}")))?;
+        if status.code() != Some(self.expected_exit) {
+            return Err(self.failed(format!("{status} (expected {})", self.expected_exit)));
+        }
+        Ok(())
+    }
+
+    /// Run and return the exit code with stderr, for a command whose
+    /// non-zero exit is an answer (for example "this tag does not exist").
+    /// A command that cannot start or is killed by a signal is still an error.
+    pub fn probe(self) -> Result<(i32, String)> {
+        let mut command = self.command();
+        command
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
             .stderr(Stdio::piped());
-        command.stdin(if self.stdin.is_some() {
-            Stdio::piped()
-        } else {
-            Stdio::null()
+        let output = command
+            .output()
+            .map_err(|e| self.failed(format!("cannot start: {e}")))?;
+        let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
+        let code = output
+            .status
+            .code()
+            .ok_or_else(|| self.failed(format!("{} {}", output.status, stderr.trim())))?;
+        Ok((code, stderr))
+    }
+
+    /// Run and return stdout as text, or fail if the command has not
+    /// finished within `limit` (it is then killed). For questions to a
+    /// service that can hang, such as a stalled Docker engine.
+    pub fn text_within(self, limit: Duration) -> Result<String> {
+        let mut command = self.command();
+        command
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        let mut child = command
+            .spawn()
+            .map_err(|e| self.failed(format!("cannot start: {e}")))?;
+        let stdout = child.stdout.take();
+        let stderr = child.stderr.take();
+        let (done, finished) = mpsc::channel();
+        thread::spawn(move || {
+            let errors = stderr.map(|pipe| thread::spawn(move || read_all(pipe)));
+            let out = stdout.map(read_all).unwrap_or_else(|| Ok(Vec::new()));
+            let err = match errors.map(thread::JoinHandle::join) {
+                Some(Ok(result)) => result,
+                Some(Err(_)) => Err(std::io::Error::other("stderr reader panicked")),
+                None => Ok(Vec::new()),
+            };
+            // The receiver is gone only after a timeout, when nobody waits.
+            let _ = done.send((out, err));
         });
+        let (out, err) = match finished.recv_timeout(limit) {
+            Ok(streams) => streams,
+            Err(_) => {
+                // Already exited is the only way kill can fail here; wait reaps it.
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(self.failed(format!("no answer within {} s", limit.as_secs_f32())));
+            }
+        };
+        let status = child
+            .wait()
+            .map_err(|e| self.failed(format!("wait failed: {e}")))?;
+        let out = out.map_err(|e| self.failed(format!("reading stdout failed: {e}")))?;
+        let err = err.map_err(|e| self.failed(format!("reading stderr failed: {e}")))?;
+        if status.code() != Some(self.expected_exit) {
+            let stderr = String::from_utf8_lossy(&err);
+            return Err(self.failed(format!(
+                "{status} (expected {}) {}",
+                self.expected_exit,
+                stderr.trim()
+            )));
+        }
+        String::from_utf8(out).map_err(|_| self.failed("output is not UTF-8".into()))
+    }
+
+    fn command(&self) -> Command {
+        let mut command = Command::new(&self.program);
+        command.args(&self.args);
         if let Some(dir) = &self.cwd {
             command.current_dir(dir);
         }
         for (key, value) in &self.envs {
             command.env(key, value);
         }
+        command
+    }
+
+    fn failed(&self, detail: String) -> Error {
+        Error::Command {
+            program: self.program.clone(),
+            detail,
+        }
+    }
+
+    fn execute(self, stdout: Stdio) -> Result<Vec<u8>> {
+        let mut command = self.command();
+        command.stdout(stdout).stderr(Stdio::piped());
+        command.stdin(if self.stdin.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        });
         let failed = |detail: String| Error::Command {
             program: self.program.clone(),
             detail,
@@ -149,9 +248,61 @@ impl Cmd {
     }
 }
 
+fn read_all(mut pipe: impl Read) -> std::io::Result<Vec<u8>> {
+    let mut data = Vec::new();
+    pipe.read_to_end(&mut data)?;
+    Ok(data)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn probe_returns_the_answer_and_stream_checks_the_status() -> Result<()> {
+        let (code, stderr) = Cmd::new("sh")
+            .args(["-c", "echo 'not found' >&2; exit 1"])
+            .probe()?;
+        assert_eq!((code, stderr.trim()), (1, "not found"));
+        assert!(Cmd::new("/tillyos-test-no-such-program").probe().is_err());
+        Cmd::new("sh").args(["-c", "exit 0"]).stream()?;
+        let error = Cmd::new("sh").args(["-c", "exit 3"]).stream().err();
+        assert!(
+            error
+                .map(|e| e.to_string())
+                .unwrap_or_default()
+                .contains("3")
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn text_within_answers_fails_and_gives_up_on_a_hung_command() -> Result<()> {
+        let limit = Duration::from_secs(10);
+        assert_eq!(
+            Cmd::new("sh")
+                .args(["-c", "echo ready"])
+                .text_within(limit)?,
+            "ready\n"
+        );
+        let failed = Cmd::new("sh")
+            .args(["-c", "echo 'engine down' >&2; exit 1"])
+            .text_within(limit)
+            .err()
+            .map(|e| e.to_string())
+            .unwrap_or_default();
+        assert!(failed.contains("engine down"), "{failed}");
+        let started = std::time::Instant::now();
+        let hung = Cmd::new("sleep")
+            .arg("30")
+            .text_within(Duration::from_millis(200))
+            .err()
+            .map(|e| e.to_string())
+            .unwrap_or_default();
+        assert!(hung.contains("no answer within"), "{hung}");
+        assert!(started.elapsed() < Duration::from_secs(10));
+        Ok(())
+    }
 
     #[test]
     fn failed_consumer_keeps_its_status_and_stderr_when_stdin_breaks() {

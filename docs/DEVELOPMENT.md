@@ -82,20 +82,23 @@ CI, still run them during packaging. The installer build itself
 
 ### Test images
 
-For an image to try on the Chromebook, run `make test-image` (or
-`sh tools/test-image.sh`) on the host, Linux or Git Bash on Windows. It builds
+For an image to try on the Chromebook, run `make test-image` on the host
+(Linux or Windows, with Docker and Rust); without `make`, run
+`cargo run --locked --release --bin tillyos -- dev test-image`. It builds
 the packages with `cross-packages` and then the installer image in the ARM64
 container, from the working tree as it is, uncommitted edits included. Every
 Cargo target directory is kept, so a rebuild compiles only what changed. The
 image step uses `build/target-arm64` and the `magneton-dev-arm64:trixie` tag,
 which keeps its output separate from native `make docker-test` runs. The image goes
-to `build/images/tillyos-test` with the TILLYOSLOG log partition. The previous
-one is kept as `tillyos-test-previous`. Progress is shown live: timestamped
-steps, full Docker and Cargo output, the installer build's stages with their
-elapsed time, and a heartbeat every minute with the container's CPU and memory.
-If Docker stops answering, the heartbeat warns you to restart Docker Desktop.
-On Windows without `make`, run `sh tools/test-image.sh` from Git Bash.
-Releases never use this path:
+to `build/images/tillyos-test` with the TILLYOSLOG log partition;
+`build/images` holds only images, and Debian downloads stay in
+`build/downloads`. Only the newest image is kept: the old one is deleted once the new one is built and
+checked (a failed build leaves it), and work directories left by interrupted
+builds are deleted when the next build starts. Progress is shown live: steps
+stamped with the elapsed time, full Docker and Cargo output, the installer
+build's stages with their elapsed time, and a heartbeat every minute with the
+container's CPU and memory. If Docker stops answering, the heartbeat warns you
+to restart Docker Desktop. Releases never use this path:
 `make release` always builds from a clean clone ([RELEASING.md](RELEASING.md)).
 
 On Windows, `docker compose build` (recent Compose releases build through
@@ -110,8 +113,9 @@ docker build --platform linux/arm64 --target vm -f docker/Dockerfile -t magneton
 docker build --platform linux/arm64 --target tools-package -f docker/Dockerfile -t tillyos-package:trixie .
 ```
 
-Pinned Debian inputs are cached under ignored `build/images/` (the official d-i
-image as `debian-installer-<version>-<raw SHA256 prefix>/`, packages under `dependencies/`) and are
+Pinned Debian inputs are cached under ignored `build/downloads/` (the official d-i
+image as `debian-installer-<version>-<raw SHA256 prefix>/`, firmware, kernel and
+DVD packages beside it), apart from the images in `build/images/`, and are
 re-verified against the locks on reuse. The official d-i check verifies the
 upstream checksum record, the raw image size and the hashes of both image
 formats. Package downloads stage separately and use a hard link on the cache
