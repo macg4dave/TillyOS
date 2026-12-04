@@ -86,7 +86,7 @@ request, and on changes to the packaging:
    checks that `VERSION` and `COMMIT` match the tag and commit and that every
    shell file parses, and fails if the tag has moved since step 1. It then builds the package, and ShellCheck and lintian must
    pass.
-3. **Test.** [shellmate-package-test.sh](../tests/shellmate-package-test.sh)
+3. **Test.** `tillyos package test shellmate /packages`
    runs on native ARM64, from a throwaway signed archive. It covers
    installation, existing and new users, login and non-login shells, root,
    service accounts, scripts and POSIX mode, every switch, a broken module, a

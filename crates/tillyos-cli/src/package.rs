@@ -14,24 +14,27 @@ pub(crate) const HELP: &str = "Usage:
   tillyos package kernel-stage <packages> <output>
   tillyos package kernel-check-release
   tillyos package kernel-check-dkms <bundle> <abi>
-  tillyos package shellmate <resolve | build OUTPUT>";
+  tillyos package shellmate <resolve | build OUTPUT>
+  tillyos package test <kernel-apt | <apps | branding | shellmate> PACKAGES>";
 
-pub(crate) fn dispatch(root: &Path, args: &[&str]) -> Result<String> {
+pub(crate) fn dispatch(args: &[&str], root: impl FnOnce() -> Result<PathBuf>) -> Result<String> {
     match args {
-        ["build"] => build(root, false),
-        ["build", "core"] => build(root, true),
+        ["build"] => build(&root()?, false),
+        ["build", "core"] => build(&root()?, true),
         ["archive", packages, output, key] => {
-            archive(Path::new(packages), Path::new(output), key, "")
+            archive(Path::new(packages), Path::new(output), key, "", None)
         }
         ["archive", packages, output, key, published] => {
-            archive(Path::new(packages), Path::new(output), key, published)
+            archive(Path::new(packages), Path::new(output), key, published, None)
         }
-        ["kernel-stage", packages, out] => kernel_stage(root, Path::new(packages), Path::new(out)),
-        ["kernel-check-release"] => crate::kernel_release::check_release(root),
+        ["kernel-stage", packages, out] => {
+            kernel_stage(&root()?, Path::new(packages), Path::new(out))
+        }
+        ["kernel-check-release"] => crate::kernel_release::check_release(&root()?),
         ["kernel-check-dkms", bundle, abi] => {
             crate::kernel_release::check_dkms(Path::new(bundle), abi)
         }
-        ["shellmate", rest @ ..] => crate::shellmate::run(root, rest),
+        ["shellmate", rest @ ..] => crate::shellmate::run(&root()?, rest),
         _ => Err(Error::invalid(HELP)),
     }
 }
@@ -350,7 +353,13 @@ fn package_identity(package: &Path, work: &Path) -> Result<BTreeMap<PathBuf, Str
         .collect()
 }
 
-fn archive(packages: &Path, output: &Path, key: &str, published: &str) -> Result<String> {
+pub(crate) fn archive(
+    packages: &Path,
+    output: &Path,
+    key: &str,
+    published: &str,
+    home: Option<&Path>,
+) -> Result<String> {
     use tillyos::fetch::{Curl, Fetch};
     ensure(!path_occupied(output)?, || {
         format!("{} already exists", output.display())
@@ -497,28 +506,24 @@ fn archive(packages: &Path, output: &Path, key: &str, published: &str) -> Result
         .stdout_to(&release_temp)?;
     fs::rename(&release_temp, &release).at(&release)?;
     let gpg = || {
-        Cmd::new("gpg").args([
-            "--batch",
-            "--yes",
-            "--local-user",
-            key,
-            "--digest-algo",
-            "SHA512",
-        ])
+        let command = Cmd::new("gpg").arg("--batch");
+        match home {
+            Some(home) => command.arg("--homedir").arg(home),
+            None => command,
+        }
     };
-    gpg()
+    let sign = || gpg().args(["--yes", "--local-user", key, "--digest-algo", "SHA512"]);
+    sign()
         .args(["--clearsign", "-o"])
         .arg(out.join("dists/trixie/InRelease"))
         .arg(&release)
         .run()?;
-    gpg()
+    sign()
         .args(["--armor", "--detach-sign", "-o"])
         .arg(out.join("dists/trixie/Release.gpg"))
         .arg(&release)
         .run()?;
-    let public = Cmd::new("gpg")
-        .args(["--batch", "--armor", "--export", key])
-        .output()?;
+    let public = gpg().args(["--armor", "--export", key]).output()?;
     ensure(!public.is_empty(), || {
         "No public key for the signing key".into()
     })?;

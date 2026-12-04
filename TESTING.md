@@ -122,7 +122,7 @@ must pass the same Tier 2 checks as the code it replaces.
 
 `make test` checks that every wallpaper is listed in `branding/wallpapers.list`.
 The arch-independent package build validates the GNOME override with
-`glib-compile-schemas --strict`. `tests/branding-package-test.sh` installs,
+`glib-compile-schemas --strict`. `tillyos package test branding /packages` installs,
 upgrades and removes the branding packages as root inside a disposable Debian 13
 container only (it refuses to run elsewhere). CI runs it after the package build
 on native ARM64 (x86-64 CI results are optional). The commands are in [Branding](docs/BRANDING.md#building-and-testing).

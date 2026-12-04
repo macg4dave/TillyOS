@@ -145,6 +145,7 @@ APT hook stays shell because Debian Installer dictates that integration format.
 | 2026-12-03 | Repository validator and shell check scripts | `tillyos repo check` checks Markdown links, SVG artwork, required files and shell syntax |
 | 2026-12-04 | `tools/test-image.sh`, `tools/release.sh`, `tests/test-image-test.sh` | `tillyos dev test-image` and `tillyos release`, run on the host (Windows or Linux) with live Docker output and the engine heartbeat. Triggered by moving Debian downloads to `build/downloads` and keeping only the newest test image. Tests use a fake Docker; image splitting, version and changelog checks are unit-tested |
 | 2026-12-04 | `kernel/Test-MagnetonCandidate.ps1`, `kernel/Set-MagnetonVerdict.ps1`, `kernel/magneton-audio-check.py` | `tillyos magneton test`, `tillyos magneton verdict` and `tillyos magneton audio-check`. The host verifies and transfers the candidate and a Linux ARM64 CLI to the test device. |
+| 2026-12-04 | Magneton device test, kernel staging and checks, package and archive builders, application CLI, and four package regression scripts | The uploaded ARM64 CLI runs the device checks. `tillyos package` builds, signs and tests packages. The architecture-specific `tillyos-apps-common` package ships the Rust `tillyos-apps` executable at its existing path. |
 
 `tillyos repo check` rejects the retired release and test scripts if they are
 restored to the checkout.

@@ -16,9 +16,9 @@ on:
         default: false
   push:
     branches: [main]
-    paths: [shellmate/**, tests/shellmate-package-test.sh, crates/tillyos-cli/src/package.rs, crates/tillyos-cli/src/shellmate.rs, .github/workflows/shellmate.yml, .github/workflows/apt-publish.yml]
+    paths: [shellmate/**, crates/tillyos-cli/src/package_tests/**, crates/tillyos-cli/src/package.rs, crates/tillyos-cli/src/shellmate.rs, .github/workflows/shellmate.yml, .github/workflows/apt-publish.yml]
   pull_request:
-    paths: [shellmate/**, tests/shellmate-package-test.sh, crates/tillyos-cli/src/package.rs, crates/tillyos-cli/src/shellmate.rs, .github/workflows/shellmate.yml, .github/workflows/apt-publish.yml]
+    paths: [shellmate/**, crates/tillyos-cli/src/package_tests/**, crates/tillyos-cli/src/package.rs, crates/tillyos-cli/src/shellmate.rs, .github/workflows/shellmate.yml, .github/workflows/apt-publish.yml]
 permissions:
   contents: read
 jobs:
@@ -107,7 +107,7 @@ jobs:
                 build-essential ca-certificates cargo rustc curl debhelper dpkg-dev jq lintian shellcheck >/dev/null
               cd /src
               shellcheck shellmate/debian/shellmate.preinst \
-                shellmate/debian/shellmate.postrm tests/shellmate-package-test.sh \
+                shellmate/debian/shellmate.postrm \
                 systems/chromebook_corsola/installer/overlay/usr/lib/finish-install.d/08tillyos-shellmate.sh
               shellcheck -s bash shellmate/debian/tillyos/session.bash shellmate/debian/tillyos/bash.bashrc
               CARGO_TARGET_DIR=/tmp/tillyos-target cargo run --locked --bin tillyos -- package shellmate build /out
@@ -137,9 +137,11 @@ jobs:
       - name: Install, use, upgrade and remove in a disposable container
         run: |
           image=$(awk '/^FROM/ { print $2; exit }' docker/Dockerfile)
+          cargo build --locked --bin tillyos --target-dir build/package-test-driver
           docker run --rm --security-opt no-new-privileges \
-            -v "$PWD/build/shellmate-package:/packages:ro" -v "$PWD/apps:/apps:ro" \
-            -v "$PWD/tests:/tests:ro" "$image" sh /tests/shellmate-package-test.sh
+            -v "$PWD/build/shellmate-package:/packages:ro" \
+            -v "$PWD/build/package-test-driver/debug/tillyos:/usr/local/bin/tillyos:ro" \
+            "$image" tillyos package test shellmate /packages
   publish:
     needs: test
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && github.repository == 'macg4dave/TillyOS'

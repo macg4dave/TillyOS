@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use tillyos::error::{Error, IoContext, Result, ensure};
-use tillyos::fsutil::{TempDir, read, read_text, replace_file};
+use tillyos::fsutil::{TempDir, read, read_text, write};
 use tillyos::process::Cmd;
 
 const HELP: &str = "Usage: tillyos-apps COMMAND
@@ -59,7 +59,7 @@ fn installed(package: &str) -> bool {
 fn field(package: &str, field: &str) -> String {
     Cmd::new("dpkg-query")
         .arg("-W")
-        .arg(format!("-f=\x24{{{field}}}"))
+        .arg(format!("-f=${{{field}}}"))
         .arg(package)
         .text()
         .unwrap_or_default()
@@ -71,6 +71,17 @@ fn architecture() -> Result<String> {
         .text()?
         .trim()
         .into())
+}
+
+fn publish_public(path: &Path, contents: impl AsRef<[u8]>) -> Result<()> {
+    let parent = path
+        .parent()
+        .ok_or_else(|| Error::invalid("Missing vendor file parent directory"))?;
+    let stage = TempDir::new_in(parent, ".tillyos-vendor-")?;
+    let file = stage.path().join("file");
+    write(&file, contents)?;
+    Cmd::new("chmod").arg("0644").arg(&file).run()?;
+    fs::rename(&file, path).at(path)
 }
 
 struct Vendor {
@@ -187,11 +198,11 @@ fn repo_add(share: &Path, name: &str) -> Result<()> {
             return Ok(());
         }
     }
-    replace_file(
+    publish_public(
         keyring,
         read(&share.join("keys").join(format!("{name}.gpg")))?,
     )?;
-    replace_file(
+    publish_public(
         &sources,
         format!(
             "{marker}\nTypes: deb\nURIs: {}\nSuites: {}\nComponents: {}\nArchitectures: {arch}\nSigned-By: {}\n",
@@ -414,7 +425,8 @@ fn flatpak_install(share: &Path, options: &[&str]) -> Result<()> {
     let mut temporary = None;
     let remotes = Cmd::new("flatpak")
         .args(["remotes", scope, "--columns=name"])
-        .text()?;
+        .text()
+        .unwrap_or_default();
     if !remotes.lines().any(|remote| remote == "flathub") {
         if dry {
             temporary = Some(TempDir::new("tillyos-flatpak-")?);

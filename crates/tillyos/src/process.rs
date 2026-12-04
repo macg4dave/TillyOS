@@ -136,7 +136,9 @@ impl Cmd {
         if self.stdin.is_some() {
             return Err(self.failed("capture does not accept supplied stdin".into()));
         }
-        self.command().stdin(Stdio::null()).output()
+        self.command()
+            .stdin(Stdio::null())
+            .output()
             .map_err(|error| self.failed(format!("cannot start: {error}")))
     }
 

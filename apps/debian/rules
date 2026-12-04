@@ -16,3 +16,8 @@ override_dh_auto_build:
 
 override_dh_auto_clean:
 	rm -rf build
+
+# The installer and signed release archive carry the application packages.
+# Keep debug symbols out of those package sets.
+override_dh_strip:
+	dh_strip --no-automatic-dbgsym

@@ -297,11 +297,12 @@ fn health(abi: &str) -> Result<()> {
             .is_char_device(),
         "render node",
     )?;
-    let egl = Cmd::new("eglinfo")
-        .arg("-B")
-        .text_within(Duration::from_secs(10))?;
+    let egl = Cmd::new("timeout")
+        .args(["--kill-after=2s", "10s", "eglinfo", "-B"])
+        .capture()?;
+    let renderers = String::from_utf8_lossy(&egl.stdout);
     check(
-        egl.lines().any(|line| {
+        renderers.lines().any(|line| {
             line.split_once("Mali-G52")
                 .is_some_and(|(_, rest)| rest.contains("Panfrost"))
         }),

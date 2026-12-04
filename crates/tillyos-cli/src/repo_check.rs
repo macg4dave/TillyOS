@@ -43,6 +43,30 @@ pub(crate) fn run(root: &Path) -> Result<String> {
             "kernel/magneton-audio-check.py",
             "tillyos magneton audio-check",
         ),
+        ("kernel/magneton-device-test.sh", "tillyos magneton test"),
+        ("tools/package-build.sh", "tillyos package build"),
+        ("apps/build-archive.sh", "tillyos package archive"),
+        ("apps/tillyos-apps", "the tillyos-apps Rust binary"),
+        ("shellmate/build-package.sh", "tillyos package shellmate"),
+        ("kernel/stage-release.sh", "tillyos package kernel-stage"),
+        (
+            "kernel/check-release.sh",
+            "tillyos package kernel-check-release",
+        ),
+        ("kernel/check-dkms.sh", "tillyos package kernel-check-dkms"),
+        ("tests/apps-package-test.sh", "tillyos package test apps"),
+        (
+            "tests/branding-package-test.sh",
+            "tillyos package test branding",
+        ),
+        (
+            "tests/shellmate-package-test.sh",
+            "tillyos package test shellmate",
+        ),
+        (
+            "tests/magneton-kernel-apt-test.sh",
+            "tillyos package test kernel-apt",
+        ),
     ] {
         if path_occupied(&root.join(script))? {
             failures.push(format!("Retired script {script}. Use {command}."));

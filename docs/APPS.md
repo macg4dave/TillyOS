@@ -85,7 +85,7 @@ them. To add a repository again, run `sudo tillyos-apps repo-add google-chrome`
 
 The [apps workflow](../.github/workflows/apps.yml) builds and lints the
 packages on a native ARM64 runner. It then runs
-[apps-package-test.sh](../tests/apps-package-test.sh) there, against a
+`tillyos package test apps /packages` there, against a
 throwaway signed archive. That test covers:
 
 - every application resolving on arm64

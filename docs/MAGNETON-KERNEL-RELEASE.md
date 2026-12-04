@@ -63,13 +63,14 @@ boot tests, `mesa-utils` and `v4l-utils` for the GPU and webcam checks, and
 an active PipeWire session for the SSH user's audio check.
 
 Build `tillyos` from this checkout for Linux ARM64 and pass that executable
-to the controller so it can upload the matching audio check. For example,
-build it with the ARM64 development container from the checkout root.
+to the controller so it can upload the matching device and audio checks. Cross-compile it
+in the `cross-package` container from the checkout root (native speed, no ARM64
+emulation):
 
 ```sh
-docker build --platform linux/arm64 --target dev -f docker/Dockerfile -t magneton-dev-arm64:trixie .
-docker run --rm --platform linux/arm64 -v "${PWD}:/workspace" -w /workspace -e CARGO_TARGET_DIR=/workspace/build/target-arm64 magneton-dev-arm64:trixie cargo build --locked --release -p tillyos-cli
-cargo run --locked -p tillyos-cli -- magneton test 123456 dave@magneton-test /path/to/magneton_key build/target-arm64/release/tillyos
+docker build --target cross-package -f docker/Dockerfile -t tillyos-cross-package:trixie .
+docker run --rm -v "${PWD}:/workspace" -w /workspace -e CARGO_HOME=/workspace/build/cargo -e CARGO_TARGET_DIR=/workspace/build/target-cross -e CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc tillyos-cross-package:trixie cargo build --locked --release --target aarch64-unknown-linux-gnu -p tillyos-cli
+cargo run --locked -p tillyos-cli -- magneton test 123456 dave@magneton-test /path/to/magneton_key build/target-cross/aarch64-unknown-linux-gnu/release/tillyos
 ```
 
 The controller verifies the package manifest, installs from a temporary signed

@@ -32,7 +32,7 @@ jobs:
           shellcheck -x systems/chromebook_corsola/installer/overlay/usr/lib/*/*.sh systems/chromebook_corsola/installer/overlay/usr/lib/partman/init.d/*.sh
           shellcheck -s sh systems/chromebook_corsola/installer/overlay/usr/lib/debian-installer-startup.d/S12tillyos-log
           shellcheck -s sh systems/chromebook_corsola/installer/overlay/usr/lib/debian-installer.d/S63tillyos-frontend
-          shellcheck -s sh tests/branding-package-test.sh debian/*.postinst debian/*.prerm
+          shellcheck -s sh debian/*.postinst debian/*.prerm
           shellcheck -s sh kernel/magneton-keyboard-ready.sh tests/magneton-keyboard-test.sh
       - name: Compose services never run under ARM64 emulation
         run: |
@@ -115,6 +115,8 @@ jobs:
       - name: Install, upgrade and remove desktop packages in a disposable container
         run: |
           image=$(awk '/^FROM/ { print $2; exit }' docker/Dockerfile)
+          cargo build --locked --bin tillyos --target-dir build/package-test-driver
           docker run --rm --security-opt no-new-privileges \
-            -v "$PWD/build/packages:/packages:ro" -v "$PWD/tests:/tests:ro" \
-            "$image" sh /tests/branding-package-test.sh
+            -v "$PWD/build/packages:/packages:ro" \
+            -v "$PWD/build/package-test-driver/debug/tillyos:/usr/local/bin/tillyos:ro" \
+            "$image" tillyos package test branding /packages

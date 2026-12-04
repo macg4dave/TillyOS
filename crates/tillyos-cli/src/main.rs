@@ -30,6 +30,8 @@ mod magneton_audio;
 mod magneton_device;
 #[cfg(target_os = "linux")]
 mod package;
+#[cfg(target_os = "linux")]
+mod package_tests;
 mod release;
 mod repo_check;
 #[cfg(target_os = "linux")]
@@ -138,7 +140,9 @@ fn dispatch(args: &[String]) -> Result<String> {
         #[cfg(target_os = "linux")]
         ["package", "--help" | "-h" | "help"] | ["package"] => package::HELP.into(),
         #[cfg(target_os = "linux")]
-        ["package", rest @ ..] => package::dispatch(&repo()?.root, rest)?,
+        ["package", "test", rest @ ..] => package_tests::dispatch(rest)?,
+        #[cfg(target_os = "linux")]
+        ["package", rest @ ..] => package::dispatch(rest, || Ok(repo()?.root))?,
         ["hardware" | "installer" | "test", rest @ ..]
             if rest.iter().any(|word| matches!(*word, "--help" | "-h")) =>
         {

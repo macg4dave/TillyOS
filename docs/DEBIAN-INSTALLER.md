@@ -123,8 +123,9 @@ docker compose run --rm -T packages
 docker compose run --rm -T dev make installer-build OUTPUT=build/images/tillyos-installer
 ```
 
-On x86-64 hosts, set `DEV_PLATFORM=linux/arm64` for these commands and enable
-ARM64 emulation in Docker so `packages` produces ARM64 Debian packages.
+On x86-64 hosts, use `cross-packages` instead of `packages`: it cross-builds
+the ARM64 Debian packages natively. Nothing in the build runs under ARM64
+emulation.
 
 ### TillyOS packages
 

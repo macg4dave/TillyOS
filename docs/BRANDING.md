@@ -117,12 +117,14 @@ mkdir -p build/packages
 docker run --rm --user "$(id -u):$(id -g)" \
     -v "$PWD/build/packages:/workspace" -v "$PWD:/workspace/source" \
     -w /workspace/source tillyos-package:trixie dpkg-buildpackage --build=all --no-sign
-docker run --rm -v "$PWD/build/packages:/packages:ro" -v "$PWD/tests:/tests:ro" \
-    "$(awk '/^FROM/ { print $2; exit }' docker/Dockerfile)" sh /tests/branding-package-test.sh
+cargo build --locked --bin tillyos --target-dir build/package-test-driver
+docker run --rm -v "$PWD/build/packages:/packages:ro" \
+    -v "$PWD/build/package-test-driver/debug/tillyos:/usr/local/bin/tillyos:ro" \
+    "$(awk '/^FROM/ { print $2; exit }' docker/Dockerfile)" tillyos package test branding /packages
 ```
 
 The package build validates the GSettings override with
-`glib-compile-schemas --strict`. [tests/branding-package-test.sh](../tests/branding-package-test.sh)
+`glib-compile-schemas --strict`. `tillyos package test branding`
 runs as root only inside a disposable Debian 13 container. It checks:
 
 - installation, desktop and vendor alternatives, Plasma wallpaper discovery
