@@ -117,7 +117,7 @@ pub fn install(media: &Path, test_dir: &Path) -> Result<()> {
         "preserve the previous test; choose a new test directory".into()
     })?;
     let boot = InstallerBoot::read(&image)?;
-    require_standard_installer(&boot.signed)?;
+    let signed = immutable_installer_cmdline(&boot.signed)?;
     if let Some(parent) = test_dir.parent() {
         fs::create_dir_all(parent).at(parent)?;
     }
@@ -147,7 +147,7 @@ pub fn install(media: &Path, test_dir: &Path) -> Result<()> {
     let syslog_port = socket.local_addr().at(&syslog_path)?.port();
     // Depthcharge passes kern_guid in upper case; keep exercising that path.
     let append =
-        installer_append_with_syslog(&boot.signed, &boot.kernel_guid.to_uppercase(), syslog_port)?;
+        installer_append_with_syslog(signed, &boot.kernel_guid.to_uppercase(), syslog_port)?;
 
     let stop = Arc::new(AtomicBool::new(false));
     let http = serve_preseed(listener, preseed, stop.clone())?;
@@ -205,13 +205,15 @@ pub fn install(media: &Path, test_dir: &Path) -> Result<()> {
     })
 }
 
-fn require_standard_installer(signed: &str) -> Result<()> {
-    ensure(
-        Variant::from_cmdline(signed) == Some(Variant::Standard),
-        || {
-            "immutable-medium installation test requires standard media; diagnostic logging intentionally writes its FAT partition".into()
-        },
-    )
+fn immutable_installer_cmdline(signed: &str) -> Result<&'static str> {
+    match Variant::from_cmdline(signed) {
+        // The smoke test exercises FAT writes. The full install checks that
+        // the source medium stays byte-identical and captures logs over syslog.
+        Some(Variant::Standard | Variant::DebugVol) => Ok(Variant::Standard.cmdline()),
+        _ => Err(Error::invalid(
+            "immutable-medium installation test requires graphical media without verbose diagnostics",
+        )),
+    }
 }
 
 /// The signed installer command line with the real GUID substituted, plus
@@ -610,10 +612,14 @@ mod tests {
     }
 
     #[test]
-    fn immutable_install_requires_standard_signed_policy() {
-        assert!(require_standard_installer(Variant::Standard.cmdline()).is_ok());
-        assert!(require_standard_installer(Variant::Diagnostic.cmdline()).is_err());
-        assert!(require_standard_installer("kern_guid=%U unknown").is_err());
+    fn immutable_install_uses_standard_boot_parameters() {
+        assert_eq!(
+            immutable_installer_cmdline(Variant::DebugVol.cmdline()).unwrap(),
+            Variant::Standard.cmdline()
+        );
+        assert!(immutable_installer_cmdline(Variant::Standard.cmdline()).is_ok());
+        assert!(immutable_installer_cmdline(Variant::Diagnostic.cmdline()).is_err());
+        assert!(immutable_installer_cmdline("kern_guid=%U unknown").is_err());
     }
 
     #[test]

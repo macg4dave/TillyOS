@@ -73,16 +73,15 @@ pub fn validate(repo: &Repo, image: &Path, reports: &Path) -> Result<Summary> {
             kernel.cmdline
         ))
     })?;
-    match variant {
-        Variant::Standard | Variant::Text => ensure(parts.len() == 2, || {
-            "standard and text media must have exactly two partitions".into()
-        })?,
-        Variant::Diagnostic => {
-            ensure(parts.len() == 3, || {
-                "diagnostic media must have a third (log) partition".into()
-            })?;
-            check_log_partition(image, &parts[2])?;
-        }
+    if variant.has_log_volume() {
+        ensure(parts.len() == 3, || {
+            "media with log capture must have a third (log) partition".into()
+        })?;
+        check_log_partition(image, &parts[2])?;
+    } else {
+        ensure(parts.len() == 2, || {
+            "media without log capture must have exactly two partitions".into()
+        })?;
     }
     let fit_hashes = check_fit_hashes(&kernel.fit)?;
 

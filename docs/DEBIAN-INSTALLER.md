@@ -234,6 +234,11 @@ original media keys.
 
 ### Diagnostic image
 
+`make installer-build` includes the 128 MiB FAT32 `TILLYOSLOG` volume by
+default for graphical and text test builds. With the CLI, use
+`tillyos installer build --debugvol <dir>` and add `--text` for the text
+frontend. Release builds set `DEBUGVOL=` and ship with two partitions.
+
 `tillyos installer build --diagnostic <dir>` builds the same media with two
 additions, for diagnosing problems on the device. It keeps the graphical
 frontend, so once X starts it covers the kernel messages on the text console;
@@ -257,14 +262,15 @@ making the medium read-only; it never writes after that. d-i itself saves the
 complete installer logs to `/var/log/installer` in the installed system.
 
 The validator identifies the variant from the exact signed command line and
-requires the log partition (FAT32, label `TILLYOSLOG`) only on diagnostic media.
-`reports/build-report.txt` says `DIAGNOSTIC`. The installed system uses its
+requires the log partition (FAT32, label `TILLYOSLOG`) whenever log capture is
+enabled. `reports/build-report.txt` identifies the variant. The installed system uses its
 own command-line file, so verbose logging and the logging marker stay on the
 installer medium.
 
-Use standard media for `tillyos test install`, whose acceptance requires an
-unchanged installation medium. Diagnostic logging deliberately changes its
-FAT partition; verify it separately with a USB-storage boot and log readback.
+`tillyos test smoke` boots the test image from virtual USB storage and verifies
+log readback. `tillyos test install` boots standard or graphical `--debugvol`
+media with FAT logging disabled in the guest so it can check that the medium
+stays byte-identical.
 
 Reading the logs: after a failed attempt, plug the drive into Windows and open
 the `TILLYOSLOG` drive. Windows may offer to format the other (Linux)

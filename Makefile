@@ -80,9 +80,11 @@ installer-download:
 	$(TILLYOS) installer acquire
 
 # Regular files only, in the Debian development container.
+# Local test builds include log capture. Release builds set DEBUGVOL=.
+DEBUGVOL ?= --debugvol
 # INSTALLER_FLAGS: --diagnostic or --text (see tillyos --help).
 installer-build:
-	$(TILLYOS) installer build $(INSTALLER_FLAGS) "$(OUTPUT)"
+	$(TILLYOS) installer build $(INSTALLER_FLAGS) $(filter-out $(INSTALLER_FLAGS),$(DEBUGVOL)) "$(OUTPUT)"
 
 # Runs on the host (Docker and gh), not in the development container.
 release:

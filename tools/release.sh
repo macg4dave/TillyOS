@@ -94,7 +94,7 @@ log "Building and validating the installer image (about 30 minutes)"
 docker run --rm --init --platform linux/arm64 \
     -v "$src_host:/workspace" -v "$cargo_host:/workspace/build/cargo" \
     -v "$images_host:/workspace/build/images" -w /workspace \
-    magneton-dev:trixie make installer-build OUTPUT="$output"
+    magneton-dev:trixie make installer-build DEBUGVOL= INSTALLER_FLAGS= OUTPUT="$output"
 
 built=$root/$output
 image=tillyos-magneton-debian13-dvd-installer-arm64.img

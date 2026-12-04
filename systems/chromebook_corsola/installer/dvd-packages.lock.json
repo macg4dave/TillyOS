@@ -14948,6 +14948,15 @@
       "filename": "pool/main/z/zlib/zlib1g_1.3.dfsg+really1.3.1-1+deb13u1_arm64.deb",
       "size": 85028,
       "sha256": "0e41b3d7ad8ad7fcd36dd4d61ca91a70018478fc4af652e044f4be770784ddff"
+    },
+    {
+      "package": "zstd",
+      "version": "1.5.7+dfsg-1",
+      "priority": "optional",
+      "section": "utils",
+      "filename": "pool/main/libz/libzstd/zstd_1.5.7+dfsg-1_arm64.deb",
+      "size": 635036,
+      "sha256": "715696637b45bf1c30230f1c97f9ffdc9af18ead053564d9349f92accccbe988"
     }
   ],
   "udebs": [

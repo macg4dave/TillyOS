@@ -149,7 +149,7 @@ pub fn build(
     let data_end = KERNEL_FIRST + KERNEL_SECTORS + iso_sectors;
     // Package and log partitions, 1 MiB aligned, and room for the backup GPT.
     let mut end = data_end.div_ceil(2048) * 2048;
-    if variant == Variant::Diagnostic {
+    if variant.has_log_volume() {
         end += LOG_SECTORS;
     }
     let image_bytes = (end + 2048) * 512;
@@ -157,7 +157,7 @@ pub fn build(
         format!("the image would be {image_bytes} bytes, over the {DVD_MAX_BYTES}-byte limit")
     })?;
     assemble(&iso, iso_sectors, &candidate, &image, image_bytes)?;
-    if variant == Variant::Diagnostic {
+    if variant.has_log_volume() {
         add_log_partition(&image, data_end, image_bytes, w)?;
     }
 

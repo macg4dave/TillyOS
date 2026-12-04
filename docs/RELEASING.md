@@ -47,7 +47,7 @@ Without `make`: `sh tools/release.sh 1.0.0`.
 3. Builds the TillyOS, application and ShellMate packages (`cross-packages`
    container, native speed) and then the installer image with its structural
    validation (ARM64 development container), the same as `make packages` and
-   `make installer-build`. About 30–60 minutes.
+   `make installer-build DEBUGVOL=`. About 30–60 minutes.
 4. Prepares `build/release/vX.Y.Z/assets`: the compressed image
    `tillyos-X.Y.Z-magneton-dvd-arm64.img.zst`, the build report, the pinned
    source list and `SHA256SUMS` (for the decompressed image too). GitHub
