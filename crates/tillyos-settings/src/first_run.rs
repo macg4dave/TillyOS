@@ -1,22 +1,45 @@
-//! The first-run wizard: once per user, at their first login, TillyOS
-//! Settings opens its pages one at a time. An XDG autostart entry starts
-//! `tillyos-settings first-run` at every login; a stamp file in the user's
-//! configuration directory makes later logins exit straight away. The
-//! autostart entry's `AutostartCondition` checks the same file, so
-//! GNOME does not even start the program.
+//! The XDG autostart entry runs the wizard at login. A per-user stamp
+//! for the current desktop makes subsequent logins exit before opening a window.
 
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use tillyos::error::{Error, IoContext, Result};
 
-/// The stamp, relative to the configuration directory. The autostart entry
-/// in `data/` names the same path.
-const STAMP: &str = "tillyos/first-run-done";
+use crate::desktop_session;
+
+const STAMPS: &str = "tillyos/first-run";
+
+fn desktop_stamp(session: &str) -> String {
+    let desktop = session
+        .split(':')
+        .map(str::trim)
+        .find(|name| !name.is_empty());
+    let Some(desktop) = desktop else {
+        return "unknown.done".into();
+    };
+    let desktop = desktop.to_ascii_lowercase();
+    let desktop = match desktop.as_str() {
+        "xfce4" => "xfce",
+        "plasma" => "kde",
+        other => other,
+    };
+    // Escape filename characters so desktop names cannot escape the stamp directory.
+    let mut filename = String::from("desktop-");
+    for byte in desktop.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_') {
+            filename.push(char::from(byte));
+        } else {
+            filename.push_str(&format!("%{byte:02x}"));
+        }
+    }
+    filename.push_str(".done");
+    filename
+}
 
 /// The stamp's path: under `$XDG_CONFIG_HOME`, or `~/.config` when that is
 /// unset or not absolute (as the XDG base directory specification says).
-pub(crate) fn stamp_path(config_home: Option<&str>, home: Option<&str>) -> Result<PathBuf> {
+fn stamp_path(config_home: Option<&str>, home: Option<&str>, session: &str) -> Result<PathBuf> {
     let config = match (config_home, home) {
         (Some(dir), _) if Path::new(dir).is_absolute() => PathBuf::from(dir),
         (_, Some(home)) if Path::new(home).is_absolute() => Path::new(home).join(".config"),
@@ -26,14 +49,15 @@ pub(crate) fn stamp_path(config_home: Option<&str>, home: Option<&str>) -> Resul
             ));
         }
     };
-    Ok(config.join(STAMP))
+    Ok(config.join(STAMPS).join(desktop_stamp(session)))
 }
 
 /// The stamp for the user running this program.
 pub(crate) fn user_stamp() -> Result<PathBuf> {
     let config_home = std::env::var("XDG_CONFIG_HOME").ok();
     let home = std::env::var("HOME").ok();
-    stamp_path(config_home.as_deref(), home.as_deref())
+    let session = desktop_session::current().unwrap_or_default();
+    stamp_path(config_home.as_deref(), home.as_deref(), &session)
 }
 
 pub(crate) fn is_done(stamp: &Path) -> bool {
@@ -55,32 +79,47 @@ mod tests {
 
     #[test]
     fn follows_xdg_config_home() -> Result<()> {
+        let dir = tillyos::fsutil::TempDir::new("first-run-paths")?;
+        let config = dir.path().join("cfg");
+        let home = dir.path().join("home");
         assert_eq!(
-            stamp_path(Some("/cfg"), Some("/home/u"))?,
-            PathBuf::from("/cfg/tillyos/first-run-done")
+            stamp_path(config.to_str(), home.to_str(), "XFCE")?,
+            config.join("tillyos/first-run/desktop-xfce.done")
         );
         assert_eq!(
-            stamp_path(None, Some("/home/u"))?,
-            PathBuf::from("/home/u/.config/tillyos/first-run-done")
+            stamp_path(None, home.to_str(), "GNOME")?,
+            home.join(".config/tillyos/first-run/desktop-gnome.done")
         );
         // A relative XDG_CONFIG_HOME is invalid and ignored.
         assert_eq!(
-            stamp_path(Some("cfg"), Some("/home/u"))?,
-            PathBuf::from("/home/u/.config/tillyos/first-run-done")
+            stamp_path(Some("cfg"), home.to_str(), "KDE")?,
+            home.join(".config/tillyos/first-run/desktop-kde.done")
         );
-        assert!(stamp_path(None, None).is_err());
+        assert!(stamp_path(None, None, "GNOME").is_err());
         Ok(())
     }
 
     #[test]
-    fn marks_done_once() -> Result<()> {
+    fn marks_done_once_per_desktop() -> Result<()> {
         let dir = tillyos::fsutil::TempDir::new("first-run-test")?;
-        let stamp = stamp_path(None, dir.path().to_str())?;
+        let stamp = stamp_path(None, dir.path().to_str(), "XFCE")?;
+        let other = stamp_path(None, dir.path().to_str(), "KDE")?;
+        let legacy = dir.path().join(".config/tillyos/first-run-done");
+        mark_done(&legacy)?;
         assert!(!is_done(&stamp));
         mark_done(&stamp)?;
         assert!(is_done(&stamp));
+        assert!(!is_done(&other));
         // Marking again is harmless.
         mark_done(&stamp)?;
         Ok(())
+    }
+
+    #[test]
+    fn normalizes_desktop_identifiers_and_escapes_paths() {
+        assert_eq!(desktop_stamp("Xfce4"), desktop_stamp("XFCE"));
+        assert_eq!(desktop_stamp("GNOME:Other"), desktop_stamp("GNOME"));
+        assert_eq!(desktop_stamp("Plasma"), desktop_stamp("KDE"));
+        assert_eq!(desktop_stamp("../XFCE"), "desktop-%2e%2e%2fxfce.done");
     }
 }

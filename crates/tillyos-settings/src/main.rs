@@ -1,7 +1,7 @@
 //! TillyOS Settings: Chromebook hardware settings for TillyOS.
 //!
 //! - No arguments: the settings window, as the user.
-//! - `first-run`: the first-run wizard, as the user, once per user (see
+//! - `first-run`: the first-run wizard, once per user and desktop (see
 //!   [`first_run`]).
 //! - `keyboard status`: a read-only report for desktop integrations such as
 //!   the GNOME Shell extension, as the user.
@@ -10,6 +10,7 @@
 
 mod app;
 mod appearance;
+mod desktop_session;
 mod firmware;
 mod first_run;
 mod gsettings;

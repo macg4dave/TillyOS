@@ -1,10 +1,8 @@
 [Desktop Entry]
 Type=Application
 Name=Welcome to TillyOS
-Comment=Choose the style, keyboard and other settings at first login
+Comment=Choose settings the first time you log into each desktop
 Exec=tillyos-settings first-run
 Icon=org.tillyos.Settings
 Terminal=false
 NoDisplay=true
-# The program checks the same stamp; this saves starting it at every login.
-AutostartCondition=unless-exists tillyos/first-run-done

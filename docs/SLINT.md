@@ -101,8 +101,8 @@ settings app afterwards and are not in TillyOS Settings.
 - The settings window lists every page, and an unavailable one says why.
   The wizard skips pages `is_available` rules out, so it never asks about
   hardware the computer does not have.
-- Finishing or closing the wizard writes `~/.config/tillyos/first-run-done`;
-  the autostart entry checks that path too. Delete it to see the wizard again.
+- Finishing or closing the wizard writes a stamp for the active desktop under
+  `~/.config/tillyos/first-run/`. Delete that desktop's stamp to see the wizard again.
 
 ## Rust owns the data; Slint presents it
 

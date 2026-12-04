@@ -75,6 +75,10 @@ check: check-wallpapers
 install-branding: all
 	install -D -m0644 $(DEFAULT_LIGHT) $(DESTDIR)$(THEME)/wallpaper/contents/images/1920x1080.svg
 	install -D -m0644 $(DEFAULT_DARK) $(DESTDIR)$(THEME)/wallpaper/contents/images_dark/1920x1080.svg
+	# Xfce's chooser browses the directory containing the selected background.
+	install -d $(DESTDIR)$(BACKGROUNDS)
+	ln -sfn ../../desktop-base/tillyos-theme/wallpaper/contents/images/1920x1080.svg $(DESTDIR)$(BACKGROUNDS)/tillyos-iris.svg
+	ln -sfn ../../desktop-base/tillyos-theme/wallpaper/contents/images_dark/1920x1080.svg $(DESTDIR)$(BACKGROUNDS)/tillyos-amethyst.svg
 	install -m0644 theme/wallpaper/gnome-background.xml theme/wallpaper/metadata.json $(DESTDIR)$(THEME)/wallpaper/
 	install -d $(DESTDIR)/usr/share/wallpapers
 	ln -sfn ../desktop-base/tillyos-theme/wallpaper $(DESTDIR)/usr/share/wallpapers/TillyOS

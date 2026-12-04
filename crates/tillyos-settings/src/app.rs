@@ -2,7 +2,7 @@
 //! the window only shows them and reports what the user picked.
 //!
 //! The same window, with the same pages, serves two modes: TillyOS Settings,
-//! and the first-run wizard that steps through the pages once per user.
+//! and the first-run wizard that steps through the pages once per desktop.
 
 use std::path::Path;
 use std::thread;
@@ -45,7 +45,7 @@ pub(crate) fn run_settings() -> Result<(), String> {
         .map_err(|error| error.to_string())
 }
 
-/// The first-run wizard, unless this user has already seen it. Finishing
+/// The first-run wizard, unless this user has already seen it on this desktop. Finishing
 /// it or closing the window both count as seen: every choice has already
 /// been applied, and TillyOS Settings can change it later.
 pub(crate) fn run_first_run() -> Result<(), String> {
@@ -167,7 +167,7 @@ fn apply_in_background(
     });
 }
 
-/// Light or dark style: GNOME's setting, per user, so no root.
+/// Light or dark style for the active desktop, applied per user.
 fn connect_appearance(window: &AppWindow) {
     let state = window.global::<AppearanceState>();
     state.set_available(true);
@@ -390,7 +390,7 @@ mod tests {
             keyboard: false,
             firmware: false,
         };
-        // Appearance is GNOME Settings' job once the wizard is over.
+        // The desktop's own settings handle appearance after the wizard.
         assert_eq!(
             pages(Mode::Settings, none),
             vec![SettingsPage::Keyboard, SettingsPage::Advanced]

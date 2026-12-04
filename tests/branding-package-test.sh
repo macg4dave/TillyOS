@@ -34,10 +34,13 @@ autostart=/etc/xdg/autostart/org.tillyos.FirstRun.desktop
 policy=/usr/share/polkit-1/actions/org.tillyos.settings.policy
 [ -x /usr/bin/tillyos-settings ] || fail "Settings executable missing"
 [ -f "$policy" ] || fail "Settings policy missing"
-grep -Fxq 'AutostartCondition=unless-exists tillyos/first-run-done' "$autostart" || fail "first-run condition missing"
-mkdir -p /tmp/tillyos-settings-config/tillyos
-touch /tmp/tillyos-settings-config/tillyos/first-run-done
-XDG_CONFIG_HOME=/tmp/tillyos-settings-config tillyos-settings first-run
+grep -Fxq 'Exec=tillyos-settings first-run' "$autostart" || fail "first-run autostart missing"
+if grep -q '^AutostartCondition=' "$autostart"; then
+    fail "autostart must let the wizard check the active desktop"
+fi
+mkdir -p /tmp/tillyos-settings-config/tillyos/first-run
+touch /tmp/tillyos-settings-config/tillyos/first-run/desktop-xfce.done
+XDG_CURRENT_DESKTOP=XFCE XDG_CONFIG_HOME=/tmp/tillyos-settings-config tillyos-settings first-run
 # Start Settings before bringing in the branding packages and their dependencies.
 # The child shell tracks its own Settings process.
 # shellcheck disable=SC2016
