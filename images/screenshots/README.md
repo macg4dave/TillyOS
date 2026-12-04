@@ -16,6 +16,7 @@ Capture these on the actual supported Lenovo Chromebook using the release candid
 | Filename | What to capture |
 | --- | --- |
 | desktop.png | Clean TillyOS desktop with actual wallpaper and branding; main README hero |
+| hardware-id.png | ChromeOS system information showing the MAGNETON hardware ID, with private details hidden |
 | developer-mode.png | Recovery and Developer Mode confirmation, preferably separate photos if necessary |
 | rufus.png | Correct raw image and USB device selected before writing |
 | external-boot.png | Developer Mode screen and external boot choice |
