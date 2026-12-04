@@ -23,6 +23,101 @@ const GRUB: [&str; 2] = [
     "/usr/share/desktop-base/grub_background.sh",
 ];
 
+const PLASMA_UPDATE: &str =
+    "/usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/tillyos-default-wallpaper.js";
+const SDDM_THEME_USER: &str = "/usr/share/sddm/themes/debian-breeze/theme.conf.user";
+
+/// TillyOS Plasma wallpaper packages: directories (not the TillyOS link) in
+/// /usr/share/wallpapers whose metadata names the TillyOS contributors.
+fn kde_packages() -> Result<Vec<PathBuf>> {
+    let root = Path::new("/usr/share/wallpapers");
+    let mut found = Vec::new();
+    if !root.is_dir() {
+        return Ok(found);
+    }
+    for entry in fs::read_dir(root).at(root)? {
+        let dir = entry.at(root)?.path();
+        let metadata = dir.join("metadata.json");
+        if dir.is_symlink() || !metadata.is_file() {
+            continue;
+        }
+        if read_text(&metadata)?.contains("\"TillyOS contributors\"") {
+            found.push(dir);
+        }
+    }
+    found.sort();
+    Ok(found)
+}
+
+/// The images of a Plasma wallpaper package, light and dark.
+fn kde_images(dir: &Path) -> Result<Vec<PathBuf>> {
+    let mut images = Vec::new();
+    for style in ["images", "images_dark"] {
+        let contents = dir.join("contents").join(style);
+        if contents.is_dir() {
+            for entry in fs::read_dir(&contents).at(&contents)? {
+                images.push(entry.at(&contents)?.path());
+            }
+        }
+    }
+    Ok(images)
+}
+
+/// KDE Plasma and SDDM after tillyos-branding is installed: SDDM's Debian
+/// Breeze theme finds a TillyOS background and logo, and Plasma's update
+/// script gives a default desktop one of the installed SVG wallpapers.
+fn kde_and_sddm() -> Result<()> {
+    // sddm-theme-debian-breeze's theme.conf names these two files.
+    let background = canonical("/usr/share/desktop-base/active-theme/login/background-nologo.svg")?;
+    assert(
+        Path::new(&background).is_file() && background.starts_with(THEME),
+        format!("SDDM background {background} is not a TillyOS wallpaper"),
+    )?;
+    let conf = read_text(Path::new(SDDM_THEME_USER))?;
+    let logo = conf
+        .lines()
+        .find_map(|line| line.strip_prefix("logo="))
+        .ok_or_else(|| Error::invalid("SDDM theme override sets no logo"))?;
+    let logo = canonical(logo)?;
+    assert(
+        logo.starts_with("/usr/share/tillyos/vendor-logos/") && logo.ends_with(".svg"),
+        format!("SDDM logo {logo} is not the TillyOS lockup"),
+    )?;
+
+    let script = read_text(Path::new(PLASMA_UPDATE))?;
+    let list = script
+        .lines()
+        .find_map(|line| line.strip_prefix("const wallpapers = ["))
+        .and_then(|rest| rest.strip_suffix("];"))
+        .ok_or_else(|| Error::invalid("Plasma update script lists no wallpapers"))?;
+    let ids: Vec<&str> = list
+        .split(',')
+        .map(|id| id.trim().trim_matches('"'))
+        .collect();
+    assert(
+        ids.len() > 1 && ids.first() == Some(&"TillyOS"),
+        format!("Plasma update script offers too few wallpapers: {list}"),
+    )?;
+    let packages = kde_packages()?;
+    for id in &ids {
+        let dir = Path::new("/usr/share/wallpapers").join(id);
+        let images = kde_images(&dir)?;
+        assert(
+            dir.join("metadata.json").is_file()
+                && !images.is_empty()
+                && images
+                    .iter()
+                    .all(|image| image.extension().is_some_and(|e| e == "svg") && image.is_file()),
+            format!("Plasma wallpaper {id} is not an SVG wallpaper package"),
+        )?;
+    }
+    // Every packaged wallpaper is offered, and only SVG ones are packaged here.
+    assert(
+        packages.len() + 1 == ids.len(),
+        format!("Plasma wallpapers {packages:?} differ from the script's {list}"),
+    )
+}
+
 fn alternative(name: &str) -> Result<String> {
     Cmd::new("update-alternatives")
         .args(["--query", name])
@@ -240,6 +335,7 @@ pub(super) fn run(packages: &Path) -> Result<()> {
             format!("Plasma wallpaper lacks {file}"),
         )?;
     }
+    kde_and_sddm()?;
     for (link, before) in GRUB.iter().zip(&grub_before) {
         equal(&canonical(link)?, before, link)?;
     }
@@ -370,12 +466,16 @@ pub(super) fn run(packages: &Path) -> Result<()> {
     ] {
         equal(&alternative(name)?, expected, name)?;
     }
-    for path in [PLASMA, THEME, "/usr/share/tillyos"] {
+    for path in [PLASMA, THEME, "/usr/share/tillyos", PLASMA_UPDATE, SDDM_THEME_USER] {
         assert(
             !path_occupied(Path::new(path))?,
             format!("{path} remains after branding removal"),
         )?;
     }
+    assert(
+        kde_packages()?.is_empty(),
+        "TillyOS Plasma wallpapers remain after branding removal",
+    )?;
     equal(
         &get(gsettings(), BACKGROUND, DARK)?,
         &dark_before,
@@ -426,6 +526,25 @@ pub(super) fn run(packages: &Path) -> Result<()> {
             format!("Unowned or missing wallpaper {image}"),
         )?;
     }
+    // KDE Plasma lists the wallpapers tillyos-branding does not (the
+    // illustrated PNG scenes) as its own wallpaper packages.
+    let scenes = kde_packages()?;
+    assert(
+        !scenes.is_empty(),
+        "tillyos-wallpapers has no Plasma wallpaper packages",
+    )?;
+    for dir in &scenes {
+        let metadata = dir.join("metadata.json");
+        assert(
+            Cmd::new("dpkg")
+                .arg("-S")
+                .arg(&metadata)
+                .text()?
+                .starts_with("tillyos-wallpapers:")
+                && !kde_images(dir)?.is_empty(),
+            format!("{} is not a complete Plasma wallpaper", dir.display()),
+        )?;
+    }
     user_preferences()?;
     equal(
         &get(gsettings(), BACKGROUND, DARK)?,
@@ -433,6 +552,10 @@ pub(super) fn run(packages: &Path) -> Result<()> {
         "Default dark wallpaper after wallpaper install",
     )?;
     remove("tillyos-wallpapers")?;
+    assert(
+        kde_packages()?.is_empty(),
+        "Plasma wallpaper packages remain after tillyos-wallpapers removal",
+    )?;
     assert(
         !list.exists() && !Path::new("/usr/share/backgrounds/tillyos").exists(),
         "Wallpaper assets remain",

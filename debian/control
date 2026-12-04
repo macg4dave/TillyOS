@@ -49,7 +49,9 @@ Description: TillyOS artwork and default desktop appearance
  TillyOS logos, icons and light and dark wallpapers for an ordinary Debian
  desktop. The package registers a desktop-base theme pack and vendor logos
  through desktop-base's own alternatives, and sets GNOME defaults for the
- dark wallpaper and the purple accent colour.
+ dark wallpaper and the purple accent colour. On KDE Plasma it lists the
+ SVG wallpapers, gives a desktop still showing Plasma's default one of them
+ at random, and shows the TillyOS logo on SDDM's Debian Breeze login screen.
  .
  Only defaults change: users keep the settings they choose, and removing
  the package restores Debian's theme. It installs no services and does not
@@ -76,7 +78,8 @@ Depends: ${misc:Depends}
 Description: TillyOS wallpaper collection
  Additional TillyOS wallpapers, most in light and dark pairs: abstract
  designs and illustrated scenes. GNOME lists them under Appearance in
- Settings; other desktops find them in /usr/share/backgrounds/tillyos.
+ Settings and KDE Plasma in its wallpaper settings; other desktops find
+ them in /usr/share/backgrounds/tillyos.
  .
  Installing the package does not change the current wallpaper.
 

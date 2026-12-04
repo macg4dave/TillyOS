@@ -1,3 +1,11 @@
+tillyos (0.1.0~dev7) unstable; urgency=medium
+
+  * KDE Plasma: TillyOS wallpapers as Plasma wallpaper packages, a random
+    TillyOS SVG wallpaper on desktops still showing Plasma's default, and
+    the TillyOS background and logo on SDDM's Debian Breeze theme.
+
+ -- TillyOS contributors <noreply@github.com>  Fri, 04 Dec 2026 23:30:00 +0000
+
 tillyos (0.1.0~dev6) unstable; urgency=medium
 
   * Require the built-in Magneton keyboard before blessing a kernel boot.

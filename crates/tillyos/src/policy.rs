@@ -21,8 +21,9 @@ pub const DVD_VOLUME_ID: &str = "TILLYOS_13_ARM64";
 /// The installer takes packages only from the medium (preseed.cfg).
 /// `firmware-mediatek` is not listed: the pinned backports package goes on the
 /// medium instead. Only their dependencies go on the medium, not their
-/// recommendations (the full desktop suites, other languages): the installed
-/// system gets those from Debian's archive later.
+/// recommendations (other languages, server software), except for the
+/// desktops: each offered desktop goes on the medium with every
+/// recommendation an online installation installs (dvd::pin).
 pub const DVD_PACKAGES: [&str; 39] = [
     "task-desktop",
     "task-gnome-desktop",

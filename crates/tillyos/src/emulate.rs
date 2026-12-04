@@ -358,8 +358,10 @@ fn check_installer_run(syslog: &str, installer_status: &str, target_status: &str
     })?;
     // apt-cdrom-setup is optional priority: only cdrom-detect, or the TillyOS
     // hook in its place, asks anna for it. Without it apt-setup has no source.
+    // network-console gives the installer SSH (preseed.cfg), for diagnosing
+    // an installation on the Chromebook.
     let udebs = installed_packages(installer_status);
-    for udeb in ["apt-setup-udeb", "apt-cdrom-setup", "pkgsel"] {
+    for udeb in ["apt-setup-udeb", "apt-cdrom-setup", "pkgsel", "network-console"] {
         ensure(udebs.contains_key(udeb), || {
             format!("the installer never loaded or configured {udeb}")
         })?;
@@ -699,7 +701,8 @@ mod tests {
 
     const UDEBS: &str = "Package: apt-setup-udeb\nStatus: install ok installed\nVersion: 1:0.198\n\n\
         Package: apt-cdrom-setup\nStatus: install ok installed\nVersion: 1:0.198\n\n\
-        Package: pkgsel\nStatus: install ok installed\nVersion: 0.85\n";
+        Package: pkgsel\nStatus: install ok installed\nVersion: 0.85\n\n\
+        Package: network-console\nStatus: install ok installed\nVersion: 1.100\n";
     const SYSLOG: &str = "Dec  4 20:40:00 tillyos: DVD packages: /dev/vda2 mounted at /cdrom (TillyOS)\n\
         Dec  4 20:41:00 main-menu[946]: INFO: Menu item 'apt-setup-udeb' selected\n\
         Dec  4 20:42:00 pkgsel: starting tasksel\n";
@@ -739,6 +742,16 @@ mod tests {
         assert!(error.contains("apt-setup-udeb"), "{error}");
         let without_cdrom_setup = UDEBS.replace("Package: apt-cdrom-setup", "Package: other");
         assert!(check_installer_run(SYSLOG, &without_cdrom_setup, &target_status()).is_err());
+    }
+
+    #[test]
+    fn an_installer_without_ssh_fails_the_test() {
+        let without_ssh = UDEBS.replace("Package: network-console", "Package: other");
+        let error = check_installer_run(SYSLOG, &without_ssh, &target_status())
+            .err()
+            .map(|e| e.to_string())
+            .unwrap_or_default();
+        assert!(error.contains("network-console"), "{error}");
     }
 
     #[test]

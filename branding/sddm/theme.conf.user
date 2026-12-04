@@ -1,0 +1,6 @@
+# TillyOS: SDDM's Debian Breeze theme (sddm-theme-debian-breeze) shows
+# desktop-base's active theme background, which is TillyOS's, but Debian's
+# logo. Show the vendor lockup for dark backgrounds instead; it follows the
+# vendor-logos alternative that tillyos-branding registers.
+[General]
+logo=/usr/share/images/vendor-logos/logo-text-version.svg

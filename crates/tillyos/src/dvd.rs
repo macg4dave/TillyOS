@@ -85,19 +85,6 @@ pub fn pin(repo: &Repo, fetch: &dyn Fetch) -> Result<DvdLock> {
         }
     }
     wanted.extend(DVD_PACKAGES.iter().map(|name| (*name).to_owned()));
-    // The installer takes packages only from the medium, and tasksel installs
-    // with recommendations: carry the tasks' own recommendations (the full
-    // desktop suites), so an offline desktop is complete.
-    for task in DVD_PACKAGES.iter().filter(|name| name.starts_with("task-")) {
-        let stanza = available
-            .get(*task)
-            .ok_or_else(|| Error::invalid(format!("Debian has no {task}")))?;
-        wanted.extend(
-            recommended(stanza.get("Recommends").map_or("", String::as_str))
-                .into_iter()
-                .filter(|name| available.contains_key(name)),
-        );
-    }
     let local = local_packages(repo)?;
     // The app collections are made of recommendations: put every available
     // one on the medium, so the default selection installs offline.
@@ -114,17 +101,36 @@ pub fn pin(repo: &Repo, fetch: &dyn Fetch) -> Result<DvdLock> {
         );
     }
     // Every root is on the medium with its Debian dependencies, but not their
-    // recommendations: the medium carries a bootable base, the three desktops
-    // and TillyOS. The installed system installs with recommendations on, so
-    // apt skips the rest during installation and fetches it later.
+    // recommendations (other languages, server software).
+    let local_args: Vec<String> = local
+        .iter()
+        .map(|deb| deb.to_string_lossy().into_owned())
+        .collect();
     let mut args: Vec<String> = vec!["install".into(), "-s".into(), "-q".into()];
     args.extend(wanted);
-    for deb in &local {
-        args.push(deb.to_string_lossy().into_owned());
-    }
-    let simulated = apt.text_owned("apt-get", &args)?;
-    let chosen = installs(&simulated);
+    args.extend(local_args.iter().cloned());
+    let mut chosen: BTreeSet<(String, String)> =
+        installs(&apt.text_owned("apt-get", &args)?).into_iter().collect();
     ensure(!chosen.is_empty(), || "APT selected no packages".into())?;
+    // The installer takes packages only from the medium, and tasksel installs
+    // with recommendations, all the way down (kde-standard's plasma-nm,
+    // plasma-desktop's kio-extras, sddm's theme). Resolve each offered desktop
+    // as an online installation would, with TillyOS, so the medium carries
+    // the same desktop Debian's archive installs. Each desktop is resolved
+    // on its own: the three together could conflict.
+    for desktop in DESKTOP_TASKS {
+        let mut args: Vec<String> = ["install", "-s", "-q", "-o", "APT::Install-Recommends=true"]
+            .map(str::to_owned)
+            .to_vec();
+        args.extend(DESKTOP_COMPANIONS.iter().map(|name| (*name).to_owned()));
+        args.push(desktop.to_owned());
+        args.extend(local_args.iter().cloned());
+        let simulated = apt.text_owned("apt-get", &args).map_err(|error| {
+            Error::invalid(format!("APT cannot install {desktop} with recommendations: {error}"))
+        })?;
+        chosen.extend(installs(&simulated));
+    }
+    let chosen: Vec<(String, String)> = chosen.into_iter().collect();
 
     let mut show: Vec<String> = vec!["show".into()];
     show.extend(
@@ -614,6 +620,54 @@ pub const DESKTOP_TASKS: [&str; 3] = [
     "task-kde-desktop",
 ];
 
+/// The tasks tasksel installs with any desktop on a TillyOS laptop: the
+/// common desktop task, laptop and English support and the SSH server.
+const DESKTOP_COMPANIONS: [&str; 4] = [
+    "task-desktop",
+    "task-laptop",
+    "task-english",
+    "task-ssh-server",
+];
+
+/// Recommendations Debian's trixie archive does not offer for arm64, so an
+/// online installation skips them too. Each needs a reason.
+const ARCHIVE_LACKS: [&str; 0] = [];
+
+/// `package: recommendation` for every recommendation of an `installed`
+/// package that nothing in `index` (by name or Provides) can satisfy.
+fn missing_recommendations(index: &BTreeMap<String, pin::Stanza>, installed: &[String]) -> Vec<String> {
+    let names = |field: &str| -> Vec<String> {
+        field
+            .split([',', '|'])
+            .filter_map(|choice| choice.split_whitespace().next())
+            .map(|name| name.split(':').next().unwrap_or(name).to_owned())
+            .filter(|name| !name.is_empty())
+            .collect()
+    };
+    let mut offered: BTreeSet<String> = index.keys().cloned().collect();
+    for stanza in index.values() {
+        offered.extend(names(stanza.get("Provides").map_or("", String::as_str)));
+    }
+    let mut missing = Vec::new();
+    for package in installed {
+        let Some(stanza) = index.get(package) else {
+            continue;
+        };
+        for relation in stanza.get("Recommends").map_or("", String::as_str).split(',') {
+            let choices = names(relation);
+            if choices.is_empty()
+                || choices
+                    .iter()
+                    .any(|name| offered.contains(name) || ARCHIVE_LACKS.contains(&name.as_str()))
+            {
+                continue;
+            }
+            missing.push(format!("{package}: {}", relation.trim()));
+        }
+    }
+    missing
+}
+
 /// Install, with APT and the staged medium as the only source, what the
 /// installer can install: the base system, every TillyOS package and the
 /// hooks' packages with each offered desktop (recommendations on, as tasksel
@@ -654,6 +708,27 @@ fn check_offline_installs(repo: &Repo, tree: &Path, local: &[String], work: &Pat
             Error::invalid(format!(
                 "the DVD medium cannot install {desktop} offline: {error}"
             ))
+        })?;
+        // APT skips a recommendation it cannot find without a word, so check
+        // that the desktop as the pin resolved it (with TillyOS and its
+        // companion tasks) has every recommendation on the medium.
+        let mut args: Vec<String> = ["install", "-s", "-q", "-o", "APT::Install-Recommends=true"]
+            .map(str::to_owned)
+            .to_vec();
+        args.extend(DESKTOP_COMPANIONS.iter().map(|name| (*name).to_owned()));
+        args.push(desktop.to_owned());
+        args.extend(local.iter().cloned());
+        let installed: Vec<String> = installs(&apt.text_owned("apt-get", &args)?)
+            .into_iter()
+            .map(|(name, _)| name)
+            .collect();
+        let missing = missing_recommendations(&packages, &installed);
+        ensure(missing.is_empty(), || {
+            format!(
+                "the DVD medium lacks recommendations an online {desktop} installation \
+                 installs (re-pin with `tillyos installer pin-dvd`):\n{}",
+                missing.join("\n")
+            )
         })?;
     }
     for name in local {
@@ -803,6 +878,41 @@ mod tests {
     fn every_offered_desktop_is_pinned_for_the_medium() {
         for desktop in DESKTOP_TASKS {
             assert!(DVD_PACKAGES.contains(&desktop), "{desktop}");
+        }
+    }
+
+    /// The KDE installation of 2026-12-04: the medium carried kde-standard but
+    /// not plasma-desktop's kio-extras or sddm's theme, so KDE had no
+    /// wallpaper previews and SDDM no TillyOS background, and APT said nothing.
+    #[test]
+    fn recommendations_missing_from_the_medium_are_found() {
+        let index = pin::parse_packages(
+            "Package: plasma-desktop\nRecommends: kio-extras, kwin-wayland | kwin-x11, fonts-noto (>= 1)\n\n\
+             Package: sddm\nRecommends: libpam-systemd, sddm-theme-debian-breeze | sddm-theme\n\n\
+             Package: kwin-x11\n\n\
+             Package: fonts-noto\n\n\
+             Package: systemd\nProvides: libpam-systemd (= 257)\n\n\
+             Package: unrelated\nRecommends: absent\n",
+        );
+        let installed = ["plasma-desktop", "sddm", "not-in-index"].map(str::to_owned);
+        assert_eq!(
+            missing_recommendations(&index, &installed),
+            [
+                "plasma-desktop: kio-extras",
+                "sddm: sddm-theme-debian-breeze | sddm-theme",
+            ]
+        );
+        let complete = pin::parse_packages(
+            "Package: sddm\nRecommends: sddm-theme-debian-breeze | sddm-theme\n\n\
+             Package: sddm-theme-breeze\nProvides: sddm-theme\n",
+        );
+        assert!(missing_recommendations(&complete, &["sddm".to_owned()]).is_empty());
+    }
+
+    #[test]
+    fn every_desktop_companion_task_is_on_the_medium() {
+        for task in DESKTOP_COMPANIONS {
+            assert!(DVD_PACKAGES.contains(&task), "{task}");
         }
     }
 

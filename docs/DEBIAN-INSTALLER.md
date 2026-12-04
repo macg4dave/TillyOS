@@ -21,7 +21,7 @@ and recovery media until it passes.
 | Firmware | Debian backports `firmware-mediatek 20260916-1~bpo13+1` | SHA256-pinned in [firmware.lock.json](../systems/chromebook_corsola/installer/firmware.lock.json); copied into the installer initrd and installed in the target |
 | Installer cursor | Debian `adwaita-icon-theme 48.1-1` | SHA256-pinned in [cursor.lock.json](../systems/chromebook_corsola/installer/cursor.lock.json); only its cursors are copied into the initrd, and the graphical frontend uses them at 48 px instead of X's 16 px core cursor |
 | Installer banner | TillyOS [banner masters](../images/banners/) | Rendered at build time over Debian's `logo_debian.png` and `logo_debian_dark.png` ([BRANDING.md](BRANDING.md#decisions)) |
-| Package archive (DVD) | Debian trixie and trixie-backports, every TillyOS package | Partition 2 is an ISO 9660 Debian archive with everything the installer offers: base system, standard utilities, the GNOME, Xfce and KDE Plasma desktops with their tasks' recommendations, the SSH server and client, laptop and English tasks, backports kernel, headers and DKMS toolchain, firmware, all installer components, every TillyOS package, the app collections and ShellMate. Debian packages are SHA256-pinned in [dvd-packages.lock.json](../systems/chromebook_corsola/installer/dvd-packages.lock.json) by `tillyos installer pin-dvd` ([dvd.rs](../crates/tillyos/src/dvd.rs)) |
+| Package archive (DVD) | Debian trixie and trixie-backports, every TillyOS package | Partition 2 is an ISO 9660 Debian archive with everything the installer offers: base system, standard utilities, the GNOME, Xfce and KDE Plasma desktops with every recommendation an online installation installs (the build fails if one is missing), the SSH server and client, laptop and English tasks, backports kernel, headers and DKMS toolchain, firmware, all installer components, every TillyOS package, the app collections and ShellMate. Debian packages are SHA256-pinned in [dvd-packages.lock.json](../systems/chromebook_corsola/installer/dvd-packages.lock.json) by `tillyos installer pin-dvd` ([dvd.rs](../crates/tillyos/src/dvd.rs)) |
 | ChromeOS partitioning | Debian `partman-cros` (from the medium) | Overlay offers a `tillyos` recipe: two 512 MB kernel slots, an ext4 root and swap of up to 8 GiB (at least 1 GB on small disks) |
 | Target boot and kernel updates | Debian `depthcharge-tools-installer` / `depthcharge-tools` | Signed with the public ChromeOS developer keys, as Debian does |
 | Audio UCM | TillyOS overlay | Installs the MT8186 SOF profile from alsa-ucm-conf PR #814 with the Magneton digital mic receiver setting |
@@ -109,7 +109,11 @@ checks nonempty `regulatory.db` and its signature. It verifies executable
 including the installer package index entry on DVD. On DVD it also requires
 the preseed's `anna/choose_modules` to load `wpasupplicant-udeb`: without
 `wpa_supplicant`, netcfg offers only a WEP key, with no WPA/WPA2 choice and
-so no DHCP over Wi-Fi. In all three Magneton
+so no DHCP over Wi-Fi. The preseed also loads `network-console`, so once
+the network is up `ssh installer@<address>` (password `tillyos`) opens the
+running installer for diagnosis; the installed system never gets this
+password, and the preseeded "Start SSH" note keeps the local installation
+going. In all three Magneton
 DTBs it checks the enabled four-bit SDIO host, interrupt
 capability, power-sequence phandle and the power sequence's `reset-gpios`
 (no `resets`). With 7.3.4, that `reset-gpios` binding needs `reset-gpio`;

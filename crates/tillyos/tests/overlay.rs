@@ -100,6 +100,46 @@ fn preseed_has_no_account_disk_or_confirmation_answers() -> Result<()> {
     Ok(())
 }
 
+/// SSH into the installer is on by default, for diagnosing installations on
+/// the Chromebook, and never stops the local installation.
+#[test]
+fn installer_ssh_is_on_by_default_without_stopping_the_installation() -> Result<()> {
+    let preseed = overlay_file("preseed.cfg")?;
+    let answer = |question: &str| {
+        preseed.lines().find_map(|line| {
+            let mut fields = line.splitn(4, ' ');
+            (fields.next() == Some("d-i") && fields.next() == Some(question))
+                .then(|| fields.collect::<Vec<_>>().join(" "))
+        })
+    };
+    let modules = answer("anna/choose_modules").unwrap_or_default();
+    assert!(
+        modules
+            .strip_prefix("string ")
+            .is_some_and(|list| list.split(',').any(|m| m.trim() == "network-console")),
+        "{modules}"
+    );
+    // A password answer: network-console asks no question at any priority.
+    let password = answer("network-console/password").unwrap_or_default();
+    assert!(password.starts_with("password ") && password.len() > "password ".len());
+    assert_eq!(
+        answer("network-console/password-again"),
+        Some(password.clone())
+    );
+    // The "Start SSH" note is shown at critical priority and halts the local
+    // console unless it is preseeded as seen.
+    assert_eq!(answer("network-console/start").as_deref(), Some("note"));
+    // Its udeb and dependencies come from the medium.
+    let lock = repo().dvd_packages_lock()?;
+    for udeb in ["network-console", "openssh-server-udeb", "openssh-client-udeb"] {
+        assert!(
+            lock.udebs.iter().any(|pin| pin.package == udeb),
+            "{udeb} is not on the DVD"
+        );
+    }
+    Ok(())
+}
+
 #[test]
 fn overlay_does_not_replace_usrmerge_symlinks() {
     for name in ["lib", "bin", "sbin"] {

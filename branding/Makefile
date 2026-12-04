@@ -14,6 +14,7 @@ EMBLEMS := /usr/share/tillyos/emblems
 HICOLOR := /usr/share/icons/hicolor
 PLYMOUTH := /usr/share/plymouth/themes/tillyos
 BACKGROUNDS := /usr/share/backgrounds/tillyos
+PLASMA_UPDATES := /usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates
 
 # The default light and dark wallpapers, installed by tillyos-branding as the
 # desktop-base theme pack. Every other wallpaper is listed in wallpapers.list.
@@ -85,6 +86,23 @@ install-branding: all
 	install -D -m0644 theme/lockscreen/gnome-background.xml $(DESTDIR)$(THEME)/lockscreen/gnome-background.xml
 	install -d $(DESTDIR)$(THEME)/login
 	ln -sf ../wallpaper/contents/images_dark/1920x1080.svg $(DESTDIR)$(THEME)/login/background.svg
+	# SDDM's Debian Breeze theme reads background-nologo.svg; with only
+	# background.svg it showed no TillyOS wallpaper.
+	ln -sf ../wallpaper/contents/images_dark/1920x1080.svg $(DESTDIR)$(THEME)/login/background-nologo.svg
+	install -D -m0644 sddm/theme.conf.user $(DESTDIR)/usr/share/sddm/themes/debian-breeze/theme.conf.user
+	# KDE Plasma: every all-SVG wallpaper pair as a wallpaper package, and a
+	# random one of them (or the default pair) on desktops still showing
+	# Plasma's default. Other wallpapers are packaged by install-wallpapers.
+	@set -eu; \
+	ids=$$(grep -v '^#' wallpapers.list | grep -v '^$$' | while IFS='|' read -r name light dark; do \
+	    case "$$light|$$dark" in *.svg\|*.svg|-\|*.svg|*.svg\|-) ;; *) continue ;; esac; \
+	    printf ', "%s"' "$$(sh kde-wallpaper.sh "$(DESTDIR)" "$$name" "$$light" "$$dark")"; \
+	done); \
+	case "$$ids" in *'""'*) echo 'kde-wallpaper.sh failed' >&2; exit 1 ;; esac; \
+	install -d $(DESTDIR)$(PLASMA_UPDATES); \
+	sed "s|@WALLPAPERS@|\"TillyOS\"$$ids|" kde/tillyos-default-wallpaper.js \
+	    >$(DESTDIR)$(PLASMA_UPDATES)/tillyos-default-wallpaper.js; \
+	chmod 0644 $(DESTDIR)$(PLASMA_UPDATES)/tillyos-default-wallpaper.js
 	# Keep desktop-base's GRUB artwork usable when this theme is selected.
 	ln -sfn ../ceratopsian-theme/grub $(DESTDIR)$(THEME)/grub
 	install -D -m0644 $(IMAGES)/icons/tillyos-lavender.svg $(DESTDIR)$(VENDOR)/logo.svg
@@ -126,7 +144,8 @@ check-wallpapers:
 	echo "wallpapers.list covers $$(echo $$listed | wc -w) files plus the default pair."
 
 # Files and a GNOME background list of light and dark pairs, generated from
-# wallpapers.list.
+# wallpapers.list, and KDE Plasma wallpaper packages of the wallpapers that
+# are not all-SVG (tillyos-branding packages those).
 install-wallpapers: check-wallpapers
 	@set -eu; \
 	install -d $(DESTDIR)$(BACKGROUNDS) $(DESTDIR)/usr/share/gnome-background-properties; \
@@ -135,6 +154,10 @@ install-wallpapers: check-wallpapers
 	  echo '<!DOCTYPE wallpapers SYSTEM "gnome-wp-list.dtd">'; \
 	  echo '<wallpapers>'; } >"$$xml"; \
 	grep -v '^#' wallpapers.list | grep -v '^$$' | while IFS='|' read -r name light dark; do \
+	    case "$$light|$$dark" in \
+	        *.svg\|*.svg|-\|*.svg|*.svg\|-) ;; \
+	        *) sh kde-wallpaper.sh "$(DESTDIR)" "$$name" "$$light" "$$dark" >/dev/null ;; \
+	    esac; \
 	    [ "$$light" != - ] || light=$$dark; \
 	    [ "$$dark" != - ] || dark=$$light; \
 	    install -m0644 "../$$light" $(DESTDIR)$(BACKGROUNDS)/; \
