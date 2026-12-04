@@ -6,6 +6,8 @@ TillyOS maintains only the selection. On Debian's **Software selection**
 screen, choose any of the internet, media, office, system tools and
 development collections from the TillyOS archive. Select the first four
 to get the same applications as the `tillyos-apps` bundle.
+During installation, LibreOffice is included through the TillyOS office
+collection. Selecting a Debian desktop task alone skips LibreOffice.
 
 | Package | Installs |
 | --- | --- |

@@ -30,3 +30,13 @@ if ! grep -qx 'Task: tillyos-apps-internet' "$tasks"; then
     printf '\n\n' >> "$tasks"
     cat /usr/share/tillyos/installer/tillyos-apps.desc >> "$tasks"
 fi
+
+# Debian desktop tasks recommend LibreOffice. Leave recommendations on for
+# everything else and defer LibreOffice until the Office choice is known.
+preferences=/target/etc/apt/preferences.d
+mkdir -p "$preferences"
+cat > "$preferences/tillyos-installer-office.pref" <<'EOF'
+Package: libreoffice*
+Pin: version *
+Pin-Priority: -1
+EOF

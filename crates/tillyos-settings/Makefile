@@ -20,6 +20,7 @@ install:
 	install -D -m0755 $(BINARY) $(DESTDIR)$(PREFIX)/bin/tillyos-settings
 	install -D -m0644 data/org.tillyos.settings.policy $(DESTDIR)$(PREFIX)/share/polkit-1/actions/org.tillyos.settings.policy
 	install -D -m0644 data/org.tillyos.Settings.desktop $(DESTDIR)$(PREFIX)/share/applications/org.tillyos.Settings.desktop
+	install -D -m0644 data/org.tillyos.Keyboard.desktop $(DESTDIR)$(PREFIX)/share/tillyos-settings/org.tillyos.Keyboard.desktop
 	install -D -m0644 data/org.tillyos.FirstRun.desktop $(AUTOSTART)
 	install -D -m0644 $(ICON) $(DESTDIR)$(PREFIX)/share/icons/hicolor/scalable/apps/org.tillyos.Settings.svg
 	install -D -m0644 -t $(EXTENSIONS)/$(EXTENSION) gnome-shell/$(EXTENSION)/metadata.json gnome-shell/$(EXTENSION)/extension.js
@@ -31,6 +32,7 @@ uninstall:
 	rm -f $(DESTDIR)$(PREFIX)/bin/tillyos-settings \
 	  $(DESTDIR)$(PREFIX)/share/polkit-1/actions/org.tillyos.settings.policy \
 	  $(DESTDIR)$(PREFIX)/share/applications/org.tillyos.Settings.desktop \
+	  $(DESTDIR)$(PREFIX)/share/tillyos-settings/org.tillyos.Keyboard.desktop \
 	  $(AUTOSTART) \
 	  $(DESTDIR)$(PREFIX)/share/icons/hicolor/scalable/apps/org.tillyos.Settings.svg
 	rm -rf $(EXTENSIONS)/$(EXTENSION)
@@ -39,7 +41,7 @@ uninstall:
 
 check:
 	xmllint --noout data/org.tillyos.settings.policy
-	desktop-file-validate data/org.tillyos.Settings.desktop data/org.tillyos.FirstRun.desktop
+	desktop-file-validate data/org.tillyos.Settings.desktop data/org.tillyos.FirstRun.desktop data/org.tillyos.Keyboard.desktop
 	# The override must name an existing key and a valid value; a typo would
 	# otherwise be ignored silently on the installed system.
 	rm -rf $(SCHEMA_CHECK) && mkdir -p $(SCHEMA_CHECK)

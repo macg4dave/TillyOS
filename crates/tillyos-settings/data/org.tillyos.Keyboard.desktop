@@ -1,0 +1,25 @@
+[Desktop Entry]
+Type=Application
+Name=TillyOS Keyboard
+Comment=Change the built-in keyboard settings
+Exec=tillyos-settings
+Icon=input-keyboard-symbolic
+Terminal=false
+StartupNotify=true
+Actions=FunctionKeys;MediaKeys;CapsLock;SearchKey;
+
+[Desktop Action FunctionKeys]
+Name=Use Function Keys
+Exec=pkexec /usr/bin/tillyos-settings keyboard top-row function
+
+[Desktop Action MediaKeys]
+Name=Use Media Keys
+Exec=pkexec /usr/bin/tillyos-settings keyboard top-row media
+
+[Desktop Action CapsLock]
+Name=Use Search as Caps Lock
+Exec=pkexec /usr/bin/tillyos-settings keyboard search-key caps-lock
+
+[Desktop Action SearchKey]
+Name=Restore Search Key
+Exec=pkexec /usr/bin/tillyos-settings keyboard search-key search
