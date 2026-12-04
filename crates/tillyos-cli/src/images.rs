@@ -14,10 +14,10 @@ Usage:
   tillyos image download [--run-id <id>] [--repository <owner/repo>]
       [--destination <directory>] [--artifact-name <name>] [--metadata-only | --reports-only]";
 
-pub(crate) fn dispatch(args: &[&str], root: &Path) -> Result<String> {
+pub(crate) fn dispatch(args: &[&str], root: impl FnOnce() -> Result<PathBuf>) -> Result<String> {
     match args {
         [] | ["help" | "--help" | "-h"] => Ok(HELP.into()),
-        ["list"] => list(&root.join("build/images")),
+        ["list"] => list(&root()?.join("build/images")),
         ["validate" | "verify", directory] => {
             let directory = Path::new(directory);
             validate(directory, &checksums(directory)?)
@@ -26,10 +26,10 @@ pub(crate) fn dispatch(args: &[&str], root: &Path) -> Result<String> {
             let directory = Path::new(directory);
             Ok(format!(
                 "Rufus image: {}",
-                decompress(root, directory)?.display()
+                decompress(&root()?, directory)?.display()
             ))
         }
-        ["download", options @ ..] => crate::artifact::download(root, options),
+        ["download", options @ ..] => crate::artifact::download(&root()?, options),
         _ => Err(Error::invalid(HELP)),
     }
 }
@@ -267,6 +267,13 @@ mod tests {
         .at(&manifest)?;
         let sums = checksums(work.path())?;
         assert!(validate(work.path(), &sums)?.contains("PASS"));
+        let directory = work.path().to_string_lossy();
+        assert!(
+            dispatch(&["validate", &directory], || {
+                Err(Error::invalid("no checkout"))
+            })?
+            .contains("PASS")
+        );
         fs::write(&image, b"bad").at(&image)?;
         assert!(validate(work.path(), &sums).is_err());
         assert_eq!(fs::read(&image).at(&image)?, b"bad");

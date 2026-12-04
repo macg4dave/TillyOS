@@ -103,7 +103,7 @@ fn dispatch(args: &[String]) -> Result<String> {
     let unrecognised = || Error::invalid(format!("unrecognised arguments\n{USAGE}"));
     Ok(match words.as_slice() {
         ["image", "--help" | "-h" | "help"] | ["image"] => images::HELP.into(),
-        ["image", rest @ ..] => images::dispatch(rest, &repo()?.root)?,
+        ["image", rest @ ..] => images::dispatch(rest, || Ok(repo()?.root))?,
         ["repo", "check"] => repo_check::run(&repo()?.root)?,
         ["hardware" | "installer" | "test", rest @ ..]
             if rest.iter().any(|word| matches!(*word, "--help" | "-h")) =>
