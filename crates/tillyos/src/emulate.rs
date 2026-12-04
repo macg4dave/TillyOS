@@ -23,10 +23,10 @@ use crate::policy::{IMAGE_NAME, Variant};
 use crate::process::Cmd;
 use crate::target::guided_root;
 
-const HTTP_PORT: u16 = 18080;
+const GUEST_HTTP_PORT: u16 = 18080;
 /// Address QEMU forwards to the host's preseed server in the isolated network.
 const GUEST_HTTP: &str = "10.0.2.100";
-const SYSLOG_PORT: u16 = 5514;
+const DEFAULT_SYSLOG_PORT: u16 = 5514;
 const INSTALL_TIMEOUT: &str = "3600";
 const UPDATE_TIMEOUT: &str = "2400";
 const TARGET_BYTES: u64 = 12 * 1024 * 1024 * 1024;
@@ -135,14 +135,20 @@ pub fn install(media: &Path, test_dir: &Path) -> Result<()> {
         .at(&target)?;
     let before = sha256_file(&medium)?;
 
-    // Depthcharge passes kern_guid in upper case; keep exercising that path.
-    let append = installer_append(&boot.signed, &boot.kernel_guid.to_uppercase())?;
-
     let preseed = preseed(test_dir)?;
+    let http_context = Path::new("preseed loopback listener");
+    let listener = TcpListener::bind(("127.0.0.1", 0)).at(http_context)?;
+    let http_address = listener.local_addr().at(http_context)?;
+    let syslog_path = test_dir.join("syslog.log");
+    let socket = UdpSocket::bind(("127.0.0.1", 0)).at(&syslog_path)?;
+    let syslog_port = socket.local_addr().at(&syslog_path)?.port();
+    // Depthcharge passes kern_guid in upper case; keep exercising that path.
+    let append =
+        installer_append_with_syslog(&boot.signed, &boot.kernel_guid.to_uppercase(), syslog_port)?;
+
     let stop = Arc::new(AtomicBool::new(false));
-    let listener = TcpListener::bind(("127.0.0.1", HTTP_PORT)).at(Path::new("tcp:18080"))?;
     let http = serve_preseed(listener, preseed, stop.clone())?;
-    let syslog = match capture_syslog(&test_dir.join("syslog.log"), stop.clone()) {
+    let syslog = match capture_syslog(socket, &syslog_path, stop.clone()) {
         Ok(syslog) => syslog,
         Err(error) => {
             stop.store(true, Ordering::Relaxed);
@@ -164,7 +170,7 @@ pub fn install(media: &Path, test_dir: &Path) -> Result<()> {
         // log in the target's /var/log/installer.
         .arg("-netdev")
         .arg(format!(
-            "user,id=net,restrict=on,guestfwd=tcp:{GUEST_HTTP}:{HTTP_PORT}-tcp:127.0.0.1:{HTTP_PORT}"
+            "user,id=net,restrict=on,guestfwd=tcp:{GUEST_HTTP}:{GUEST_HTTP_PORT}-tcp:{http_address}"
         ))
         .args(["-device", "virtio-net-pci,netdev=net,romfile="])
         .stdout_to(&test_dir.join("console.log"));
@@ -205,13 +211,17 @@ fn require_standard_installer(signed: &str) -> Result<()> {
 /// test-only parameters before `---`. The last console is the serial port so
 /// QEMU's log shows d-i; the target inherits console=tty0 from the signed part.
 pub fn installer_append(signed: &str, guid: &str) -> Result<String> {
+    installer_append_with_syslog(signed, guid, DEFAULT_SYSLOG_PORT)
+}
+
+fn installer_append_with_syslog(signed: &str, guid: &str, syslog_port: u16) -> Result<String> {
     ensure(signed.contains("kern_guid=%U"), || {
         "signed command line lacks kern_guid=%U".into()
     })?;
     let signed = signed.replace("kern_guid=%U", &format!("kern_guid={guid}"));
     let test = format!(
-        "console=ttyAMA0 auto=true priority=critical url=http://{GUEST_HTTP}:{HTTP_PORT}/preseed.cfg \
-         log_host=10.0.2.2 log_port={SYSLOG_PORT} cros_secure"
+        "console=ttyAMA0 auto=true priority=critical url=http://{GUEST_HTTP}:{GUEST_HTTP_PORT}/preseed.cfg \
+         log_host=10.0.2.2 log_port={syslog_port} cros_secure"
     );
     Ok(match signed.split_once(" --- ") {
         Some((before, after)) => format!("{before} {test} --- {after}"),
@@ -279,19 +289,16 @@ fn serve_preseed(
     body: Vec<u8>,
     stop: Arc<AtomicBool>,
 ) -> Result<JoinHandle<Result<()>>> {
-    listener.set_nonblocking(true).at(Path::new("tcp:18080"))?;
+    let context = Path::new("preseed loopback listener");
+    listener.set_nonblocking(true).at(context)?;
     Ok(thread::spawn(move || {
         while !stop.load(Ordering::Relaxed) {
             match listener.accept() {
                 Ok((mut stream, _)) => {
-                    stream.set_nonblocking(false).at(Path::new("tcp:18080"))?;
+                    stream.set_nonblocking(false).at(context)?;
                     let timeout = Some(Duration::from_secs(2));
-                    stream
-                        .set_read_timeout(timeout)
-                        .at(Path::new("tcp:18080"))?;
-                    stream
-                        .set_write_timeout(timeout)
-                        .at(Path::new("tcp:18080"))?;
+                    stream.set_read_timeout(timeout).at(context)?;
+                    stream.set_write_timeout(timeout).at(context)?;
                     let mut request = [0u8; 4096];
                     match stream.read(&mut request) {
                         Ok(0) => continue,
@@ -304,7 +311,7 @@ fn serve_preseed(
                         {
                             continue;
                         }
-                        Err(error) => return Err(error).at(Path::new("tcp:18080")),
+                        Err(error) => return Err(error).at(context),
                     }
                     let header = format!(
                         "HTTP/1.0 200 OK\r\nContent-Type: text/plain\r\nContent-Length: {}\r\n\r\n",
@@ -313,12 +320,12 @@ fn serve_preseed(
                     stream
                         .write_all(header.as_bytes())
                         .and_then(|()| stream.write_all(&body))
-                        .at(Path::new("tcp:18080"))?;
+                        .at(context)?;
                 }
                 Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
                     thread::sleep(Duration::from_millis(200));
                 }
-                Err(e) => return Err(e).at(Path::new("tcp:18080")),
+                Err(e) => return Err(e).at(context),
             }
         }
         Ok(())
@@ -326,11 +333,14 @@ fn serve_preseed(
 }
 
 /// Append d-i's remote syslog datagrams to `log` until `stop` is set.
-fn capture_syslog(log: &Path, stop: Arc<AtomicBool>) -> Result<JoinHandle<Result<()>>> {
-    let socket = UdpSocket::bind(("127.0.0.1", SYSLOG_PORT)).at(Path::new("udp:5514"))?;
+fn capture_syslog(
+    socket: UdpSocket,
+    log: &Path,
+    stop: Arc<AtomicBool>,
+) -> Result<JoinHandle<Result<()>>> {
     socket
         .set_read_timeout(Some(Duration::from_millis(500)))
-        .at(Path::new("udp:5514"))?;
+        .at(log)?;
     let path = log.to_path_buf();
     let mut file = File::create(&path).at(&path)?;
     Ok(thread::spawn(move || {
@@ -606,11 +616,12 @@ mod tests {
             append,
             format!(
                 "console=tty0 kern_guid=ABCD console=ttyAMA0 auto=true priority=critical \
-                 url=http://{GUEST_HTTP}:{HTTP_PORT}/preseed.cfg log_host=10.0.2.2 \
-                 log_port={SYSLOG_PORT} cros_secure --- quiet"
+                 url=http://{GUEST_HTTP}:{GUEST_HTTP_PORT}/preseed.cfg log_host=10.0.2.2 \
+                 log_port={DEFAULT_SYSLOG_PORT} cros_secure --- quiet"
             )
         );
         assert!(installer_append("console=tty0 --- quiet", "ABCD").is_err());
+        assert!(installer_append_with_syslog(signed, "ABCD", 40551)?.contains("log_port=40551 "));
         Ok(())
     }
 
