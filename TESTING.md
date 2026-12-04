@@ -114,10 +114,12 @@ Magneton is Tier 3.
   install` still requires standard media.
 - `tillyos test install <dir> <new test dir>`: unattended d-i installation
   (test-only preseed with random credentials) from a copy of the medium onto a
-  new 12 GiB regular-file disk; d-i syslog is captured; the medium copy must be
-  byte-identical afterwards. The QEMU command line is the image's signed one
-  (real `kern_guid` substituted) plus test parameters, so the target inherits
-  exactly what it would on hardware.
+  new 12 GiB regular-file disk. QEMU uses `nc` from `netcat-openbsd` (included
+  in the VM container) to forward each preseed request to the loopback server.
+  The isolated guest keeps its syslog in the target's `/var/log/installer`.
+  The medium copy must be byte-identical afterwards. QEMU uses the signed
+  command line with the real `kern_guid` and test parameters. The target
+  inherits the same installed-system parameters as on hardware.
   Only the standard variant is accepted, before any test files are created:
   diagnostic media deliberately write to TILLYOSLOG. Test their
   logger separately with a USB-storage boot and FAT readback.

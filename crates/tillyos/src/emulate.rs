@@ -168,9 +168,13 @@ pub fn install(media: &Path, test_dir: &Path) -> Result<()> {
         // reaches only the preseed server, through GUEST_HTTP. `restrict` also
         // stops the remote syslog, so syslog.log stays empty; d-i keeps its
         // log in the target's /var/log/installer.
+        // Start netcat per guest connection. A persistent chardev connects
+        // during QEMU startup, before d-i can send its HTTP request.
         .arg("-netdev")
         .arg(format!(
-            "user,id=net,restrict=on,guestfwd=tcp:{GUEST_HTTP}:{GUEST_HTTP_PORT}-tcp:{http_address}"
+            "user,id=net,restrict=on,guestfwd=tcp:{GUEST_HTTP}:{GUEST_HTTP_PORT}-cmd:nc {} {}",
+            http_address.ip(),
+            http_address.port()
         ))
         .args(["-device", "virtio-net-pci,netdev=net,romfile="])
         .stdout_to(&test_dir.join("console.log"));
