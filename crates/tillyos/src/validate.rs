@@ -2,6 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
+use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::thread;
 
@@ -15,7 +16,9 @@ use crate::kernel;
 use crate::newc::{self, Entry};
 use crate::policy::{DVD_VOLUME_ID, LOG_LABEL, REQUIRED_INSTALLER_PARAMS, Variant, missing_params};
 use crate::process::Cmd;
-use crate::repo::{Repo, to_json};
+use crate::repo::{PoolFile, Repo, to_json};
+
+const DVD_UDEB_INDEX: &str = "main/debian-installer/binary-arm64/Packages.gz";
 
 #[derive(Serialize)]
 struct Report<'a> {
@@ -103,7 +106,9 @@ pub fn validate(repo: &Repo, image: &Path, reports: &Path) -> Result<Summary> {
     )?;
     let abi = repo.kernel_lock()?.abi;
     let modules = check_modules(&entries, &abi)?;
-    let wireless = crate::wireless::check(&entries, &abi, &kernel.fit)?;
+    let wireless = crate::wireless::check(&entries, &abi, &kernel.fit, || {
+        check_dvd_authentication(repo, image, &parts[1], work.path())
+    })?;
     write(&reports.join("wireless.json"), to_json(&wireless)?)?;
     for name in ["usr/sbin/blockdev", "usr/sbin/blkid", "usr/bin/udevadm"] {
         ensure(entries.contains_key(name), || {
@@ -159,6 +164,79 @@ fn check_package_partition(image: &Path, part: &Partition) -> Result<()> {
     .at(image)?;
     std::io::Read::read_exact(&mut file, &mut descriptor).at(image)?;
     check_iso_descriptor(&descriptor)
+}
+
+/// Debian's CD/DVD initrd can load wireless authentication from the package
+/// partition. Verify that package from the image itself against the DVD pin.
+fn check_dvd_authentication(
+    repo: &Repo,
+    image: &Path,
+    part: &Partition,
+    work: &Path,
+) -> Result<()> {
+    let lock = repo.dvd_packages_lock()?;
+    let mut candidates = lock
+        .udebs
+        .iter()
+        .filter(|pin| pin.package == "wpasupplicant-udeb");
+    let pin = candidates
+        .next()
+        .filter(|_| candidates.next().is_none())
+        .ok_or_else(|| Error::invalid("DVD lock must pin exactly one wpasupplicant-udeb"))?;
+    check_dvd_wpa_package(image, part, pin, work)
+}
+
+fn check_dvd_wpa_package(
+    image: &Path,
+    part: &Partition,
+    pin: &PoolFile,
+    work: &Path,
+) -> Result<()> {
+    let package = work.join(pin.file_name()?);
+    let index = work.join("Packages.gz");
+    let iso = work.join("packages.iso");
+    fsutil::copy_sectors(image, part.first, part.sectors(), &iso)?;
+    Cmd::new("xorriso")
+        .arg("-indev")
+        .arg(&iso)
+        .args(["-osirrox", "on", "-extract"])
+        .arg(format!("/{}", pin.filename))
+        .arg(&package)
+        .arg("-extract")
+        .arg(format!("/dists/{}/{DVD_UDEB_INDEX}", crate::dvd::SUITE))
+        .arg(&index)
+        .run()?;
+    let meta = fs::symlink_metadata(&package).at(&package)?;
+    ensure(
+        meta.is_file() && meta.len() == pin.size && sha256_file(&package)? == pin.sha256,
+        || "DVD wpasupplicant-udeb differs from the pinned package".into(),
+    )?;
+    let packages = Cmd::new("gzip").args(["-dc", "--"]).arg(&index).text()?;
+    let packages = crate::pin::parse_packages(&packages);
+    ensure(
+        packages.get(&pin.package).is_some_and(|entry| {
+            entry.get("Filename") == Some(&pin.filename)
+                && entry.get("Version") == Some(&pin.version)
+                && entry.get("SHA256") == Some(&pin.sha256)
+        }),
+        || "DVD udeb index does not advertise the pinned wpasupplicant-udeb".into(),
+    )?;
+    let unpacked = work.join("wpa-package");
+    Cmd::new("dpkg-deb")
+        .arg("-x")
+        .arg(&package)
+        .arg(&unpacked)
+        .run()?;
+    ensure(
+        ["sbin/wpa_supplicant", "usr/sbin/wpa_supplicant"]
+            .iter()
+            .any(|path| {
+                fs::symlink_metadata(unpacked.join(path)).is_ok_and(|meta| {
+                    meta.is_file() && meta.len() > 0 && meta.permissions().mode() & 0o111 != 0
+                })
+            }),
+        || "DVD wpasupplicant-udeb lacks a populated wpa_supplicant executable".into(),
+    )
 }
 
 fn check_iso_descriptor(descriptor: &[u8]) -> Result<()> {
@@ -402,6 +480,86 @@ fn modinfo_values(module: &[u8], key: &str) -> Vec<String> {
 mod tests {
     use super::*;
     use crate::fdt::Node;
+
+    #[test]
+    fn dvd_wireless_uses_the_package_from_the_partition_and_enforces_its_pin() -> Result<()> {
+        let fixture = TempDir::new("tillyos-dvd-wpa-test-")?;
+        let package = fixture.path().join("package");
+        let control = package.join("DEBIAN");
+        let sbin = package.join("sbin");
+        fs::create_dir_all(&control).at(&control)?;
+        fs::create_dir(&sbin).at(&sbin)?;
+        write(
+            &control.join("control"),
+            "Package: wpasupplicant-udeb\nVersion: 1\nArchitecture: arm64\n\
+             Maintainer: Test <test@example.invalid>\nDescription: Test udeb\n",
+        )?;
+        let executable = sbin.join("wpa_supplicant");
+        write(&executable, b"fixture")?;
+        fs::set_permissions(&executable, fs::Permissions::from_mode(0o755)).at(&executable)?;
+
+        let disc = fixture.path().join("disc");
+        let filename = "pool/main/w/wpa/wpasupplicant-udeb_1_arm64.udeb";
+        let udeb = disc.join(filename);
+        fs::create_dir_all(disc.join("pool/main/w/wpa")).at(&disc)?;
+        Cmd::new("dpkg-deb")
+            .arg("--build")
+            .arg(&package)
+            .arg(&udeb)
+            .run()?;
+        let digest = sha256_file(&udeb)?;
+        let index = disc.join(format!("dists/{}/{DVD_UDEB_INDEX}", crate::dvd::SUITE));
+        fs::create_dir_all(
+            index
+                .parent()
+                .ok_or_else(|| Error::invalid("no index parent"))?,
+        )
+        .at(&index)?;
+        Cmd::new("gzip")
+            .arg("-c")
+            .stdin(format!("Package: wpasupplicant-udeb\nVersion: 1\nFilename: {filename}\nSHA256: {digest}\n").into_bytes())
+            .stdout_to(&index)?;
+        let iso = fixture.path().join("disc.iso");
+        Cmd::new("xorriso")
+            .args(["-as", "mkisofs", "-R", "-o"])
+            .arg(&iso)
+            .arg(&disc)
+            .run()?;
+        let bytes = fsutil::read(&iso)?;
+        let mut medium = vec![0; 2048];
+        medium.extend_from_slice(&bytes);
+        let image = fixture.path().join("disc.img");
+        write(&image, &medium)?;
+        let part = Partition {
+            first: 4,
+            last: 3 + bytes.len() as u64 / 512,
+            attributes: 0,
+            type_guid: [0; 16],
+            unique_guid: [0; 16],
+        };
+        let mut pin = PoolFile {
+            package: "wpasupplicant-udeb".into(),
+            version: "1".into(),
+            priority: "standard".into(),
+            section: "debian-installer".into(),
+            filename: filename.into(),
+            size: fs::metadata(&udeb).at(&udeb)?.len(),
+            sha256: digest,
+        };
+        let verified = TempDir::new_in(fixture.path(), "verified-")?;
+        check_dvd_wpa_package(&image, &part, &pin, verified.path())?;
+        pin.sha256 = "0".repeat(64);
+        let rejected = TempDir::new_in(fixture.path(), "rejected-")?;
+        let error = check_dvd_wpa_package(&image, &part, &pin, rejected.path())
+            .err()
+            .ok_or_else(|| Error::invalid("wrong WPA package digest accepted"))?;
+        assert!(
+            error
+                .to_string()
+                .contains("differs from the pinned package")
+        );
+        Ok(())
+    }
 
     #[test]
     fn media_need_the_graphical_and_both_text_frontends() {
