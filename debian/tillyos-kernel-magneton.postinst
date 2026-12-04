@@ -1,0 +1,38 @@
+#!/bin/sh
+set -eu
+
+if [ "$1" = configure ]; then
+    abi=$(dpkg-query -W -f='${Depends}' tillyos-kernel-magneton |
+        sed -n 's/.*linux-image-\([^ ]*\) (= [^)]*).*/\1/p')
+    [ -n "$abi" ]
+    state=/var/lib/tillyos/kernel
+    for tree in /usr/share/tillyos/dkms/*; do
+        module=$(sed -n 's/^PACKAGE_NAME="\([^"]*\)"$/\1/p' "$tree/dkms.conf")
+        version=$(sed -n 's/^PACKAGE_VERSION="\([^"]*\)"$/\1/p' "$tree/dkms.conf")
+        [ -n "$module" ] && [ -n "$version" ] || exit 1
+        if dkms status -m "$module" -v "$version" -k "$abi" | grep -q ': installed'; then
+            continue
+        fi
+        if [ ! -d "/var/lib/dkms/$module/$version" ]; then
+            if [ -d "/usr/src/$module-$version" ]; then
+                dkms add -m "$module" -v "$version"
+            else
+                dkms add "$tree"
+            fi
+        fi
+        install -d "$state"
+        touch "$state/$abi.pending"
+        dkms install -m "$module" -v "$version" -k "$abi"
+        dkms status -m "$module" -v "$version" -k "$abi" | grep -q ': installed'
+    done
+    # During a fresh install Debian may still be setting up the first image.
+    # Only refresh an initramfs that already exists.
+    if [ -f "$state/$abi.pending" ]; then
+        if [ -f "/boot/initrd.img-$abi" ]; then
+            update-initramfs -u -k "$abi"
+        fi
+        rm -f "$state/$abi.pending"
+    fi
+fi
+
+#DEBHELPER#

@@ -281,14 +281,15 @@ its Wi-Fi card appeared. With both changes it reached the Debian mirror on
 Magneton. The [fourth physical boot record](../HARDWARE.md#tillyos-d-i-image-fourth-physical-boot-and-emmc-install-2026-12-02)
 identifies the tested image.
 
-The post-base-installer hook pins `linux-*` packages to priority 990. The DVD
-medium carries only the backports kernel, so base-installer installs it from
-there; a finish-install hook then adds `trixie-backports` on the configured
-mirror (or deb.debian.org without a network) for later kernel updates. The initial target inspection
-requires the kernel lock ABI and an exact copy of the APT preference file.
-Normal APT kernel updates then follow backports; the owner's existing internal
-installation is unaffected. Installer kernel modules are bundled, so anna is
-told not to download kernel modules from trixie's different ABI.
+During installation, the DVD supplies the pinned Debian backports kernel.
+Before reboot, the `tillyos-kernel-magneton` package takes over its exact image,
+modules and header dependencies. The installer removes Debian's generic
+kernel metapackages and switches to the TillyOS APT policy. The policy accepts
+kernel builds from the signed TillyOS archive and keeps previous images and
+modules available for Depthcharge. Ordinary Debian packages continue to
+update from their configured sources. Use `apt upgrade` to allow dependencies
+for a new kernel ABI to be installed. With `apt-get`, use
+`apt-get upgrade --with-new-pkgs`.
 
 Regenerate the kernel pin deliberately with `tillyos installer pin-kernel <abi>`.
 It verifies Debian's InRelease using `gpgv` and the archive keyring, then verifies
@@ -317,6 +318,9 @@ The installed system uses Debian's `depthcharge-tools` 0.6.2-2 (source reviewed)
 Initially only one slot is populated; the first kernel update fills the second.
 `tillyos test kernel-update` checks the bless/write/priority half in emulation. The
 firmware fallback itself can only be tested on the device.
+
+See [Magneton kernel releases](MAGNETON-KERNEL-RELEASE.md) for the physical
+release gate and how to migrate an existing installation.
 
 ## Write the image (Windows, Rufus)
 

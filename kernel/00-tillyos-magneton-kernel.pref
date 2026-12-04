@@ -1,0 +1,13 @@
+# The generic tracking packages would follow Debian independently of TillyOS.
+Package: linux-base-arm64 linux-image-arm64 linux-modules-arm64 linux-headers-arm64
+Pin: version *
+Pin-Priority: -1
+
+# The signed TillyOS archive only carries kernel builds that passed promotion.
+Package: /^linux-(image|modules|headers|kbuild|binary|base)-[0-9]/
+Pin: release o=TillyOS,l=TillyOS
+Pin-Priority: 991
+
+Package: /^linux-(image|modules|headers|kbuild|binary|base)-[0-9]/
+Pin: version *
+Pin-Priority: -1

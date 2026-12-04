@@ -1,0 +1,3 @@
+kernel/00-tillyos-magneton-kernel.pref etc/apt/preferences.d/
+kernel/00tillyos-magneton-retain etc/apt/apt.conf.d/
+systems/chromebook_corsola/installer/overlay/usr/share/tillyos/dkms/* usr/share/tillyos/dkms/

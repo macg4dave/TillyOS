@@ -1,6 +1,6 @@
 #!/bin/sh
-# The kernel came from the DVD medium. Add Debian trixie-backports, where its
-# updates are published, on the mirror apt-setup configured (or Debian's
+# The kernel came from the DVD medium. Keep the Debian trixie-backports suite
+# available on the mirror apt-setup configured (or Debian's
 # default mirror if the installation had no network). Not refreshed here:
 # the network may be absent; APT reads it at the first update.
 set -eu

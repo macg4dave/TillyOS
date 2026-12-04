@@ -11,8 +11,9 @@
 # build/packages stay in the checkout. dpkg-buildpackage writes into the
 # copy's parent, never the checkout's.
 #
-# Usage, from the checkout root: sh tools/package-build.sh
+# Usage, from the checkout root: sh tools/package-build.sh [core]
 set -eu
+scope=${1:-all}
 
 source_dir=$(pwd)
 work="${TMPDIR:-/tmp}/tillyos-package-build-$(id -u)"
@@ -52,6 +53,7 @@ if [ -n "${PACKAGE_ARCH:-}" ]; then
 fi
 cargo fetch --locked "$@"
 make packages
+[ "$scope" = core ] && exit 0
 # The DVD installer carries every TillyOS package: the app collections and
 # ShellMate too (see docs/DEBIAN-INSTALLER.md).
 make apps-packages
