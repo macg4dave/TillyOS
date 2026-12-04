@@ -80,6 +80,19 @@ build host. Run `make docker-test` for those. Native ARM64 builds, including
 CI, still run them during packaging. The installer build itself
 (`make installer-build`) still runs in the ARM64 `dev` container.
 
+### Test images
+
+For an image to try on the Chromebook, run `make test-image` (or
+`sh tools/test-image.sh`) on the host, Linux or Git Bash on Windows. It builds
+the packages with `cross-packages` and then the installer image in the ARM64
+container, from the working tree as it is, uncommitted edits included. Every
+Cargo target directory is kept, so a rebuild compiles only what changed. The
+image step uses `build/target-arm64` and the `magneton-dev-arm64:trixie` tag,
+which keeps its output separate from native `make docker-test` runs. The image goes
+to `build/images/tillyos-test` with the TILLYOSLOG log partition. The previous
+one is kept as `tillyos-test-previous`. Releases never use this path:
+`make release` always builds from a clean clone ([RELEASING.md](RELEASING.md)).
+
 On Windows, `docker compose build` (recent Compose releases build through
 Buildx bake) can stop with `additional privileges requested: pass
 "--allow=fs.read=docker\\Dockerfile"`: bake checks the Windows path to
@@ -157,9 +170,11 @@ Package lifecycle tests do not install an OS or validate Magneton functionality.
 `.github/workflows/magneton-installer.yml` runs on the free `ubuntu-24.04-arm`
 runner: safe checks, ARM64 package build, image construction, generic smoke,
 full emulated installation, target inspection and the emulated kernel-update
-test. It uploads the compressed
-image, SHA256SUMS and reports for seven days. Trigger it from the Actions tab
-(workflow_dispatch) or by committing a change to `.github/installer-build-request`.
+test. Pull requests that change installer inputs run the offline installation
+with the GNOME desktop selection and upload reports. To produce a downloadable
+candidate, trigger the workflow from the Actions tab (workflow_dispatch) or commit a change to
+`.github/installer-build-request`. Candidate images and SHA256SUMS are retained
+for seven days.
 
 ## Downloading a CI image on Windows
 
