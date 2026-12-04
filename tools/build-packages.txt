@@ -15,6 +15,7 @@ findutils
 git
 gpgv
 initramfs-tools
+jq
 kmod
 librsvg2-bin
 make

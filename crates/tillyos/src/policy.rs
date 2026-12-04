@@ -17,18 +17,24 @@ pub const DVD_VOLUME_ID: &str = "TILLYOS_13_ARM64";
 /// task): the default tasks, the TillyOS hooks' packages and what d-i's own
 /// components install for common answers (encryption, LVM, file systems).
 /// `firmware-mediatek` is not listed: the pinned backports package goes on the
-/// medium instead. Other languages and desktops still need the mirror.
-pub const DVD_PACKAGES: [&str; 32] = [
+/// medium instead. Only their dependencies go on the medium, not their
+/// recommendations (the full GNOME suite, apps, other languages and desktops):
+/// those come from the mirror when there is a network.
+pub const DVD_PACKAGES: [&str; 35] = [
     "task-desktop",
     "task-gnome-desktop",
     "task-laptop",
     "task-english",
+    "task-ssh-server",
+    "openssh-server",
     "pipewire-audio",
     "linux-image-arm64",
     "linux-headers-arm64",
     "dkms",
     "depthcharge-tools",
     "initramfs-tools",
+    // d-i can request this for initramfs compression during offline installs.
+    "zstd",
     "locales",
     "console-setup",
     "keyboard-configuration",
@@ -89,22 +95,38 @@ pub enum Variant {
     Standard,
     Diagnostic,
     Text,
+    DebugVol,
+    TextDebugVol,
 }
 
 impl Variant {
+    pub fn has_log_volume(self) -> bool {
+        matches!(self, Self::Diagnostic | Self::DebugVol | Self::TextDebugVol)
+    }
+
     pub fn cmdline(self) -> &'static str {
         match self {
             Variant::Standard => SIGNED_CMDLINE,
             Variant::Diagnostic => DIAGNOSTIC_CMDLINE,
             Variant::Text => TEXT_CMDLINE,
+            Variant::DebugVol => "kern_guid=%U console=tty0 tillyos.log --- quiet",
+            Variant::TextDebugVol => {
+                "kern_guid=%U console=tty0 DEBIAN_FRONTEND=newt tillyos.log --- quiet"
+            }
         }
     }
 
     /// The variant whose signed command line is exactly `cmdline`.
     pub fn from_cmdline(cmdline: &str) -> Option<Variant> {
-        [Variant::Standard, Variant::Diagnostic, Variant::Text]
-            .into_iter()
-            .find(|v| v.cmdline() == cmdline.trim())
+        [
+            Self::Standard,
+            Self::Diagnostic,
+            Self::Text,
+            Self::DebugVol,
+            Self::TextDebugVol,
+        ]
+        .into_iter()
+        .find(|v| v.cmdline() == cmdline.trim())
     }
 
     pub fn label(self) -> &'static str {
@@ -112,6 +134,8 @@ impl Variant {
             Variant::Standard => "standard",
             Variant::Diagnostic => "DIAGNOSTIC (verbose kernel log, TILLYOSLOG log partition)",
             Variant::Text => "text installer",
+            Variant::DebugVol => "graphical installer with TILLYOSLOG log partition",
+            Variant::TextDebugVol => "text installer with TILLYOSLOG log partition",
         }
     }
 }

@@ -1,4 +1,4 @@
-.PHONY: help build check rust-check test packages apps-packages shellmate-package docker-build docker-test hardware-report candidate-download images image-verify image-decompress installer-download installer-build
+.PHONY: help build check rust-check test packages apps-packages shellmate-package docker-build docker-test hardware-report candidate-download images image-verify image-decompress installer-download installer-build release
 .DEFAULT_GOAL := help
 TILLYOS = cargo run --locked --quiet --release --bin tillyos --
 
@@ -6,6 +6,7 @@ help:
 	@printf '%s\n' 'make build           Build the release CLI and Settings app' 'make check           Check required files, shell syntax and documentation links' 'make test            Run static checks and the regression suites' 'make docker-build    Build the Debian development container' 'make docker-test     Run the safe checks in the development container' 'make hardware-report Read-only hardware summary (review before sharing)'
 	@printf '%s\n' 'make packages      Build the TillyOS .deb files the installer puts on every install' 'make apps-packages Build the optional application collection packages' 'make shellmate-package Build shellmate from the latest ShellMate release' 'make installer-download  Acquire pinned official Debian d-i input' 'make installer-build OUTPUT=build/images/tillyos-installer  Build and validate installer media'
 	@printf '%s\n' 'make candidate-download / images' 'make image-verify / image-decompress DIRECTORY=build/images/<candidate>' 'Windows: cargo run --locked --bin tillyos -- image --help'
+	@printf '%s\n' 'make release VERSION=X.Y.Z  Build from a clean clone of HEAD and publish on GitHub (docs/RELEASING.md)'
 
 build:
 	cargo build --release --workspace --locked
@@ -79,6 +80,12 @@ installer-download:
 	$(TILLYOS) installer acquire
 
 # Regular files only, in the Debian development container.
+# Local test builds include log capture. Release builds set DEBUGVOL=.
+DEBUGVOL ?= --debugvol
 # INSTALLER_FLAGS: --diagnostic or --text (see tillyos --help).
 installer-build:
-	$(TILLYOS) installer build $(INSTALLER_FLAGS) "$(OUTPUT)"
+	$(TILLYOS) installer build $(INSTALLER_FLAGS) $(filter-out $(INSTALLER_FLAGS),$(DEBUGVOL)) "$(OUTPUT)"
+
+# Runs on the host (Docker and gh), not in the development container.
+release:
+	sh tools/release.sh "$(VERSION)"

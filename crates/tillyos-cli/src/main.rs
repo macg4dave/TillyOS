@@ -41,18 +41,19 @@ Usage:
       every TillyOS package need with APT against the signed trixie and
       trixie-backports indexes (needs make packages, apps-packages and
       shellmate-package first).
-  tillyos installer build [--diagnostic | --text] <new-output-dir>
+  tillyos installer build [--diagnostic | [--text] [--debugvol]] <new-output-dir>
       Build and validate the TillyOS DVD installer image from regular files only:
       the installer plus every package a default installation needs, so it
       installs without a network. Graphical, falling back to text if X fails.
       --diagnostic: verbose kernel log on screen and a TILLYOSLOG FAT log partition.
+      --debugvol: add a TILLYOSLOG FAT log partition and enable installer log capture.
       --text: always use the text installer (if the graphical one fails).
   tillyos installer validate <image> <report-dir>
       Structurally validate installer media.
   tillyos installer inspect-target <install-test-dir> <report-dir>
       Inspect the disk produced by `tillyos test install`.
   tillyos test smoke <media-dir> <new-test-dir>
-      Generic d-i menu boot; diagnostic variant also checks fresh virtual USB logs.
+      Generic d-i menu boot; images with a log volume also check fresh virtual USB logs.
       No network or target disk, original image preserved; no physical validation.
   tillyos test install <media-dir> <new-test-dir>
       Unattended d-i install in QEMU onto a new regular-file disk, with no
@@ -103,7 +104,7 @@ fn dispatch(args: &[String]) -> Result<String> {
     let unrecognised = || Error::invalid(format!("unrecognised arguments\n{USAGE}"));
     Ok(match words.as_slice() {
         ["image", "--help" | "-h" | "help"] | ["image"] => images::HELP.into(),
-        ["image", rest @ ..] => images::dispatch(rest, &repo()?.root)?,
+        ["image", rest @ ..] => images::dispatch(rest, || Ok(repo()?.root))?,
         ["repo", "check"] => repo_check::run(&repo()?.root)?,
         ["hardware" | "installer" | "test", rest @ ..]
             if rest.iter().any(|word| matches!(*word, "--help" | "-h")) =>
@@ -153,8 +154,14 @@ fn dispatch(args: &[String]) -> Result<String> {
         #[cfg(unix)]
         ["installer", "build", rest @ ..] => {
             let (variant, output) = match rest {
-                ["--diagnostic", output] => (Variant::Diagnostic, output),
+                ["--diagnostic", output]
+                | ["--diagnostic", "--debugvol", output]
+                | ["--debugvol", "--diagnostic", output] => (Variant::Diagnostic, output),
                 ["--text", output] => (Variant::Text, output),
+                ["--debugvol", output] => (Variant::DebugVol, output),
+                ["--text", "--debugvol", output] | ["--debugvol", "--text", output] => {
+                    (Variant::TextDebugVol, output)
+                }
                 [output] => (Variant::Standard, output),
                 _ => return Err(unrecognised()),
             };

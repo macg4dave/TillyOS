@@ -17,7 +17,7 @@ struct Backend {
 // Register each desktop's identifiers and settings operations here.
 const BACKENDS: &[Backend] = &[
     Backend {
-        desktops: &["GNOME", "GNOME-Classic"],
+        desktops: desktop_session::GNOME_IDENTIFIERS,
         is_available: gnome::is_available,
         is_dark: gnome::is_dark,
         set_dark: gnome::set_dark,
@@ -31,13 +31,10 @@ const BACKENDS: &[Backend] = &[
 ];
 
 fn backend_for(session: &str) -> Option<&'static Backend> {
-    session.split(':').find_map(|desktop| {
-        BACKENDS.iter().find(|backend| {
-            backend
-                .desktops
-                .iter()
-                .any(|name| name.eq_ignore_ascii_case(desktop.trim()))
-        })
+    desktop_session::identifiers(session).find_map(|desktop| {
+        BACKENDS
+            .iter()
+            .find(|backend| desktop_session::matches(desktop, backend.desktops))
     })
 }
 

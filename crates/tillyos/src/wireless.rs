@@ -36,8 +36,13 @@ pub struct Report {
 /// Require the SDIO driver, not just another MT7921 PCI/USB variant. Use kmod
 /// to resolve aliases and dependencies against the image's own indexes with
 /// empty host configuration and --show-depends (no insertion, even as root).
-pub fn check(entries: &BTreeMap<String, Entry>, abi: &str, fit: &Fdt) -> Result<Report> {
-    prerequisites(entries, abi)?;
+pub fn check(
+    entries: &BTreeMap<String, Entry>,
+    abi: &str,
+    fit: &Fdt,
+    check_dvd_authentication: impl FnOnce() -> Result<()>,
+) -> Result<Report> {
+    let authentication = prerequisites(entries, abi, check_dvd_authentication)?;
     let mut device_trees_checked = 0;
     for image in &fit.require("/images")?.children {
         if image
@@ -110,13 +115,17 @@ pub fn check(entries: &BTreeMap<String, Entry>, abi: &str, fit: &Fdt) -> Result<
         module_dependencies,
         device_trees_checked,
         regulatory_database: "regulatory.db and signature present",
-        authentication: "Debian wpa_supplicant executable present",
+        authentication,
         physical_device_identifiers: "NOT COLLECTED: driver alias is not hardware evidence",
         physical_wifi: "NOT RUN: SDIO enumeration, RFKill, scan and connection require Magneton",
     })
 }
 
-fn prerequisites(entries: &BTreeMap<String, Entry>, abi: &str) -> Result<()> {
+fn prerequisites(
+    entries: &BTreeMap<String, Entry>,
+    abi: &str,
+    check_dvd_authentication: impl FnOnce() -> Result<()>,
+) -> Result<&'static str> {
     let tree = format!("usr/lib/modules/{abi}/");
     for module in ["mt7921s.ko.xz", "mtk-sd.ko.xz", "reset-gpio.ko.xz"] {
         ensure(
@@ -132,7 +141,6 @@ fn prerequisites(entries: &BTreeMap<String, Entry>, abi: &str) -> Result<()> {
     for name in [
         "usr/lib/firmware/regulatory.db",
         "usr/lib/firmware/regulatory.db.p7s",
-        "usr/sbin/wpa_supplicant",
     ] {
         let entry = entries
             .get(name)
@@ -140,13 +148,36 @@ fn prerequisites(entries: &BTreeMap<String, Entry>, abi: &str) -> Result<()> {
         ensure(!entry.data.is_empty() && entry.is_regular_file(), || {
             format!("wireless prerequisite is not a populated regular file: {name}")
         })?;
-        if name.ends_with("wpa_supplicant") {
-            ensure(entry.mode & 0o111 != 0, || {
-                "wpa_supplicant is not executable".into()
-            })?;
-        }
     }
-    Ok(())
+    if let Some(entry) = entries.get("usr/sbin/wpa_supplicant") {
+        ensure(
+            entry.is_regular_file() && !entry.data.is_empty() && entry.mode & 0o111 != 0,
+            || "initrd wpa_supplicant must be a populated executable file".into(),
+        )?;
+        return Ok("Debian wpa_supplicant executable present in initrd");
+    }
+    // netcfg offers WPA (and so DHCP over Wi-Fi) only when wpa_supplicant is
+    // installed; without it, it asks for a WEP key alone. On the DVD, anna
+    // must be told to load it (Magneton test, 2026-12-04).
+    ensure(preseed_loads_wpa(entries), || {
+        "preseed.cfg anna/choose_modules must load wpasupplicant-udeb from the DVD".into()
+    })?;
+    check_dvd_authentication()?;
+    Ok("Debian wpa_supplicant from the pinned DVD udeb, loaded by anna/choose_modules")
+}
+
+fn preseed_loads_wpa(entries: &BTreeMap<String, Entry>) -> bool {
+    entries.get("preseed.cfg").is_some_and(|entry| {
+        String::from_utf8_lossy(&entry.data).lines().any(|line| {
+            let mut fields = line.split_whitespace();
+            fields.next() == Some("d-i")
+                && fields.next() == Some("anna/choose_modules")
+                && fields.next() == Some("string")
+                && fields
+                    .flat_map(|f| f.split(','))
+                    .any(|module| module.trim() == "wpasupplicant-udeb")
+        })
+    })
 }
 
 fn check_dependency_output(
@@ -254,32 +285,53 @@ mod tests {
 
     #[test]
     fn sdio_driver_regulatory_data_and_wpa_cannot_disappear() -> Result<()> {
+        let no_dvd = || {
+            Err(Error::invalid(
+                "installer has no DVD authentication package",
+            ))
+        };
         let all = fixture();
-        prerequisites(&all, "test")?;
+        prerequisites(&all, "test", no_dvd)?;
         for missing in all.keys() {
             let mut entries = all.clone();
             entries.remove(missing);
             assert!(
-                prerequisites(&entries, "test").is_err(),
+                prerequisites(&entries, "test", no_dvd).is_err(),
                 "accepted missing {missing}"
             );
         }
-        assert!(prerequisites(&all, "other-abi").is_err());
+        assert!(prerequisites(&all, "other-abi", no_dvd).is_err());
+        let mut dvd = all.clone();
+        dvd.remove("usr/sbin/wpa_supplicant");
+        // On the DVD but never loaded: netcfg would offer WEP only.
+        dvd.insert(
+            "preseed.cfg".into(),
+            entry(b"d-i anna/choose_modules string partman-cros, netcfg\n"),
+        );
+        assert!(prerequisites(&dvd, "test", || Ok(())).is_err());
+        dvd.insert(
+            "preseed.cfg".into(),
+            entry(b"d-i anna/choose_modules string partman-cros, netcfg, wpasupplicant-udeb\n"),
+        );
+        assert_eq!(
+            prerequisites(&dvd, "test", || Ok(()))?,
+            "Debian wpa_supplicant from the pinned DVD udeb, loaded by anna/choose_modules"
+        );
         let mut no_exec = all.clone();
         if let Some(wpa) = no_exec.get_mut("usr/sbin/wpa_supplicant") {
             wpa.mode = 0o100644;
         }
-        assert!(prerequisites(&no_exec, "test").is_err());
+        assert!(prerequisites(&no_exec, "test", || Ok(())).is_err());
         let mut pci_only = all.clone();
         pci_only.remove("usr/lib/modules/test/kernel/mt7921s.ko.xz");
         pci_only.insert(
             "usr/lib/modules/test/kernel/mt7921e.ko.xz".into(),
             entry(b"PCI driver"),
         );
-        assert!(prerequisites(&pci_only, "test").is_err());
+        assert!(prerequisites(&pci_only, "test", no_dvd).is_err());
         let mut empty_database = all.clone();
         empty_database.insert("usr/lib/firmware/regulatory.db".into(), entry(b""));
-        assert!(prerequisites(&empty_database, "test").is_err());
+        assert!(prerequisites(&empty_database, "test", no_dvd).is_err());
         Ok(())
     }
 

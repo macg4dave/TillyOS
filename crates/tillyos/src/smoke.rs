@@ -45,7 +45,7 @@ pub fn run(media: &Path, test_dir: &Path) -> Result<()> {
         .mode(0o700)
         .create(test_dir)
         .at(test_dir)?;
-    let diagnostic = variant == Variant::Diagnostic;
+    let diagnostic = variant.has_log_volume();
     // Windows sized for the graphical initrd: on a native ARM64 host the menu
     // appeared after 124 s, against 98 s for the 113 MiB text initrd (2026-12-03).
     let mut command = qemu(if diagnostic { "240" } else { "150" });
@@ -129,7 +129,7 @@ pub fn run(media: &Path, test_dir: &Path) -> Result<()> {
 }
 
 fn command_line(variant: Variant, guid: Option<&str>) -> Result<String> {
-    ensure((variant == Variant::Diagnostic) == guid.is_some(), || {
+    ensure(variant.has_log_volume() == guid.is_some(), || {
         "diagnostic smoke requires its copied medium GUID".into()
     })?;
     let signed = match guid {
@@ -175,6 +175,8 @@ mod tests {
         for line in [
             standard,
             command_line(Variant::Diagnostic, Some("TEST-GUID"))?,
+            command_line(Variant::DebugVol, Some("TEST-GUID"))?,
+            command_line(Variant::TextDebugVol, Some("TEST-GUID"))?,
         ] {
             assert!(!line.contains("blacklist"));
             assert!(
@@ -182,6 +184,9 @@ mod tests {
             );
         }
         assert!(command_line(Variant::Diagnostic, None).is_err());
+        let text = command_line(Variant::TextDebugVol, Some("TEST-GUID"))?;
+        assert!(text.contains("DEBIAN_FRONTEND=newt tillyos.log"));
+        assert!(text.ends_with(" --- quiet"));
         assert!(command_line(Variant::Standard, Some("TEST-GUID")).is_err());
         Ok(())
     }

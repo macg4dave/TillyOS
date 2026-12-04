@@ -34,6 +34,23 @@ const UDEB_INDEX: &str = "main/debian-installer/binary-arm64/Packages.xz";
 /// Base priorities: debootstrap installs required and important, tasksel's
 /// "standard system utilities" task installs standard.
 const BASE_PRIORITIES: [&str; 3] = ["required", "important", "standard"];
+/// Third-party repositories of `tillyos-apps-extra` (apps/repos): name, URI,
+/// suite (component `main`) and the vendor's signing key. Their applications
+/// go on the medium too, from the signed index the pin verified.
+pub const VENDORS: [(&str, &str, &str, &str); 2] = [
+    (
+        "google-chrome",
+        "https://dl.google.com/linux/chrome-stable/deb/",
+        "stable",
+        "apps/keys/google-chrome.asc",
+    ),
+    (
+        "vscode",
+        "https://packages.microsoft.com/repos/code/",
+        "stable",
+        "apps/keys/microsoft.asc",
+    ),
+];
 /// Installed from the pinned firmware lock instead (see policy::DVD_PACKAGES).
 const EXCLUDED: [&str; 1] = ["firmware-mediatek"];
 
@@ -44,7 +61,21 @@ pub fn pin(repo: &Repo, fetch: &dyn Fetch) -> Result<DvdLock> {
     apt.run("apt-get", &["update", "-q"])?;
 
     let mut wanted: BTreeSet<String> = BTreeSet::new();
-    for stanza in pin::parse_packages(&apt.text("apt-cache", &["dumpavail"])?).into_values() {
+    // Roots come from the stable suite and the vendors only: a package only
+    // backports has (such as a newer openssh-common) must not be chosen, the
+    // kernel pin takes what it needs from backports.
+    let mut available = BTreeMap::new();
+    for entry in fs::read_dir(apt.lists()).at(&apt.lists())? {
+        let path = entry.at(&apt.lists())?.path();
+        let file = path.file_name().unwrap_or_default().to_string_lossy();
+        if file.ends_with("_binary-arm64_Packages") && !file.contains("-backports_") {
+            available.extend(pin::parse_packages(&read_text(&path)?));
+        }
+    }
+    ensure(!available.is_empty(), || {
+        "APT downloaded no package index".into()
+    })?;
+    for stanza in available.values() {
         if stanza
             .get("Priority")
             .is_some_and(|p| BASE_PRIORITIES.contains(&p.as_str()))
@@ -53,11 +84,28 @@ pub fn pin(repo: &Repo, fetch: &dyn Fetch) -> Result<DvdLock> {
         }
     }
     wanted.extend(DVD_PACKAGES.iter().map(|name| (*name).to_owned()));
-    // Every TillyOS package is on the medium, so are its Debian dependencies
-    // and recommendations (the app collections are made of recommendations).
+    let local = local_packages(repo)?;
+    // The app collections are made of recommendations: put every available
+    // one on the medium, so the default selection installs offline.
+    for deb in &local {
+        let recommends = Cmd::new("dpkg-deb")
+            .arg("--field")
+            .arg(deb)
+            .arg("Recommends")
+            .text()?;
+        wanted.extend(
+            recommended(&recommends)
+                .into_iter()
+                .filter(|name| available.contains_key(name)),
+        );
+    }
+    // Every TillyOS package is on the medium with its Debian dependencies, but
+    // not recommendations: the medium carries a bootable base, GNOME, SSH and
+    // TillyOS. The installed system installs with recommendations on, so apt
+    // downloads the rest when a network is present and skips it otherwise.
     let mut args: Vec<String> = vec!["install".into(), "-s".into(), "-q".into()];
     args.extend(wanted);
-    for deb in local_packages(repo)? {
+    for deb in &local {
         args.push(deb.to_string_lossy().into_owned());
     }
     let simulated = apt.text_owned("apt-get", &args)?;
@@ -71,13 +119,41 @@ pub fn pin(repo: &Repo, fetch: &dyn Fetch) -> Result<DvdLock> {
             .map(|(name, version)| format!("{name}={version}")),
     );
     let records = all_stanzas(&apt.text_owned("apt-cache", &show)?);
+    // Which (package, version) each vendor index offers: their Filenames are
+    // relative to the vendor's URI, not Debian's.
+    let mut vendor_files: BTreeMap<(String, String), &str> = BTreeMap::new();
+    for (name, uri, _, _) in VENDORS {
+        let prefix = list_prefix(uri);
+        let mut found = false;
+        for entry in fs::read_dir(apt.lists()).at(&apt.lists())? {
+            let path = entry.at(&apt.lists())?.path();
+            let file = path.file_name().unwrap_or_default().to_string_lossy();
+            if file.starts_with(&prefix) && file.ends_with("_Packages") {
+                found = true;
+                for stanza in all_stanzas(&read_text(&path)?) {
+                    vendor_files.insert(
+                        (
+                            stanza["Package"].clone(),
+                            stanza.get("Version").cloned().unwrap_or_default(),
+                        ),
+                        uri,
+                    );
+                }
+            }
+        }
+        ensure(found, || format!("APT downloaded no {name} package index"))?;
+    }
     let mut packages = Vec::new();
     for (name, version) in &chosen {
         let stanza = records
             .iter()
             .find(|s| s.get("Package") == Some(name) && s.get("Version") == Some(version))
             .ok_or_else(|| Error::invalid(format!("APT has no record for {name} {version}")))?;
-        packages.push(pool_file(stanza)?);
+        let mut file = pool_file(stanza)?;
+        file.base_url = vendor_files
+            .get(&(name.clone(), version.clone()))
+            .map(|uri| (*uri).to_owned());
+        packages.push(file);
     }
 
     let mut inrelease_sha256 = BTreeMap::new();
@@ -86,6 +162,20 @@ pub fn pin(repo: &Repo, fetch: &dyn Fetch) -> Result<DvdLock> {
             .lists()
             .join(format!("deb.debian.org_debian_dists_{suite}_InRelease"));
         inrelease_sha256.insert(suite.to_owned(), sha256_file(&file)?);
+    }
+    for (name, uri, suite, _) in VENDORS {
+        let base = apt
+            .lists()
+            .join(format!("{}dists_{suite}_", list_prefix(uri)));
+        let release = [
+            format!("{}InRelease", base.display()),
+            format!("{}Release", base.display()),
+        ]
+        .into_iter()
+        .map(PathBuf::from)
+        .find(|path| path.is_file())
+        .ok_or_else(|| Error::invalid(format!("APT downloaded no {name} Release")))?;
+        inrelease_sha256.insert(name.to_owned(), sha256_file(&release)?);
     }
     let udebs = pin_udebs(work.path(), &inrelease_sha256[SUITE], fetch)?;
     Ok(DvdLock {
@@ -113,6 +203,27 @@ fn installs(simulated: &str) -> Vec<(String, String)> {
     chosen.sort();
     chosen.dedup();
     chosen
+}
+
+/// APT's list file name prefix for a repository URI.
+fn list_prefix(uri: &str) -> String {
+    let path = uri
+        .split_once("://")
+        .map_or(uri, |(_, rest)| rest)
+        .trim_end_matches('/');
+    format!("{}_", path.replace('/', "_"))
+}
+
+/// Package names of a Recommends field, the first of each alternative and
+/// without version constraints or architecture qualifiers.
+fn recommended(field: &str) -> Vec<String> {
+    field
+        .split(',')
+        .filter_map(|relation| relation.split('|').next())
+        .filter_map(|choice| choice.split_whitespace().next())
+        .map(|name| name.split(':').next().unwrap_or(name).to_owned())
+        .filter(|name| !name.is_empty())
+        .collect()
 }
 
 /// Every stanza of `apt-cache show` output (a package may appear in two suites).
@@ -154,6 +265,7 @@ fn pool_file(stanza: &Stanza) -> Result<PoolFile> {
             .parse()
             .map_err(|_| Error::invalid(format!("{name}: bad Size")))?,
         sha256: get("SHA256")?,
+        base_url: None,
     };
     file.file_name()?;
     Ok(file)
@@ -209,6 +321,15 @@ impl Apt {
                 COMPONENTS.join(" ")
             );
         }
+        for (name, uri, suite, key) in VENDORS {
+            let keyring = root.join(format!("etc/{name}.asc"));
+            let source = repo.root.join(key);
+            fs::copy(&source, &keyring).at(&source)?;
+            sources += &format!(
+                "deb [arch=arm64 signed-by={}] {uri} {suite} main\n",
+                keyring.display()
+            );
+        }
         write(&root.join("etc/sources.list"), sources)?;
         let pref = repo
             .overlay()
@@ -229,7 +350,7 @@ impl Apt {
                  Dir::Etc::preferencesparts \"{r}/etc/preferences.d\";\n\
                  Dir::Etc::parts \"{r}/etc/apt.conf.d\";\n\
                  APT::Architecture \"arm64\";\nAPT::Architectures {{ \"arm64\"; }};\n\
-                 APT::Install-Recommends \"true\";\nDebug::NoLocking \"true\";\n"
+                 APT::Install-Recommends \"false\";\nDebug::NoLocking \"true\";\n"
             ),
         )?;
         Ok(Apt { root, config })
@@ -247,10 +368,6 @@ impl Apt {
 
     fn run(&self, program: &str, args: &[&str]) -> Result<()> {
         self.cmd(program).args(args).run()
-    }
-
-    fn text(&self, program: &str, args: &[&str]) -> Result<String> {
-        self.cmd(program).args(args).text()
     }
 
     fn text_owned(&self, program: &str, args: &[String]) -> Result<String> {
@@ -318,7 +435,7 @@ pub fn stage(
             let cached = fetch::cached(
                 &cache,
                 file.file_name()?,
-                &format!("{}{}", lock.base_url, file.filename),
+                &format!("{}{}", source_url(lock, file)?, file.filename),
                 &file.sha256,
                 Some(file.size),
                 fetch,
@@ -382,12 +499,15 @@ pub fn stage(
                 &override_file,
                 overrides.get(component).cloned().unwrap_or_default(),
             )?;
-            Cmd::new("apt-ftparchive")
-                .arg("packages")
-                .arg(format!("pool/{component}"))
-                .arg(&override_file)
-                .cwd(tree)
-                .text()?
+            only_with_extension(
+                &Cmd::new("apt-ftparchive")
+                    .arg("packages")
+                    .arg(format!("pool/{component}"))
+                    .arg(&override_file)
+                    .cwd(tree)
+                    .text()?,
+                ".deb",
+            )
         } else {
             String::new()
         };
@@ -398,16 +518,15 @@ pub fn stage(
         &override_udeb,
         overrides.get("udeb").cloned().unwrap_or_default(),
     )?;
-    let udebs = Cmd::new("apt-ftparchive")
-        .args([
-            "-o",
-            "APT::FTPArchive::Packages::Extensions=.udeb",
-            "packages",
-            "pool/main",
-        ])
-        .arg(&override_udeb)
-        .cwd(tree)
-        .text()?;
+    let udebs = only_with_extension(
+        &Cmd::new("apt-ftparchive")
+            .arg("packages")
+            .arg("pool/main")
+            .arg(&override_udeb)
+            .cwd(tree)
+            .text()?,
+        ".udeb",
+    );
     ensure(
         udebs.contains("\nPackage: anna\n") || udebs.starts_with("Package: anna\n"),
         || "the DVD udeb index has no anna".into(),
@@ -447,6 +566,38 @@ pub fn stage(
         .env("SOURCE_DATE_EPOCH", SOURCE_DATE_EPOCH.to_string())
         .run()?;
     Ok(iso)
+}
+
+/// The stanzas of an `apt-ftparchive packages` index whose file has
+/// `extension`: it indexes `.deb` and `.udeb` files alike, whatever the
+/// options, and the installer must never load ordinary packages (or apt
+/// see udebs).
+fn only_with_extension(index: &str, extension: &str) -> String {
+    index
+        .split("\n\n")
+        .filter(|stanza| {
+            stanza
+                .lines()
+                .any(|line| line.starts_with("Filename: ") && line.ends_with(extension))
+        })
+        .fold(String::new(), |mut out, stanza| {
+            out.push_str(stanza.trim_end_matches('\n'));
+            out.push_str("\n\n");
+            out
+        })
+}
+
+/// The repository a pinned file is downloaded from: Debian's, or one of the
+/// known vendors' (a lock cannot send the build anywhere else).
+fn source_url<'a>(lock: &'a DvdLock, file: &'a PoolFile) -> Result<&'a str> {
+    match &file.base_url {
+        None => Ok(&lock.base_url),
+        Some(url) if VENDORS.iter().any(|(_, uri, _, _)| uri == url) => Ok(url),
+        Some(url) => Err(Error::invalid(format!(
+            "{} comes from an unknown repository {url}",
+            file.package
+        ))),
+    }
 }
 
 /// Hard-link (or copy, across file systems) a pool file into the tree.
@@ -540,6 +691,54 @@ mod tests {
     }
 
     #[test]
+    fn recommendations_and_list_names_are_parsed() {
+        assert_eq!(
+            recommended("firefox-esr, vlc (>= 3) | mpv, code:arm64,\n gimp"),
+            vec!["firefox-esr", "vlc", "code", "gimp"]
+        );
+        assert!(recommended("").is_empty());
+        assert_eq!(
+            list_prefix("https://dl.google.com/linux/chrome-stable/deb/"),
+            "dl.google.com_linux_chrome-stable_deb_"
+        );
+    }
+
+    #[test]
+    fn vendor_files_come_only_from_known_repositories() {
+        let lock = DvdLock {
+            base_url: MIRROR.into(),
+            inrelease_sha256: BTreeMap::new(),
+            packages: Vec::new(),
+            udebs: Vec::new(),
+        };
+        let mut file = PoolFile {
+            package: "code".into(),
+            version: "1".into(),
+            priority: "optional".into(),
+            section: "devel".into(),
+            filename: "pool/main/c/code/code_1_arm64.deb".into(),
+            size: 1,
+            sha256: "0".repeat(64),
+            base_url: None,
+        };
+        assert_eq!(source_url(&lock, &file).ok(), Some(MIRROR));
+        file.base_url = Some(VENDORS[1].1.into());
+        assert_eq!(source_url(&lock, &file).ok(), Some(VENDORS[1].1));
+        file.base_url = Some("https://example.invalid/".into());
+        assert!(source_url(&lock, &file).is_err());
+    }
+
+    #[test]
+    fn indexes_keep_only_their_own_package_kind() {
+        let anna = "Package: anna\nFilename: pool/main/a/anna/anna_1_arm64.udeb\n\n";
+        let adduser = "Package: adduser\nFilename: pool/main/a/adduser/adduser_3_all.deb\n\n";
+        let index = format!("{anna}{adduser}");
+        assert_eq!(only_with_extension(&index, ".udeb"), anna);
+        assert_eq!(only_with_extension(&index, ".deb"), adduser);
+        assert_eq!(only_with_extension("", ".deb"), "");
+    }
+
+    #[test]
     fn pool_paths_are_validated() {
         let file = |filename: &str| PoolFile {
             package: "p".into(),
@@ -549,6 +748,7 @@ mod tests {
             filename: filename.into(),
             size: 1,
             sha256: "0".repeat(64),
+            base_url: None,
         };
         assert_eq!(
             file("pool/main/p/p/p_1_all.deb").component().ok(),

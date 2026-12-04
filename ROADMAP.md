@@ -83,6 +83,20 @@ Wi-Fi investigation reproducible; they do not establish radio functionality.
 The package inventory now includes installed packages on hold. Regenerating
 installer kernel pins publishes the complete lockfile atomically.
 
+### Local reliability validation (2026-12-04)
+
+Partition extraction preserves existing output on a failed copy. The VM
+installer uses per-run loopback ports and supplies network answers before
+fetching the preseed. The DVD validator checks the pinned wireless authentication
+package and its installer index entry. Image validation works outside a
+checkout, Settings recognises GNOME Classic consistently, and the passive
+hardware report tolerates an unreadable firmware console.
+
+The Debian gate passed 184 tests. Windows CLI and Settings tests, installer
+ShellCheck and Debian package smoke checks passed. The rebuilt standard DVD
+passed structural validation with 140 FIT hashes, 1,560 modules and all three
+Magneton device trees. Physical installation and recovery gates remain above.
+
 ## Hardware readiness and user experience (2026-12-03)
 
 The existing Magneton installation supports desktop experience work in parallel

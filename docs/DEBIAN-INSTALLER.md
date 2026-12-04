@@ -53,8 +53,16 @@ mounts it at `/cdrom` and records it for Debian's `cdrom-detect`, as a USB
 "hybrid" disk. debootstrap, anna and apt-setup then use it as Debian's own
 DVDs are used. If a network is available, apt-setup also offers the Debian
 mirror and security updates; other languages' packages and other desktops come
-from there. Google Chrome, VS Code and Flatpak apps (`tillyos-apps-extra`)
-always come from their vendors and need a network.
+from there.
+
+The medium carries what the default selection installs and what those packages
+depend on, not every recommendation: the bootable base, GNOME, the SSH server,
+every TillyOS package and every application the TillyOS collections list,
+including Google Chrome and VS Code. The pin reads Google's and Microsoft's
+signed repositories for those two (`VENDORS` in dvd.rs); afterwards they update
+from there. The target installs with recommendations on, so with a network
+apt also fetches the recommendations not on the medium, and without one it
+skips them. Flathub apps (`tillyos-apps flatpak`) always need a network.
 
 ### Hardware coverage audit (original 6.12 baseline)
 
@@ -81,8 +89,13 @@ Current wireless gate: validation requires the SDIO-specific `mt7921s`,
 `mtk-sd` and `reset-gpio` modules, uses Debian kmod with `--show-depends`
 against the image's indexes to check their complete dependency chains, and
 resolves the driver's supported SDIO alias and `auxiliary:reset.gpio`. It also
-checks executable `wpa_supplicant`, nonempty `regulatory.db` and its signature,
-and in all three Magneton DTBs the enabled four-bit SDIO host, interrupt
+checks nonempty `regulatory.db` and its signature. It verifies executable
+`wpa_supplicant` in the initrd or in the DVD's pinned `wpasupplicant-udeb`,
+including the installer package index entry on DVD. On DVD it also requires
+the preseed's `anna/choose_modules` to load `wpasupplicant-udeb`: without
+`wpa_supplicant`, netcfg offers only a WEP key, with no WPA/WPA2 choice and
+so no DHCP over Wi-Fi. In all three Magneton
+DTBs it checks the enabled four-bit SDIO host, interrupt
 capability, power-sequence phandle and the power sequence's `reset-gpios`
 (no `resets`). With 7.3.4, that `reset-gpios` binding needs `reset-gpio`;
 without it the first 7.3.4 image found no network card on Magneton.
@@ -130,9 +143,11 @@ is not fatal: without the archive the installation finishes with plain Bash.
 Target inspection requires `shellmate` and its `/etc/bash.bashrc` diversion.
 
 Debian's **Software selection** screen offers separate TillyOS collections
-for internet, media, office, system tools and development when the TillyOS
-archive is reachable. Each checkbox starts unchecked. A pre-pkgsel hook
-makes the archive available to tasksel before the screen opens.
+for internet, media, office, system tools, development and third-party
+applications (Chrome and VS Code with their repositories). All of them, and
+Debian's SSH server task, start checked on a new installation; each can be
+unchecked. A pre-pkgsel hook adds the collections and makes the TillyOS
+archive available to tasksel before the screen opens.
 
 The `tillyos installer build` command ([crates/tillyos](../crates/tillyos/src/media.rs))
 acquires the pinned Debian image (see [input evidence](#input-evidence)), replaces
@@ -222,6 +237,11 @@ original media keys.
 
 ### Diagnostic image
 
+`make installer-build` includes the 128 MiB FAT32 `TILLYOSLOG` volume by
+default for graphical and text test builds. With the CLI, use
+`tillyos installer build --debugvol <dir>` and add `--text` for the text
+frontend. Release builds set `DEBUGVOL=` and ship with two partitions.
+
 `tillyos installer build --diagnostic <dir>` builds the same media with two
 additions, for diagnosing problems on the device. It keeps the graphical
 frontend, so once X starts it covers the kernel messages on the text console;
@@ -245,14 +265,15 @@ making the medium read-only; it never writes after that. d-i itself saves the
 complete installer logs to `/var/log/installer` in the installed system.
 
 The validator identifies the variant from the exact signed command line and
-requires the log partition (FAT32, label `TILLYOSLOG`) only on diagnostic media.
-`reports/build-report.txt` says `DIAGNOSTIC`. The installed system uses its
+requires the log partition (FAT32, label `TILLYOSLOG`) whenever log capture is
+enabled. `reports/build-report.txt` identifies the variant. The installed system uses its
 own command-line file, so verbose logging and the logging marker stay on the
 installer medium.
 
-Use standard media for `tillyos test install`, whose acceptance requires an
-unchanged installation medium. Diagnostic logging deliberately changes its
-FAT partition; verify it separately with a USB-storage boot and log readback.
+`tillyos test smoke` boots the test image from virtual USB storage and verifies
+log readback. `tillyos test install` boots standard or graphical `--debugvol`
+media with FAT logging disabled in the guest so it can check that the medium
+stays byte-identical.
 
 Reading the logs: after a failed attempt, plug the drive into Windows and open
 the `TILLYOSLOG` drive. Windows may offer to format the other (Linux)
@@ -415,7 +436,8 @@ media, and an explicit decision to replace the current internal installation.
   Xorg on Magneton's MediaTek display driver; see the physical test plan.
 - No installer speech synthesis (no sound drivers in the installer; see above).
 - Offline installation covers the default selection in English. Other
-  languages, other desktops and vendor apps need the mirror or a network.
+  languages, other desktops, recommendations beyond the default selection and
+  Flathub apps need the mirror or a network.
 - The package set is resolved from an empty system with APT; a package only a
   rare answer needs may still be missing offline. The emulated installation
   test runs with no internet to catch these.

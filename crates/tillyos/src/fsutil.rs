@@ -128,6 +128,7 @@ impl Drop for TempDir {
 
 /// Copy `sectors` 512-byte sectors starting at `first` from `image` to `output`,
 /// leaving all-zero chunks as holes so throwaway filesystem copies stay sparse.
+/// Publish the output only after the entire range has been copied.
 pub fn copy_sectors(image: &Path, first: u64, sectors: u64, output: &Path) -> Result<()> {
     let start = first
         .checked_mul(512)
@@ -137,7 +138,9 @@ pub fn copy_sectors(image: &Path, first: u64, sectors: u64, output: &Path) -> Re
         .ok_or_else(|| Error::invalid("partition size overflow"))?;
     let mut source = File::open(image).at(image)?;
     source.seek(SeekFrom::Start(start)).at(image)?;
-    let mut target = File::create(output).at(output)?;
+    let staging = TempDir::new_in(output_parent(output), ".sectors-")?;
+    let staged = staging.path().join("file");
+    let mut target = File::create(&staged).at(&staged)?;
     let total = remaining;
     let mut buffer = vec![0; CHUNK];
     while remaining > 0 {
@@ -152,7 +155,9 @@ pub fn copy_sectors(image: &Path, first: u64, sectors: u64, output: &Path) -> Re
         remaining -= want as u64;
     }
     target.set_len(total).at(output)?;
-    Ok(())
+    drop(target);
+    drop(source);
+    fs::rename(&staged, output).at(output)
 }
 
 /// Copy `len` bytes from `source` at `from` into the existing `target` at `to`.
@@ -208,14 +213,16 @@ pub fn write(path: &Path, data: impl AsRef<[u8]>) -> Result<()> {
 
 /// Publish a complete replacement by renaming a staged file on the same filesystem.
 pub fn replace_file(path: &Path, data: impl AsRef<[u8]>) -> Result<()> {
-    let parent = path
-        .parent()
-        .filter(|parent| !parent.as_os_str().is_empty())
-        .unwrap_or_else(|| Path::new("."));
-    let staging = TempDir::new_in(parent, ".replace-")?;
+    let staging = TempDir::new_in(output_parent(path), ".replace-")?;
     let staged = staging.path().join("file");
     write(&staged, data)?;
     fs::rename(&staged, path).at(path)
+}
+
+fn output_parent(path: &Path) -> &Path {
+    path.parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."))
 }
 
 /// Copy a directory tree into `to` (merging), following symlinks so the copy
@@ -386,6 +393,10 @@ mod tests {
         assert_eq!(sha256_sectors(&image, 1, 2)?, sha256_bytes(&copied));
         assert!(sha256_sectors(&image, 3, 2).is_err());
         assert!(copy_sectors(&image, 3, 2, &out).is_err());
+        assert_eq!(read(&out)?, copied);
+        let missing = dir.path().join("missing");
+        assert!(copy_sectors(&image, 3, 2, &missing).is_err());
+        assert!(!missing.exists());
         Ok(())
     }
 

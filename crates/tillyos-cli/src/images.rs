@@ -14,10 +14,10 @@ Usage:
   tillyos image download [--run-id <id>] [--repository <owner/repo>]
       [--destination <directory>] [--artifact-name <name>] [--metadata-only | --reports-only]";
 
-pub(crate) fn dispatch(args: &[&str], root: &Path) -> Result<String> {
+pub(crate) fn dispatch(args: &[&str], root: impl FnOnce() -> Result<PathBuf>) -> Result<String> {
     match args {
         [] | ["help" | "--help" | "-h"] => Ok(HELP.into()),
-        ["list"] => list(&root.join("build/images")),
+        ["list"] => list(&root()?.join("build/images")),
         ["validate" | "verify", directory] => {
             let directory = Path::new(directory);
             validate(directory, &checksums(directory)?)
@@ -26,10 +26,10 @@ pub(crate) fn dispatch(args: &[&str], root: &Path) -> Result<String> {
             let directory = Path::new(directory);
             Ok(format!(
                 "Rufus image: {}",
-                decompress(root, directory)?.display()
+                decompress(&root()?, directory)?.display()
             ))
         }
-        ["download", options @ ..] => crate::artifact::download(root, options),
+        ["download", options @ ..] => crate::artifact::download(&root()?, options),
         _ => Err(Error::invalid(HELP)),
     }
 }
@@ -183,9 +183,12 @@ fn list(root: &Path) -> Result<String> {
     if !path_occupied(root)? {
         return Ok(String::new());
     }
-    for directory in directories(root)? {
+    for directory in sorted_entries(root)? {
+        if !directory.is_dir() {
+            continue;
+        }
         lines.push(directory.display().to_string());
-        for file in directories(&directory)? {
+        for file in sorted_entries(&directory)? {
             if file
                 .file_name()
                 .and_then(|name| name.to_str())
@@ -219,7 +222,7 @@ fn list(root: &Path) -> Result<String> {
     Ok(lines.join("\n"))
 }
 
-fn directories(root: &Path) -> Result<Vec<PathBuf>> {
+fn sorted_entries(root: &Path) -> Result<Vec<PathBuf>> {
     let mut entries = fs::read_dir(root)
         .at(root)?
         .map(|entry| entry.map(|entry| entry.path()).at(root))
@@ -234,6 +237,24 @@ mod tests {
     use tillyos::fsutil::sha256_bytes;
 
     #[test]
+    fn lists_candidates_alongside_unrelated_files() -> Result<()> {
+        let work = TempDir::new("image-list-")?;
+        let candidate = work.path().join("candidate");
+        let notes = work.path().join("notes.txt");
+        fs::create_dir(&candidate).at(&candidate)?;
+        fs::write(&notes, b"local notes").at(&notes)?;
+        let image = candidate.join("candidate.img");
+        fs::write(&image, b"image").at(&image)?;
+
+        let output = list(work.path())?;
+        assert_eq!(
+            output,
+            format!("{}\n  candidate.img: 5 bytes", candidate.display())
+        );
+        Ok(())
+    }
+
+    #[test]
     fn parses_gnu_checksums_and_validates_a_local_image() -> Result<()> {
         let work = TempDir::new("image-check-")?;
         let image = work.path().join("candidate.img");
@@ -246,6 +267,13 @@ mod tests {
         .at(&manifest)?;
         let sums = checksums(work.path())?;
         assert!(validate(work.path(), &sums)?.contains("PASS"));
+        let directory = work.path().to_string_lossy();
+        assert!(
+            dispatch(&["validate", &directory], || {
+                Err(Error::invalid("no checkout"))
+            })?
+            .contains("PASS")
+        );
         fs::write(&image, b"bad").at(&image)?;
         assert!(validate(work.path(), &sums).is_err());
         assert_eq!(fs::read(&image).at(&image)?, b"bad");
