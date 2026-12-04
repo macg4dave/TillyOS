@@ -105,10 +105,25 @@ jobs:
   promote:
     needs: candidate
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      statuses: read
     environment:
       name: magneton-hardware
       url: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
+      - name: Require a passing hardware verdict for this candidate attempt
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MANIFEST_SHA: ${{ needs.candidate.outputs.manifest }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/statuses" --paginate --slurp |
+            jq -e --arg context "magneton-hardware/$GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT" \
+              --arg owner "$GITHUB_REPOSITORY_OWNER" --arg expected "Hardware passed $MANIFEST_SHA" '
+                (flatten | map(select(.context == $context)) | first) as $verdict
+                | $verdict.state == "success" and $verdict.creator.login == $owner
+                  and $verdict.description == $expected
+              '
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: magneton-kernel-candidate

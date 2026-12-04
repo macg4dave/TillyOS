@@ -1,8 +1,9 @@
 param(
+    [Parameter(Mandatory)]
     [ValidatePattern('^[0-9]+$')]
     [string]$RunId,
     [Parameter(Mandatory)]
-    [ValidatePattern('^[A-Za-z0-9_.@-]+$')]
+    [ValidatePattern('^[A-Za-z0-9][A-Za-z0-9_.@-]+$')]
     [string]$Device,
     [Parameter(Mandatory)]
     [string]$IdentityFile,
@@ -11,21 +12,8 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $repository = 'macg4dave/TillyOS'
-if (-not $RunId) {
-    $recent = gh run list --repo $repository --workflow magneton-kernel.yml --branch main --limit 5 --json databaseId,status | ConvertFrom-Json
-    if ($LASTEXITCODE) { throw 'Cannot check for a waiting kernel candidate' }
-    foreach ($entry in @($recent | Where-Object status -In @('waiting', 'in_progress'))) {
-        $pending = gh api "repos/$repository/actions/runs/$($entry.databaseId)/pending_deployments" | ConvertFrom-Json
-        if ($LASTEXITCODE) { throw 'Cannot read pending deployments' }
-        if ('magneton-hardware' -in @($pending | ForEach-Object { $_.environment.name })) {
-            $RunId = [string]$entry.databaseId
-            break
-        }
-    }
-    if (-not $RunId -or (Test-Path (Join-Path $ControllerDirectory "../build/magneton-hardware/$RunId/hardware.log"))) { return }
-}
-$run = gh run view $RunId --repo $repository --json event,headBranch,workflowName | ConvertFrom-Json
-if ($LASTEXITCODE -or $run.headBranch -ne 'main' -or $run.workflowName -ne 'Magneton kernel release' -or $run.event -eq 'pull_request') {
+$run = gh api "repos/$repository/actions/runs/$RunId" | ConvertFrom-Json
+if ($LASTEXITCODE -or $run.head_branch -ne 'main' -or $run.path -ne '.github/workflows/magneton-kernel.yml' -or $run.event -eq 'pull_request') {
     throw 'Expected a Magneton kernel release run from main'
 }
 $approval = gh api "repos/$repository/actions/runs/$RunId/pending_deployments" | ConvertFrom-Json
@@ -33,7 +21,7 @@ if ($LASTEXITCODE -or 'magneton-hardware' -notin @($approval | ForEach-Object { 
     throw 'The candidate must be waiting for hardware approval'
 }
 
-$root = Join-Path $ControllerDirectory "../build/magneton-hardware/$RunId"
+$root = Join-Path $ControllerDirectory "../build/magneton-hardware/$RunId/attempt-$($run.run_attempt)"
 if (Test-Path (Join-Path $root 'hardware.log')) { throw 'This run already reached the device. Inspect its report before retrying.' }
 New-Item -ItemType Directory -Force -Path $root | Out-Null
 $root = (Resolve-Path $root).Path
@@ -128,6 +116,13 @@ $remote = ssh @connection $Device 'mktemp -d /tmp/tillyos-candidate.XXXXXXXX'
 if ($LASTEXITCODE -or $remote -notmatch '^/tmp/tillyos-candidate\.[0-9A-Za-z]+$') { throw 'Cannot allocate device staging directory' }
 $log = Join-Path $root 'hardware.log'
 $archive = Join-Path $root 'repository.tar'
+$result = [ordered]@{
+    run_id = $RunId
+    run_attempt = $run.run_attempt
+    head_sha = $run.head_sha
+    manifest_sha256 = (Get-FileHash $manifest).Hash.ToLowerInvariant()
+    automated = 'fail'
+}
 function Restart-Magneton {
     $oldBoot = ssh @connection $Device 'cat /proc/sys/kernel/random/boot_id'
     if ($LASTEXITCODE) { throw 'Cannot read the current boot ID' }
@@ -146,9 +141,9 @@ $rollbackArmed = $false
 try {
     tar -cf $archive -C $source .
     if ($LASTEXITCODE) { throw 'Cannot archive test APT repository' }
-    scp @connection -q $archive (Join-Path $ControllerDirectory 'magneton-device-test.sh') "${Device}:$remote/"
+    scp @connection -q $archive (Join-Path $ControllerDirectory 'magneton-device-test.sh') (Join-Path $ControllerDirectory 'magneton-audio-check.py') "${Device}:$remote/"
     if ($LASTEXITCODE) { throw 'Cannot copy the test repository to the device' }
-    "Manifest SHA256: $((Get-FileHash $manifest).Hash)" | Set-Content $log
+    "Manifest SHA256: $($result.manifest_sha256)" | Set-Content $log
     $prepared = ssh @connection $Device "sudo -n sh $remote/magneton-device-test.sh prepare $abi $remote/repository.tar $version"
     $code = $LASTEXITCODE
     $prepared | Tee-Object -FilePath $log -Append
@@ -170,6 +165,14 @@ try {
         if ($LASTEXITCODE -eq 0) { Restart-Magneton }
         throw 'Trial kernel failed its hardware or slot checks'
     }
+    $audio = ssh @connection $Device "python3 $remote/magneton-audio-check.py"
+    $code = $LASTEXITCODE
+    $audio | Tee-Object -FilePath $log -Append
+    if ($code) {
+        ssh @connection $Device "sudo -n sh $remote/magneton-device-test.sh recover $abi $previous"
+        if ($LASTEXITCODE -eq 0) { Restart-Magneton }
+        throw 'Trial kernel failed the combined speaker and microphone check'
+    }
     $rollbackArmed = $true
     $arming = ssh @connection $Device "sudo -n sh $remote/magneton-device-test.sh arm-rollback $abi $previous"
     $code = $LASTEXITCODE
@@ -187,10 +190,15 @@ try {
     $code = $LASTEXITCODE
     $fallback | Tee-Object -FilePath $log -Append
     if ($code -or "boot_slot=$previous" -notin $fallback) { throw 'Firmware did not boot the previous slot' }
-    'Trial boot, driver checks and firmware fallback passed. Confirm speakers and microphone before approving.' | Tee-Object -FilePath $log -Append
+    $result.automated = 'pass'
+    'Trial boot, hardware checks, acoustic loopback and firmware fallback passed.' | Tee-Object -FilePath $log -Append
 } finally {
     if ($rollbackArmed) {
         ssh @connection $Device "sudo -n sh $remote/magneton-device-test.sh clear-rollback $abi"
+        if ($LASTEXITCODE) { $result.automated = 'fail' }
     }
     ssh @connection $Device "rm -r -- $remote" 2>$null
+    if ($LASTEXITCODE) { $result.automated = 'fail' }
+    $result | ConvertTo-Json | Set-Content (Join-Path $root 'result.json')
 }
+if ($result.automated -ne 'pass') { throw 'Device test cleanup failed' }

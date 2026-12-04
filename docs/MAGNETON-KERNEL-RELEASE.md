@@ -40,28 +40,14 @@ candidate pipeline automatically.
    the DKMS modules against the candidate headers. It uploads
    `magneton-test-apt`, a complete APT repository signed with a temporary key
    whose public half is included in the artifact.
-3. On the dedicated Magneton, extract the test repository to a world-readable
-   directory such as `/srv/magneton-test`. Keep the test key scoped to this
-   source on the test machine:
-
-   ```text
-   deb [signed-by=/srv/magneton-test/tillyos-archive-keyring.asc] file:/srv/magneton-test trixie main
-   ```
-
-   Add that line to `/etc/apt/sources.list.d/magneton-test.list`, then use
-   `sudo apt update` and `sudo apt upgrade`. For the first baseline, use the
-   migration transaction above with this test source configured. Record the
-   package plan, DKMS status and Depthcharge slots before and after reboot.
-   Exercise speakers, microphone, Wi-Fi, CPU frequency scaling, SVS and the
-   fallback boot. Verify the old kernel can still load its modules after the
-   upgrade. An in-place Debian revision can share an ABI with the old kernel,
-   so the old boot slot can still share its on-disk modules. Check that case
-   explicitly before approving such a release.
-4. Approve the **magneton-hardware** deployment in the same run after the
-   physical tests pass. Include the test report location in the approval
-   comment. The job checks the original candidate's manifest and passes the
-   exact packages to the signed archive publisher. Remove the temporary test
-   source from the device when the test is over.
+3. When you want to test a candidate, ask Codex to install and test its GitHub
+   run on the local Magneton. This is a manual invocation and reboots the
+   Chromebook. A completed GitHub build only stages packages.
+4. Read the local report and record a pass or fail. Publishing requires a
+   passing verdict for the same run attempt and SHA-256 package manifest,
+   plus approval of that run's **magneton-hardware** deployment. A failed
+   verdict rejects the deployment. Ordinary application releases use their
+   usual workflow.
 
 The Magneton package checks for the built-in keyboard before Debian's
 Depthcharge service marks the boot successful. If the keyboard is missing, the
@@ -76,14 +62,24 @@ From a Windows controller signed in to GitHub CLI with SSH and noninteractive
 `mesa-utils` and `v4l-utils` on the test Magneton for the GPU and webcam checks.
 
 ```powershell
-pwsh -File kernel/Test-MagnetonCandidate.ps1 -Device dave@magneton-test -IdentityFile C:\path\to\magneton_key
+pwsh -File kernel/Test-MagnetonCandidate.ps1 -RunId 123456 -Device dave@magneton-test -IdentityFile C:\path\to\magneton_key
 ```
 
-With no run ID, the controller picks a candidate waiting at the GitHub hardware
-gate. It verifies the test packages against the candidate manifest, installs
-through APT, checks the trial boot and exercises one-shot firmware fallback.
-It records evidence under `build/magneton-hardware/<run-id>/hardware.log`.
-The check confirms the audio driver, playback and capture endpoints. For the
-attended audio check, play a short tone through the speakers at 100% volume
-while capturing from the internal microphone, then restore the previous volume.
-The device needs physical recovery if it hangs before SSH returns.
+The controller verifies the package manifest, installs from a temporary signed
+APT source, checks the trial boot and exercises one-shot firmware fallback. It
+plays a short test tone through the internal speakers at 100% system volume
+while measuring the tone on the internal microphone, then restores the prior
+volume and mute setting. No recording is retained. Reports and the structured
+test result are under `build/magneton-hardware/<run-id>/attempt-<n>/`. The device
+needs physical recovery if it hangs before SSH returns.
+
+```powershell
+pwsh -File kernel/Set-MagnetonVerdict.ps1 -RunId 123456 -Verdict Pass
+pwsh -File kernel/Set-MagnetonVerdict.ps1 -RunId 123456 -Verdict Pass -Deploy
+pwsh -File kernel/Set-MagnetonVerdict.ps1 -RunId 123456 -Verdict Fail
+```
+
+Use the first command to record a pass without publishing, the second to mark
+it passed and publish, or the third to reject it. An in-place Debian revision
+can share an ABI with the old kernel, so both boot slots may share the on-disk
+modules. Review the rollback outcome before deploying that kind of update.
