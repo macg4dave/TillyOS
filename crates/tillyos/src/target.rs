@@ -132,6 +132,30 @@ pub fn inspect(repo: &Repo, test_dir: &Path, reports: &Path) -> Result<()> {
     let target_params: Vec<_> = target_cmdline.split_whitespace().collect();
 
     let packages = installed_packages(&read("/var/lib/dpkg/status")?);
+    ensure(packages.contains_key("alsa-ucm-conf"), || {
+        "target is missing the shared ALSA UCM configuration package".into()
+    })?;
+    for path in [
+        "/usr/share/alsa/ucm2/lib/card-init.conf",
+        "/usr/share/alsa/ucm2/lib/ctl-remap.conf",
+    ] {
+        read(path)?;
+    }
+    for (target, source) in [
+        (
+            "/usr/lib/systemd/system/depthcharge-tools.service.d/20-tillyos-magneton-keyboard.conf",
+            "kernel/20-tillyos-magneton-keyboard.conf",
+        ),
+        (
+            "/usr/lib/tillyos/magneton-keyboard-ready.sh",
+            "kernel/magneton-keyboard-ready.sh",
+        ),
+    ] {
+        ensure(
+            read(target)? == fsutil::read_text(&repo.root.join(source))?,
+            || format!("target {target} differs from the Magneton keyboard gate"),
+        )?;
+    }
     ensure(
         read("/etc/apt/preferences.d/00-tillyos-magneton-kernel.pref")?
             == fsutil::read_text(&repo.root.join("kernel/00-tillyos-magneton-kernel.pref"))?

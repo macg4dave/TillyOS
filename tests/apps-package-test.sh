@@ -95,7 +95,7 @@ ok "an application can be removed on its own"
 
 # Version guard: changed content at a published version is refused.
 mkdir /tmp/v2
-cp /packages/*.deb /tmp/v2/
+cp /packages/tillyos-apps-common_*_all.deb /packages/tillyos-apps-tools_*_all.deb /tmp/v2/
 dpkg-deb -R /tmp/v2/tillyos-apps-tools_*_all.deb /tmp/tools
 rm /tmp/v2/tillyos-apps-tools_*_all.deb
 sed -i 's/^Recommends: /Recommends: hello, /' /tmp/tools/DEBIAN/control
@@ -110,7 +110,14 @@ rm /tmp/v2/tillyos-apps-tools_same_all.deb
 dpkg-deb -b /tmp/tools /tmp/v2/tillyos-apps-tools_new_all.deb >/dev/null
 sh /apps/build-archive.sh /tmp/v2 /srv/archive2 "$key" file:///srv/archive >/tmp/guard.log
 grep -q "^unchanged: tillyos-apps-common $version" /tmp/guard.log || fail "published package not reused"
-ok "republishing requires a new version and reuses unchanged packages"
+for deb in /srv/archive/pool/main/*.deb; do
+    case "${deb##*/}" in
+        tillyos-apps-tools_*) continue ;;
+    esac
+    cmp -s "$deb" "/srv/archive2/pool/main/${deb##*/}" ||
+        fail "partial publish lost or changed ${deb##*/}"
+done
+ok "republishing requires a new version and preserves packages from other builds"
 
 sed -i 's|file:/srv/archive$|file:/srv/archive2|' /etc/apt/sources.list.d/tillyos.sources
 update

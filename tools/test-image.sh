@@ -94,21 +94,27 @@ run_watched tillyos-test-packages --rm --init \
     tillyos-cross-package:trixie sh tools/package-build.sh
 
 output=build/images/tillyos-test
-if [ -e "$output" ]; then
-    rm -rf "$output-previous"
-    mv "$output" "$output-previous"
-fi
+stage=$(mktemp -d build/images/.tillyos-test-XXXXXX)
+trap 'rm -rf "$stage"' EXIT
+# The bind-mounted build directory can be owned by a different host UID.
+chmod 1777 "$stage"
+candidate=$stage/candidate
 
 log "Installer image (incremental, ARM64 emulation: about 20 minutes)"
 run_watched tillyos-test-image --rm --init --platform linux/arm64 \
     -v "$repo_host:/workspace" -w /workspace \
     -e CARGO_TARGET_DIR=/workspace/build/target-arm64 \
-    magneton-dev-arm64:trixie make installer-build OUTPUT="$output" \
+    magneton-dev-arm64:trixie make installer-build OUTPUT="$candidate" \
     TILLYOS='cargo run --locked --release --bin tillyos --'
 
 image=tillyos-magneton-debian13-dvd-installer-arm64.img
-[ -f "$output/$image" ] || fail "the build produced no $image"
-(cd "$output" && sha256sum --check --quiet SHA256SUMS) || fail "build checksums do not match"
-printf '%s\n' "$state" >"$output/SOURCE"
+[ -f "$candidate/$image" ] || fail "the build produced no $image"
+(cd "$candidate" && sha256sum --check --quiet SHA256SUMS) || fail "build checksums do not match"
+printf '%s\n' "$state" >"$candidate/SOURCE"
+if [ -e "$output" ]; then
+    rm -rf "$output-previous"
+    mv "$output" "$output-previous"
+fi
+mv "$candidate" "$output"
 log "Test image ready: $root/$output/$image ($state)"
 cat "$output/SHA256SUMS"

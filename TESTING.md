@@ -72,6 +72,9 @@ CI runs the same test target.
   - Hooks for the Office collection, kernel hand-over, desktop audio, touchpad,
     installed-system Debian sources, the DVD medium mount, and the log writer
     across partitioning and its stop at the end.
+  - The audio hook explicitly installs the shared ALSA UCM configuration even
+    on a headless target. The DVD lock check requires the package, and target
+    inspection checks that the installed profile's shared includes exist.
   - `test_answers_never_override_the_medium` (emulate.rs): the emulated
     installation may answer personal and disk questions only, never one the
     medium's `preseed.cfg` answers or the package source, so it installs the
@@ -86,7 +89,17 @@ CI runs the same test target.
   `10apt-cdrom-setup`, adding an untested hook and a test preseed choosing a
   mirror each failed a test.
 
-Focused lint uses `shellcheck -x tools/*.sh` plus the overlay hooks (see
+`make test` also exercises test-image publication with a fake Docker build.
+Build failure and checksum failure must preserve both saved images. A
+successful build replaces the current image and rotates it to the previous
+slot. The test also requires a visible warning when the Docker engine stops
+answering during a build. The Magneton keyboard gate runs against fixtures to
+verify that a generic VM can proceed, while Magneton requires both the bound
+EC driver and the built-in keyboard before systemd can bless the slot. Emulated target
+inspection also checks that the gate's helper and systemd drop-in reached the
+installed system.
+
+Focused lint covers the build scripts and the overlay hooks (see
 `.github/workflows/magneton-checks.yml`). On Windows, `cargo test --locked -p
 tillyos-cli` runs offline artifact selection, ZIP extraction, resume, range
 validation and checksum tests.
@@ -115,6 +128,10 @@ container only (it refuses to run elsewhere). CI runs it after the package build
 on native ARM64 (x86-64 CI results are optional). The commands are in [Branding](docs/BRANDING.md#building-and-testing).
 It does not show the theme on a display: GNOME, GDM and Plymouth rendering on
 Magneton is Tier 3.
+
+The application packaging workflow also tests partial APT archive publication.
+Publishing a new application collection version must retain the exact bytes
+of each previous package outside the update.
 
 ## Tier 2: construction and emulated installation
 

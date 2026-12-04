@@ -23,7 +23,7 @@ pub const DVD_VOLUME_ID: &str = "TILLYOS_13_ARM64";
 /// medium instead. Only their dependencies go on the medium, not their
 /// recommendations (the full desktop suites, other languages): the installed
 /// system gets those from Debian's archive later.
-pub const DVD_PACKAGES: [&str; 38] = [
+pub const DVD_PACKAGES: [&str; 39] = [
     "task-desktop",
     "task-gnome-desktop",
     "task-xfce-desktop",
@@ -34,6 +34,7 @@ pub const DVD_PACKAGES: [&str; 38] = [
     "openssh-server",
     "openssh-client",
     "pipewire-audio",
+    "alsa-ucm-conf",
     "linux-image-arm64",
     "linux-headers-arm64",
     "dkms",

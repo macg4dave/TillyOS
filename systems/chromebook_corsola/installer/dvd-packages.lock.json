@@ -53,6 +53,15 @@
       "sha256": "f60b0577aee314d43d6908ca7f0b8f07dc48e2bb766e7e25035330817e0e827c"
     },
     {
+      "package": "alsa-ucm-conf",
+      "version": "1.2.14-1",
+      "priority": "optional",
+      "section": "libs",
+      "filename": "pool/main/a/alsa-ucm-conf/alsa-ucm-conf_1.2.14-1_all.deb",
+      "size": 92476,
+      "sha256": "bbf96c1597e8cfad375b3045715adc1db46819996a3fe760ce042dbde8701655"
+    },
+    {
       "package": "alsa-utils",
       "version": "1.2.14-1",
       "priority": "optional",

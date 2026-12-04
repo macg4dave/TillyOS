@@ -1656,7 +1656,7 @@ fn kernel_policy_hook_hands_the_kernel_to_the_tillyos_metapackage() -> Result<()
 }
 
 #[test]
-fn desktop_audio_hook_switches_every_desktop_to_pipewire() -> Result<()> {
+fn audio_hook_installs_shared_ucm_files_and_switches_desktops_to_pipewire() -> Result<()> {
     let original = overlay_file("usr/lib/finish-install.d/09tillyos-desktop-audio.sh")?;
     for session in [
         Some("usr/share/xsessions/xfce.desktop"),
@@ -1677,10 +1677,10 @@ fn desktop_audio_hook_switches_every_desktop_to_pipewire() -> Result<()> {
         let script = original.replace("/target", &format!("{r}/target"));
         let (code, stderr) = run("sh", &script, &path_env(root))?;
         assert_eq!(code, 0, "{session:?}: {stderr}");
-        let expected: Vec<String> = session
-            .map(|_| "apt-install --allow-remove pipewire-audio".to_owned())
-            .into_iter()
-            .collect();
+        let mut expected = vec!["apt-install alsa-ucm-conf"];
+        if session.is_some() {
+            expected.push("apt-install --allow-remove pipewire-audio");
+        }
         assert_eq!(calls(root), expected, "{session:?}");
     }
     Ok(())

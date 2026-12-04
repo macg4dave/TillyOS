@@ -22,6 +22,8 @@ rust-check:
 
 test: check
 	$(MAKE) -s -C branding check-wallpapers
+	sh tests/test-image-test.sh
+	sh tests/magneton-keyboard-test.sh
 	$(MAKE) rust-check
 
 docker-build:
