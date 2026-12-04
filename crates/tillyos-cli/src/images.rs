@@ -183,9 +183,12 @@ fn list(root: &Path) -> Result<String> {
     if !path_occupied(root)? {
         return Ok(String::new());
     }
-    for directory in directories(root)? {
+    for directory in sorted_entries(root)? {
+        if !directory.is_dir() {
+            continue;
+        }
         lines.push(directory.display().to_string());
-        for file in directories(&directory)? {
+        for file in sorted_entries(&directory)? {
             if file
                 .file_name()
                 .and_then(|name| name.to_str())
@@ -219,7 +222,7 @@ fn list(root: &Path) -> Result<String> {
     Ok(lines.join("\n"))
 }
 
-fn directories(root: &Path) -> Result<Vec<PathBuf>> {
+fn sorted_entries(root: &Path) -> Result<Vec<PathBuf>> {
     let mut entries = fs::read_dir(root)
         .at(root)?
         .map(|entry| entry.map(|entry| entry.path()).at(root))
@@ -232,6 +235,24 @@ fn directories(root: &Path) -> Result<Vec<PathBuf>> {
 mod tests {
     use super::*;
     use tillyos::fsutil::sha256_bytes;
+
+    #[test]
+    fn lists_candidates_alongside_unrelated_files() -> Result<()> {
+        let work = TempDir::new("image-list-")?;
+        let candidate = work.path().join("candidate");
+        let notes = work.path().join("notes.txt");
+        fs::create_dir(&candidate).at(&candidate)?;
+        fs::write(&notes, b"local notes").at(&notes)?;
+        let image = candidate.join("candidate.img");
+        fs::write(&image, b"image").at(&image)?;
+
+        let output = list(work.path())?;
+        assert_eq!(
+            output,
+            format!("{}\n  candidate.img: 5 bytes", candidate.display())
+        );
+        Ok(())
+    }
 
     #[test]
     fn parses_gnu_checksums_and_validates_a_local_image() -> Result<()> {
