@@ -12,10 +12,10 @@ Homepage: https://github.com/macg4dave/TillyOS
 # Collections depend only on TillyOS packages from this file.
 
 Package: tillyos-apps-common
-Architecture: all
+Architecture: any
 Multi-Arch: foreign
 Section: admin
-Depends: apt, ${misc:Depends}
+Depends: apt, ${misc:Depends}, ${shlibs:Depends}
 Description: TillyOS application collections - status tool
  The tillyos-apps command shows, for each installed TillyOS application
  collection, which applications are installed, which can be installed,

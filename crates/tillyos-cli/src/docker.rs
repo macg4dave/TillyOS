@@ -94,21 +94,12 @@ impl Docker {
         Ok(())
     }
 
-    /// Build one stage of docker/Dockerfile in `context`, output shown live.
-    /// Layer-cached: quick unless the Dockerfile or the tool list changed.
-    pub(crate) fn build(
-        &self,
-        context: &Path,
-        target: &str,
-        tag: &str,
-        platform: Option<&str>,
-    ) -> Result<()> {
-        let mut command = self.cmd().args(["build", "--progress=plain"]);
-        if let Some(platform) = platform {
-            command = command.args(["--platform", platform]);
-        }
-        command
-            .args(["--target", target, "-f"])
+    /// Build one stage of docker/Dockerfile in `context` for the engine's own
+    /// architecture, output shown live. Layer-cached: quick unless the
+    /// Dockerfile or the tool list changed.
+    pub(crate) fn build(&self, context: &Path, target: &str, tag: &str) -> Result<()> {
+        self.cmd()
+            .args(["build", "--progress=plain", "--target", target, "-f"])
             .arg(context.join("docker/Dockerfile"))
             .args(["-t", tag])
             .arg(context)

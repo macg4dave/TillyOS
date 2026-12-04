@@ -1,7 +1,7 @@
 name: Publish the TillyOS APT archive
 # Called after a package workflow's tests pass, with the artifact holding its
 # tested .deb files. Packages that other workflows published are kept as they
-# are (apps/build-archive.sh), so the application collections and shellmate
+# are (tillyos package archive), so the application collections and shellmate
 # can be published independently. Skipped until the TILLYOS_APT_SIGNING_KEY
 # secret exists (docs/APPS.md).
 on:
@@ -57,7 +57,7 @@ jobs:
           committed=$(gpg --with-colons --show-keys apps/keys/tillyos-archive-keyring.asc |
             awk -F: '$1 == "fpr" { print $10; exit }')
           [ "$key" = "$committed" ] || { echo "::error::signing key $key is not apps/keys/tillyos-archive-keyring.asc"; exit 1; }
-          sh apps/build-archive.sh build/publish build/archive "$key" "$ARCHIVE_URL"
+          cargo run --locked --bin tillyos -- package archive build/publish build/archive "$key" "$ARCHIVE_URL"
           echo "publish=true" >>"$GITHUB_OUTPUT"
       - if: steps.archive.outputs.publish == 'true'
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9

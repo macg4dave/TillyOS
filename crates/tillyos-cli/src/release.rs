@@ -132,18 +132,8 @@ fn run(root: &Path, version: &str, dry_run: bool) -> Result<String> {
     // --- Build --------------------------------------------------------------
     progress.step("Container images");
     docker.check_engine(&progress)?;
-    docker.build(
-        &source,
-        "cross-package",
-        "tillyos-cross-package:trixie",
-        None,
-    )?;
-    docker.build(
-        &source,
-        "dev",
-        "magneton-dev-arm64:trixie",
-        Some("linux/arm64"),
-    )?;
+    docker.build(&source, "cross-package", "tillyos-cross-package:trixie")?;
+    docker.build(&source, "dev", "magneton-dev:trixie")?;
 
     let source_mount = |at: &str| docker::mount(&source, at);
     let cargo = |at: &str| docker::mount(&root.join("build/cargo"), at);
@@ -173,8 +163,16 @@ fn run(root: &Path, version: &str, dry_run: bool) -> Result<String> {
             "-e",
             "PACKAGE_ARCH=arm64",
             "tillyos-cross-package:trixie",
-            "sh",
-            "tools/package-build.sh",
+            "cargo",
+            "run",
+            "--locked",
+            "--target-dir",
+            "/tmp/source/build/target-package-driver",
+            "--bin",
+            "tillyos",
+            "--",
+            "package",
+            "build",
         ],
     )?;
 
@@ -185,8 +183,6 @@ fn run(root: &Path, version: &str, dry_run: bool) -> Result<String> {
         &[
             "--rm",
             "--init",
-            "--platform",
-            "linux/arm64",
             "-v",
             &source_mount("/workspace")?,
             "-v",
@@ -197,7 +193,7 @@ fn run(root: &Path, version: &str, dry_run: bool) -> Result<String> {
             &docker::mount(&root.join("build/downloads"), "/workspace/build/downloads")?,
             "-w",
             "/workspace",
-            "magneton-dev-arm64:trixie",
+            "magneton-dev:trixie",
             "make",
             "installer-build",
             "DEBUGVOL=",

@@ -5,7 +5,7 @@ use std::ffi::{OsStr, OsString};
 use std::fs::File;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Command, Output, Stdio};
 use std::sync::mpsc;
 use std::thread;
 use std::time::Duration;
@@ -128,6 +128,16 @@ impl Cmd {
             .code()
             .ok_or_else(|| self.failed(format!("{} {}", output.status, stderr.trim())))?;
         Ok((code, stderr))
+    }
+
+    /// Capture status, stdout and stderr independently for commands whose
+    /// diagnostics are part of the caller's result.
+    pub fn capture(self) -> Result<Output> {
+        if self.stdin.is_some() {
+            return Err(self.failed("capture does not accept supplied stdin".into()));
+        }
+        self.command().stdin(Stdio::null()).output()
+            .map_err(|error| self.failed(format!("cannot start: {error}")))
     }
 
     /// Run and return stdout as text, or fail if the command has not

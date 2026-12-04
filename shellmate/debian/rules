@@ -1,6 +1,6 @@
 #!/usr/bin/make -f
 # Runs in an unpacked upstream ShellMate release tarball with this directory
-# copied in as debian/ (shellmate/build-package.sh). Upstream files are
+# copied in as debian/ (`tillyos package shellmate build`). Upstream files are
 # installed unchanged; its own installer, updater and tool bootstrap scripts
 # are left out: APT installs ShellMate and its dependencies. The layout
 # follows upstream's downstream packaging contract

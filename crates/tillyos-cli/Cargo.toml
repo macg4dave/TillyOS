@@ -1,5 +1,6 @@
 [package]
 name = "tillyos-cli"
+default-run = "tillyos"
 description = "TillyOS command-line tool"
 version.workspace = true
 edition.workspace = true

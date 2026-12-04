@@ -101,11 +101,11 @@ archive to GitHub Pages through the shared
 `https://macg4dave.github.io/TillyOS`, suite `trixie`, component `main`.
 The [ShellMate workflow](../.github/workflows/shellmate.yml) publishes
 `shellmate` to the same archive ([ShellMate](SHELLMATE.md)).
-[build-archive.sh](../apps/build-archive.sh) refuses to republish changed
+`tillyos package archive` refuses to republish changed
 content under an already published version, so every change reaches users as
 an ordinary APT upgrade. Each publish replaces only its own packages and keeps
 the rest, checked against the signed index. To withdraw a package, publish
-once with `DROP="package ..."` set for `build-archive.sh`.
+once with `DROP="package ..."` set for `tillyos package archive`.
 
 The archive is signed by the ed25519 key
 `6A5E 3BEB 666D D32C 6C80  8A5F 6C1D 5AD2 89A7 FBF0`. Its public half is

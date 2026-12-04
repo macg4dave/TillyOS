@@ -106,9 +106,55 @@ impl<'a> Options<'a> {
     }
 }
 
-fn api<T: DeserializeOwned>(endpoint: &str) -> Result<T> {
+pub(crate) fn api<T: DeserializeOwned>(endpoint: &str) -> Result<T> {
     let body = Cmd::new("gh").args(["api", endpoint]).output()?;
     serde_json::from_slice(&body).map_err(|_| Error::invalid("Invalid GitHub API response"))
+}
+
+/// Download and verify a release workflow ZIP before exposing any of its files.
+pub(crate) fn download_verified_zip(
+    repository: &str,
+    run: &str,
+    name: &str,
+    directory: &Path,
+) -> Result<PathBuf> {
+    let artifacts = api(&format!("repos/{repository}/actions/runs/{run}/artifacts"))?;
+    let artifact = select(artifacts, name)?
+        .ok_or_else(|| Error::invalid(format!("Missing artifact: {name}")))?;
+    let hash = artifact
+        .digest
+        .as_deref()
+        .and_then(|digest| digest.strip_prefix("sha256:"))
+        .filter(|digest| checksum(digest))
+        .ok_or_else(|| Error::invalid(format!("Missing artifact digest: {name}")))?
+        .to_ascii_lowercase();
+    fs::create_dir_all(directory).at(directory)?;
+    let destination = directory.join(format!("{name}-{}-{hash}", artifact.id));
+    if destination.is_dir() {
+        return Ok(destination);
+    }
+    let partial = destination.with_extension("zip.partial");
+    if !partial.is_file() || fs::metadata(&partial).at(&partial)?.len() != artifact.size_in_bytes {
+        let remote = Remote {
+            url: signed_url(repository, artifact.id)?,
+            size: artifact.size_in_bytes,
+        };
+        fetch_archive(remote.size, &partial, 1024 * 1024, |start, end| {
+            remote.range(start, end)
+        })?;
+    }
+    if let Err(error) = verify_file(&partial, &hash) {
+        fs::remove_file(&partial).at(&partial)?;
+        return Err(error);
+    }
+    let mut archive =
+        zip::ZipArchive::new(File::open(&partial).at(&partial)?).map_err(zip_error)?;
+    let stage = TempDir::new_in(directory, ".extract-")?;
+    archive.extract(stage.path()).map_err(zip_error)?;
+    drop(archive);
+    fs::rename(stage.path(), &destination).at(&destination)?;
+    fs::remove_file(&partial).at(&partial)?;
+    Ok(destination)
 }
 
 fn select(artifacts: Artifacts, name: &str) -> Result<Option<Artifact>> {
@@ -203,7 +249,9 @@ pub(crate) fn download(root: &Path, args: &[&str]) -> Result<String> {
         ));
     }
     let partial = destination.join(format!(".candidate-{}-{hash}.zip.partial", artifact.id));
-    fetch_archive(remote.size, &partial, |start, end| remote.range(start, end))?;
+    fetch_archive(remote.size, &partial, CHUNK, |start, end| {
+        remote.range(start, end)
+    })?;
     if let Err(error) = verify_file(&partial, &hash.to_ascii_lowercase()) {
         let rejected = partial.with_extension("rejected");
         fs::rename(&partial, &rejected).at(&rejected)?;
@@ -337,6 +385,7 @@ fn range_body(mut bytes: Vec<u8>, start: u64, end: u64, size: u64) -> Result<Vec
 fn fetch_archive(
     size: u64,
     path: &Path,
+    chunk_size: u64,
     fetch: impl Fn(u64, u64) -> Result<Vec<u8>> + Sync,
 ) -> Result<()> {
     let mut file = OpenOptions::new()
@@ -352,11 +401,11 @@ fn fetch_archive(
         thread::scope(|scope| -> Result<()> {
             let fetch = &fetch;
             let workers = (position..size)
-                .step_by(CHUNK as usize)
+                .step_by(chunk_size as usize)
                 .take(8)
                 .map(|start| {
                     scope.spawn(move || {
-                        let end = start.saturating_add(CHUNK - 1).min(size - 1);
+                        let end = start.saturating_add(chunk_size - 1).min(size - 1);
                         let bytes = fetch(start, end)?;
                         ensure(bytes.len() as u64 == end - start + 1, || {
                             "Artifact range was truncated".into()
@@ -659,7 +708,7 @@ mod tests {
         let partial = stage.path().join("partial");
         let size = CHUNK + 4;
         assert!(
-            fetch_archive(size, &partial, |start, _| {
+            fetch_archive(size, &partial, CHUNK, |start, _| {
                 if start == 0 {
                     Ok(vec![0x41; CHUNK as usize])
                 } else {
@@ -669,7 +718,7 @@ mod tests {
             .is_err()
         );
         assert_eq!(fs::metadata(&partial).at(&partial)?.len(), CHUNK);
-        fetch_archive(size, &partial, |start, end| {
+        fetch_archive(size, &partial, CHUNK, |start, end| {
             assert_eq!((start, end), (CHUNK, size - 1));
             Ok(b"rest".to_vec())
         })?;

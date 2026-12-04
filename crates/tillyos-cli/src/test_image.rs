@@ -8,9 +8,9 @@
 //! The steps are the same as a release otherwise:
 //! 1. TillyOS, application and ShellMate packages, cross-built for ARM64 on
 //!    the engine's own architecture (build/target-package-*).
-//! 2. The installer image with its structural validation, in the ARM64
-//!    development container. Its Cargo output goes to build/target-arm64,
-//!    kept apart from build/target, which native `make docker-test` uses.
+//! 2. The installer image with its structural validation, in the native
+//!    development container: building it needs no ARM CPU (every tool is
+//!    told the target), so nothing here runs under ARM64 emulation.
 //!
 //! Output: build/images/tillyos-test, with the TILLYOSLOG log partition
 //! (DEBUGVOL in the Makefile). Only the newest image is kept: the old one is
@@ -64,16 +64,9 @@ pub(crate) fn run(root: &Path, docker: &Docker) -> Result<String> {
         fs::create_dir_all(&dir).at(&dir)?;
     }
 
-    // The ARM64 image gets its own tag so a native magneton-dev:trixie for
-    // tests and this one do not replace each other.
     progress.step("Container images");
-    docker.build(root, "cross-package", "tillyos-cross-package:trixie", None)?;
-    docker.build(
-        root,
-        "dev",
-        "magneton-dev-arm64:trixie",
-        Some("linux/arm64"),
-    )?;
+    docker.build(root, "cross-package", "tillyos-cross-package:trixie")?;
+    docker.build(root, "dev", "magneton-dev:trixie")?;
 
     progress.step("Packages (incremental, cross-built for ARM64)");
     let source = docker::mount(root, "/tmp/source")?;
@@ -96,8 +89,16 @@ pub(crate) fn run(root: &Path, docker: &Docker) -> Result<String> {
             "-e",
             "PACKAGE_ARCH=arm64",
             "tillyos-cross-package:trixie",
-            "sh",
-            "tools/package-build.sh",
+            "cargo",
+            "run",
+            "--locked",
+            "--target-dir",
+            "/tmp/source/build/target-package-driver",
+            "--bin",
+            "tillyos",
+            "--",
+            "package",
+            "build",
         ],
     )?;
 
@@ -115,7 +116,7 @@ pub(crate) fn run(root: &Path, docker: &Docker) -> Result<String> {
     }
     let candidate = stage.path().join("candidate");
 
-    progress.step("Installer image (incremental, ARM64 emulation: about 20 minutes)");
+    progress.step("Installer image (incremental)");
     let workspace = docker::mount(root, "/workspace")?;
     let output = format!("OUTPUT={}", docker::inside(root, &candidate)?);
     docker.run_watched(
@@ -124,15 +125,11 @@ pub(crate) fn run(root: &Path, docker: &Docker) -> Result<String> {
         &[
             "--rm",
             "--init",
-            "--platform",
-            "linux/arm64",
             "-v",
             &workspace,
             "-w",
             "/workspace",
-            "-e",
-            "CARGO_TARGET_DIR=/workspace/build/target-arm64",
-            "magneton-dev-arm64:trixie",
+            "magneton-dev:trixie",
             "make",
             "installer-build",
             &output,
@@ -306,8 +303,13 @@ exit 2"#
         assert!(
             image_run.contains(&format!("{}:/workspace", root.display()))
                 && image_run.contains("OUTPUT=build/images/.tillyos-test-")
-                && image_run.contains("CARGO_TARGET_DIR=/workspace/build/target-arm64"),
+                && !image_run.contains("--platform"),
             "{image_run}"
+        );
+        // Nothing is built or run under ARM64 emulation.
+        assert!(
+            !calls.contains("--platform") && !calls.contains("arm64:trixie"),
+            "{calls}"
         );
         Ok(())
     }

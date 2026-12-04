@@ -80,7 +80,7 @@ request, and on changes to the packaging:
    GitHub build-provenance attestation: it must come from upstream's release
    workflow for that tag. Its SHA-256 is passed on to the build.
 2. **Build.** In the pinned Debian 13 image,
-   [build-package.sh](../shellmate/build-package.sh) downloads the release
+   `tillyos package shellmate build` downloads the release
    tarball and checks it against the attested SHA-256 and the release's
    `SHA256SUMS`. It rejects links and unexpected paths in the tarball,
    checks that `VERSION` and `COMMIT` match the tag and commit and that every

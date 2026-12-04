@@ -6,10 +6,10 @@ on:
     branches: [main]
     paths:
       - 'kernel/00*'
-      - 'kernel/check-*.sh'
+      - 'crates/tillyos-cli/src/kernel_release.rs'
       - 'kernel/20-tillyos-magneton-keyboard.conf'
       - 'kernel/magneton-keyboard-ready.sh'
-      - 'kernel/stage-release.sh'
+      - 'crates/tillyos-cli/src/package.rs'
       - 'debian/**'
       - 'systems/chromebook_corsola/installer/kernel.lock.json'
       - 'systems/chromebook_corsola/installer/dvd-packages.lock.json'
@@ -40,7 +40,7 @@ jobs:
           persist-credentials: false
       - name: Compare signed Debian and TillyOS indexes with the reviewed kernel
         id: versions
-        run: sh kernel/check-release.sh
+        run: cargo run --locked --bin tillyos -- package kernel-check-release
   apt-policy:
     if: always() && (github.event_name == 'pull_request' || needs.detect.outputs.build == 'true')
     needs: detect
@@ -64,13 +64,13 @@ jobs:
       - name: Build the same packages as the DVD
         run: |
           docker compose build packages
-          docker compose run --rm -T --user "$(id -u):$(id -g)" packages sh tools/package-build.sh core
+          docker compose run --rm -T --user "$(id -u):$(id -g)" packages cargo run --locked --target-dir build/target-package-driver --bin tillyos -- package build core
       - name: Assemble and compile-test the checked kernel bundle
         run: |
-          sh kernel/stage-release.sh build/packages build/kernel-release
+          cargo run --locked --bin tillyos -- package kernel-stage build/packages build/kernel-release
           abi=$(jq -er .abi systems/chromebook_corsola/installer/kernel.lock.json)
-          docker run --rm -v "$PWD:/src:ro" debian:trixie-slim \
-            sh /src/kernel/check-dkms.sh /src/build/kernel-release "$abi"
+          docker run --rm -v "$PWD:/src:ro" -w /src debian:trixie-slim \
+            /src/target/debug/tillyos package kernel-check-dkms /src/build/kernel-release "$abi"
       - name: Create the signed test APT repository
         run: |
           sudo apt-get update -qq
@@ -80,7 +80,7 @@ jobs:
           trap 'rm -r -- "$GNUPGHOME"' EXIT
           gpg --batch --passphrase '' --quick-generate-key 'TillyOS Magneton candidate' ed25519 sign 7d
           key=$(gpg --with-colons --list-secret-keys | awk -F: '$1 == "fpr" { print $10; exit }')
-          sh apps/build-archive.sh build/kernel-release build/kernel-test-apt "$key"
+          cargo run --locked --bin tillyos -- package archive build/kernel-release build/kernel-test-apt "$key"
           cp build/kernel-release/SHA256SUMS build/kernel-test-apt/
       - name: Record candidate identity and verify the approval gate exists
         id: manifest

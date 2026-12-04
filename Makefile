@@ -64,10 +64,17 @@ packages:
 # never part of the installer's package set. See docs/APPS.md.
 APPS_PACKAGES_DIR = build/apps-packages
 apps-packages:
-	cd apps && dpkg-buildpackage -b -us -uc
+	set -e; arch="$(PACKAGE_ARCH)"; arch=$${arch:-$$(dpkg --print-architecture)}; \
+	target=$$(dpkg-architecture -a "$$arch" -qDEB_HOST_GNU_CPU)-unknown-$$(dpkg-architecture -a "$$arch" -qDEB_HOST_GNU_SYSTEM); \
+	if [ "$$arch" != "$$(dpkg --print-architecture)" ]; then \
+	    linker=$$(printf '%s' "$$target" | tr '[:lower:]-' '[:upper:]_'); \
+	    export "CARGO_TARGET_$${linker}_LINKER=$$(dpkg-architecture -a "$$arch" -qDEB_HOST_GNU_TYPE)-gcc"; \
+	fi; \
+	cargo build --locked --release --bin tillyos-apps --target-dir build/target-apps --target "$$target"; \
+	cd apps && TILLYOS_APPS_BINARY="$(CURDIR)/build/target-apps/$$target/release/tillyos-apps" dpkg-buildpackage --host-arch="$$arch" -b -us -uc
 	rm -rf $(APPS_PACKAGES_DIR) && mkdir -p $(APPS_PACKAGES_DIR)
 	version=$$(dpkg-parsechangelog -l apps/debian/changelog -S Version); \
-	mv tillyos-apps*_$${version}_all.deb tillyos-repo-*_$${version}_all.deb $(APPS_PACKAGES_DIR)/ && \
+	mv tillyos-apps*_$${version}_*.deb tillyos-repo-*_$${version}_all.deb $(APPS_PACKAGES_DIR)/ && \
 	rm -f tillyos-apps_$${version}_*.buildinfo tillyos-apps_$${version}_*.changes
 
 # ShellMate (shellmate/): the latest stable upstream release, packaged with
@@ -75,7 +82,7 @@ apps-packages:
 SHELLMATE_PACKAGE_DIR = build/shellmate-package
 shellmate-package:
 	rm -rf $(SHELLMATE_PACKAGE_DIR)
-	sh shellmate/build-package.sh build $(SHELLMATE_PACKAGE_DIR)
+	$(TILLYOS) package shellmate build $(SHELLMATE_PACKAGE_DIR)
 
 # Official Debian Depthcharge installer input; no device writes.
 installer-download:

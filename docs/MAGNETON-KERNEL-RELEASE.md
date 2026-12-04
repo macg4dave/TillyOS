@@ -57,12 +57,19 @@ fails.
 
 ## LAN test controller
 
-From a Windows controller signed in to GitHub CLI with SSH and noninteractive
-`sudo` access to the dedicated Magneton, run the following. Install
-`mesa-utils` and `v4l-utils` on the test Magneton for the GPU and webcam checks.
+Run from the checkout on a Windows or Linux controller with GitHub CLI, curl,
+tar, SSH and SCP. The dedicated Magneton needs noninteractive `sudo` for the
+boot tests, `mesa-utils` and `v4l-utils` for the GPU and webcam checks, and
+an active PipeWire session for the SSH user's audio check.
 
-```powershell
-pwsh -File kernel/Test-MagnetonCandidate.ps1 -RunId 123456 -Device dave@magneton-test -IdentityFile C:\path\to\magneton_key
+Build `tillyos` from this checkout for Linux ARM64 and pass that executable
+to the controller so it can upload the matching audio check. For example,
+build it with the ARM64 development container from the checkout root.
+
+```sh
+docker build --platform linux/arm64 --target dev -f docker/Dockerfile -t magneton-dev-arm64:trixie .
+docker run --rm --platform linux/arm64 -v "${PWD}:/workspace" -w /workspace -e CARGO_TARGET_DIR=/workspace/build/target-arm64 magneton-dev-arm64:trixie cargo build --locked --release -p tillyos-cli
+cargo run --locked -p tillyos-cli -- magneton test 123456 dave@magneton-test /path/to/magneton_key build/target-arm64/release/tillyos
 ```
 
 The controller verifies the package manifest, installs from a temporary signed
@@ -71,12 +78,15 @@ plays a short test tone through the internal speakers at 100% system volume
 while measuring the tone on the internal microphone, then restores the prior
 volume and mute setting. No recording is retained. Reports and the structured
 test result are under `build/magneton-hardware/<run-id>/attempt-<n>/`. The device
-needs physical recovery if it hangs before SSH returns.
+needs physical recovery if it hangs before SSH returns. If the controller is
+forcibly stopped before it reaches the device, remove the attempt's empty
+`controller.lock` directory after confirming no controller is still running.
+If `hardware.log` exists, inspect the device and report before retrying.
 
-```powershell
-pwsh -File kernel/Set-MagnetonVerdict.ps1 -RunId 123456 -Verdict Pass
-pwsh -File kernel/Set-MagnetonVerdict.ps1 -RunId 123456 -Verdict Pass -Deploy
-pwsh -File kernel/Set-MagnetonVerdict.ps1 -RunId 123456 -Verdict Fail
+```sh
+cargo run --locked -p tillyos-cli -- magneton verdict 123456 pass
+cargo run --locked -p tillyos-cli -- magneton verdict 123456 pass --deploy
+cargo run --locked -p tillyos-cli -- magneton verdict 123456 fail
 ```
 
 Use the first command to record a pass without publishing, the second to mark

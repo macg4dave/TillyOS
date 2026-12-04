@@ -32,17 +32,14 @@ jobs:
           shellcheck -x systems/chromebook_corsola/installer/overlay/usr/lib/*/*.sh systems/chromebook_corsola/installer/overlay/usr/lib/partman/init.d/*.sh
           shellcheck -s sh systems/chromebook_corsola/installer/overlay/usr/lib/debian-installer-startup.d/S12tillyos-log
           shellcheck -s sh systems/chromebook_corsola/installer/overlay/usr/lib/debian-installer.d/S63tillyos-frontend
-          shellcheck -s sh tests/branding-package-test.sh tools/package-build.sh debian/*.postinst debian/*.prerm
+          shellcheck -s sh tests/branding-package-test.sh debian/*.postinst debian/*.prerm
           shellcheck -s sh kernel/magneton-keyboard-ready.sh tests/magneton-keyboard-test.sh
-      - name: Compose services use the same architecture
+      - name: Compose services never run under ARM64 emulation
         run: |
-          # cross-packages always runs on the engine's own architecture.
-          DEV_PLATFORM= docker compose config --format json |
+          # Every service runs on the engine's own architecture; only steps that
+          # execute ARM64 code (QEMU tests, package install tests) emulate.
+          docker compose config --format json |
             jq -e '[.services[].platform] | all(. == null)'
-          for platform in linux/amd64 linux/arm64; do
-            DEV_PLATFORM="$platform" docker compose config --format json |
-              jq -e --arg platform "$platform" '.services["cross-packages"].platform == null and ([.services | del(.["cross-packages"])[] | .platform] | all(. == $platform))'
-          done
   settings-data:
     runs-on: ubuntu-latest
     timeout-minutes: 10

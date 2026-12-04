@@ -14,7 +14,7 @@ on:
       - 'kernel/magneton-keyboard-ready.sh'
       - 'shellmate/**'
       - 'systems/chromebook_corsola/**'
-      - 'tools/package-build.sh'
+      - 'crates/tillyos-cli/src/package.rs'
       - 'tools/build-packages.txt'
       - 'Cargo.lock'
       - 'Cargo.toml'
@@ -75,7 +75,7 @@ jobs:
             build/cargo/git
             build/target
             build/target-package-arm64
-          # v2: packages build from tools/package-build.sh's fixed copy path;
+          # v2: packages build from the fixed package build copy path;
           # dpkg's CFLAGS carry the source path, so older caches never match.
           key: installer-cargo-v2-${{ runner.arch }}-${{ hashFiles('Cargo.lock') }}
       # The DVD image carries every TillyOS package: core, app collections and

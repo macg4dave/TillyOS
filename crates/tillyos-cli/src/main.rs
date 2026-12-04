@@ -21,8 +21,19 @@ use tillyos::{acquire, emulate, fsutil, hardware, media, pin, smoke, target, val
 mod artifact;
 mod docker;
 mod images;
+#[cfg(target_os = "linux")]
+mod kernel_release;
+mod magneton;
+#[cfg(target_os = "linux")]
+mod magneton_audio;
+#[cfg(target_os = "linux")]
+mod magneton_device;
+#[cfg(target_os = "linux")]
+mod package;
 mod release;
 mod repo_check;
+#[cfg(target_os = "linux")]
+mod shellmate;
 mod test_image;
 
 const USAGE: &str = "\
@@ -36,6 +47,10 @@ Usage:
       (build/images/tillyos-test; only the newest is kept).
   tillyos release <X.Y.Z> [--dry-run]
       Build from a clean clone of HEAD and publish on GitHub (docs/RELEASING.md).
+  tillyos magneton <test | verdict | audio-check>
+      Run the physical Magneton candidate checks and record a release verdict.
+  tillyos package <build | archive | kernel-stage>
+      Build or stage Debian packages and assemble signed APT archives on Linux.
   tillyos hardware report
       Passive JSON inventory: SDIO identifiers/driver, RFKill, modules and versions.
       No probing, network traffic, device writes or root privileges.
@@ -118,6 +133,12 @@ fn dispatch(args: &[String]) -> Result<String> {
         ["dev", rest @ ..] => test_image::dispatch(rest, || Ok(repo()?.root))?,
         ["release", "--help" | "-h" | "help"] | ["release"] => release::HELP.into(),
         ["release", rest @ ..] => release::dispatch(rest, || Ok(repo()?.root))?,
+        ["magneton", "--help" | "-h" | "help"] | ["magneton"] => magneton::HELP.into(),
+        ["magneton", rest @ ..] => magneton::dispatch(rest, || Ok(repo()?.root))?,
+        #[cfg(target_os = "linux")]
+        ["package", "--help" | "-h" | "help"] | ["package"] => package::HELP.into(),
+        #[cfg(target_os = "linux")]
+        ["package", rest @ ..] => package::dispatch(&repo()?.root, rest)?,
         ["hardware" | "installer" | "test", rest @ ..]
             if rest.iter().any(|word| matches!(*word, "--help" | "-h")) =>
         {

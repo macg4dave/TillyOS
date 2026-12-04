@@ -4,7 +4,7 @@ use std::path::Path;
 use percent_encoding::percent_decode_str;
 use pulldown_cmark::{Event, Options, Parser, Tag};
 use tillyos::error::{Error, IoContext, Result};
-use tillyos::fsutil::walk;
+use tillyos::fsutil::{path_occupied, walk};
 use tillyos::policy::DVD_PACKAGES;
 use tillyos::process::Cmd;
 use tillyos::repo::Repo;
@@ -33,6 +33,21 @@ const REQUIRED: &[&str] = &[
 pub(crate) fn run(root: &Path) -> Result<String> {
     let root = fs::canonicalize(root).at(root)?;
     let mut failures = Vec::new();
+    for (script, command) in [
+        ("tools/test-image.sh", "tillyos dev test-image"),
+        ("tools/release.sh", "tillyos release"),
+        ("tests/test-image-test.sh", "cargo test -p tillyos-cli"),
+        ("kernel/Test-MagnetonCandidate.ps1", "tillyos magneton test"),
+        ("kernel/Set-MagnetonVerdict.ps1", "tillyos magneton verdict"),
+        (
+            "kernel/magneton-audio-check.py",
+            "tillyos magneton audio-check",
+        ),
+    ] {
+        if path_occupied(&root.join(script))? {
+            failures.push(format!("Retired script {script}. Use {command}."));
+        }
+    }
     for name in REQUIRED {
         let path = root.join(name);
         if !fs::metadata(&path).is_ok_and(|item| item.is_file() && item.len() > 0) {

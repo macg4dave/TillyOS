@@ -16,9 +16,9 @@ on:
         default: false
   push:
     branches: [main]
-    paths: [shellmate/**, tests/shellmate-package-test.sh, apps/build-archive.sh, .github/workflows/shellmate.yml, .github/workflows/apt-publish.yml]
+    paths: [shellmate/**, tests/shellmate-package-test.sh, crates/tillyos-cli/src/package.rs, crates/tillyos-cli/src/shellmate.rs, .github/workflows/shellmate.yml, .github/workflows/apt-publish.yml]
   pull_request:
-    paths: [shellmate/**, tests/shellmate-package-test.sh, apps/build-archive.sh, .github/workflows/shellmate.yml, .github/workflows/apt-publish.yml]
+    paths: [shellmate/**, tests/shellmate-package-test.sh, crates/tillyos-cli/src/package.rs, crates/tillyos-cli/src/shellmate.rs, .github/workflows/shellmate.yml, .github/workflows/apt-publish.yml]
 permissions:
   contents: read
 jobs:
@@ -41,7 +41,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           command -v jq >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq jq >/dev/null; }
-          sh shellmate/build-package.sh resolve | tee -a "$GITHUB_OUTPUT"
+          cargo run --locked --bin tillyos -- package shellmate resolve | tee -a "$GITHUB_OUTPUT"
       - name: Already published?
         id: published
         env:
@@ -104,13 +104,13 @@ jobs:
             -v "$PWD:/src:ro" -v "$PWD/build/shellmate-package:/out" "$image" sh -ec '
               apt-get update -qq
               DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
-                build-essential ca-certificates curl debhelper dpkg-dev jq lintian shellcheck >/dev/null
+                build-essential ca-certificates cargo rustc curl debhelper dpkg-dev jq lintian shellcheck >/dev/null
               cd /src
-              shellcheck shellmate/build-package.sh shellmate/debian/shellmate.preinst \
-                shellmate/debian/shellmate.postrm tests/shellmate-package-test.sh apps/build-archive.sh \
+              shellcheck shellmate/debian/shellmate.preinst \
+                shellmate/debian/shellmate.postrm tests/shellmate-package-test.sh \
                 systems/chromebook_corsola/installer/overlay/usr/lib/finish-install.d/08tillyos-shellmate.sh
               shellcheck -s bash shellmate/debian/tillyos/session.bash shellmate/debian/tillyos/bash.bashrc
-              sh shellmate/build-package.sh build /out
+              CARGO_TARGET_DIR=/tmp/tillyos-target cargo run --locked --bin tillyos -- package shellmate build /out
               lintian --fail-on error,warning /out/*.deb'
           deb=build/shellmate-package/shellmate_${{ needs.resolve.outputs.version }}_all.deb
           [ -f "$deb" ] || { echo "::error::$deb was not built"; exit 1; }

@@ -49,26 +49,27 @@ docker compose run --rm -T dev make installer-build OUTPUT=build/images/tillyos-
 
 The Debian 13 base is pinned by digest in docker/Dockerfile; tool packages are
 listed in tools/build-packages.txt and their installed versions are recorded in
-each build's `reports/host-packages.tsv`. Compose defaults to the Docker
-engine's architecture. Set `DEV_PLATFORM=linux/arm64` for all of the commands
-above on an x86-64 host to build the ARM64 packages required by the Magneton
-installer. Docker must have ARM64 emulation enabled on that host. Use the same
-platform for builds and runs so the VM can execute the CLI built by `dev`.
+each build's `reports/host-packages.tsv`. Every service runs on the Docker
+engine's own architecture. ARM64 emulation is used only where ARM64 code has
+to execute: QEMU's emulated installation tests and the install tests of ARM64
+packages. Building the ARM64 packages and the installer image needs no ARM
+CPU, so it never runs under emulation (`cross-packages` below; every image
+tool is told its target).
 The development container runs as UID 1000,
 drops all capabilities and mounts no devices or Docker socket.
 
-The `packages` service runs `tools/package-build.sh`, which builds from a
+The `packages` service runs `tillyos package build`, which builds from a
 temporary copy of the checkout with file modes taken from Git's index.
 Docker Desktop shows every file of a Windows checkout as executable, and
 debhelper would run `debian/*.install` as a script. The copy links back
 to `build/`, so the Cargo cache and `build/packages/` stay in the checkout.
 Stage a new executable script with `git add --chmod=+x` on Windows.
 
-On an x86-64 host, the `cross-packages` service builds the same ARM64
-packages much faster. It runs natively on the engine's architecture and
-cross-compiles with Debian's `crossbuild-essential-arm64` and
-`libstd-rust-dev:arm64` (`dpkg-buildpackage --host-arch=arm64`), not
-under emulation. It ignores `DEV_PLATFORM`:
+On an x86-64 host, `packages` builds x86-64 packages; the `cross-packages`
+service builds the ARM64 packages the installer needs. It runs natively on
+the engine's architecture and cross-compiles with Debian's
+`crossbuild-essential-arm64` and `libstd-rust-dev:arm64`
+(`dpkg-buildpackage --host-arch=arm64`), not under emulation:
 
 ```
 docker compose build cross-packages
@@ -78,18 +79,17 @@ docker compose run --rm -T cross-packages
 A cross build skips the Rust tests, since its binaries cannot run on the
 build host. Run `make docker-test` for those. Native ARM64 builds, including
 CI, still run them during packaging. The installer build itself
-(`make installer-build`) still runs in the ARM64 `dev` container.
+(`make installer-build`) runs in the native `dev` container.
 
 ### Test images
 
 For an image to try on the Chromebook, run `make test-image` on the host
 (Linux or Windows, with Docker and Rust); without `make`, run
 `cargo run --locked --release --bin tillyos -- dev test-image`. It builds
-the packages with `cross-packages` and then the installer image in the ARM64
-container, from the working tree as it is, uncommitted edits included. Every
-Cargo target directory is kept, so a rebuild compiles only what changed. The
-image step uses `build/target-arm64` and the `magneton-dev-arm64:trixie` tag,
-which keeps its output separate from native `make docker-test` runs. The image goes
+the packages with `cross-packages` and then the installer image in the
+native `dev` container, with no ARM64 emulation, from the working tree as it
+is, uncommitted edits included. Every Cargo target directory is kept, so a
+rebuild compiles only what changed. The image goes
 to `build/images/tillyos-test` with the TILLYOSLOG log partition;
 `build/images` holds only images, and Debian downloads stay in
 `build/downloads`. Only the newest image is kept: the old one is deleted once the new one is built and
@@ -108,9 +108,10 @@ the Dockerfile. Build the same images with `docker build`, which Compose
 then runs as they are:
 
 ```
-docker build --platform linux/arm64 --target dev -f docker/Dockerfile -t magneton-dev:trixie .
-docker build --platform linux/arm64 --target vm -f docker/Dockerfile -t magneton-vm:trixie .
-docker build --platform linux/arm64 --target tools-package -f docker/Dockerfile -t tillyos-package:trixie .
+docker build --target dev -f docker/Dockerfile -t magneton-dev:trixie .
+docker build --target vm -f docker/Dockerfile -t magneton-vm:trixie .
+docker build --target tools-package -f docker/Dockerfile -t tillyos-package:trixie .
+docker build --target cross-package -f docker/Dockerfile -t tillyos-cross-package:trixie .
 ```
 
 Pinned Debian inputs are cached under ignored `build/downloads/` (the official d-i
@@ -168,8 +169,8 @@ docker run --rm --cap-drop ALL --security-opt no-new-privileges \
   tillyos-package:trixie dpkg-buildpackage --build=binary --no-sign
 ```
 
-Use a native ARM64 host for the device package (or explicitly select
-`--platform linux/arm64` for both Docker build and run with emulation configured).
+Build the ARM64 device package with `cross-packages` on an x86-64 host, or
+natively on an ARM64 host.
 Development CI tests package construction, unprivileged report execution and
 installation/removal in disposable containers on native ARM64 and x86-64.
 Package lifecycle tests do not install an OS or validate Magneton functionality.
