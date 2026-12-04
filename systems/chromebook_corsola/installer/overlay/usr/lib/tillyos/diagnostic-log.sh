@@ -1,13 +1,16 @@
 #!/bin/sh
 # Diagnostic media only (kernel parameter tillyos.log). Every few seconds copy
 # installer and kernel state to the TILLYOSLOG FAT partition of the medium that
-# was booted, so a stall can be read later on Windows. 01tillyos-media.sh stops
-# this writer (final copy, unmount) before it makes the medium read-only.
+# was booted, so a failed installation can be read later on Windows. Writing
+# continues to the end of the installation: 01tillyos-media.sh leaves this one
+# partition writable while it runs, and finish-install's 99tillyos-log stops
+# it (final copy, unmount) before the reboot.
 set -u
 # shellcheck source=systems/chromebook_corsola/installer/overlay/usr/lib/tillyos/medium.sh
 . /usr/lib/tillyos/medium.sh
 mnt=/run/tillyos-log
 pidfile=/run/tillyos-log.pid
+partfile=/run/tillyos-log.part
 
 # The medium appears whenever its storage driver is loaded (at boot or during
 # d-i hardware detection), so poll until then. Once partitioning has protected
@@ -34,18 +37,33 @@ while [ -e "$mnt/boot-$n" ]; do n=$((n + 1)); done
 dir=$mnt/boot-$n
 mkdir "$dir"
 printf '%s\r\n' 'TillyOS diagnostic installer logs. Each boot-N folder is one boot.' \
-    'Updated every 3 seconds: syslog.txt (installer and kernel), dmesg.txt,' \
-    'modules.txt, ps.txt, blocked.txt (stacks of processes stuck in D state).' \
-    'Writing stops when partitioning starts; d-i keeps later logs itself.' >"$mnt/README.TXT"
+    'Updated every 3 seconds until the installer reboots: syslog.txt (installer' \
+    'and kernel), dmesg.txt, modules.txt, ps.txt, blocked.txt (stacks of' \
+    'processes stuck in D state), partman.txt, and from the installed system' \
+    'apt-term.txt, apt-history.txt and apt-sources.txt.' >"$mnt/README.TXT"
 echo $$ >"$pidfile"
+printf '%s\n' "$part" >"$partfile"
 logger -t tillyos-log "Writing diagnostics to $part ($dir)"
 
+# Copy only when changed: the logs grow large during package installation.
+copy() {
+    [ -f "$1" ] || return 0
+    cmp -s "$1" "$2" 2>/dev/null || cp "$1" "$2" 2>/dev/null
+}
 snapshot() {
     # Cheapest first, so a later step that blocks still leaves a heartbeat.
     # /sys/module instead of /proc/modules, which needs the module mutex.
     cat /proc/uptime >"$dir/uptime.txt" 2>&1
     ls /sys/module >"$dir/modules.txt" 2>&1
-    cp /var/log/syslog "$dir/syslog.txt" 2>/dev/null
+    copy /var/log/syslog "$dir/syslog.txt"
+    copy /var/log/partman "$dir/partman.txt"
+    copy /target/var/log/apt/term.log "$dir/apt-term.txt"
+    copy /target/var/log/apt/history.log "$dir/apt-history.txt"
+    if [ -d /target/etc/apt ]; then
+        for sources in /target/etc/apt/sources.list /target/etc/apt/sources.list.d/*; do
+            [ -f "$sources" ] && { echo "== ${sources#/target}"; cat "$sources"; }
+        done >"$dir/apt-sources.txt" 2>/dev/null
+    fi
     dmesg >"$dir/dmesg.txt" 2>&1
     ps >"$dir/ps.txt" 2>&1
     : >"$dir/blocked.txt"
@@ -60,7 +78,7 @@ snapshot() {
 finish() {
     snapshot
     umount "$mnt"
-    rm -f "$pidfile"
+    rm -f "$pidfile" "$partfile"
     exit 0
 }
 trap finish TERM

@@ -259,12 +259,18 @@ fn preseed(test_dir: &Path) -> Result<Vec<u8>> {
     let expected = test_dir.join("expected-password-hash");
     write(&expected, format!("{hash}\n"))?;
     fs::set_permissions(&expected, fs::Permissions::from_mode(0o600)).at(&expected)?;
-    Ok(format!(
+    Ok(test_answers(&hash).into_bytes())
+}
+
+/// The answers the test adds to the medium's own preseed.cfg: the personal
+/// and disk questions a person answers. It never answers a question the
+/// medium answers itself (such as where packages come from), so the test
+/// installs the way a real installation does.
+fn test_answers(hash: &str) -> String {
+    format!(
         "d-i debian-installer/locale string en_GB.UTF-8
 d-i keyboard-configuration/xkb-keymap select gb
 d-i netcfg/choose_interface select auto
-d-i apt-setup/use_mirror boolean false
-d-i apt-setup/services-select multiselect
 d-i passwd/root-login boolean false
 d-i passwd/user-fullname string Disposable VM Test
 d-i passwd/username string vmtest
@@ -281,14 +287,13 @@ d-i partman/confirm boolean true
 d-i partman/confirm_nooverwrite boolean true
 d-i partman-basicfilesystems/no_swap boolean false
 d-i depthcharge-tools-installer/board string magneton
-tasksel tasksel/first multiselect standard, desktop, gnome-desktop
+tasksel tasksel/first multiselect standard, desktop, gnome-desktop, ssh-server
 d-i pkgsel/upgrade select none
 popularity-contest popularity-contest/participate boolean false
 d-i finish-install/reboot_in_progress note
 d-i debian-installer/exit/poweroff boolean true
 "
     )
-    .into_bytes())
 }
 
 /// Serve `body` to every HTTP request on 127.0.0.1 (QEMU user networking maps
@@ -547,6 +552,36 @@ fn file_nonempty(path: &Path) -> bool {
 mod tests {
     use super::*;
     use std::net::TcpStream;
+
+    /// The installation test must install the way the medium does: it may
+    /// answer the personal and disk questions, but never one the medium's
+    /// preseed.cfg answers. (It once answered the package-source questions
+    /// itself, so the path real installations took was never tested.)
+    #[test]
+    fn test_answers_never_override_the_medium() -> Result<()> {
+        let repo = crate::repo::Repo::new(Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."));
+        let shipped = crate::fsutil::read_text(&repo.overlay().join("preseed.cfg"))?;
+        let key = |line: &str| -> Option<String> {
+            let mut words = line.split_whitespace();
+            let owner = words.next()?;
+            let question = words.next()?;
+            (!owner.starts_with('#')).then(|| format!("{owner} {question}"))
+        };
+        let shipped_keys: Vec<String> = shipped.lines().filter_map(key).collect();
+        assert!(shipped_keys.contains(&"d-i apt-setup/use_mirror".to_owned()));
+        for line in test_answers("$6$hash").lines() {
+            let Some(answer) = key(line) else { continue };
+            assert!(
+                !shipped_keys.contains(&answer),
+                "the installation test overrides the medium's answer: {answer}"
+            );
+            assert!(
+                !answer.contains("apt-setup/") && !answer.contains("mirror/"),
+                "the installation test chooses its own package source: {answer}"
+            );
+        }
+        Ok(())
+    }
 
     #[test]
     fn silent_connection_does_not_block_preseed() -> std::io::Result<()> {

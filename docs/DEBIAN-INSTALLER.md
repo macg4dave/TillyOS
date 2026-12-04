@@ -21,7 +21,7 @@ and recovery media until it passes.
 | Firmware | Debian backports `firmware-mediatek 20260916-1~bpo13+1` | SHA256-pinned in [firmware.lock.json](../systems/chromebook_corsola/installer/firmware.lock.json); copied into the installer initrd and installed in the target |
 | Installer cursor | Debian `adwaita-icon-theme 48.1-1` | SHA256-pinned in [cursor.lock.json](../systems/chromebook_corsola/installer/cursor.lock.json); only its cursors are copied into the initrd, and the graphical frontend uses them at 48 px instead of X's 16 px core cursor |
 | Installer banner | TillyOS [banner masters](../images/banners/) | Rendered at build time over Debian's `logo_debian.png` and `logo_debian_dark.png` ([BRANDING.md](BRANDING.md#decisions)) |
-| Package archive (DVD) | Debian trixie and trixie-backports, every TillyOS package | Partition 2 is an ISO 9660 Debian archive with everything a default installation needs: base system, standard utilities, GNOME desktop, laptop and English tasks, backports kernel, headers and DKMS toolchain, firmware, all installer components, every TillyOS package, the app collections and ShellMate. Debian packages are SHA256-pinned in [dvd-packages.lock.json](../systems/chromebook_corsola/installer/dvd-packages.lock.json) by `tillyos installer pin-dvd` ([dvd.rs](../crates/tillyos/src/dvd.rs)) |
+| Package archive (DVD) | Debian trixie and trixie-backports, every TillyOS package | Partition 2 is an ISO 9660 Debian archive with everything the installer offers: base system, standard utilities, the GNOME, Xfce and KDE Plasma desktops with their tasks' recommendations, the SSH server and client, laptop and English tasks, backports kernel, headers and DKMS toolchain, firmware, all installer components, every TillyOS package, the app collections and ShellMate. Debian packages are SHA256-pinned in [dvd-packages.lock.json](../systems/chromebook_corsola/installer/dvd-packages.lock.json) by `tillyos installer pin-dvd` ([dvd.rs](../crates/tillyos/src/dvd.rs)) |
 | ChromeOS partitioning | Debian `partman-cros` (from the medium) | Overlay offers a `tillyos` recipe: two 512 MB kernel slots, an ext4 root and swap of up to 8 GiB (at least 1 GB on small disks) |
 | Target boot and kernel updates | Debian `depthcharge-tools-installer` / `depthcharge-tools` | Signed with the public ChromeOS developer keys, as Debian does |
 | Audio UCM | TillyOS overlay | Installs the MT8186 SOF profile from alsa-ucm-conf PR #814 with the Magneton digital mic receiver setting |
@@ -51,18 +51,30 @@ other disk image. **No network is needed.** An early preseed command
 finds the package partition on the disk the firmware booted (by `kern_guid`),
 mounts it at `/cdrom` and records it for Debian's `cdrom-detect`, as a USB
 "hybrid" disk. debootstrap, anna and apt-setup then use it as Debian's own
-DVDs are used. If a network is available, apt-setup also offers the Debian
-mirror and security updates; other languages' packages and other desktops come
-from there.
+DVDs are used.
 
-The medium carries what the default selection installs and what those packages
-depend on, not every recommendation: the bootable base, GNOME, the SSH server,
-every TillyOS package and every application the TillyOS collections list,
-including Google Chrome and VS Code. The pin reads Google's and Microsoft's
-signed repositories for those two (`VENDORS` in dvd.rs); afterwards they update
-from there. The target installs with recommendations on, so with a network
-apt also fetches the recommendations not on the medium, and without one it
-skips them. Flathub apps (`tillyos-apps flatpak`) always need a network.
+The installer takes packages **only** from the medium, with or without a
+network: the preseed answers "Use a network mirror?" with no and selects no
+update services, so "Configure the package manager" adds just the medium.
+(On Magneton on 2026-12-04, with Wi-Fi up, this step quit to d-i's main menu
+and nothing could be installed afterwards; the diagnostic log stopped at
+partitioning, so the failing command is not known. The medium-only path is
+the one the emulated installation test exercises.) Near the end,
+[09tillyos-debian-sources.sh](../systems/chromebook_corsola/installer/overlay/usr/lib/finish-install.d/09tillyos-debian-sources.sh)
+gives the installed system `/etc/apt/sources.list.d/debian.sources` with
+Debian trixie, trixie-updates and trixie-security from `deb.debian.org` and
+`security.debian.org`, and Debian's own hook then disables the medium's
+`cdrom:` entry. Updates and other languages come from there after installation.
+
+The medium carries what the Software selection offers and what those packages
+depend on: the bootable base, GNOME, Xfce and KDE Plasma (each task's
+recommendations too, so `gnome`, `xfce4-goodies` and `kde-standard`), the SSH
+server and client, every TillyOS package and every application the TillyOS
+collections list, including Google Chrome and VS Code. The pin reads Google's
+and Microsoft's signed repositories for those two (`VENDORS` in dvd.rs);
+afterwards they update from there. Deeper recommendations not on the medium
+are skipped during installation. Flathub apps (`tillyos-apps flatpak`) always
+need a network.
 
 ### Hardware coverage audit (original 6.12 baseline)
 
@@ -142,11 +154,20 @@ installs [ShellMate](SHELLMATE.md) from it at its current version. That step
 is not fatal: without the archive the installation finishes with plain Bash.
 Target inspection requires `shellmate` and its `/etc/bash.bashrc` diversion.
 
-Debian's **Software selection** screen offers separate TillyOS collections
-for internet, media, office, system tools, development and third-party
-applications (Chrome and VS Code with their repositories). All of them, and
-Debian's SSH server task, start checked on a new installation; each can be
-unchecked. A pre-pkgsel hook adds the collections and makes the TillyOS
+Debian's **Software selection** screen offers only:
+
+- Debian desktop environment, with GNOME (the default), Xfce and KDE Plasma;
+- SSH server (checked);
+- the TillyOS collections for internet, media, office, system tools,
+  development and third-party applications (Chrome and VS Code with their
+  repositories), all checked.
+
+Each can be unchecked. Debian's other tasks (Cinnamon, MATE, LXDE, LXQt,
+GNOME Flashback, web server) are removed. Standard system utilities, which
+include the SSH client, are always installed without a checkbox; laptop and
+language support stay automatic as in Debian. The
+[pre-pkgsel hook](../systems/chromebook_corsola/installer/overlay/usr/lib/pre-pkgsel.d/10tillyos-apps.sh)
+filters Debian's task list, adds the collections and makes the TillyOS
 archive available to tasksel before the screen opens.
 
 The `tillyos installer build` command ([crates/tillyos](../crates/tillyos/src/media.rs))
@@ -259,10 +280,15 @@ medium (identified by `kern_guid`, with the helper shared with the medium guard;
 another disk's `TILLYOSLOG` is ignored), then every 3 seconds writes a new
 `boot-N` folder with `syslog.txt` (installer and kernel messages), `dmesg.txt`,
 `modules.txt`, `ps.txt`, `blocked.txt` (kernel stacks of processes stuck in
-uninterruptible sleep) and `uptime.txt`, syncing after each copy. When
-partitioning starts, the medium guard stops it (final copy, unmount) before
-making the medium read-only; it never writes after that. d-i itself saves the
-complete installer logs to `/var/log/installer` in the installed system.
+uninterruptible sleep), `uptime.txt`, `partman.txt`, and from the target
+`apt-term.txt`, `apt-history.txt` and `apt-sources.txt`, syncing after each
+copy (files are rewritten only when they change). It covers the whole
+installation: when partitioning starts, the medium guard leaves the log
+partition writable and protects the rest of the medium (see below), and
+[99tillyos-log.sh](../systems/chromebook_corsola/installer/overlay/usr/lib/finish-install.d/99tillyos-log.sh),
+the last finish-install hook, stops the writer (final copy, unmount) before
+the reboot. d-i itself also saves the complete installer logs to
+`/var/log/installer` in the installed system.
 
 The validator identifies the variant from the exact signed command line and
 requires the log partition (FAT32, label `TILLYOSLOG`) whenever log capture is
@@ -286,6 +312,11 @@ runs before partman scans disks. It finds the partition whose PARTUUID equals th
 firmware's `kern_guid` (lower-cased for blkid), requires exactly one match and
 sets that disk and its partitions read-only. If the medium cannot be uniquely
 identified, partitioning is refused (partman-base 237 aborts on a failing init hook).
+While the diagnostic log writer is running on this medium, its `TILLYOSLOG`
+partition and the whole-disk device stay writable (a read-only disk makes
+every partition read-only); the kernel and package partitions are still
+read-only and partman still never sees the disk. Media without log capture
+are unchanged.
 [31tillyos-media-hide.sh](../systems/chromebook_corsola/installer/overlay/usr/lib/partman/init.d/31tillyos-media-hide.sh)
 runs after Debian's `30parted` and uses partman's own `CLOSE` to drop the medium
 from partman's device list, because libparted still lists read-only disks and
@@ -388,7 +419,8 @@ first failure and report it.
    medium: Alt+F2 and Alt+F1). Record `dmesg | grep tillyos:`; expect
    `tillyos: installer frontend gtk`.
 3. Language, location and keyboard steps complete.
-4. Wi-Fi: your network appears, WPA connection succeeds, the mirror check passes.
+4. Wi-Fi: your network appears and the WPA connection succeeds (the
+   installer does not ask for a mirror).
 5. Continue to "Partition disks" and choose manual partitioning. Confirm the
    external installation drive is **not** listed and the eMMC is. **Do not
    write anything.** Press Go Back, switch to a shell with Alt+F2, and run
@@ -400,8 +432,9 @@ first failure and report it.
 6. Attach a *second* external USB disk. Run the full install with your own
    hostname, user, password and time zone. Choose guided partitioning on the
    spare disk with the recipe **"tillyos"** (two ChromeOS kernel partitions, an
-   ext4 root and an 8 GiB swap partition). In tasksel, choose a desktop
-   (GNOME first; XFCE as alternative).
+   ext4 root and an 8 GiB swap partition). Software selection lists only
+   GNOME, Xfce, KDE Plasma, SSH server and the TillyOS collections; choose a
+   desktop (GNOME first; Xfce and KDE as alternatives).
 7. The install finishes without a bootloader (`depthcharge-tools-installer`) error.
 8. Remove the installer drive. Ctrl+U boots the spare disk; you can log in with
    the account you created; NetworkManager connects over IPv4 and IPv6.
@@ -435,9 +468,9 @@ media, and an explicit decision to replace the current internal installation.
 - The graphical frontend has been tested only in QEMU (virtio-gpu), not with
   Xorg on Magneton's MediaTek display driver; see the physical test plan.
 - No installer speech synthesis (no sound drivers in the installer; see above).
-- Offline installation covers the default selection in English. Other
-  languages, other desktops, recommendations beyond the default selection and
-  Flathub apps need the mirror or a network.
+- The installer installs only what the medium carries, in English. Other
+  languages, recommendations beyond the tasks' own and Flathub apps come
+  from Debian's archive after installation.
 - The package set is resolved from an empty system with APT; a package only a
   rare answer needs may still be missing offline. The emulated installation
   test runs with no internet to catch these.

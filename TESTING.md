@@ -35,8 +35,9 @@ CI runs the same test target.
   the depthcharge-tools Steelix and target command-line
   hook, and the diagnostic
   log writer (writes only to the booted medium's `TILLYOSLOG`, records blocked
-  process stacks, stops cleanly when the guard protects the medium, never
-  starts without `tillyos.log` or after protection); kernel udeb dependency
+  process stacks, keeps its partition writable through partitioning and stops
+  cleanly at the end of the installation, never starts without `tillyos.log`
+  or after protection); kernel udeb dependency
   resolution (including linux-base without Kernel-Version), initrd kernel
   replacement and preserved device-node headers; backports hook mirror rejection
   and APT failure propagation; SDIO driver/WPA/regulatory prerequisites,
@@ -53,6 +54,37 @@ CI runs the same test target.
   path (empty files, directories, dangling links and wrong-prefix entries fail);
   smoke command lines carrying no module block, menu/log evidence and exact expected exit
   status. Nothing touches devices.
+- Installer software and package sources (`crates/tillyos/tests/overlay.rs`):
+  - `every_overlay_script_has_a_test` fails when a script under the overlay's
+    `usr/lib` has no test that names it. Add the test with the script.
+  - The Software selection hook runs against Debian's real `tasksel-data`
+    task list (`crates/tillyos/tests/fixtures`). It must offer exactly GNOME,
+    Xfce, KDE Plasma, SSH server (checked), the TillyOS collections and the
+    automatic tasks, keep language support, survive a rerun, and offer only
+    packages on the DVD or built by TillyOS.
+  - The Xfce panel hooks run against Debian's real `xfce4-panel` default
+    panel; Debian's layout must be recognised and the result stay balanced.
+  - `fixtures_match_the_pinned_debian_packages` fails when a re-pin changes
+    those packages: refresh the fixtures then.
+  - Finish hooks that install packages must sort before Debian's
+    `10apt-cdrom-setup`, which removes the medium as a source;
+    `99tillyos-log.sh` must sort last.
+  - Hooks for the Office collection, kernel hand-over, desktop audio, touchpad,
+    installed-system Debian sources, the DVD medium mount, and the log writer
+    across partitioning and its stop at the end.
+  - `test_answers_never_override_the_medium` (emulate.rs): the emulated
+    installation may answer personal and disk questions only, never one the
+    medium's `preseed.cfg` answers or the package source, so it installs the
+    way a real installation does.
+
+  These were checked by fault injection on 2026-12-04: dropping SSH or
+  re-adding Cinnamon in the menu, showing standard as a checkbox, appending
+  the collections twice, breaking the Xfce panel IDs, leaving the LibreOffice
+  pin, dropping security updates, making the sources hook fatal, using
+  another disk's ISO partition, stopping the log writer at partitioning,
+  skipping the kernel metapackage check, ordering an installing hook after
+  `10apt-cdrom-setup`, adding an untested hook and a test preseed choosing a
+  mirror each failed a test.
 
 Focused lint uses `shellcheck -x tools/*.sh` plus the overlay hooks (see
 `.github/workflows/magneton-checks.yml`). On Windows, `cargo test --locked -p
@@ -92,6 +124,13 @@ Magneton is Tier 3.
   DTBs, every FIT hash, kernel/module ABI, driver-declared firmware and exact
   overlay content/modes. The validation report identifies the image by filename
   and SHA256 so it stays usable after the artifact is downloaded.
+- Building the DVD partition checks that everything the installer offers
+  installs from the medium alone (`check_offline_installs` in
+  [dvd.rs](crates/tillyos/src/dvd.rs)): with APT and only the staged archive
+  as a source, it simulates the base system, every TillyOS package and the
+  hooks' packages with each of GNOME, Xfce and KDE Plasma (recommendations on,
+  as tasksel installs), then `apt-get satisfy` of each collection's
+  recommendations, as the Office hook does. A missing package stops the build.
 - `tillyos test smoke <dir> <new test dir>` and `tillyos test install` verify
   the image's first signed ChromeOS kernel slot and extract the QEMU kernel
   and initramfs from it. A candidate directory containing the raw image is

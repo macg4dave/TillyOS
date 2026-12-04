@@ -34,7 +34,8 @@ for other Corsola devices.
   The `/tmp` hook masks `tmp.mount` in the target so `/tmp` stays on disk.
   `usr/lib/tillyos/medium.sh` identifies the booted medium for the hooks; on
   diagnostic media `S12tillyos-log` starts `diagnostic-log.sh`, which writes
-  logs to the medium's `TILLYOSLOG` partition until partitioning starts.
+  logs to the medium's `TILLYOSLOG` partition until finish-install's
+  `99tillyos-log.sh` stops it before the reboot.
 - `magneton-compatibles.txt`: root DT compatibles that identify Magneton, shared
   by the Rust tool and the shell diagnostics.
 

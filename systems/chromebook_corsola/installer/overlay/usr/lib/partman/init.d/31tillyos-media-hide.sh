@@ -10,7 +10,8 @@ set -e
 : "${DEVICES:?partman device-state directory is required}"
 medium=$(cat /run/tillyos-install-medium)
 case "$medium" in /dev/*) ;; *) exit 1 ;; esac
-[ "$(blockdev --getro "$medium")" = 1 ]
+# Read-only, or a diagnostic medium whose log partition stays writable.
+[ "$(blockdev --getro "$medium")" = 1 ] || [ -s /run/tillyos-log.part ]
 name=$(printf '%s' "$medium" | sed 's:/:=:g')
 dev=$DEVICES/$name
 if [ -d "$dev" ]; then

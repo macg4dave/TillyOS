@@ -5,8 +5,9 @@
 //! `/cdrom` that carries `.disk/info`: debootstrap takes the base system from
 //! it, apt-setup adds it to the target with `apt-cdrom` (Debian's
 //! base-installer makes APT trust installation media) and anna loads the
-//! installer components from its pool. If a network is present, apt-setup
-//! still adds the Debian mirror and security updates.
+//! installer components from its pool. The installer uses no network mirror
+//! (preseed.cfg); a finish-install hook gives the installed system Debian's
+//! archive and security updates.
 //!
 //! `pin` resolves what a default installation installs with Debian's APT
 //! against the archive-signed trixie and trixie-backports indexes and records
@@ -84,6 +85,19 @@ pub fn pin(repo: &Repo, fetch: &dyn Fetch) -> Result<DvdLock> {
         }
     }
     wanted.extend(DVD_PACKAGES.iter().map(|name| (*name).to_owned()));
+    // The installer takes packages only from the medium, and tasksel installs
+    // with recommendations: carry the tasks' own recommendations (the full
+    // desktop suites), so an offline desktop is complete.
+    for task in DVD_PACKAGES.iter().filter(|name| name.starts_with("task-")) {
+        let stanza = available
+            .get(*task)
+            .ok_or_else(|| Error::invalid(format!("Debian has no {task}")))?;
+        wanted.extend(
+            recommended(stanza.get("Recommends").map_or("", String::as_str))
+                .into_iter()
+                .filter(|name| available.contains_key(name)),
+        );
+    }
     let local = local_packages(repo)?;
     // The app collections are made of recommendations: put every available
     // one on the medium, so the default selection installs offline.
@@ -99,10 +113,10 @@ pub fn pin(repo: &Repo, fetch: &dyn Fetch) -> Result<DvdLock> {
                 .filter(|name| available.contains_key(name)),
         );
     }
-    // Every TillyOS package is on the medium with its Debian dependencies, but
-    // not recommendations: the medium carries a bootable base, GNOME, SSH and
-    // TillyOS. The installed system installs with recommendations on, so apt
-    // downloads the rest when a network is present and skips it otherwise.
+    // Every root is on the medium with its Debian dependencies, but not their
+    // recommendations: the medium carries a bootable base, the three desktops
+    // and TillyOS. The installed system installs with recommendations on, so
+    // apt skips the rest during installation and fetches it later.
     let mut args: Vec<String> = vec!["install".into(), "-s".into(), "-q".into()];
     args.extend(wanted);
     for deb in &local {
@@ -303,17 +317,9 @@ struct Apt {
 }
 
 impl Apt {
+    /// Debian's archive and the vendors' repositories, for pinning.
     fn new(work: &Path, repo: &Repo) -> Result<Self> {
-        let root = work.join("apt");
-        for dir in [
-            "etc/preferences.d",
-            "etc/apt.conf.d",
-            "state/lists/partial",
-            "cache/archives/partial",
-        ] {
-            fs::create_dir_all(root.join(dir)).at(&root)?;
-        }
-        write(&root.join("state/status"), b"")?;
+        let root = Self::prepare(work, repo)?;
         let mut sources = String::new();
         for suite in SUITES {
             sources += &format!(
@@ -330,7 +336,32 @@ impl Apt {
                 keyring.display()
             );
         }
-        write(&root.join("etc/sources.list"), sources)?;
+        Self::configure(root, &sources)
+    }
+
+    /// Only the staged medium, as the installer sees it.
+    fn medium(work: &Path, repo: &Repo, tree: &Path) -> Result<Self> {
+        let root = Self::prepare(work, repo)?;
+        let sources = format!(
+            "deb [trusted=yes] file:{} {SUITE} {}\n",
+            tree.display(),
+            COMPONENTS.join(" ")
+        );
+        Self::configure(root, &sources)
+    }
+
+    /// An empty package database with TillyOS's kernel pin, as the target has.
+    fn prepare(work: &Path, repo: &Repo) -> Result<PathBuf> {
+        let root = work.join("apt");
+        for dir in [
+            "etc/preferences.d",
+            "etc/apt.conf.d",
+            "state/lists/partial",
+            "cache/archives/partial",
+        ] {
+            fs::create_dir_all(root.join(dir)).at(&root)?;
+        }
+        write(&root.join("state/status"), b"")?;
         let pref = repo
             .overlay()
             .join("usr/share/tillyos/kernel-backports.pref");
@@ -339,6 +370,11 @@ impl Apt {
             root.join("etc/preferences.d/tillyos-kernel-backports"),
         )
         .at(&pref)?;
+        Ok(root)
+    }
+
+    fn configure(root: PathBuf, sources: &str) -> Result<Self> {
+        write(&root.join("etc/sources.list"), sources)?;
         let r = root.display();
         let config = root.join("apt.conf");
         write(
@@ -461,6 +497,7 @@ pub fn stage(
         .filter(|path| path.starts_with("pool/non-free-firmware/") && !path.contains(".."))
         .ok_or_else(|| Error::invalid("firmware URL is not a Debian pool path"))?;
     place(extra.firmware_deb, &tree.join(firmware_path))?;
+    let mut local_names = Vec::new();
     for deb in extra.local {
         let package = Cmd::new("dpkg-deb")
             .arg("--field")
@@ -475,6 +512,7 @@ pub fn stage(
                     .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"+-.".contains(&b)),
             || format!("{} has no valid package name", deb.display()),
         )?;
+        local_names.push(package.to_owned());
         let name = deb
             .file_name()
             .ok_or_else(|| Error::invalid("package has no file name"))?;
@@ -535,6 +573,7 @@ pub fn stage(
     fs::create_dir_all(&index).at(&index)?;
     write_index(&index, &udebs)?;
     write_release(&dists, work)?;
+    check_offline_installs(repo, tree, &local_names, &work.join("offline-check"))?;
     std::os::unix::fs::symlink(SUITE, tree.join("dists/stable")).at(tree)?;
 
     let disk = tree.join(".disk");
@@ -566,6 +605,76 @@ pub fn stage(
         .env("SOURCE_DATE_EPOCH", SOURCE_DATE_EPOCH.to_string())
         .run()?;
     Ok(iso)
+}
+
+/// The desktop tasks the Software selection offers (see the pre-pkgsel hook).
+pub const DESKTOP_TASKS: [&str; 3] = [
+    "task-gnome-desktop",
+    "task-xfce-desktop",
+    "task-kde-desktop",
+];
+
+/// Install, with APT and the staged medium as the only source, what the
+/// installer can install: the base system, every TillyOS package and the
+/// hooks' packages with each offered desktop (recommendations on, as tasksel
+/// installs), then each collection's recommendations the way the Office hook
+/// satisfies them. A package the medium lacks then stops the build, instead
+/// of an installation on the Chromebook.
+fn check_offline_installs(repo: &Repo, tree: &Path, local: &[String], work: &Path) -> Result<()> {
+    fs::create_dir_all(work).at(work)?;
+    let apt = Apt::medium(work, repo, tree)?;
+    apt.run("apt-get", &["update", "-q"])?;
+    let index = read_text(&tree.join(format!("dists/{SUITE}/main/binary-arm64/Packages")))?;
+    let packages = pin::parse_packages(&index);
+    let base = packages
+        .values()
+        .filter(|stanza| {
+            stanza
+                .get("Priority")
+                .is_some_and(|p| BASE_PRIORITIES.contains(&p.as_str()))
+        })
+        .map(|stanza| stanza["Package"].clone());
+    let common: Vec<String> = base
+        .chain(
+            DVD_PACKAGES
+                .iter()
+                .filter(|name| !DESKTOP_TASKS.contains(name))
+                .map(|name| (*name).to_owned()),
+        )
+        .chain(EXCLUDED.iter().map(|name| (*name).to_owned()))
+        .chain(local.iter().cloned())
+        .collect();
+    for desktop in DESKTOP_TASKS {
+        let mut args: Vec<String> = ["install", "-s", "-q", "-o", "APT::Install-Recommends=true"]
+            .map(str::to_owned)
+            .to_vec();
+        args.push(desktop.to_owned());
+        args.extend(common.iter().cloned());
+        apt.text_owned("apt-get", &args).map_err(|error| {
+            Error::invalid(format!(
+                "the DVD medium cannot install {desktop} offline: {error}"
+            ))
+        })?;
+    }
+    for name in local {
+        let recommends = packages
+            .get(name)
+            .and_then(|stanza| stanza.get("Recommends"))
+            .map_or("", String::as_str);
+        if recommends.is_empty() {
+            continue;
+        }
+        apt.text_owned(
+            "apt-get",
+            &["satisfy", "-s", "-q", recommends].map(str::to_owned),
+        )
+        .map_err(|error| {
+            Error::invalid(format!(
+                "the DVD medium lacks recommendations of {name}: {error}"
+            ))
+        })?;
+    }
+    Ok(())
 }
 
 /// The stanzas of an `apt-ftparchive packages` index whose file has
@@ -688,6 +797,13 @@ mod tests {
                 ("linux-image-arm64".to_owned(), "7.3.4-1~bpo13+1".to_owned()),
             ]
         );
+    }
+
+    #[test]
+    fn every_offered_desktop_is_pinned_for_the_medium() {
+        for desktop in DESKTOP_TASKS {
+            assert!(DVD_PACKAGES.contains(&desktop), "{desktop}");
+        }
     }
 
     #[test]

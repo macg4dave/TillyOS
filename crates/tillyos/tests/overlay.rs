@@ -244,6 +244,7 @@ udevadm() { :; }
 logger() { :; }
 blkid() {
     if [[ $2 == LABEL=TILLYOSLOG ]]; then printf '%s\n' "$LABELLED"; return 0; fi
+    if [[ $2 == TYPE=iso9660 ]]; then printf '%s\n' "${ISO9660-}"; return 0; fi
     if [[ $CASE == probe-failed || $2 != PARTUUID=abcdef01-2345-6789-abcd-0123456789ab ]]; then return 2; fi
     printf '%s\n' "$MATCHES"
 }
@@ -278,6 +279,8 @@ fn medium_guard_protects_only_the_identified_medium() -> Result<()> {
         "ambiguous",
         "probe-failed",
         "with-log-writer",
+        "log-writer-elsewhere",
+        "log-writer-without-partition",
     ] {
         let dir = TempDir::new("tillyos-guard-")?;
         let root = dir.path();
@@ -286,10 +289,22 @@ fn medium_guard_protects_only_the_identified_medium() -> Result<()> {
         } else {
             format!("{GUID} quiet")
         };
-        fake_system(root, &["sda1", "sda2"], &cmdline)?;
+        fake_system(root, &["sda1", "sda2", "sda3"], &cmdline)?;
         let r = root.display().to_string();
-        if case == "with-log-writer" {
+        if case.starts_with("log-writer") || case == "with-log-writer" {
             write(&root.join("run/tillyos-log.pid"), "4242\n")?;
+        }
+        match case {
+            "with-log-writer" => write(
+                &root.join("run/tillyos-log.part"),
+                format!("{r}/dev/sda3\n"),
+            )?,
+            // A log partition on another disk is never left writable.
+            "log-writer-elsewhere" => write(
+                &root.join("run/tillyos-log.part"),
+                format!("{r}/dev/sdb1\n"),
+            )?,
+            _ => {}
         }
         write(&root.join("guard.sh"), localise(&original, root)?)?;
         let mut matches = format!("{r}/dev/sda1");
@@ -299,17 +314,17 @@ fn medium_guard_protects_only_the_identified_medium() -> Result<()> {
         let mut env = mock_env(root, case, matches);
         env.push(("GUARD", format!("{r}/guard.sh")));
         let (code, stderr) = run("bash", &format!("{MOCKS}source \"$GUARD\"\n"), &env)?;
-        let ok = matches!(case, "valid" | "with-log-writer");
+        let ok = !matches!(case, "missing" | "ambiguous" | "probe-failed");
         assert_eq!(code, if ok { 0 } else { 1 }, "{case}: {stderr}");
         let protected = read_text(&root.join("writes")).unwrap_or_default();
-        let expected: Vec<String> = if ok {
-            ["sda", "sda1", "sda2"]
-                .iter()
-                .map(|n| format!("{r}/dev/{n}"))
-                .collect()
-        } else {
-            vec![]
+        // The diagnostic log partition and its disk stay writable while the
+        // writer runs; everything else on the medium is read-only.
+        let names: &[&str] = match case {
+            "with-log-writer" => &["sda1", "sda2"],
+            _ if ok => &["sda", "sda1", "sda2", "sda3"],
+            _ => &[],
         };
+        let expected: Vec<String> = names.iter().map(|n| format!("{r}/dev/{n}")).collect();
         assert_eq!(protected.lines().collect::<Vec<_>>(), expected, "{case}");
         if ok {
             assert_eq!(
@@ -317,16 +332,11 @@ fn medium_guard_protects_only_the_identified_medium() -> Result<()> {
                 format!("{r}/dev/sda")
             );
         }
-        let killed = read_text(&root.join("writes.kill")).ok();
-        if case == "with-log-writer" {
-            assert_eq!(
-                killed.as_deref(),
-                Some("-TERM 4242\n"),
-                "log writer not stopped"
-            );
-        } else {
-            assert!(killed.is_none(), "{case}: unexpected kill");
-        }
+        // The writer keeps running until finish-install stops it.
+        assert!(
+            read_text(&root.join("writes.kill")).is_err(),
+            "{case}: log writer stopped at partitioning"
+        );
     }
     Ok(())
 }
@@ -396,9 +406,47 @@ fn diagnostic_log_writer_copies_state_to_the_medium_partition_and_stops() -> Res
         "not unmounted"
     );
     assert!(
-        !root.join("run/tillyos-log.pid").exists(),
-        "pid file left behind"
+        !root.join("run/tillyos-log.pid").exists() && !root.join("run/tillyos-log.part").exists(),
+        "pid or partition file left behind"
     );
+    Ok(())
+}
+
+#[test]
+fn finish_install_stops_the_log_writer_and_never_fails() -> Result<()> {
+    let original = overlay_file("usr/lib/finish-install.d/99tillyos-log.sh")?;
+    for case in ["running", "none", "already-exited"] {
+        let dir = TempDir::new("tillyos-logstop-")?;
+        let root = dir.path();
+        mkdirs(root, &["run"])?;
+        let pidfile = root.join("run/tillyos-log.pid");
+        if case != "none" {
+            write(&pidfile, "4242\n")?;
+        }
+        let r = root.display().to_string();
+        let script = original.replace("/run/", &format!("{r}/run/"));
+        // The writer removes its pid file when it stops; an exited one cannot.
+        let kill = if case == "already-exited" {
+            "kill() { printf '%s\\n' \"$*\" >>\"$TEST_ROOT/kill\"; return 1; }\n".to_owned()
+        } else {
+            "kill() { printf '%s\\n' \"$*\" >>\"$TEST_ROOT/kill\"; rm -f \"$TEST_ROOT/run/tillyos-log.pid\"; }\n"
+                .to_owned()
+        };
+        let sleep = "sleep() { rm -f \"$TEST_ROOT/run/tillyos-log.pid\"; }\n";
+        let (code, stderr) = run(
+            "bash",
+            &format!("{kill}{sleep}{script}"),
+            &[("TEST_ROOT", r)],
+        )?;
+        assert_eq!(code, 0, "{case}: {stderr}");
+        let killed = read_text(&root.join("kill")).ok();
+        if case == "none" {
+            assert!(killed.is_none(), "kill without a writer");
+        } else {
+            assert_eq!(killed.as_deref(), Some("-TERM 4242\n"), "{case}");
+        }
+        assert!(!pidfile.exists(), "{case}: did not wait for the writer");
+    }
     Ok(())
 }
 
@@ -458,7 +506,12 @@ fn log_writer_starts_only_with_the_diagnostic_parameter() -> Result<()> {
 #[test]
 fn partman_discards_only_the_readonly_medium() -> Result<()> {
     let original = overlay_file("usr/lib/partman/init.d/31tillyos-media-hide.sh")?;
-    for case in ["valid", "wrong-device", "not-readonly"] {
+    for case in [
+        "valid",
+        "wrong-device",
+        "not-readonly",
+        "log-partition-writable",
+    ] {
         let dir = TempDir::new("tillyos-partman-")?;
         let root = dir.path();
         let devices = root.join("devices");
@@ -475,7 +528,14 @@ fn partman_discards_only_the_readonly_medium() -> Result<()> {
         )?;
         write(&target.join("device"), "/dev/sdb")?;
         write(&root.join("record"), "/dev/sda\n")?;
-        let readonly = if case == "not-readonly" { 0 } else { 1 };
+        let readonly = if case == "valid" || case == "wrong-device" {
+            1
+        } else {
+            0
+        };
+        if case == "log-partition-writable" {
+            write(&root.join("logpart"), "/dev/sda3\n")?;
+        }
         write(
             &root.join("base.sh"),
             format!(
@@ -495,17 +555,18 @@ fn partman_discards_only_the_readonly_medium() -> Result<()> {
             .replace(
                 "/run/tillyos-install-medium",
                 &root.join("record").display().to_string(),
+            )
+            .replace(
+                "/run/tillyos-log.part",
+                &root.join("logpart").display().to_string(),
             );
         let (code, stderr) = run("sh", &script, &[])?;
-        assert_eq!(
-            code,
-            if case == "valid" { 0 } else { 1 },
-            "{case}: {stderr}"
-        );
+        let hidden = matches!(case, "valid" | "log-partition-writable");
+        assert_eq!(code, if hidden { 0 } else { 1 }, "{case}: {stderr}");
         assert!(target.exists(), "{case}: other disk discarded");
-        assert_eq!(medium.exists(), case != "valid", "{case}");
+        assert_eq!(medium.exists(), !hidden, "{case}");
         let closed = read_text(&root.join("closed")).ok();
-        if case == "valid" {
+        if hidden {
             assert_eq!(
                 closed.as_deref().map(str::trim),
                 Some(format!("{} CLOSE", medium.display()).as_str())
@@ -1120,5 +1181,663 @@ fn frontend_hook_falls_back_to_text_only_when_x_is_not_running() -> Result<()> {
         run_frontend_hook(root, "gtk", true, "")?,
         (0, "text|unset\n".into())
     );
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// Coverage guards and the hooks that change what the installer installs.
+
+/// An executable `name` in `root/bin` that records `name args` in
+/// `root/calls`, then runs `body`.
+fn mock_bin(root: &Path, name: &str, body: &str) -> Result<()> {
+    let bin = root.join("bin");
+    fs::create_dir_all(&bin).map_err(io(&bin))?;
+    let path = bin.join(name);
+    write(
+        &path,
+        format!("#!/bin/sh\necho \"{name} $*\" >>\"$TEST_ROOT/calls\"\n{body}\n"),
+    )?;
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).map_err(io(&path))
+}
+
+/// PATH with the mocks of `root/bin` first, and TEST_ROOT.
+fn path_env(root: &Path) -> Vec<(&'static str, String)> {
+    let r = root.display().to_string();
+    vec![
+        (
+            "PATH",
+            format!("{r}/bin:{}", std::env::var("PATH").unwrap_or_default()),
+        ),
+        ("TEST_ROOT", r),
+    ]
+}
+
+fn calls(root: &Path) -> Vec<String> {
+    read_text(&root.join("calls"))
+        .unwrap_or_default()
+        .lines()
+        .map(str::to_owned)
+        .collect()
+}
+
+fn fixture(name: &str) -> Result<String> {
+    read_text(
+        &Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures")
+            .join(name),
+    )
+}
+
+/// Every script the overlay adds to d-i is exercised here: a hook without a
+/// test is how the package-manager step and the Software selection could
+/// break without any test noticing.
+#[test]
+fn every_overlay_script_has_a_test() -> Result<()> {
+    let tests = read_text(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/overlay.rs"))?;
+    let lib = repo().overlay().join("usr/lib");
+    let mut untested = Vec::new();
+    for relative in tillyos::fsutil::walk(&lib)? {
+        if !lib.join(&relative).is_file() {
+            continue;
+        }
+        let name = format!("usr/lib/{}", relative.to_string_lossy().replace('\\', "/"));
+        if !tests.contains(&format!("\"{name}\"")) {
+            untested.push(name);
+        }
+    }
+    assert!(
+        untested.is_empty(),
+        "overlay scripts without a test in tests/overlay.rs: {untested:?}"
+    );
+    Ok(())
+}
+
+/// The fixtures are Debian's own files at the versions the DVD carries.
+#[test]
+fn fixtures_match_the_pinned_debian_packages() -> Result<()> {
+    let lock = repo().dvd_packages_lock()?;
+    for (package, version, sha256) in [
+        (
+            "tasksel-data",
+            "3.81",
+            "d9914ef286d747f04dd630d0eb135573671a51834c77fcef1ae6390c48b4da2b",
+        ),
+        (
+            "xfce4-panel",
+            "4.20.4-1",
+            "1001b52e19e95175fac111589337838558d3d8dba2ad0a94e124a45e02daaa7e",
+        ),
+    ] {
+        let pinned = lock
+            .packages
+            .iter()
+            .find(|entry| entry.package == package)
+            .ok_or_else(|| Error::invalid(format!("{package} is not on the DVD")))?;
+        assert_eq!(
+            (pinned.version.as_str(), pinned.sha256.as_str()),
+            (version, sha256),
+            "{package} was re-pinned: refresh tests/fixtures (see its README)"
+        );
+    }
+    Ok(())
+}
+
+/// Debian removes the medium's `cdrom:` source in finish-install's
+/// 10apt-cdrom-setup; after it, an offline apt-install finds nothing.
+#[test]
+fn finish_hooks_install_packages_only_while_the_medium_is_a_source() -> Result<()> {
+    let dir = repo().overlay().join("usr/lib/finish-install.d");
+    let mut names = Vec::new();
+    for entry in fs::read_dir(&dir).map_err(io(&dir))? {
+        let path = entry.map_err(io(&dir))?.path();
+        let name = path
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let text = read_text(&path)?;
+        if text.contains("apt-install") || text.contains("apt-get") {
+            assert!(
+                name.as_str() < "10apt-cdrom-setup",
+                "{name} installs packages after Debian disables the medium"
+            );
+        }
+        names.push(name);
+    }
+    names.sort();
+    // The log writer stops last, after Debian's own hooks.
+    assert_eq!(names.last().map(String::as_str), Some("99tillyos-log.sh"));
+    for debian in ["94save-logs", "95umount", "97release-dhcp-lease"] {
+        assert!("99tillyos-log.sh" > debian);
+    }
+    Ok(())
+}
+
+/// Runs the pre-pkgsel hook against Debian's real task list (fixture).
+fn run_pre_pkgsel(root: &Path, run_tasksel: bool) -> Result<(i32, String)> {
+    let r = root.display().to_string();
+    let installer = repo().overlay().join("usr/share/tillyos/installer");
+    let script = overlay_file("usr/lib/pre-pkgsel.d/10tillyos-apps.sh")?
+        .replace("/target", &format!("{r}/target"))
+        .replace(
+            ". /usr/share/debconf/confmodule",
+            "db_get() { RET=$TEST_RUN_TASKSEL; }",
+        )
+        .replace("/tillyos-packages/", &format!("{r}/tillyos-packages/"))
+        .replace(
+            "/usr/share/tillyos/installer/",
+            &format!("{}/", installer.display()),
+        );
+    let mut env = path_env(root);
+    env.push(("TEST_RUN_TASKSEL", run_tasksel.to_string()));
+    run("sh", &script, &env)
+}
+
+/// (Task, Section, other single-line fields, Key packages) per stanza.
+fn task_stanzas(desc: &str) -> Vec<(String, String, Vec<String>, Vec<String>)> {
+    desc.split("\n\n")
+        .filter(|stanza| stanza.contains("Task: "))
+        .map(|stanza| {
+            let field = |key: &str| {
+                stanza
+                    .lines()
+                    .find_map(|line| line.strip_prefix(key))
+                    .unwrap_or_default()
+                    .to_owned()
+            };
+            let mut keys = Vec::new();
+            let mut in_key = false;
+            for line in stanza.lines() {
+                if line.starts_with("Key:") {
+                    in_key = true;
+                } else if in_key && line.starts_with(' ') {
+                    keys.push(line.trim().to_owned());
+                } else {
+                    in_key = false;
+                }
+            }
+            let tests = stanza
+                .lines()
+                .filter(|line| line.starts_with("Test-"))
+                .map(str::to_owned)
+                .collect();
+            (field("Task: "), field("Section: "), tests, keys)
+        })
+        .collect()
+}
+
+#[test]
+fn software_selection_offers_only_supported_software_and_all_of_it_is_on_the_medium() -> Result<()>
+{
+    let dir = TempDir::new("tillyos-pkgsel-")?;
+    let root = dir.path();
+    mkdirs(
+        root,
+        &[
+            "target/tmp",
+            "target/usr/share/tasksel/descs",
+            "tillyos-packages",
+        ],
+    )?;
+    write(
+        &root.join("tillyos-packages/tillyos-archive_1_all.deb"),
+        "archive",
+    )?;
+    let tasks = root.join("target/usr/share/tasksel/descs/debian-tasks.desc");
+    let debian = fixture("debian-tasks.desc")?;
+    write(&tasks, &debian)?;
+    mock_bin(root, "apt-install", "exit 0")?;
+    mock_bin(root, "in-target", "exit 0")?;
+    mock_bin(root, "logger", "exit 0")?;
+
+    // Without the Software selection the hook changes nothing.
+    let (code, stderr) = run_pre_pkgsel(root, false)?;
+    assert_eq!(code, 0, "{stderr}");
+    assert_eq!(read_text(&tasks)?, debian);
+    assert!(calls(root).is_empty());
+
+    // Twice: d-i reruns the step when the user goes back.
+    for _ in 0..2 {
+        let (code, stderr) = run_pre_pkgsel(root, true)?;
+        assert_eq!(code, 0, "{stderr}");
+    }
+    let installed = calls(root);
+    assert!(
+        installed
+            .iter()
+            .any(|call| call.starts_with("apt-install ") && call.ends_with("/tillyos-archive.deb")),
+        "{installed:?}"
+    );
+    assert!(installed.contains(&"apt-install tasksel".to_owned()));
+    let pin = read_text(&root.join("target/etc/apt/preferences.d/tillyos-installer-office.pref"))?;
+    assert!(pin.contains("Package: libreoffice*") && pin.contains("Pin-Priority: -1"));
+
+    let result = task_stanzas(&read_text(&tasks)?);
+    let offered: Vec<&str> = result
+        .iter()
+        .filter(|(_, section, _, _)| section != "l10n")
+        .map(|(task, _, _, _)| task.as_str())
+        .collect();
+    assert_eq!(
+        offered,
+        [
+            "desktop",
+            "gnome-desktop",
+            "kde-desktop",
+            "laptop",
+            "ssh-server",
+            "standard",
+            "xfce-desktop",
+            "tillyos-apps-internet",
+            "tillyos-apps-media",
+            "tillyos-apps-office",
+            "tillyos-apps-tools",
+            "tillyos-apps-dev",
+            "tillyos-apps-extra",
+        ]
+    );
+    // The build checks exactly these desktops install offline.
+    let mut desktops: Vec<String> = offered
+        .iter()
+        .filter(|task| task.ends_with("-desktop"))
+        .map(|task| format!("task-{task}"))
+        .collect();
+    desktops.sort();
+    let mut checked = tillyos::dvd::DESKTOP_TASKS.to_vec();
+    checked.sort_unstable();
+    assert_eq!(desktops, checked);
+    // Language support is kept as Debian has it.
+    let l10n = |stanzas: &[(String, String, Vec<String>, Vec<String>)]| {
+        stanzas
+            .iter()
+            .filter(|(_, section, _, _)| section == "l10n")
+            .count()
+    };
+    assert_eq!(l10n(&result), l10n(&task_stanzas(&debian)));
+    let tests_of = |name: &str| {
+        result
+            .iter()
+            .find(|(task, _, _, _)| task == name)
+            .map(|(_, _, tests, _)| tests.clone())
+            .unwrap_or_default()
+    };
+    assert_eq!(tests_of("ssh-server"), ["Test-new-install: mark show"]);
+    assert_eq!(tests_of("standard"), ["Test-new-install: install skip"]);
+    assert_eq!(tests_of("gnome-desktop"), ["Test-default-desktop: 3 gnome"]);
+
+    // Everything offered installs from the medium.
+    let lock = repo().dvd_packages_lock()?;
+    let apps = read_text(&repo().root.join("apps/debian/control"))?;
+    for (task, section, _, keys) in &result {
+        if section == "l10n" {
+            continue;
+        }
+        for key in keys {
+            let on_medium = lock.packages.iter().any(|entry| &entry.package == key)
+                || apps.lines().any(|line| line == format!("Package: {key}"));
+            assert!(on_medium, "{task}: {key} is not on the DVD");
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn xfce_panel_hooks_extend_debians_real_default_panel() -> Result<()> {
+    let launcher = "/usr/share/tillyos-settings/org.tillyos.Keyboard.desktop";
+    let dir = TempDir::new("tillyos-xfce-panel-")?;
+    let root = dir.path();
+    let panel = root.join("target/etc/xdg/xfce4/panel/default.xml");
+    mkdirs(
+        root,
+        &[
+            "target/etc/xdg/xfce4/panel",
+            "target/usr/share/xfce4/panel/plugins",
+            "target/usr/share/tillyos-settings",
+        ],
+    )?;
+    let debian = fixture("xfce4-panel-default.xml")?;
+    write(&panel, &debian)?;
+    write(
+        &root.join("target/usr/share/xfce4/panel/plugins/pulseaudio.desktop"),
+        "",
+    )?;
+    write(&root.join(format!("target{launcher}")), "")?;
+    mock_bin(root, "logger", "exit 0")?;
+    let r = root.display().to_string();
+    let hooks = [
+        "usr/lib/finish-install.d/10tillyos-xfce-volume.sh",
+        "usr/lib/finish-install.d/11tillyos-xfce-keyboard.sh",
+    ];
+    let mut first = String::new();
+    for round in 0..2 {
+        for hook in hooks {
+            let script = overlay_file(hook)?.replace("/target", &format!("{r}/target"));
+            let (code, stderr) = run("sh", &script, &path_env(root))?;
+            assert_eq!(code, 0, "{hook}: {stderr}");
+        }
+        let result = read_text(&panel)?;
+        if round == 0 {
+            first = result;
+        } else {
+            assert_eq!(result, first, "a rerun changed the panel");
+        }
+    }
+    // Debian's layout is recognised: nothing was skipped.
+    assert!(calls(root).is_empty(), "{:?}", calls(root));
+    let (_, panel1) = first
+        .split_once("<property name=\"panel-1\"")
+        .ok_or_else(|| Error::invalid("no panel-1"))?;
+    let (panel1, _) = panel1
+        .split_once("<property name=\"panel-2\"")
+        .ok_or_else(|| Error::invalid("no panel-2"))?;
+    let ids: Vec<&str> = panel1
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix("<value type=\"int\" value=\""))
+        .filter_map(|rest| rest.strip_suffix("\"/>"))
+        .collect();
+    // Keyboard launcher before the clock (8), volume at the end.
+    assert_eq!(
+        ids,
+        [
+            "1", "2", "3", "4", "5", "6", "7", "20", "8", "9", "10", "19"
+        ]
+    );
+    assert!(first.contains(
+        "<property name=\"plugin-19\" type=\"string\" value=\"pulseaudio\">\n      \
+         <property name=\"enable-keyboard-shortcuts\" type=\"bool\" value=\"true\"/>"
+    ));
+    assert!(first.contains(&format!("<value type=\"string\" value=\"{launcher}\"/>")));
+    // Still balanced XML: every open property element is closed.
+    let opens = first.matches("<property ").count();
+    let empty = first
+        .lines()
+        .filter(|line| line.trim_start().starts_with("<property ") && line.ends_with("/>"))
+        .count();
+    assert_eq!(opens - empty, first.matches("</property>").count());
+
+    // Without the volume plugin or the launcher, the panel is left alone.
+    write(&panel, &debian)?;
+    for name in [
+        "target/usr/share/xfce4/panel/plugins/pulseaudio.desktop".to_owned(),
+        format!("target{launcher}"),
+    ] {
+        let path = root.join(name);
+        fs::remove_file(&path).map_err(io(&path))?;
+    }
+    for hook in hooks {
+        let script = overlay_file(hook)?.replace("/target", &format!("{r}/target"));
+        let (code, stderr) = run("sh", &script, &path_env(root))?;
+        assert_eq!(code, 0, "{hook}: {stderr}");
+    }
+    assert_eq!(read_text(&panel)?, debian);
+    Ok(())
+}
+
+#[test]
+fn office_hook_installs_the_office_collection_after_tasksel() -> Result<()> {
+    let original = overlay_file("usr/lib/finish-install.d/05tillyos-office.sh")?;
+    let recommends = "libreoffice-writer, simple-scan | xsane, keepassxc";
+    for (status, expected_satisfy) in [("installed", true), ("not-installed", false), ("", false)] {
+        let dir = TempDir::new("tillyos-office-")?;
+        let root = dir.path();
+        let pin = root.join("target/etc/apt/preferences.d/tillyos-installer-office.pref");
+        mkdirs(root, &["target/etc/apt/preferences.d"])?;
+        write(&pin, "Package: libreoffice*\n")?;
+        // in-target: dpkg-query answers from the environment; apt-get is recorded.
+        mock_bin(
+            root,
+            "in-target",
+            "case \"$*\" in\n  *db:Status-Status*) [ -n \"$TEST_STATUS\" ] || exit 1; printf %s \"$TEST_STATUS\" ;;\n  \
+             *'${Recommends}'*) printf %s \"$TEST_RECOMMENDS\" ;;\nesac",
+        )?;
+        mock_bin(root, "log-output", "shift 2; exec \"$@\"")?;
+        let r = root.display().to_string();
+        let script = original.replace("/target", &format!("{r}/target"));
+        let mut env = path_env(root);
+        env.push(("TEST_STATUS", status.into()));
+        env.push(("TEST_RECOMMENDS", recommends.into()));
+        let (code, stderr) = run("sh", &script, &env)?;
+        assert_eq!(code, 0, "{status}: {stderr}");
+        // The installer-only pin never reaches the installed system.
+        assert!(!pin.exists(), "{status}: LibreOffice pin left behind");
+        let satisfy = format!("in-target apt-get -y --no-remove satisfy {recommends}");
+        assert_eq!(
+            calls(root).contains(&satisfy),
+            expected_satisfy,
+            "{status}: {:?}",
+            calls(root)
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn kernel_policy_hook_hands_the_kernel_to_the_tillyos_metapackage() -> Result<()> {
+    let original = overlay_file("usr/lib/finish-install.d/08tillyos-kernel-policy.sh")?;
+    for installed in [true, false] {
+        let dir = TempDir::new("tillyos-kernel-policy-")?;
+        let root = dir.path();
+        let pref = root.join("target/etc/apt/preferences.d/tillyos-kernel-backports");
+        mkdirs(root, &["target/etc/apt/preferences.d"])?;
+        write(&pref, "Package: linux-*\n")?;
+        mock_bin(
+            root,
+            "in-target",
+            "case \"$1\" in dpkg-query) printf %s \"$TEST_STATUS\" ;; esac",
+        )?;
+        mock_bin(root, "log-output", "shift 2; exec \"$@\"")?;
+        let r = root.display().to_string();
+        let script = original.replace("/target", &format!("{r}/target"));
+        let mut env = path_env(root);
+        env.push((
+            "TEST_STATUS",
+            if installed {
+                "install ok installed"
+            } else {
+                "deinstall ok config-files"
+            }
+            .into(),
+        ));
+        let (code, stderr) = run("sh", &script, &env)?;
+        let remove = "in-target apt-get -y remove linux-base-arm64 linux-image-arm64 \
+                      linux-modules-arm64 linux-headers-arm64"
+            .to_owned();
+        if installed {
+            assert_eq!(code, 0, "{stderr}");
+            assert!(calls(root).contains(&remove), "{:?}", calls(root));
+            assert!(!pref.exists(), "bootstrap kernel pin left behind");
+        } else {
+            // Without the metapackage, Debian's kernel packages must stay.
+            assert_ne!(code, 0);
+            assert!(!calls(root).contains(&remove));
+            assert!(pref.exists());
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn desktop_audio_hook_switches_every_desktop_to_pipewire() -> Result<()> {
+    let original = overlay_file("usr/lib/finish-install.d/09tillyos-desktop-audio.sh")?;
+    for session in [
+        Some("usr/share/xsessions/xfce.desktop"),
+        Some("usr/share/wayland-sessions/plasma.desktop"),
+        Some("usr/share/wayland-sessions/gnome.desktop"),
+        None,
+    ] {
+        let dir = TempDir::new("tillyos-desktop-audio-")?;
+        let root = dir.path();
+        mkdirs(root, &["target"])?;
+        if let Some(session) = session {
+            let path = root.join("target").join(session);
+            fs::create_dir_all(path.parent().unwrap_or(root)).map_err(io(&path))?;
+            write(&path, "[Desktop Entry]\n")?;
+        }
+        mock_bin(root, "apt-install", "exit 0")?;
+        let r = root.display().to_string();
+        let script = original.replace("/target", &format!("{r}/target"));
+        let (code, stderr) = run("sh", &script, &path_env(root))?;
+        assert_eq!(code, 0, "{session:?}: {stderr}");
+        let expected: Vec<String> = session
+            .map(|_| "apt-install --allow-remove pipewire-audio".to_owned())
+            .into_iter()
+            .collect();
+        assert_eq!(calls(root), expected, "{session:?}");
+    }
+    Ok(())
+}
+
+#[test]
+fn touchpad_hook_keeps_the_installer_touchpad_settings() -> Result<()> {
+    let config = "etc/X11/xorg.conf.d/90-tillyos-touchpad.conf";
+    let expected = overlay_file(config)?;
+    let dir = TempDir::new("tillyos-touchpad-")?;
+    let root = dir.path();
+    let source = root.join("installer").join(config);
+    mkdirs(root, &["installer/etc/X11/xorg.conf.d"])?;
+    write(&source, &expected)?;
+    let script = overlay_file("usr/lib/post-base-installer.d/13tillyos-touchpad.sh")?
+        .replace("/target", &format!("{}/target", root.display()))
+        .replace("cp \"$config\"", "cp \"$TEST_SOURCE\"");
+    let env = [("TEST_SOURCE", source.display().to_string())];
+    for _ in 0..2 {
+        let (code, stderr) = run("sh", &script, &env)?;
+        assert_eq!(code, 0, "{stderr}");
+        assert_eq!(read_text(&root.join("target").join(config))?, expected);
+    }
+    fs::remove_file(&source).map_err(io(&source))?;
+    let (code, _) = run("sh", &script, &env)?;
+    assert_ne!(code, 0, "hook accepted a missing configuration");
+    Ok(())
+}
+
+#[test]
+fn installed_system_gets_debian_sources_once_and_never_fails() -> Result<()> {
+    let original = overlay_file("usr/lib/finish-install.d/09tillyos-debian-sources.sh")?;
+    for case in [
+        "offline",
+        "ca-certificates-fails",
+        "already-present",
+        "network-mirror",
+    ] {
+        let dir = TempDir::new("tillyos-debian-sources-")?;
+        let root = dir.path();
+        mkdirs(root, &["target/etc/apt/sources.list.d"])?;
+        let sources = root.join("target/etc/apt/sources.list.d/debian.sources");
+        write(
+            &root.join("target/etc/apt/sources.list"),
+            if case == "network-mirror" {
+                "deb http://deb.debian.org/debian/ trixie main\n"
+            } else {
+                "#deb cdrom:[TillyOS 13 Magneton DVD arm64 (Debian trixie)]/ trixie main\n"
+            },
+        )?;
+        if case == "already-present" {
+            write(&sources, "kept\n")?;
+        }
+        mock_bin(
+            root,
+            "apt-install",
+            if case == "ca-certificates-fails" {
+                "exit 1"
+            } else {
+                "exit 0"
+            },
+        )?;
+        mock_bin(root, "logger", "exit 0")?;
+        let r = root.display().to_string();
+        let script = original.replace("/target", &format!("{r}/target"));
+        let (code, stderr) = run("sh", &script, &path_env(root))?;
+        assert_eq!(code, 0, "{case}: {stderr}");
+        match case {
+            "already-present" => assert_eq!(read_text(&sources)?, "kept\n"),
+            "network-mirror" => assert!(!sources.exists()),
+            _ => {
+                let text = read_text(&sources)?;
+                assert!(calls(root).contains(&"apt-install ca-certificates".to_owned()));
+                let stanzas: Vec<&str> = text.trim_end().split("\n\n").collect();
+                let keyring = "Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg";
+                assert_eq!(
+                    stanzas,
+                    [
+                        format!(
+                            "Types: deb\nURIs: https://deb.debian.org/debian/\n\
+                             Suites: trixie trixie-updates\nComponents: main non-free-firmware\n{keyring}"
+                        ),
+                        format!(
+                            "Types: deb\nURIs: https://security.debian.org/debian-security/\n\
+                             Suites: trixie-security\nComponents: main non-free-firmware\n{keyring}"
+                        ),
+                    ],
+                    "{case}"
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn dvd_medium_hook_mounts_only_the_booted_package_partition() -> Result<()> {
+    let original = overlay_file("usr/lib/tillyos/dvd-medium.sh")?;
+    for case in ["found", "other-disk", "not-tillyos"] {
+        let dir = TempDir::new("tillyos-dvd-medium-")?;
+        let root = dir.path();
+        fake_system(root, &["sda1", "sda2"], &format!("{GUID} quiet"))?;
+        let r = root.display().to_string();
+        if case != "not-tillyos" {
+            mkdirs(root, &["cdrom/.disk"])?;
+            write(&root.join("cdrom/.disk/info"), "TillyOS 13 Magneton DVD")?;
+        }
+        // Only the mount point, not the cdrom-detect/... question names.
+        let script = localise(&original, root)?.replace(" /cdrom", &format!(" {r}/cdrom"));
+        write(&root.join("medium.sh"), script)?;
+        let mut env = mock_env(root, case, format!("{r}/dev/sda1"));
+        // An ISO 9660 partition on another disk is never used.
+        env.push((
+            "ISO9660",
+            if case == "other-disk" {
+                format!("{r}/dev/sdb1")
+            } else {
+                format!("{r}/dev/sdb1\n{r}/dev/sda2")
+            },
+        ));
+        env.push(("SCRIPT", format!("{r}/medium.sh")));
+        let harness = format!(
+            "{MOCKS}modprobe() {{ :; }}\nsleep() {{ :; }}\n\
+             debconf-set() {{ printf '%s\\n' \"$*\" >>\"$LOG.debconf\"; }}\nsource \"$SCRIPT\"\n"
+        );
+        let (code, stderr) = run("bash", &harness, &env)?;
+        assert_eq!(
+            code, 0,
+            "{case}: never fails, cdrom-detect still searches: {stderr}"
+        );
+        let debconf = read_text(&root.join("writes.debconf")).unwrap_or_default();
+        let mounted = read_text(&root.join("writes.mount")).unwrap_or_default();
+        match case {
+            "found" => {
+                assert_eq!(
+                    debconf.lines().collect::<Vec<_>>(),
+                    [
+                        format!("cdrom-detect/cdrom_device {r}/dev/sda2"),
+                        "cdrom-detect/cdrom_fs iso9660".to_owned(),
+                        "cdrom-detect/hybrid true".to_owned(),
+                    ]
+                );
+                assert!(mounted.contains(&format!("{r}/dev/sda2")), "{mounted}");
+                assert!(mounted.contains("ro,exec"), "{mounted}");
+            }
+            "other-disk" => {
+                assert!(
+                    mounted.is_empty() && debconf.is_empty(),
+                    "{mounted}{debconf}"
+                );
+            }
+            _ => {
+                // Mounted, found not to be a TillyOS medium, unmounted again.
+                assert!(debconf.is_empty(), "{debconf}");
+                assert!(read_text(&root.join("writes.umount")).is_ok());
+            }
+        }
+    }
     Ok(())
 }

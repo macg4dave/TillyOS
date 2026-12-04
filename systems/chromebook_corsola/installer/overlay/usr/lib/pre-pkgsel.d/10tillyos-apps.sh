@@ -26,14 +26,49 @@ apt-install tasksel
 # are ignored on the Software selection screen.
 tasks=/target/usr/share/tasksel/descs/debian-tasks.desc
 [ -f "$tasks" ]
-if ! grep -qx 'Task: tillyos-apps-internet' "$tasks"; then
-    printf '\n\n' >> "$tasks"
-    cat /usr/share/tillyos/installer/tillyos-apps.desc >> "$tasks"
-fi
-# TillyOS installs the SSH server by default (openssh-server enables it);
-# Debian marks it only on servers. It can still be unselected.
-sed -i '/^Task: ssh-server$/,/^$/s/^Test-server: .*/Test-new-install: mark show/' "$tasks"
-grep -A6 '^Task: ssh-server$' "$tasks" | grep -qx 'Test-new-install: mark show'
+# The installer offers only GNOME, Xfce, KDE Plasma, the SSH server and the
+# TillyOS collections; the medium carries all of them. Keep the tasks tasksel
+# selects by itself (standard utilities with the SSH client, laptop and
+# language support), with standard installed without a checkbox; drop every
+# other task. TillyOS installs the SSH server by default (Debian marks it only
+# on servers); it can still be unselected.
+filtered=$tasks.tillyos
+keep_task() {
+    case "$1" in
+        desktop|gnome-desktop|xfce-desktop|kde-desktop|ssh-server|laptop|standard) return 0 ;;
+    esac
+    [ "$2" = l10n ]
+}
+stanza=
+task=
+section=
+flush() {
+    if [ -n "$stanza" ] && keep_task "$task" "$section"; then
+        printf '%s\n\n' "$stanza"
+    fi
+    stanza=
+    task=
+    section=
+}
+while IFS= read -r line || [ -n "$line" ]; do
+    case "$line" in
+        '') flush; continue ;;
+        'Task: '*) task=${line#Task: } ;;
+        'Section: '*) section=${line#Section: } ;;
+        'Test-new-install: '*) [ "$task" != standard ] || line='Test-new-install: install skip' ;;
+        'Test-server: '*) [ "$task" != ssh-server ] || line='Test-new-install: mark show' ;;
+    esac
+    stanza=${stanza:+$stanza
+}$line
+done <"$tasks" >"$filtered"
+flush >>"$filtered"
+for task in desktop gnome-desktop xfce-desktop kde-desktop ssh-server standard; do
+    grep -qx "Task: $task" "$filtered"
+done
+grep -A6 '^Task: ssh-server$' "$filtered" | grep -qx 'Test-new-install: mark show'
+grep -A8 '^Task: standard$' "$filtered" | grep -qx 'Test-new-install: install skip'
+cat /usr/share/tillyos/installer/tillyos-apps.desc >>"$filtered"
+mv "$filtered" "$tasks"
 
 # Debian desktop tasks recommend LibreOffice. Leave recommendations on for
 # everything else and defer LibreOffice until the Office choice is known.
