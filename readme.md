@@ -38,7 +38,7 @@ TillyOS uses the standard Debian installer, so you can choose a desktop such as 
 
 ## 1. Check your Chromebook
 
-TillyOS currently targets Chromebooks with the **Magneton** hardware codename. Compatibility is based on the hardware inside your Chromebook, not its brand or shop model name.
+TillyOS currently targets Chromebooks with the **Magneton** hardware codename.
 
 | Hardware | Supported target |
 | --- | --- |
@@ -48,45 +48,30 @@ TillyOS currently targets Chromebooks with the **Magneton** hardware codename. C
 
 ### Is my Chromebook compatible?
 
-You can check in ChromeOS without installing anything or enabling Developer Mode.
+You can check in ChromeOS without installing anything or enabling Developer Mode!
 
 1. Open Chrome on your Chromebook.
 2. Type `chrome://system` into the address bar and press Enter.
 3. Press **Ctrl+F** and search for `HWID` (Hardware ID).
 4. Look at the beginning of the hardware ID.
 
-| What you see | What it means |
-| --- | --- |
-| Starts with `MAGNETON` | Your Chromebook matches the current TillyOS hardware target. |
-| Starts with anything else | Your Chromebook is not currently supported. |
-
-<!-- SCREENSHOT: images/screenshots/hardware-id.png — ChromeOS system information showing the MAGNETON HWID, with unnecessary identifying information hidden. -->
-
-If ChromeOS will not start, you can also enter the recovery screen using **Esc + Refresh + Power** and look for the model or hardware ID (which may be under debug information). You do not need to start recovery or enable Developer Mode just to check it. Switch off afterwards.
-
 See the [Chromebook hardware identification guide](https://docs.chrultrabook.com/docs/getting-started/prerequisites.html) for more help.
 
-> [!IMPORTANT]
-> Corsola or MT8186 alone does not establish compatibility. The current image is specifically for Magneton. Other devices in the same hardware family may need different drivers or configuration.
-
-The Lenovo IdeaPad Slim 3 Chromebook 14M868 (82XJ) is the device used for physical development and testing, not the rule for deciding compatibility. Other Magneton variants have not necessarily been physically tested. See the [hardware test matrix](HARDWARE.md) for confirmed results.
+<!-- SCREENSHOT: images/screenshots/hardware-id.png — ChromeOS system information showing the MAGNETON HWID, with unnecessary identifying information hidden. -->
 
 You will need:
 
 - Your Chromebook and its charger.
-- A USB stick, USB SSD or microSD card for the installer, large enough for the image.
-- Another drive for ChromeOS recovery, kept separate from the installer.
-- Internet access during installation (Wi-Fi or a USB Ethernet adapter).
-- Access to another computer to prepare the installer if needed.
+- A 8GB USB stick, USB SSD or microSD card.
+- Recommended: A ChromeOS recovery USB drive, in case you need to restore the original system.
+- Internet access during installation.
 
 > [!WARNING]
-> Turning on Developer Mode deletes local ChromeOS data. Installing TillyOS on the internal drive replaces ChromeOS and deletes its contents. Back up your files first. Do not proceed on a school or work-managed Chromebook.
+> Turning on Developer Mode deletes local ChromeOS data. Installing TillyOS on the internal drive replaces ChromeOS and deletes its contents.
+[Google's recovery instructions](https://support.google.com/chromebook/answer/1080595)
 
-Create ChromeOS recovery media using [Google's recovery instructions](https://support.google.com/chromebook/answer/1080595) before changing anything. Keep it somewhere safe.
 
 ## 2. Prepare your Chromebook
-
-Skip this section if Developer Mode and external boot are already enabled.
 
 ### Turn on Developer Mode
 
@@ -108,28 +93,20 @@ shell
 sudo crossystem dev_boot_usb=1
 ```
 
-Restart the Chromebook. This is a one-time setting. If the shell is unavailable or the command fails, stop and consult the [ChromiumOS setup guide](https://www.chromium.org/chromium-os/developer-library/getting-started/setup-chromebook/). Do not remove firmware write protection or change unrelated settings.
-
-These are the standard ChromeOS preparation steps; the precise menu sequence still needs to be photographed and checked on a factory-state Magneton.
-
 ## 3. Download TillyOS
 
 **[Go to TillyOS downloads](https://github.com/macg4dave/TillyOS/releases)**
 
-Stable images will be published under Releases once the hardware tests are complete. Do not download the green **Code** button's ZIP file: that contains source code, not an installer.
-
-For testers only, open the [installer build page](https://github.com/macg4dave/TillyOS/actions/workflows/magneton-installer.yml), select a successful run and look for the artifact named `tillyos-magneton-debian13-installer-arm64`. GitHub may require you to sign in; artifacts expire after seven days. A successful build is not proof that every hardware feature works.
-
 Extract the downloaded ZIP, then extract the `.img.zst` file with a tool that supports Zstandard (for example, a current version of [7-Zip](https://www.7-zip.org/)). You should have a file named:
 
 ```text
-tillyos-magneton-debian13-installer-arm64.img
+tillyos-magneton-debian13-dvd-installer-arm64.img
 ```
 
 Check the image against its accompanying `SHA256SUMS` before writing it. On Windows, open PowerShell in the extracted folder:
 
 ```powershell
-Get-FileHash .\tillyos-magneton-debian13-installer-arm64.img -Algorithm SHA256
+Get-FileHash .\tillyos-magneton-debian13-dvd-installer-arm64.img -Algorithm SHA256
 ```
 
 Compare the hash with the entry for the raw `.img` file in `SHA256SUMS`. If it differs, do not use that image.
@@ -142,14 +119,8 @@ The documented Windows method uses [Rufus](https://rufus.ie/). Download the stan
 2. Open Rufus and select the drive under **Device**. Check its name and capacity carefully.
 3. Click **SELECT** and open the extracted `.img` file.
 4. Click **START**. Choose DD image mode if asked.
-5. Confirm only when you are certain you have selected the correct drive. Wait for the write to finish, then safely remove it.
-
-> [!CAUTION]
-> This erases the selected USB drive. Do not select your backup drive or ChromeOS recovery drive.
 
 <!-- SCREENSHOT: images/screenshots/rufus.png — Rufus with the correct raw image and example USB device selected, before START. -->
-
-If Windows asks you to format a partition afterwards, cancel. The drive is not meant to look like an ordinary Windows disk.
 
 ## 5. Start the installer
 
@@ -163,59 +134,19 @@ If Windows asks you to format a partition afterwards, cancel. The drive is not m
 
 The graphical installer is intended to open automatically; it can fall back to a text interface. If the screen remains blank, or external boot fails, stop and see [Need help](#need-help).
 
-Testers should follow the [physical test plan](docs/DEBIAN-INSTALLER.md#physical-test-plan) and check that the installer starts, networking works and the installation medium is protected before writing to any disk.
-
 ## 6. Install TillyOS
 
-The installer is the normal Debian installer, not a separate TillyOS account or setup system.
-
 1. Choose your language, location and keyboard layout.
-2. Connect to your network and let the installer contact the Debian software mirror.
+2. Connect to your network if you have one. Everything for a standard installation is on the installation drive, so this step is optional; with a network, the installer also offers Debian security updates.
 3. Follow the prompts for your computer name, account, password and time zone. Use your own details and keep your password safe.
-4. At **Partition disks**, check the destination by its size and identity. For current testing, use a separate spare external disk, not the internal Chromebook storage. Choose guided partitioning on that disk and the **tillyos** recipe.
-5. Review the proposed changes carefully before allowing the installer to write them. If you cannot identify the correct disk or the tillyos recipe is missing, stop.
-6. When offered a choice of software, select a desktop environment (GNOME is a good starting point; Xfce is another option).
-7. Let Debian download and install the software. Follow the final restart prompt and remove the installer drive.
+4. At **Partition disks**, check the destination by its size and identity. 
+5. Choose guided partitioning on that disk and the **tillyos** recipe.
+6. Select your choice of software.
+7. Let the installer copy and install the software.
 
 <!-- SCREENSHOT: images/screenshots/installer-network.png — Wi-Fi network selection. -->
 <!-- SCREENSHOT: images/screenshots/installer-partitioning.png — guided partitioning showing the tillyos recipe and clearly identified target. -->
 <!-- SCREENSHOT: images/screenshots/installer-desktop.png — Debian software selection screen. -->
-
-> [!CAUTION]
-> Only install to the internal drive once the current image and recovery procedure have passed the physical tests. The full internal installation replaces ChromeOS; it is not a dual-boot setup.
-
-## 7. Your first start
-
-If you installed onto a spare external disk, leave that disk connected and press **Ctrl+U** at the Developer Mode screen. For an internal installation, **Ctrl+D** starts the internal system without waiting for the firmware's usual countdown.
-
-Sign in with the account you created during installation. Check your network, display, keyboard and touchpad. Save work before testing sleep or other hardware features.
-
-<!-- SCREENSHOT: images/screenshots/first-login.png — actual TillyOS desktop after first login, without personal information. -->
-
-You can install ordinary Debian software. TillyOS also has [optional application collections](docs/APPS.md) covering internet, office, media and development tools. With the TillyOS software archive available, the general collection can be installed from a terminal:
-
-```sh
-sudo apt update
-sudo apt install tillyos-apps
-```
-
-Chrome and VS Code are optional and require their vendor repositories; the application guide explains how to enable them.
-
-## What works today?
-
-These results come from earlier physical tests and development work, not certification of the latest image.
-
-| Feature | Status |
-| --- | --- |
-| Starting the installer, installing Debian and internal boot | Demonstrated on an earlier image |
-| GNOME desktop and hardware graphics acceleration | Demonstrated on the test installation |
-| Wi-Fi | Worked in an earlier installer and installed system over IPv4 |
-| Keyboard and touchpad | Working; touchpad feel still being evaluated |
-| Speakers, microphone and camera | Tested with fixes on the existing installation; fresh-install verification pending |
-| Sleep and wake | Work in progress; deep sleep is not reliable |
-| Kernel updates and recovery | Automated checks exist; physical fallback still needs testing |
-
-Read the [hardware test matrix](HARDWARE.md) and [current limitations](docs/DEBIAN-INSTALLER.md#known-limitations) before relying on TillyOS as your only computer. The latest graphical installer, external installation and recovery are still release gates.
 
 ## Need help?
 

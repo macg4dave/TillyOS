@@ -1,8 +1,8 @@
 #!/bin/sh
 # Install every TillyOS package (branding, wallpapers, boot splash, Settings
 # and tools) into the target. finish-install runs after tasksel, so the
-# desktop is already there; apt-install fetches the packages' Debian
-# dependencies from the configured mirror. There is no question: TillyOS
+# desktop is already there; apt-install takes the packages' Debian
+# dependencies from the DVD medium. There is no question: TillyOS
 # always ships its branding and apps. The installer build stages the
 # packages and the validator checks they are all present.
 set -eu

@@ -2,9 +2,10 @@
 
 Optional Debian metapackages that install curated applications on TillyOS
 (ARM64, Debian 13). The applications come from Debian, or from their vendors.
-TillyOS maintains only the selection. The base installation never needs
-them: they are a separate source package ([apps/debian](../apps/debian/control)),
-not part of the installer's package set.
+TillyOS maintains only the selection. On Debian's **Software selection**
+screen, choose any of the internet, media, office, system tools and
+development collections from the TillyOS archive. Select the first four
+to get the same applications as the `tillyos-apps` bundle.
 
 | Package | Installs |
 | --- | --- |

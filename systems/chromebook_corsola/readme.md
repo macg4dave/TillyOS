@@ -13,6 +13,7 @@ for other Corsola devices.
   `reset-gpio` (Wi-Fi power sequence, not in any udeb) is added.
   Regenerate with `tillyos installer pin-kernel <abi>`.
 - `installer/firmware.lock.json`: pinned Debian `firmware-mediatek` package.
+- `installer/cursor.lock.json`: pinned Debian `adwaita-icon-theme` package; its cursors make the graphical installer's pointer larger.
 - `installer/overlay/`: files appended to the d-i initrd: the graphical-to-text
   frontend fallback (`usr/lib/debian-installer.d/S63tillyos-frontend`), `preseed.cfg` (loads
   `partman-cros` and `depthcharge-tools-installer`, enables non-free-firmware,

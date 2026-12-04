@@ -1,7 +1,57 @@
 //! Boot policy shared by media construction and validation.
 
-/// Installer media file name.
-pub const IMAGE_NAME: &str = "tillyos-magneton-debian13-installer-arm64.img";
+/// Installer media file name. The media carry a package archive, so an
+/// installation needs no network; "DVD" is only the name: it is a disk image
+/// for a USB stick or SD card.
+pub const IMAGE_NAME: &str = "tillyos-magneton-debian13-dvd-installer-arm64.img";
+
+/// Largest DVD image: a "16 GB" USB stick holds at least 15 × 10⁹ bytes
+/// (manufacturers count decimal gigabytes and reserve some for wear levelling).
+pub const DVD_MAX_BYTES: u64 = 15_000_000_000;
+
+/// ISO 9660 volume ID of the DVD package partition (at most 32 characters).
+pub const DVD_VOLUME_ID: &str = "TILLYOS_13_ARM64";
+
+/// What a default installation installs, besides every package of Priority
+/// required, important or standard (debootstrap's base and tasksel's standard
+/// task): the default tasks, the TillyOS hooks' packages and what d-i's own
+/// components install for common answers (encryption, LVM, file systems).
+/// `firmware-mediatek` is not listed: the pinned backports package goes on the
+/// medium instead. Other languages and desktops still need the mirror.
+pub const DVD_PACKAGES: [&str; 32] = [
+    "task-desktop",
+    "task-gnome-desktop",
+    "task-laptop",
+    "task-english",
+    "pipewire-audio",
+    "linux-image-arm64",
+    "linux-headers-arm64",
+    "dkms",
+    "depthcharge-tools",
+    "initramfs-tools",
+    "locales",
+    "console-setup",
+    "keyboard-configuration",
+    "sudo",
+    "cryptsetup",
+    "cryptsetup-initramfs",
+    "lvm2",
+    "btrfs-progs",
+    "xfsprogs",
+    "dosfstools",
+    "e2fsprogs",
+    "tasksel",
+    "popularity-contest",
+    "network-manager",
+    "wpasupplicant",
+    "iw",
+    "wireless-regdb",
+    "ca-certificates",
+    "laptop-detect",
+    "eatmydata",
+    "apt-transport-https",
+    "systemd-timesyncd",
+];
 
 /// Debian d-i 20250803 release date; fixed timestamps keep builds reproducible.
 pub const SOURCE_DATE_EPOCH: u64 = 1_754_179_200;

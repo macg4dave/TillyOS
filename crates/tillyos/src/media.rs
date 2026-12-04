@@ -18,14 +18,15 @@ use crate::gpt;
 use crate::initrd;
 use crate::kernel;
 use crate::pin;
-use crate::policy::{IMAGE_NAME, LOG_LABEL, SOURCE_DATE_EPOCH, Variant, mkdepthcharge_cmdline};
+use crate::policy::{
+    DVD_MAX_BYTES, IMAGE_NAME, LOG_LABEL, SOURCE_DATE_EPOCH, Variant, mkdepthcharge_cmdline,
+};
 use crate::process::Cmd;
-use crate::repo::{FirmwareLock, InstallerLock, KernelLock, Repo, to_json};
+use crate::repo::{InstallerLock, KernelLock, PackageLock, Repo, to_json};
 use crate::validate;
 
 const KERNEL_FIRST: u64 = 2048;
 const KERNEL_SECTORS: u64 = 524_288; // 256 MiB
-const IMAGE_BYTES: u64 = 1280 * 1024 * 1024;
 const LOG_SECTORS: u64 = 262_144; // 128 MiB
 
 #[derive(Serialize)]
@@ -34,9 +35,21 @@ struct Source<'a> {
     dirty: bool,
     debian: &'a InstallerLock,
     kernel: &'a KernelLock,
-    firmware: &'a FirmwareLock,
+    firmware: &'a PackageLock,
+    cursor: &'a PackageLock,
     overlay_sha256: &'a BTreeMap<String, String>,
     tillyos_packages_sha256: &'a BTreeMap<String, String>,
+    dvd: DvdSource<'a>,
+}
+
+#[derive(Serialize)]
+struct DvdSource<'a> {
+    inrelease_sha256: &'a BTreeMap<String, String>,
+    debian_packages: usize,
+    udebs: usize,
+    pool_bytes: u64,
+    tillyos_packages: Vec<String>,
+    iso_sha256: String,
 }
 
 /// Build into `destination`, which must not exist. Published only after
@@ -54,12 +67,17 @@ pub fn build(
         )
     })?;
     crate::packages::check(repo)?;
+    // Fail before downloading anything if a DVD input is missing.
+    let dvd_lock = repo.dvd_packages_lock()?;
+    let local_packages = crate::dvd::local_packages(repo)?;
     let (commit, dirty) = source_identity(&repo.root)?;
     let debian = repo.installer_lock()?;
     let upstream = acquire::installer(repo, fetch)?.join(acquire::INSTALLER_RAW);
     let firmware_lock = repo.firmware_lock()?;
     let dependencies = repo.output().join("dependencies");
-    let archive = acquire::firmware(&dependencies, &firmware_lock, fetch)?;
+    let archive = acquire::package(&dependencies, &firmware_lock, fetch)?;
+    let cursor_lock = repo.cursor_lock()?;
+    let cursor_package = acquire::package(&dependencies, &cursor_lock, fetch)?;
     let kernel_lock = repo.kernel_lock()?;
     let kernel_cache = dependencies.join(format!("kernel-{}", kernel_lock.abi));
     let udebs = pin::fetch_udebs(&kernel_lock, &kernel_cache, fetch)?;
@@ -93,6 +111,8 @@ pub fn build(
     fsutil::copy_tree(&repo.overlay(), &overlay)?;
     let overlay_sha256 = file_hashes(&overlay)?;
     stage_firmware(&archive, &overlay, w)?;
+    stage_banner(repo, &overlay)?;
+    stage_cursors(&cursor_package, &overlay, w)?;
     let tillyos_packages = crate::packages::stage(repo, &overlay)?;
     let kernel = initrd::assemble(
         ramdisk,
@@ -105,10 +125,40 @@ pub fn build(
 
     let candidate = depthcharge_image(&kernel, &kernel_lock.abi, variant, w)?;
     let image = w.join(IMAGE_NAME);
-    assemble(&upstream, &upstream_parts[1], &candidate, &image)?;
+    let extra = crate::dvd::Extra {
+        kernel: &kernel_lock,
+        kernel_udebs: &udebs,
+        firmware: &firmware_lock,
+        firmware_deb: &archive,
+        local: &local_packages,
+    };
+    let iso = crate::dvd::stage(repo, &dvd_lock, &extra, fetch, w)?;
+    let iso_sectors = fs::metadata(&iso).at(&iso)?.len().div_ceil(512);
+    let dvd_source = DvdSource {
+        inrelease_sha256: &dvd_lock.inrelease_sha256,
+        debian_packages: dvd_lock.packages.len(),
+        udebs: dvd_lock.udebs.len(),
+        pool_bytes: crate::dvd::pool_bytes(&dvd_lock),
+        tillyos_packages: local_packages
+            .iter()
+            .filter_map(|path| path.file_name())
+            .map(|name| name.to_string_lossy().into_owned())
+            .collect(),
+        iso_sha256: sha256_file(&iso)?,
+    };
+    let data_end = KERNEL_FIRST + KERNEL_SECTORS + iso_sectors;
+    // Package and log partitions, 1 MiB aligned, and room for the backup GPT.
+    let mut end = data_end.div_ceil(2048) * 2048;
     if variant == Variant::Diagnostic {
-        let data_end = KERNEL_FIRST + KERNEL_SECTORS + upstream_parts[1].sectors();
-        add_log_partition(&image, data_end, w)?;
+        end += LOG_SECTORS;
+    }
+    let image_bytes = (end + 2048) * 512;
+    ensure(image_bytes <= DVD_MAX_BYTES, || {
+        format!("the image would be {image_bytes} bytes, over the {DVD_MAX_BYTES}-byte limit")
+    })?;
+    assemble(&iso, iso_sectors, &candidate, &image, image_bytes)?;
+    if variant == Variant::Diagnostic {
+        add_log_partition(&image, data_end, image_bytes, w)?;
     }
 
     let reports = w.join("reports");
@@ -136,15 +186,18 @@ pub fn build(
         debian: &debian,
         kernel: &kernel_lock,
         firmware: &firmware_lock,
+        cursor: &cursor_lock,
         overlay_sha256: &overlay_sha256,
         tillyos_packages_sha256: &tillyos_packages,
+        dvd: dvd_source,
     };
     write(&reports.join("source.json"), to_json(&source)?)?;
     write(
         &reports.join("build-report.txt"),
         format!(
-            "TillyOS Debian Installer candidate; source {commit}; dirty={dirty}
+            "TillyOS DVD installer candidate; source {commit}; dirty={dirty}
              Debian d-i {} userland; kernel {} {} ({}); {} {}
+             Package archive: {} Debian packages, {} udebs, {} TillyOS packages
              Variant: {}; signed command line: {}
              Signed FIT and Magneton DTBs checked. No physical hardware validation.
              Installation and kernel-update acceptance: see docs/DEBIAN-INSTALLER.md.
@@ -155,6 +208,9 @@ pub fn build(
             kernel_lock.suite,
             firmware_lock.package,
             firmware_lock.version,
+            dvd_lock.packages.len(),
+            dvd_lock.udebs.len() + kernel_lock.udebs.len(),
+            local_packages.len(),
             variant.label(),
             variant.cmdline()
         ),
@@ -256,6 +312,56 @@ fn stage_firmware(archive: &Path, overlay: &Path, work: &Path) -> Result<()> {
     Ok(())
 }
 
+/// Render the TillyOS banners over the graphical installer's. Debian's
+/// `logo_installer*.png` are symlinks to these names, and its
+/// `logo_debian.ini` stretches the 800×75 banner's edge columns to the screen
+/// width, so the masters keep plain edges. The dark one is for the installer's
+/// high-contrast theme.
+fn stage_banner(repo: &Repo, overlay: &Path) -> Result<()> {
+    let graphics = overlay.join("usr/share/graphics");
+    fs::create_dir_all(&graphics).at(&graphics)?;
+    let banners = repo.root.join("images/banners");
+    for (master, name) in [
+        ("tillyos-installer.svg", "logo_debian.png"),
+        ("tillyos-installer-dark.svg", "logo_debian_dark.png"),
+    ] {
+        Cmd::new("rsvg-convert")
+            .args(["-w", "800", "-h", "75", "-o"])
+            .arg(graphics.join(name))
+            .arg(banners.join(master))
+            .run()?;
+    }
+    Ok(())
+}
+
+/// Add the pinned Adwaita cursors (the installed desktop's) to the overlay.
+/// Debian's installer has libXcursor but no cursor theme, so it falls back to
+/// X's small core cursor; S63tillyos-frontend selects this theme and its size.
+/// `cp -a` keeps the theme's alias symlinks, which cpio stores as symlinks.
+fn stage_cursors(package: &Path, overlay: &Path, work: &Path) -> Result<()> {
+    let unpacked = work.join("cursor-theme");
+    Cmd::new("dpkg-deb")
+        .arg("-x")
+        .arg(package)
+        .arg(&unpacked)
+        .run()?;
+    let theme = overlay.join("usr/share/icons/Adwaita");
+    fs::create_dir_all(&theme).at(&theme)?;
+    let source = unpacked.join("usr/share/icons/Adwaita");
+    Cmd::new("cp")
+        .arg("-a")
+        .arg(source.join("cursors"))
+        .arg(source.join("index.theme"))
+        .arg("--")
+        .arg(&theme)
+        .run()?;
+    let notices = overlay.join("usr/share/doc/tillyos-installer");
+    fs::create_dir_all(&notices).at(&notices)?;
+    let copyright = unpacked.join("usr/share/doc/adwaita-icon-theme/copyright");
+    fs::copy(&copyright, notices.join("adwaita-icon-theme-copyright")).at(&copyright)?;
+    Ok(())
+}
+
 /// Append `overlay` to an existing newc archive reproducibly.
 pub fn append_cpio(overlay: &Path, archive: &Path) -> Result<()> {
     let paths = fsutil::walk(overlay)?;
@@ -305,11 +411,17 @@ pub fn append_cpio(overlay: &Path, archive: &Path) -> Result<()> {
 }
 
 /// New GPT: 256 MiB kernel slot (priority 1, tries 1, successful 1), then
-/// Debian's unchanged data partition.
-fn assemble(upstream: &Path, data: &gpt::Partition, candidate: &Path, image: &Path) -> Result<()> {
+/// the package archive (`iso`, ISO 9660, `iso_sectors` long).
+fn assemble(
+    iso: &Path,
+    iso_sectors: u64,
+    candidate: &Path,
+    image: &Path,
+    image_bytes: u64,
+) -> Result<()> {
     File::create(image)
         .at(image)?
-        .set_len(IMAGE_BYTES)
+        .set_len(image_bytes)
         .at(image)?;
     Cmd::new("cgpt").arg("create").arg(image).run()?;
     Cmd::new("cgpt").args(["boot", "-p"]).arg(image).run()?;
@@ -346,32 +458,26 @@ fn assemble(upstream: &Path, data: &gpt::Partition, candidate: &Path, image: &Pa
             "-b",
             &data_first.to_string(),
             "-s",
-            &data.sectors().to_string(),
+            &iso_sectors.to_string(),
         ])
-        .args(["-t", "basicdata", "-l", "Debian installer data"])
-        // Bit 63: Windows assigns no drive letter to this unused FAT volume.
-        // cgpt -A takes the upper 16 attribute bits, not the full u64.
+        .args(["-t", "basicdata", "-l", "TillyOS DVD packages"])
+        // Bit 63: Windows assigns no drive letter to this volume (and does
+        // not offer to format it). cgpt -A takes the upper 16 attribute bits.
         .args(["-A", "0x8000"])
         .arg(image)
         .run()?;
-    fsutil::copy_range(
-        upstream,
-        data.first * 512,
-        data.sectors() * 512,
-        image,
-        data_first * 512,
-    )?;
+    fsutil::copy_range(iso, 0, iso_sectors * 512, image, data_first * 512)?;
     let kernel_len = fs::metadata(candidate).at(candidate)?.len();
     fsutil::copy_range(candidate, 0, kernel_len, image, KERNEL_FIRST * 512)?;
     Ok(())
 }
 
 /// Diagnostic media: a FAT32 partition (Microsoft basic data, readable on
-/// Windows) after Debian's data partition, 1 MiB aligned, for the overlay's
+/// Windows) after the package partition, 1 MiB aligned, for the overlay's
 /// log writer. Formatted reproducibly by Debian's mkfs.fat.
-fn add_log_partition(image: &Path, data_end: u64, work: &Path) -> Result<()> {
+fn add_log_partition(image: &Path, data_end: u64, image_bytes: u64, work: &Path) -> Result<()> {
     let first = data_end.div_ceil(2048) * 2048;
-    let image_sectors = IMAGE_BYTES / 512;
+    let image_sectors = image_bytes / 512;
     ensure(first + LOG_SECTORS + 34 <= image_sectors, || {
         "diagnostic log partition does not fit in the image".into()
     })?;

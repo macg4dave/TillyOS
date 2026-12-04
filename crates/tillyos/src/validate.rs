@@ -13,7 +13,7 @@ use crate::fsutil::{self, TempDir, sha256_file, write};
 use crate::gpt::{self, Partition};
 use crate::kernel;
 use crate::newc::{self, Entry};
-use crate::policy::{LOG_LABEL, REQUIRED_INSTALLER_PARAMS, Variant, missing_params};
+use crate::policy::{DVD_VOLUME_ID, LOG_LABEL, REQUIRED_INSTALLER_PARAMS, Variant, missing_params};
 use crate::process::Cmd;
 use crate::repo::{Repo, to_json};
 
@@ -53,6 +53,7 @@ pub fn validate(repo: &Repo, image: &Path, reports: &Path) -> Result<Summary> {
     ensure(parts[1].attributes == 1u64 << 63, || {
         "installer data partition must have only the Windows no-drive-letter attribute".into()
     })?;
+    check_package_partition(image, &parts[1])?;
     fs::create_dir_all(reports).at(reports)?;
 
     let work = TempDir::new("tillyos-validate-")?;
@@ -112,6 +113,13 @@ pub fn validate(repo: &Repo, image: &Path, reports: &Path) -> Result<Summary> {
     let status = entries
         .get("var/lib/dpkg/status")
         .ok_or_else(|| Error::invalid("installer udeb status missing"))?;
+    // Debian's offline flavour: what finds and reads the package partition.
+    let udebs = String::from_utf8_lossy(&status.data);
+    for udeb in ["cdrom-detect", "cdrom-retriever", "load-cdrom"] {
+        ensure(udebs.contains(&format!("Package: {udeb}\n")), || {
+            format!("installer initrd lacks {udeb}; DVD media need Debian's cdrom flavour")
+        })?;
+    }
     write(&reports.join("udeb-status"), &status.data)?;
     let firmware_entries = entries.keys().filter(|n| n.contains("/firmware/")).count();
     let report = Report {
@@ -136,6 +144,34 @@ pub fn validate(repo: &Repo, image: &Path, reports: &Path) -> Result<Summary> {
     Ok(Summary {
         modules,
         fit_hashes,
+    })
+}
+
+/// The package partition: an ISO 9660 volume (primary volume descriptor at
+/// byte 32768) named DVD_VOLUME_ID.
+fn check_package_partition(image: &Path, part: &Partition) -> Result<()> {
+    let mut descriptor = [0u8; 2048];
+    let mut file = fs::File::open(image).at(image)?;
+    std::io::Seek::seek(
+        &mut file,
+        std::io::SeekFrom::Start(part.first * 512 + 32768),
+    )
+    .at(image)?;
+    std::io::Read::read_exact(&mut file, &mut descriptor).at(image)?;
+    check_iso_descriptor(&descriptor)
+}
+
+fn check_iso_descriptor(descriptor: &[u8]) -> Result<()> {
+    ensure(
+        descriptor.len() >= 72 && &descriptor[..6] == b"\x01CD001",
+        || "package partition is not an ISO 9660 volume".into(),
+    )?;
+    let volume = String::from_utf8_lossy(&descriptor[40..72]);
+    ensure(volume.trim_end() == DVD_VOLUME_ID, || {
+        format!(
+            "package partition volume is {:?}, expected {DVD_VOLUME_ID}",
+            volume.trim_end()
+        )
     })
 }
 

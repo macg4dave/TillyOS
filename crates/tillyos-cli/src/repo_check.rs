@@ -23,6 +23,8 @@ const REQUIRED: &[&str] = &[
     "images/screenshots/README.md",
     "systems/chromebook_corsola/installer.lock.json",
     "systems/chromebook_corsola/installer/firmware.lock.json",
+    "systems/chromebook_corsola/installer/cursor.lock.json",
+    "systems/chromebook_corsola/installer/dvd-packages.lock.json",
     "systems/chromebook_corsola/installer/overlay/preseed.cfg",
 ];
 

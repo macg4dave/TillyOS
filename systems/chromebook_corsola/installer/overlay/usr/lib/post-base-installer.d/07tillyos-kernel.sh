@@ -1,13 +1,19 @@
 #!/bin/sh
-# Before base-installer installs the target kernel: enable Debian
-# trixie-backports on the mirror debootstrap used and pin kernel packages to
-# it, so the installed kernel matches the installer's (see the .pref file).
+# Before base-installer installs the target kernel: pin kernel packages to
+# Debian trixie-backports (see the .pref file), so the installed kernel
+# matches the installer's. The DVD medium carries only the backports kernel,
+# so base-installer installs it from there; 06tillyos-backports.sh in
+# finish-install adds the backports source for later kernel updates. If the
+# base system came from a network mirror instead, add backports on it now.
 set -eu
-mirror=$(awk '$1 == "deb" { print $2; exit }' /target/etc/apt/sources.list)
-case "$mirror" in http://*|https://*) ;; *) logger -t tillyos "No target mirror found"; exit 1 ;; esac
 mkdir -p /target/etc/apt/sources.list.d /target/etc/apt/preferences.d
+cp /usr/share/tillyos/kernel-backports.pref /target/etc/apt/preferences.d/tillyos-kernel-backports
+mirror=$(awk '$1 == "deb" { print $2; exit }' /target/etc/apt/sources.list)
+case "$mirror" in
+    http://*|https://*) ;;
+    *) logger -t tillyos "Base system from $mirror; kernel from the medium"; exit 0 ;;
+esac
 printf '%s\n' 'Types: deb' "URIs: $mirror" 'Suites: trixie-backports' 'Components: main' \
     'Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg' \
     >/target/etc/apt/sources.list.d/tillyos-kernel-backports.sources
-cp /usr/share/tillyos/kernel-backports.pref /target/etc/apt/preferences.d/tillyos-kernel-backports
 log-output -t tillyos in-target apt-get update

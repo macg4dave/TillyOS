@@ -24,6 +24,8 @@ use crate::process::Cmd;
 use crate::target::guided_root;
 
 const HTTP_PORT: u16 = 18080;
+/// Address QEMU forwards to the host's preseed server in the isolated network.
+const GUEST_HTTP: &str = "10.0.2.100";
 const SYSLOG_PORT: u16 = 5514;
 const INSTALL_TIMEOUT: &str = "3600";
 const UPDATE_TIMEOUT: &str = "2400";
@@ -156,12 +158,15 @@ pub fn install(media: &Path, test_dir: &Path) -> Result<()> {
         .arg(drive_options("if=virtio", &medium))
         .arg("-drive")
         .arg(drive_options("if=virtio", &target))
-        .args([
-            "-netdev",
-            "user,id=net",
-            "-device",
-            "virtio-net-pci,netdev=net,romfile=",
-        ])
+        // No internet: everything must come from the DVD medium. The guest
+        // reaches only the preseed server, through GUEST_HTTP. `restrict` also
+        // stops the remote syslog, so syslog.log stays empty; d-i keeps its
+        // log in the target's /var/log/installer.
+        .arg("-netdev")
+        .arg(format!(
+            "user,id=net,restrict=on,guestfwd=tcp:{GUEST_HTTP}:{HTTP_PORT}-tcp:127.0.0.1:{HTTP_PORT}"
+        ))
+        .args(["-device", "virtio-net-pci,netdev=net,romfile="])
         .stdout_to(&test_dir.join("console.log"));
     stop.store(true, Ordering::Relaxed);
     let http_result = join(http);
@@ -205,7 +210,7 @@ pub fn installer_append(signed: &str, guid: &str) -> Result<String> {
     })?;
     let signed = signed.replace("kern_guid=%U", &format!("kern_guid={guid}"));
     let test = format!(
-        "console=ttyAMA0 auto=true priority=critical url=http://10.0.2.2:{HTTP_PORT}/preseed.cfg \
+        "console=ttyAMA0 auto=true priority=critical url=http://{GUEST_HTTP}:{HTTP_PORT}/preseed.cfg \
          log_host=10.0.2.2 log_port={SYSLOG_PORT} cros_secure"
     );
     Ok(match signed.split_once(" --- ") {
@@ -238,10 +243,8 @@ d-i keyboard-configuration/xkb-keymap select gb
 d-i netcfg/choose_interface select auto
 d-i netcfg/get_hostname string tillyos-vm-test
 d-i netcfg/get_domain string test.invalid
-d-i mirror/country string manual
-d-i mirror/http/hostname string deb.debian.org
-d-i mirror/http/directory string /debian
-d-i mirror/http/proxy string
+d-i apt-setup/use_mirror boolean false
+d-i apt-setup/services-select multiselect
 d-i passwd/root-login boolean false
 d-i passwd/user-fullname string Disposable VM Test
 d-i passwd/username string vmtest
@@ -603,7 +606,7 @@ mod tests {
             append,
             format!(
                 "console=tty0 kern_guid=ABCD console=ttyAMA0 auto=true priority=critical \
-                 url=http://10.0.2.2:{HTTP_PORT}/preseed.cfg log_host=10.0.2.2 \
+                 url=http://{GUEST_HTTP}:{HTTP_PORT}/preseed.cfg log_host=10.0.2.2 \
                  log_port={SYSLOG_PORT} cros_secure --- quiet"
             )
         );

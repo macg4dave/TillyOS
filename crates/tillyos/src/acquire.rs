@@ -9,7 +9,7 @@ use crate::error::{IoContext, Result, ensure};
 use crate::fetch::{self, Fetch};
 use crate::fsutil::{TempDir, path_occupied, publish_directory, sha256_file, write};
 use crate::process::Cmd;
-use crate::repo::{FirmwareLock, InstallerLock, Repo, to_json};
+use crate::repo::{InstallerLock, PackageLock, Repo, to_json};
 
 pub const INSTALLER_RAW: &str = "debian-installer.img";
 const INSTALLER_GZ: &str = "debian-installer.img.gz";
@@ -54,9 +54,9 @@ pub fn installer(repo: &Repo, fetch: &dyn Fetch) -> Result<PathBuf> {
     write(
         &pending.join("build-report.txt"),
         format!(
-            "Official Debian Installer {}\nUnmodified upstream Depthcharge netboot image; SHA256 verified.\n\
+            "Official Debian Installer {}\nUnmodified upstream Depthcharge image {}; SHA256 verified.\n\
              NOT VALIDATED: Magneton boot, audio safety, installation, updates or recovery.\n",
-            lock.version
+            lock.version, lock.image
         ),
     )?;
     if let Err(error) = publish_directory(&pending, &destination) {
@@ -104,8 +104,8 @@ fn raw_image_matches(raw: &Path, lock: &InstallerLock) -> Result<bool> {
     Ok(fs::metadata(raw).at(raw)?.len() == lock.raw_size && sha256_file(raw)? == lock.raw_sha256)
 }
 
-/// Return the verified firmware package from `cache`, downloading it if absent.
-pub fn firmware(cache: &Path, lock: &FirmwareLock, fetch: &dyn Fetch) -> Result<PathBuf> {
+/// Return the verified pinned package from `cache`, downloading it if absent.
+pub fn package(cache: &Path, lock: &PackageLock, fetch: &dyn Fetch) -> Result<PathBuf> {
     fetch::cached(
         cache,
         lock.file_name()?,
@@ -288,7 +288,7 @@ mod tests {
         }
         assert!(installer(&f.repo, &f.fake).is_err());
         let lock = firmware_lock("https://example.test/fw.deb", &"0".repeat(64));
-        assert!(firmware(&cache, &lock, &f.fake).is_err());
+        assert!(package(&cache, &lock, &f.fake).is_err());
         assert!(f.fake.calls.borrow().is_empty());
         assert_eq!(fs::read_link(&installer_link).at(&installer_link)?, missing);
         assert_eq!(fs::read_link(&firmware_link).at(&firmware_link)?, missing);
@@ -373,8 +373,8 @@ mod tests {
         Ok(())
     }
 
-    fn firmware_lock(url: &str, sha256: &str) -> FirmwareLock {
-        FirmwareLock {
+    fn firmware_lock(url: &str, sha256: &str) -> PackageLock {
+        PackageLock {
             package: "firmware-mediatek".into(),
             version: "fixture".into(),
             url: url.into(),
@@ -405,8 +405,8 @@ mod tests {
         );
         let fetch = ParallelDownload(Barrier::new(2));
         thread::scope(|scope| {
-            let first = scope.spawn(|| firmware(dir.path(), &lock, &fetch));
-            let second = firmware(dir.path(), &lock, &fetch);
+            let first = scope.spawn(|| package(dir.path(), &lock, &fetch));
+            let second = package(dir.path(), &lock, &fetch);
             let first = first
                 .join()
                 .map_err(|_| Error::invalid("download thread panicked"))??;
@@ -431,9 +431,9 @@ mod tests {
             "https://example.test/fw.deb",
             &sha256_bytes(b"verified fixture"),
         );
-        assert_eq!(firmware(dir.path(), &lock, &offline)?, cached);
+        assert_eq!(package(dir.path(), &lock, &offline)?, cached);
         let wrong = firmware_lock("https://example.test/fw.deb", &"0".repeat(64));
-        assert!(firmware(dir.path(), &wrong, &offline).is_err());
+        assert!(package(dir.path(), &wrong, &offline).is_err());
         assert_eq!(
             read(&cached)?,
             b"verified fixture",
@@ -453,7 +453,7 @@ mod tests {
                 calls: RefCell::new(Vec::new()),
                 offline,
             };
-            assert!(firmware(dir.path(), &lock, &fake).is_err());
+            assert!(package(dir.path(), &lock, &fake).is_err());
             assert!(!dir.path().join("fw.deb").exists());
             assert!(fs::read_dir(dir.path()).at(dir.path())?.next().is_none());
         }
@@ -464,7 +464,7 @@ mod tests {
             calls: RefCell::new(Vec::new()),
             offline: false,
         };
-        assert!(firmware(dir.path(), &insecure, &fake).is_err());
+        assert!(package(dir.path(), &insecure, &fake).is_err());
         Ok(())
     }
 }

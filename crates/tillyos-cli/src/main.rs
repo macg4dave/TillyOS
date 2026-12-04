@@ -36,9 +36,15 @@ Usage:
   tillyos installer pin-kernel <abi>
       Regenerate kernel.lock.json for kernel <abi> (e.g. 7.3.4+deb13-arm64) from
       the gpgv-verified trixie-backports installer and main package indexes.
+  tillyos installer pin-dvd
+      Regenerate dvd-packages.lock.json: resolve what a default installation and
+      every TillyOS package need with APT against the signed trixie and
+      trixie-backports indexes (needs make packages, apps-packages and
+      shellmate-package first).
   tillyos installer build [--diagnostic | --text] <new-output-dir>
-      Build and validate TillyOS installer media from regular files only. The
-      installer is graphical and falls back to text if X cannot start.
+      Build and validate the TillyOS DVD installer image from regular files only:
+      the installer plus every package a default installation needs, so it
+      installs without a network. Graphical, falling back to text if X fails.
       --diagnostic: verbose kernel log on screen and a TILLYOSLOG FAT log partition.
       --text: always use the text installer (if the graphical one fails).
   tillyos installer validate <image> <report-dir>
@@ -49,7 +55,8 @@ Usage:
       Generic d-i menu boot; diagnostic variant also checks fresh virtual USB logs.
       No network or target disk, original image preserved; no physical validation.
   tillyos test install <media-dir> <new-test-dir>
-      Unattended d-i install in QEMU onto a new regular-file disk (needs network).
+      Unattended d-i install in QEMU onto a new regular-file disk, with no
+      internet: every package comes from the DVD medium.
   tillyos test kernel-update <install-test-dir>
       Boot the installed copy in QEMU, bless slot 1, update, check slot 2.";
 
@@ -126,6 +133,20 @@ fn dispatch(args: &[String]) -> Result<String> {
                 lock.abi,
                 lock.version,
                 lock.suite,
+                path.display()
+            )
+        }
+        #[cfg(unix)]
+        ["installer", "pin-dvd"] => {
+            let repo = repo()?;
+            let lock = tillyos::dvd::pin(&repo, &Curl)?;
+            let path = repo.dvd_packages_lock_path();
+            fsutil::replace_file(&path, to_json(&lock)?)?;
+            format!(
+                "Pinned {} Debian packages ({:.2} GB with udebs) and {} udebs: {}",
+                lock.packages.len(),
+                tillyos::dvd::pool_bytes(&lock) as f64 / 1e9,
+                lock.udebs.len(),
                 path.display()
             )
         }

@@ -133,6 +133,20 @@ pub fn check(repo: &Repo) -> Result<()> {
     Ok(())
 }
 
+/// The checked TillyOS package files in `repo.packages()`, one per package.
+pub fn built(repo: &Repo) -> Result<Vec<PathBuf>> {
+    let (names, version) = expected(repo)?;
+    let directory = repo.packages();
+    let files = deb_files(&directory)?;
+    let mut paths = Vec::new();
+    for (name, file) in names.iter().zip(select(&names, &version, &files)?) {
+        let path = directory.join(file);
+        check_metadata(&path, file, name, &version)?;
+        paths.push(path);
+    }
+    Ok(paths)
+}
+
 /// The packages in installer initrd `entries` (paths), checked against
 /// `names` at `version`: each exactly once under `tillyos-packages/`.
 pub fn check_staged<'a>(

@@ -75,6 +75,7 @@ fn preseed_has_no_account_disk_or_confirmation_answers() -> Result<()> {
         "{recipe}"
     );
     repo().firmware_lock()?;
+    repo().cursor_lock()?;
     // Audio defects are fixed in place, never hidden behind a module block.
     assert!(!repo().overlay().join("etc/modprobe.d").exists());
     Ok(())
@@ -145,7 +146,7 @@ fn packages_hook_installs_every_staged_tillyos_package() -> Result<()> {
 /// ShellMate comes from the TillyOS archive after its source is installed;
 /// an unreachable archive is logged, never fatal.
 #[test]
-fn shellmate_hook_installs_from_the_archive_and_never_fails_the_installation() -> Result<()> {
+fn shellmate_hook_installs_from_the_medium_and_never_fails_the_installation() -> Result<()> {
     let script = overlay_file("usr/lib/finish-install.d/08tillyos-shellmate.sh")?;
     for (case, update, install, calls) in [
         (
@@ -155,16 +156,16 @@ fn shellmate_hook_installs_from_the_archive_and_never_fails_the_installation() -
             "log-output -t tillyos in-target apt-get update\napt-install shellmate\n",
         ),
         (
-            "archive-down",
+            "offline",
             100,
             0,
-            "log-output -t tillyos in-target apt-get update\nlogger -t tillyos shellmate was not installed (TillyOS archive unreachable); later: sudo apt install shellmate\n",
+            "log-output -t tillyos in-target apt-get update\nlogger -t tillyos APT sources unreachable; installing shellmate from the medium\napt-install shellmate\n",
         ),
         (
             "install-fails",
             0,
             100,
-            "log-output -t tillyos in-target apt-get update\napt-install shellmate\nlogger -t tillyos shellmate was not installed (TillyOS archive unreachable); later: sudo apt install shellmate\n",
+            "log-output -t tillyos in-target apt-get update\napt-install shellmate\nlogger -t tillyos shellmate was not installed; later: sudo apt install shellmate\n",
         ),
     ] {
         let dir = TempDir::new("tillyos-shellmate-hook-")?;
@@ -562,11 +563,13 @@ fn target_hook_installs_pinned_local_firmware() -> Result<()> {
 #[test]
 fn target_kernel_hook_configures_backports_and_propagates_failures() -> Result<()> {
     let original = overlay_file("usr/lib/post-base-installer.d/07tillyos-kernel.sh")?;
+    // A base system from the DVD medium (file: or cdrom:) gets only the pin;
+    // its kernel comes from the medium and finish-install adds backports.
     for (mirror, apt_status, expected) in [
         ("https://deb.debian.org/debian", 0, 0),
         ("http://mirror.example/debian", 9, 9),
-        ("file:/local", 0, 1),
-        ("", 0, 1),
+        ("file:///cdrom/", 0, 0),
+        ("", 0, 0),
     ] {
         let dir = TempDir::new("tillyos-kernel-hook-")?;
         let root = dir.path();
@@ -595,19 +598,58 @@ fn target_kernel_hook_configures_backports_and_propagates_failures() -> Result<(
         );
         let (code, stderr) = run("sh", &harness, &[("RECORD", format!("{r}/updated"))])?;
         assert_eq!(code, expected, "{mirror}: {stderr}");
-        let valid = mirror.starts_with("http");
-        assert_eq!(root.join("updated").exists(), valid);
-        if valid {
-            assert_eq!(
-                read_text(&root.join("target/etc/apt/preferences.d/tillyos-kernel-backports"))?,
-                overlay_file("usr/share/tillyos/kernel-backports.pref")?
-            );
-            let source = read_text(
-                &root.join("target/etc/apt/sources.list.d/tillyos-kernel-backports.sources"),
-            )?;
+        let network = mirror.starts_with("http");
+        assert_eq!(root.join("updated").exists(), network);
+        assert_eq!(
+            read_text(&root.join("target/etc/apt/preferences.d/tillyos-kernel-backports"))?,
+            overlay_file("usr/share/tillyos/kernel-backports.pref")?
+        );
+        let sources = root.join("target/etc/apt/sources.list.d/tillyos-kernel-backports.sources");
+        assert_eq!(sources.exists(), network, "{mirror}");
+        if network {
+            let source = read_text(&sources)?;
             assert!(source.contains(&format!("URIs: {mirror}\n")));
             assert!(source.contains("Suites: trixie-backports\n"));
         }
+    }
+    Ok(())
+}
+
+#[test]
+fn finish_hook_adds_backports_on_the_configured_mirror_once() -> Result<()> {
+    let original = overlay_file("usr/lib/finish-install.d/06tillyos-backports.sh")?;
+    for (sources_list, expected) in [
+        // Offline: only the medium; Debian's default mirror is used.
+        (
+            "deb cdrom:[TillyOS]/ trixie main\n",
+            "https://deb.debian.org/debian/",
+        ),
+        (
+            "deb http://security.debian.org/debian-security trixie-security main\n\
+             deb http://mirror.example/debian/ trixie main\n",
+            "http://mirror.example/debian/",
+        ),
+    ] {
+        let dir = TempDir::new("tillyos-backports-hook-")?;
+        let root = dir.path();
+        mkdirs(root, &["target/etc/apt"])?;
+        write(&root.join("target/etc/apt/sources.list"), sources_list)?;
+        let r = root.display().to_string();
+        let script = format!(
+            "logger() {{ :; }}\n{}",
+            original.replace("/target", &format!("{r}/target"))
+        );
+        let (code, stderr) = run("sh", &script, &[])?;
+        assert_eq!(code, 0, "{stderr}");
+        let sources = root.join("target/etc/apt/sources.list.d/tillyos-kernel-backports.sources");
+        let source = read_text(&sources)?;
+        assert!(source.contains(&format!("URIs: {expected}\n")), "{source}");
+        assert!(source.contains("Suites: trixie-backports\n"));
+        // An existing source (added by the network path) is kept as it is.
+        write(&sources, "kept\n")?;
+        let (code, stderr) = run("sh", &script, &[])?;
+        assert_eq!(code, 0, "{stderr}");
+        assert_eq!(read_text(&sources)?, "kept\n");
     }
     Ok(())
 }
@@ -845,6 +887,7 @@ fn audio_hook_installs_the_reviewed_ucm_profile_and_conf_link() -> Result<()> {
     assert!(disable.contains("MTKAIF_DMIC Switch' off"));
     let desktop = share.join("desktop");
     let installed_files = [
+        "etc/X11/xorg.conf.d/10-tillyos-magneton-display.conf",
         "etc/wireplumber/wireplumber.conf.d/90-tillyos-magneton-mic.conf",
         "usr/local/share/wireplumber/scripts/tillyos-magneton-mic.lua",
         "usr/local/share/applications/org.gnome.Snapshot.desktop",

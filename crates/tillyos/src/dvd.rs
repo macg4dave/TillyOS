@@ -1,0 +1,565 @@
+//! DVD media: the installer with a Debian package archive in its second
+//! partition, so a default installation needs no network.
+//!
+//! Debian's `cdrom` installer flavour installs from any medium mounted at
+//! `/cdrom` that carries `.disk/info`: debootstrap takes the base system from
+//! it, apt-setup adds it to the target with `apt-cdrom` (Debian's
+//! base-installer makes APT trust installation media) and anna loads the
+//! installer components from its pool. If a network is present, apt-setup
+//! still adds the Debian mirror and security updates.
+//!
+//! `pin` resolves what a default installation installs with Debian's APT
+//! against the archive-signed trixie and trixie-backports indexes and records
+//! every file with its hash in `dvd-packages.lock.json`. `stage` downloads the
+//! pinned files, writes the archive indexes and packs an ISO 9660 image.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use crate::error::{Error, IoContext, Result, ensure};
+use crate::fetch::{self, Fetch};
+use crate::fsutil::{TempDir, read_text, sha256_file, write};
+use crate::pin::{self, ARCHIVE_KEYRING, MIRROR, Stanza};
+use crate::policy::{DVD_PACKAGES, DVD_VOLUME_ID, SOURCE_DATE_EPOCH};
+use crate::process::Cmd;
+use crate::repo::{DvdLock, KernelLock, PackageLock, PoolFile, Repo};
+
+/// The suite the medium installs (and names itself after).
+pub const SUITE: &str = "trixie";
+/// Suites the pins come from: the kernel and its headers come from backports.
+const SUITES: [&str; 2] = ["trixie", "trixie-backports"];
+const COMPONENTS: [&str; 3] = ["main", "contrib", "non-free-firmware"];
+const UDEB_INDEX: &str = "main/debian-installer/binary-arm64/Packages.xz";
+/// Base priorities: debootstrap installs required and important, tasksel's
+/// "standard system utilities" task installs standard.
+const BASE_PRIORITIES: [&str; 3] = ["required", "important", "standard"];
+/// Installed from the pinned firmware lock instead (see policy::DVD_PACKAGES).
+const EXCLUDED: [&str; 1] = ["firmware-mediatek"];
+
+/// Resolve and pin the DVD archive. Needs the network and Debian's APT.
+pub fn pin(repo: &Repo, fetch: &dyn Fetch) -> Result<DvdLock> {
+    let work = TempDir::new("tillyos-pin-dvd-")?;
+    let apt = Apt::new(work.path(), repo)?;
+    apt.run("apt-get", &["update", "-q"])?;
+
+    let mut wanted: BTreeSet<String> = BTreeSet::new();
+    for stanza in pin::parse_packages(&apt.text("apt-cache", &["dumpavail"])?).into_values() {
+        if stanza
+            .get("Priority")
+            .is_some_and(|p| BASE_PRIORITIES.contains(&p.as_str()))
+        {
+            wanted.insert(stanza["Package"].clone());
+        }
+    }
+    wanted.extend(DVD_PACKAGES.iter().map(|name| (*name).to_owned()));
+    // Every TillyOS package is on the medium, so are its Debian dependencies
+    // and recommendations (the app collections are made of recommendations).
+    let mut args: Vec<String> = vec!["install".into(), "-s".into(), "-q".into()];
+    args.extend(wanted);
+    for deb in local_packages(repo)? {
+        args.push(deb.to_string_lossy().into_owned());
+    }
+    let simulated = apt.text_owned("apt-get", &args)?;
+    let chosen = installs(&simulated);
+    ensure(!chosen.is_empty(), || "APT selected no packages".into())?;
+
+    let mut show: Vec<String> = vec!["show".into()];
+    show.extend(
+        chosen
+            .iter()
+            .map(|(name, version)| format!("{name}={version}")),
+    );
+    let records = all_stanzas(&apt.text_owned("apt-cache", &show)?);
+    let mut packages = Vec::new();
+    for (name, version) in &chosen {
+        let stanza = records
+            .iter()
+            .find(|s| s.get("Package") == Some(name) && s.get("Version") == Some(version))
+            .ok_or_else(|| Error::invalid(format!("APT has no record for {name} {version}")))?;
+        packages.push(pool_file(stanza)?);
+    }
+
+    let mut inrelease_sha256 = BTreeMap::new();
+    for suite in SUITES {
+        let file = apt
+            .lists()
+            .join(format!("deb.debian.org_debian_dists_{suite}_InRelease"));
+        inrelease_sha256.insert(suite.to_owned(), sha256_file(&file)?);
+    }
+    let udebs = pin_udebs(work.path(), &inrelease_sha256[SUITE], fetch)?;
+    Ok(DvdLock {
+        base_url: MIRROR.to_owned(),
+        inrelease_sha256,
+        packages,
+        udebs,
+    })
+}
+
+/// `(name, version)` of every package `apt-get install -s` would install
+/// from the archive (local `.deb` files are left out).
+fn installs(simulated: &str) -> Vec<(String, String)> {
+    let mut chosen: Vec<(String, String)> = simulated
+        .lines()
+        .filter_map(|line| line.strip_prefix("Inst "))
+        .filter(|rest| !rest.contains(" local-deb "))
+        .filter_map(|rest| {
+            let (name, rest) = rest.split_once(" (")?;
+            let version = rest.split_whitespace().next()?;
+            Some((name.to_owned(), version.to_owned()))
+        })
+        .filter(|(name, _)| !EXCLUDED.contains(&name.as_str()))
+        .collect();
+    chosen.sort();
+    chosen.dedup();
+    chosen
+}
+
+/// Every stanza of `apt-cache show` output (a package may appear in two suites).
+fn all_stanzas(text: &str) -> Vec<Stanza> {
+    text.split("\n\n")
+        .map(|paragraph| {
+            paragraph
+                .lines()
+                .filter(|l| !l.starts_with(' '))
+                .filter_map(|l| l.split_once(": "))
+                .map(|(k, v)| (k.to_owned(), v.to_owned()))
+                .collect::<Stanza>()
+        })
+        .filter(|stanza| stanza.contains_key("Package"))
+        .collect()
+}
+
+fn pool_file(stanza: &Stanza) -> Result<PoolFile> {
+    let name = stanza.get("Package").cloned().unwrap_or_default();
+    let get = |key: &str| {
+        stanza
+            .get(key)
+            .cloned()
+            .ok_or_else(|| Error::invalid(format!("{name} has no {key}")))
+    };
+    let file = PoolFile {
+        package: name.clone(),
+        version: get("Version")?,
+        priority: stanza
+            .get("Priority")
+            .cloned()
+            .unwrap_or_else(|| "optional".into()),
+        section: stanza
+            .get("Section")
+            .cloned()
+            .unwrap_or_else(|| "misc".into()),
+        filename: get("Filename")?,
+        size: get("Size")?
+            .parse()
+            .map_err(|_| Error::invalid(format!("{name}: bad Size")))?,
+        sha256: get("SHA256")?,
+    };
+    file.file_name()?;
+    Ok(file)
+}
+
+/// Every installer component of `SUITE` except the kernel's (the medium uses
+/// the pinned backports kernel udebs), from the gpgv-verified index of the
+/// same `InRelease` APT used.
+fn pin_udebs(work: &Path, inrelease_sha256: &str, fetch: &dyn Fetch) -> Result<Vec<PoolFile>> {
+    let inrelease = work.join("udeb-InRelease");
+    fetch.fetch(&format!("{MIRROR}dists/{SUITE}/InRelease"), &inrelease)?;
+    ensure(sha256_file(&inrelease)? == inrelease_sha256, || {
+        "the Debian archive changed while pinning; run pin-dvd again".into()
+    })?;
+    let verified = work.join("udeb-Release");
+    Cmd::new("gpgv")
+        .args(["--keyring", ARCHIVE_KEYRING, "--output"])
+        .arg(&verified)
+        .arg(&inrelease)
+        .run()?;
+    let release = read_text(&verified)?;
+    let (_, index) = pin::signed_index(&release, MIRROR, SUITE, UDEB_INDEX, work, fetch)?;
+    index
+        .values()
+        .filter(|stanza| !stanza.contains_key("Kernel-Version"))
+        .map(pool_file)
+        .collect()
+}
+
+/// An isolated APT for arm64 with an empty package database, Debian's archive
+/// keyring and TillyOS's kernel pin, as the installed system will have.
+struct Apt {
+    root: PathBuf,
+    config: PathBuf,
+}
+
+impl Apt {
+    fn new(work: &Path, repo: &Repo) -> Result<Self> {
+        let root = work.join("apt");
+        for dir in [
+            "etc/preferences.d",
+            "etc/apt.conf.d",
+            "state/lists/partial",
+            "cache/archives/partial",
+        ] {
+            fs::create_dir_all(root.join(dir)).at(&root)?;
+        }
+        write(&root.join("state/status"), b"")?;
+        let mut sources = String::new();
+        for suite in SUITES {
+            sources += &format!(
+                "deb [signed-by={ARCHIVE_KEYRING}] {MIRROR} {suite} {}\n",
+                COMPONENTS.join(" ")
+            );
+        }
+        write(&root.join("etc/sources.list"), sources)?;
+        let pref = repo
+            .overlay()
+            .join("usr/share/tillyos/kernel-backports.pref");
+        fs::copy(
+            &pref,
+            root.join("etc/preferences.d/tillyos-kernel-backports"),
+        )
+        .at(&pref)?;
+        let r = root.display();
+        let config = root.join("apt.conf");
+        write(
+            &config,
+            format!(
+                "Dir::State \"{r}/state\";\nDir::State::status \"{r}/state/status\";\n\
+                 Dir::Cache \"{r}/cache\";\nDir::Etc::sourcelist \"{r}/etc/sources.list\";\n\
+                 Dir::Etc::sourceparts \"-\";\nDir::Etc::preferences \"-\";\n\
+                 Dir::Etc::preferencesparts \"{r}/etc/preferences.d\";\n\
+                 Dir::Etc::parts \"{r}/etc/apt.conf.d\";\n\
+                 APT::Architecture \"arm64\";\nAPT::Architectures {{ \"arm64\"; }};\n\
+                 APT::Install-Recommends \"true\";\nDebug::NoLocking \"true\";\n"
+            ),
+        )?;
+        Ok(Apt { root, config })
+    }
+
+    fn lists(&self) -> PathBuf {
+        self.root.join("state/lists")
+    }
+
+    fn cmd(&self, program: &str) -> Cmd {
+        Cmd::new(program)
+            .env("APT_CONFIG", &self.config)
+            .env("LC_ALL", "C.UTF-8")
+    }
+
+    fn run(&self, program: &str, args: &[&str]) -> Result<()> {
+        self.cmd(program).args(args).run()
+    }
+
+    fn text(&self, program: &str, args: &[&str]) -> Result<String> {
+        self.cmd(program).args(args).text()
+    }
+
+    fn text_owned(&self, program: &str, args: &[String]) -> Result<String> {
+        self.cmd(program).args(args).text()
+    }
+}
+
+/// Every TillyOS package the medium carries: the packages every installation
+/// gets (`make packages`), the optional app collections (`make
+/// apps-packages`) and ShellMate (`make shellmate-package`).
+pub fn local_packages(repo: &Repo) -> Result<Vec<PathBuf>> {
+    let mut debs = crate::packages::built(repo)?;
+    for (dir, target) in [
+        ("build/apps-packages", "apps-packages"),
+        ("build/shellmate-package", "shellmate-package"),
+    ] {
+        let dir = repo.root.join(dir);
+        let mut found = Vec::new();
+        if dir.is_dir() {
+            for entry in fs::read_dir(&dir).at(&dir)? {
+                let path = entry.at(&dir)?.path();
+                if path.extension().is_some_and(|e| e == "deb") {
+                    found.push(path);
+                }
+            }
+        }
+        ensure(!found.is_empty(), || {
+            format!(
+                "no packages in {}; run `make {target}` first",
+                dir.display()
+            )
+        })?;
+        found.sort();
+        debs.extend(found);
+    }
+    Ok(debs)
+}
+
+/// Inputs of the DVD archive that come from other pins and local builds.
+pub struct Extra<'a> {
+    pub kernel: &'a KernelLock,
+    /// The pinned kernel udebs, in `kernel.udebs` order.
+    pub kernel_udebs: &'a [PathBuf],
+    pub firmware: &'a PackageLock,
+    pub firmware_deb: &'a Path,
+    /// `local_packages`.
+    pub local: &'a [PathBuf],
+}
+
+/// Download the pinned archive and pack it as an ISO 9660 image in `work`.
+pub fn stage(
+    repo: &Repo,
+    lock: &DvdLock,
+    extra: &Extra,
+    fetch: &dyn Fetch,
+    work: &Path,
+) -> Result<PathBuf> {
+    let cache = repo.output().join("dependencies/dvd-pool");
+    // Build the tree next to the cache so pool files are hard links.
+    let tree_dir = TempDir::new_in(&repo.output(), ".dvd-tree-")?;
+    let tree = tree_dir.path();
+    let mut overrides: BTreeMap<&str, String> = BTreeMap::new();
+    for (kind, files) in [("deb", &lock.packages), ("udeb", &lock.udebs)] {
+        for file in files.iter() {
+            let cached = fetch::cached(
+                &cache,
+                file.file_name()?,
+                &format!("{}{}", lock.base_url, file.filename),
+                &file.sha256,
+                Some(file.size),
+                fetch,
+            )?;
+            place(&cached, &tree.join(&file.filename))?;
+            let key = if kind == "udeb" {
+                "udeb"
+            } else {
+                file.component()?
+            };
+            *overrides.entry(key).or_default() +=
+                &format!("{} {} {}\n", file.package, file.priority, file.section);
+        }
+    }
+    for (udeb, path) in extra.kernel.udebs.iter().zip(extra.kernel_udebs) {
+        place(path, &tree.join(&udeb.filename))?;
+    }
+    let firmware_path = extra
+        .firmware
+        .url
+        .split_once("/debian/")
+        .map(|(_, path)| path)
+        .filter(|path| path.starts_with("pool/non-free-firmware/") && !path.contains(".."))
+        .ok_or_else(|| Error::invalid("firmware URL is not a Debian pool path"))?;
+    place(extra.firmware_deb, &tree.join(firmware_path))?;
+    for deb in extra.local {
+        let package = Cmd::new("dpkg-deb")
+            .arg("--field")
+            .arg(deb)
+            .arg("Package")
+            .text()?;
+        let package = package.trim();
+        ensure(
+            !package.is_empty()
+                && package
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"+-.".contains(&b)),
+            || format!("{} has no valid package name", deb.display()),
+        )?;
+        let name = deb
+            .file_name()
+            .ok_or_else(|| Error::invalid("package has no file name"))?;
+        place(
+            deb,
+            &tree
+                .join("pool/main")
+                .join(&package[..1])
+                .join(package)
+                .join(name),
+        )?;
+    }
+
+    let dists = tree.join("dists").join(SUITE);
+    for component in COMPONENTS {
+        let pool = tree.join("pool").join(component);
+        let index = dists.join(component).join("binary-arm64");
+        fs::create_dir_all(&index).at(&index)?;
+        let packages = if pool.is_dir() {
+            let override_file = work.join(format!("override.{component}"));
+            write(
+                &override_file,
+                overrides.get(component).cloned().unwrap_or_default(),
+            )?;
+            Cmd::new("apt-ftparchive")
+                .arg("packages")
+                .arg(format!("pool/{component}"))
+                .arg(&override_file)
+                .cwd(tree)
+                .text()?
+        } else {
+            String::new()
+        };
+        write_index(&index, &packages)?;
+    }
+    let override_udeb = work.join("override.udeb");
+    write(
+        &override_udeb,
+        overrides.get("udeb").cloned().unwrap_or_default(),
+    )?;
+    let udebs = Cmd::new("apt-ftparchive")
+        .args([
+            "-o",
+            "APT::FTPArchive::Packages::Extensions=.udeb",
+            "packages",
+            "pool/main",
+        ])
+        .arg(&override_udeb)
+        .cwd(tree)
+        .text()?;
+    ensure(
+        udebs.contains("\nPackage: anna\n") || udebs.starts_with("Package: anna\n"),
+        || "the DVD udeb index has no anna".into(),
+    )?;
+    let index = dists.join("main/debian-installer/binary-arm64");
+    fs::create_dir_all(&index).at(&index)?;
+    write_index(&index, &udebs)?;
+    write_release(&dists, work)?;
+    std::os::unix::fs::symlink(SUITE, tree.join("dists/stable")).at(tree)?;
+
+    let disk = tree.join(".disk");
+    fs::create_dir(&disk).at(&disk)?;
+    write(
+        &disk.join("info"),
+        "TillyOS 13 Magneton DVD arm64 (Debian trixie)",
+    )?;
+    write(&disk.join("base_installable"), b"")?;
+    write(&disk.join("base_components"), "main\n")?;
+    // A complete single medium: apt-setup does not ask for more discs.
+    write(&disk.join("cd_type"), "full_cd/single\n")?;
+
+    let iso = work.join("dvd.iso");
+    Cmd::new("xorriso")
+        .args([
+            "-as",
+            "mkisofs",
+            "-quiet",
+            "-r",
+            "-iso-level",
+            "3",
+            "-V",
+            DVD_VOLUME_ID,
+            "-o",
+        ])
+        .arg(&iso)
+        .arg(tree)
+        .env("SOURCE_DATE_EPOCH", SOURCE_DATE_EPOCH.to_string())
+        .run()?;
+    Ok(iso)
+}
+
+/// Hard-link (or copy, across file systems) a pool file into the tree.
+fn place(from: &Path, to: &Path) -> Result<()> {
+    let parent = to
+        .parent()
+        .ok_or_else(|| Error::invalid("pool file has no directory"))?;
+    fs::create_dir_all(parent).at(parent)?;
+    if fs::hard_link(from, to).is_err() {
+        fs::copy(from, to).at(from)?;
+    }
+    Ok(())
+}
+
+fn write_index(dir: &Path, packages: &str) -> Result<()> {
+    write(&dir.join("Packages"), packages)?;
+    Cmd::new("gzip")
+        .args(["-9", "-n", "-c", "--"])
+        .arg(dir.join("Packages"))
+        .stdout_to(&dir.join("Packages.gz"))
+}
+
+/// Debian's Release fields for the medium's suite, with a fixed date.
+fn write_release(dists: &Path, work: &Path) -> Result<()> {
+    let date = Cmd::new("date")
+        .args(["-u", "-R", "-d", &format!("@{SOURCE_DATE_EPOCH}")])
+        .text()?;
+    let field = |name: &str, value: &str| format!("APT::FTPArchive::Release::{name}={value}");
+    let release = Cmd::new("apt-ftparchive")
+        .args(["-o", &field("Origin", "Debian")])
+        .args(["-o", &field("Label", "TillyOS DVD")])
+        .args(["-o", &field("Suite", "stable")])
+        .args(["-o", &field("Codename", SUITE)])
+        .args(["-o", &field("Architectures", "arm64")])
+        .args(["-o", &field("Components", &COMPONENTS.join(" "))])
+        .args([
+            "-o",
+            &field(
+                "Description",
+                "TillyOS DVD: Debian 13 packages for Magneton",
+            ),
+        ])
+        .arg("release")
+        .arg(".")
+        .cwd(dists)
+        .text()?;
+    let release: String = release
+        .lines()
+        .map(|line| {
+            if line.starts_with("Date: ") {
+                format!("Date: {}\n", date.trim())
+            } else {
+                format!("{line}\n")
+            }
+        })
+        .collect();
+    let staged = work.join("Release");
+    write(&staged, release)?;
+    fs::rename(&staged, dists.join("Release"))
+        .or_else(|_| fs::copy(&staged, dists.join("Release")).map(|_| ()))
+        .at(&staged)
+}
+
+/// Total bytes of the pinned pool files (for reports).
+pub fn pool_bytes(lock: &DvdLock) -> u64 {
+    lock.packages
+        .iter()
+        .chain(&lock.udebs)
+        .map(|f| f.size)
+        .sum()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn simulated_installs_skip_local_and_excluded_packages() {
+        let text = "NOTE: simulation\nInst libc6 (2.41-12 Debian:13.8/stable [arm64])\n\
+                    Inst tillyos-tools (0.1.0~dev4 local-deb [arm64])\n\
+                    Inst firmware-mediatek (20250410-2 Debian:13.8/stable [all])\n\
+                    Inst linux-image-arm64 (7.3.4-1~bpo13+1 Debian Backports:stable-backports [arm64])\n\
+                    Conf libc6 (2.41-12 Debian:13.8/stable [arm64])\n";
+        assert_eq!(
+            installs(text),
+            vec![
+                ("libc6".to_owned(), "2.41-12".to_owned()),
+                ("linux-image-arm64".to_owned(), "7.3.4-1~bpo13+1".to_owned()),
+            ]
+        );
+    }
+
+    #[test]
+    fn pool_paths_are_validated() {
+        let file = |filename: &str| PoolFile {
+            package: "p".into(),
+            version: "1".into(),
+            priority: "optional".into(),
+            section: "misc".into(),
+            filename: filename.into(),
+            size: 1,
+            sha256: "0".repeat(64),
+        };
+        assert_eq!(
+            file("pool/main/p/p/p_1_all.deb").component().ok(),
+            Some("main")
+        );
+        assert_eq!(
+            file("pool/main/p/p/p_1_all.udeb").file_name().ok(),
+            Some("p_1_all.udeb")
+        );
+        assert!(file("pool/main/../p_1_all.deb").file_name().is_err());
+        assert!(file("dists/p_1_all.deb").file_name().is_err());
+        assert!(file("pool/main/p/p/p_1_all.tar").file_name().is_err());
+    }
+}

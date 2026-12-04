@@ -53,7 +53,7 @@ pub fn pin_kernel(base_url: &str, suite: &str, abi: &str, fetch: &dyn Fetch) -> 
 
 /// Download `path` of `suite`, check it against the verified Release and
 /// return its SHA-256 and parsed stanzas.
-fn signed_index(
+pub(crate) fn signed_index(
     release: &str,
     base_url: &str,
     suite: &str,
@@ -134,10 +134,10 @@ fn release_entry(release: &str, path: &str) -> Result<(String, u64)> {
     )))
 }
 
-type Stanza = BTreeMap<String, String>;
+pub(crate) type Stanza = BTreeMap<String, String>;
 
 /// Package name -> fields, for single-line fields of a Packages file.
-fn parse_packages(text: &str) -> BTreeMap<String, Stanza> {
+pub(crate) fn parse_packages(text: &str) -> BTreeMap<String, Stanza> {
     text.split("\n\n")
         .filter_map(|paragraph| {
             let stanza: Stanza = paragraph

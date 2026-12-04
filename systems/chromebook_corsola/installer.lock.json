@@ -2,8 +2,8 @@
   "version": "20250803+deb13u8",
   "base_url": "https://deb.debian.org/debian/dists/trixie/main/installer-arm64/20250803+deb13u8/images/",
   "checksums_sha256": "5bef083e20b874b76404aa67a5dcfd21b601de1d9c40cbeb65463cd869f9ff4b",
-  "image": "netboot/gtk/depthcharge/arm64-generic.disk.img.gz",
-  "compressed_sha256": "e8881dec52580d4f87185b93d3528c10ac8f1f0b0c8c215ee12c50ea29f1aa98",
-  "raw_sha256": "6be9205ca684415ac23024ac4cb4f39af0686614d79ba89f5b0f4920052606b7",
+  "image": "cdrom/gtk/depthcharge/arm64-generic.disk.img.gz",
+  "compressed_sha256": "0c5ecf455f4aab5df61347680e322dfae34c67a968444c5288bda20de1643d34",
+  "raw_sha256": "dbd47d8f83c34acb5a842d0f3dc2ba3c091eeb062d7c6e7cf204142fd8de2550",
   "raw_size": 999997440
 }

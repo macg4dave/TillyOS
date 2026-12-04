@@ -27,7 +27,7 @@ in [HARDWARE.md](HARDWARE.md).
 
 ## Current milestone: first Debian Installer image for physical testing
 
-Deliver `tillyos-magneton-debian13-installer-arm64.img` (+ `.zst`, SHA256SUMS,
+Deliver `tillyos-magneton-debian13-dvd-installer-arm64.img` (+ `.zst`, SHA256SUMS,
 manifests and reports) built from official Debian 13 d-i with only the Magneton
 overlay described in [DEBIAN-INSTALLER.md](docs/DEBIAN-INSTALLER.md).
 

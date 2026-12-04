@@ -117,7 +117,8 @@ docker compose run --rm -T vm build/target/release/tillyos test kernel-update /v
 
 The `tillyos` binary used here is the one `make installer-build` compiled in
 the dev container (the `vm` container mounts the checkout read-only).
-`tillyos test install` needs network access to deb.debian.org and takes roughly
+`tillyos test install` gives the VM no internet (every package comes from the
+DVD medium; only the test preseed is forwarded) and takes roughly
 30–90 minutes under TCG emulation. It uses a random password whose hash stays in
 the private test directory. See TESTING.md for what each test does and does not prove.
 

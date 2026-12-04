@@ -28,8 +28,8 @@ mkdir -p "$copy" "$source_dir/build"
 
 # Deleted but still tracked files are skipped by --ignore-failed-read.
 in_git ls-files -z --cached --others --exclude-standard --deduplicate |
-    tar -C "$source_dir" --null --files-from=- --no-recursion \
-        --ignore-failed-read --warning=no-failed-read -cf - |
+    tar --create --file=- --null --no-recursion --ignore-failed-read \
+        --warning=no-failed-read --directory="$source_dir" --files-from=- |
     tar -C "$copy" -xf -
 
 find "$copy" -type d -exec chmod 0755 {} +
@@ -52,3 +52,7 @@ if [ -n "${PACKAGE_ARCH:-}" ]; then
 fi
 cargo fetch --locked "$@"
 make packages
+# The DVD installer carries every TillyOS package: the app collections and
+# ShellMate too (see docs/DEBIAN-INSTALLER.md).
+make apps-packages
+make shellmate-package

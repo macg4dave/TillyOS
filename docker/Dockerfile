@@ -33,7 +33,7 @@ USER root
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
     apt-get update && apt-get install -y --no-install-recommends \
-      build-essential debhelper dpkg-dev \
+      build-essential debhelper dpkg-dev gpg jq \
       librsvg2-bin libglib2.0-bin gsettings-desktop-schemas
 USER developer
 
@@ -52,7 +52,7 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
       cross='crossbuild-essential-arm64 libstd-rust-dev:arm64'; \
     fi && \
     apt-get update && apt-get install -y --no-install-recommends \
-      ca-certificates git make build-essential debhelper dpkg-dev cargo rustc \
+      ca-certificates curl git gpg jq make build-essential debhelper dpkg-dev cargo rustc \
       librsvg2-bin libglib2.0-bin gsettings-desktop-schemas $cross && \
     useradd --create-home --uid 1000 developer
 USER developer

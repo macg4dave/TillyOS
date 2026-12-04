@@ -10,7 +10,7 @@ cp /usr/share/tillyos/ucm2/$profile/*.conf "$ucm/$profile/"
 ln -sfn "../../$profile/sof-mt8186-mt6366-rt1019-rt5682s.conf" \
     "$ucm/conf.d/sof-mt8186_rt10/sof-mt8186_rt1019_rt5682s.conf"
 
-# Install defaults for WirePlumber and the optional GNOME Camera application.
+# Install desktop defaults for Xorg, WirePlumber and the optional GNOME Camera.
 cp -R /usr/share/tillyos/desktop/. /target/
 
 # The sound card and CPU SVS also need kernel fixes Debian's kernel lacks

@@ -58,6 +58,9 @@ fn curl_command(url: &str, destination: &Path) -> Cmd {
         .arg("--disable")
         .args(["--fail", "--silent", "--show-error", "--location"])
         .args(["--proto", "=https", "--proto-redir", "=https"])
+        // A DVD build makes thousands of downloads; one DNS or connection
+        // hiccup must not fail it. Every pinned file is hash-checked anyway.
+        .args(["--retry", "5", "--retry-delay", "2", "--retry-all-errors"])
         .args(["--max-time", "3600", "--output"])
         .arg(destination)
         .arg(url)

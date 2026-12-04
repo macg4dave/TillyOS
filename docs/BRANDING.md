@@ -92,10 +92,15 @@ configuration file.
   Debian. Adding an `ID_LIKE` derivative or a `LOGO` field would mean diverting
   a `base-files` file, and is not done.
 - **Debian Installer:** the Magneton installer uses Debian's graphical (GTK)
-  frontend, with the text (newt) frontend as fallback. Both are left unbranded:
-  the graphical banner and the titles come from Debian's packages and
-  translated templates, so Debian's attribution stays visible. Replacing the
-  banner would mean modifying the Debian userland in the initrd.
+  frontend, with the text (newt) frontend as fallback. The graphical banner
+  shows the TillyOS lockup: the image build renders
+  [tillyos-installer.svg](../images/banners/tillyos-installer.svg) and its
+  high-contrast [dark variant](../images/banners/tillyos-installer-dark.svg)
+  over Debian's `logo_debian.png` and `logo_debian_dark.png` in the initrd
+  overlay. The banners are 800×75 with plain edges, because the installer
+  stretches the edge columns to the screen width. Nothing else is changed:
+  titles, questions and the text frontend still come from Debian's packages
+  and translated templates, so Debian's attribution stays visible.
 - **GDM:** apart from the vendor logo, there is no supported way to restyle the
   greeter without replacing the GNOME Shell theme, so it is left unchanged.
 - **Launcher icon:** the GNOME Shell "Show Apps" icon belongs to the shell

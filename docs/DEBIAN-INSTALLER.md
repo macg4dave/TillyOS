@@ -15,11 +15,14 @@ and recovery media until it passes.
 
 | Component | Source | Notes |
 | --- | --- | --- |
-| Installer userland | Debian d-i `20250803+deb13u8` netboot/gtk/depthcharge image (graphical; also contains the newt and text frontends) | Pinned in [installer.lock.json](../systems/chromebook_corsola/installer.lock.json); original kernel modules and udeb records removed |
+| Installer userland | Debian d-i `20250803+deb13u8` cdrom/gtk/depthcharge image (Debian's offline installer flavour; graphical, also contains the newt and text frontends) | Pinned in [installer.lock.json](../systems/chromebook_corsola/installer.lock.json); original kernel modules and udeb records removed |
 | Kernel, module udebs and device trees | Debian trixie-backports `7.3.4-1~bpo13+1` | ABI `7.3.4+deb13-arm64`; 29 udebs pinned in [kernel.lock.json](../systems/chromebook_corsola/installer/kernel.lock.json), including Magneton `sku393216/7/8` DTBs |
 | Wi-Fi power-sequence reset driver | Debian `linux-modules-7.3.4+deb13-arm64` (same kernel build) | Pinned in kernel.lock.json; only `reset-gpio.ko.xz`, which no Debian udeb ships, is copied unchanged into the initrd ([HARDWARE.md](../HARDWARE.md#tillyos-d-i-image-third-physical-boot-734-2026-12-02)) |
 | Firmware | Debian backports `firmware-mediatek 20260916-1~bpo13+1` | SHA256-pinned in [firmware.lock.json](../systems/chromebook_corsola/installer/firmware.lock.json); copied into the installer initrd and installed in the target |
-| ChromeOS partitioning | Debian `partman-cros` (from the mirror) | Overlay offers a `tillyos` recipe: two 512 MB kernel slots, an ext4 root and swap of up to 8 GiB (at least 1 GB on small disks) |
+| Installer cursor | Debian `adwaita-icon-theme 48.1-1` | SHA256-pinned in [cursor.lock.json](../systems/chromebook_corsola/installer/cursor.lock.json); only its cursors are copied into the initrd, and the graphical frontend uses them at 48 px instead of X's 16 px core cursor |
+| Installer banner | TillyOS [banner masters](../images/banners/) | Rendered at build time over Debian's `logo_debian.png` and `logo_debian_dark.png` ([BRANDING.md](BRANDING.md#decisions)) |
+| Package archive (DVD) | Debian trixie and trixie-backports, every TillyOS package | Partition 2 is an ISO 9660 Debian archive with everything a default installation needs: base system, standard utilities, GNOME desktop, laptop and English tasks, backports kernel, headers and DKMS toolchain, firmware, all installer components, every TillyOS package, the app collections and ShellMate. Debian packages are SHA256-pinned in [dvd-packages.lock.json](../systems/chromebook_corsola/installer/dvd-packages.lock.json) by `tillyos installer pin-dvd` ([dvd.rs](../crates/tillyos/src/dvd.rs)) |
+| ChromeOS partitioning | Debian `partman-cros` (from the medium) | Overlay offers a `tillyos` recipe: two 512 MB kernel slots, an ext4 root and swap of up to 8 GiB (at least 1 GB on small disks) |
 | Target boot and kernel updates | Debian `depthcharge-tools-installer` / `depthcharge-tools` | Signed with the public ChromeOS developer keys, as Debian does |
 | Audio UCM | TillyOS overlay | Installs the MT8186 SOF profile from alsa-ucm-conf PR #814 with the Magneton digital mic receiver setting |
 | Internal mic gain | WirePlumber | Uses the ChromeOS Magneton calibration of +19 dB for the internal mic when the user has no saved input level |
@@ -37,11 +40,21 @@ standard d-i prompts. There are no predefined users, passwords or autologin.
 
 Media layout: GPT; partition 1 is a 256 MiB ChromeOS kernel partition (priority 1,
 tries 1, successful 1) holding Debian's signed FIT with the TillyOS initrd;
-partition 2 is Debian's original data partition, with GPT bit 63 set so Windows
-does not assign it a drive letter. Raw size 1,342,177,280 bytes.
-No UEFI or GRUB boot path. The image is netboot: packages come from
-deb.debian.org during installation, so **a network connection is required**
-(Wi-Fi via the built-in MT7921 or a USB Ethernet adapter).
+partition 2 is the package archive (ISO 9660, volume `TILLYOS_13_ARM64`), with
+GPT bit 63 set so Windows does not assign it a drive letter. The image is sized
+to its contents and the build refuses anything over 15,000,000,000 bytes, so it
+always fits a "16 GB" USB stick or SD card. No UEFI or GRUB boot path.
+
+"DVD" is only the name: the image is written to a USB stick or SD card like any
+other disk image. **No network is needed.** An early preseed command
+([dvd-medium.sh](../systems/chromebook_corsola/installer/overlay/usr/lib/tillyos/dvd-medium.sh))
+finds the package partition on the disk the firmware booted (by `kern_guid`),
+mounts it at `/cdrom` and records it for Debian's `cdrom-detect`, as a USB
+"hybrid" disk. debootstrap, anna and apt-setup then use it as Debian's own
+DVDs are used. If a network is available, apt-setup also offers the Debian
+mirror and security updates; other languages' packages and other desktops come
+from there. Google Chrome, VS Code and Flatpak apps (`tillyos-apps-extra`)
+always come from their vendors and need a network.
 
 ### Hardware coverage audit (original 6.12 baseline)
 
@@ -101,8 +114,10 @@ metadata, stages them in the initrd under
 validator checks the initrd holds exactly that set.
 [07tillyos-packages.sh](../systems/chromebook_corsola/installer/overlay/usr/lib/finish-install.d/07tillyos-packages.sh)
 installs them with `apt-install` at the end of the installation, after tasksel
-has installed the desktop, so APT fetches their Debian dependencies from the
-mirror. Target inspection fails if any of them is missing. Their defaults
+has installed the desktop; APT takes their Debian dependencies from the DVD
+medium. The app collections (`make apps-packages`) and ShellMate (`make
+shellmate-package`) are also on the medium, so the Software selection
+collections and ShellMate install without a network. Target inspection fails if any of them is missing. Their defaults
 apply at the first login: the GNOME Keyboard menu is on and needs no logout.
 The Plymouth theme is installed but not selected (its own gate is in the
 [roadmap](../ROADMAP.md)).
@@ -113,6 +128,11 @@ to the target's APT sources. Then
 installs [ShellMate](SHELLMATE.md) from it at its current version. That step
 is not fatal: without the archive the installation finishes with plain Bash.
 Target inspection requires `shellmate` and its `/etc/bash.bashrc` diversion.
+
+Debian's **Software selection** screen offers separate TillyOS collections
+for internet, media, office, system tools and development when the TillyOS
+archive is reachable. Each checkbox starts unchecked. A pre-pkgsel hook
+makes the archive available to tasksel before the screen opens.
 
 The `tillyos installer build` command ([crates/tillyos](../crates/tillyos/src/media.rs))
 acquires the pinned Debian image (see [input evidence](#input-evidence)), replaces
@@ -125,7 +145,7 @@ Curl still honours proxy settings supplied through the environment.
 Staging follows overlay and firmware symlinks. A dangling link or directory
 cycle stops the build and identifies the source path.
 
-Outputs: `tillyos-magneton-debian13-installer-arm64.img`,
+Outputs: `tillyos-magneton-debian13-dvd-installer-arm64.img`,
 `.img.zst`, `SHA256SUMS` and `reports/` (source identity, input pins, initrd file
 list, d-i udeb status, host tool versions, FIT description, kernel verification,
 validation JSON). Every build passes `tillyos installer validate`
@@ -261,8 +281,10 @@ its Wi-Fi card appeared. With both changes it reached the Debian mirror on
 Magneton. The [fourth physical boot record](../HARDWARE.md#tillyos-d-i-image-fourth-physical-boot-and-emmc-install-2026-12-02)
 identifies the tested image.
 
-The post-base-installer hook enables `trixie-backports` on the target's Debian
-mirror and pins `linux-*` packages to priority 990. The initial target inspection
+The post-base-installer hook pins `linux-*` packages to priority 990. The DVD
+medium carries only the backports kernel, so base-installer installs it from
+there; a finish-install hook then adds `trixie-backports` on the configured
+mirror (or deb.debian.org without a network) for later kernel updates. The initial target inspection
 requires the kernel lock ABI and an exact copy of the APT preference file.
 Normal APT kernel updates then follow backports; the owner's existing internal
 installation is unaffected. Installer kernel modules are bundled, so anna is
@@ -307,7 +329,7 @@ firmware fallback itself can only be tested on the device.
    delete existing partitions before rewriting the image
    ([upstream explanation](https://github.com/pbatard/rufus/issues/2947)).
    In Rufus, select the external USB SSD/stick/microSD **by its exact model and
-   size**, choose the raw `tillyos-magneton-debian13-installer-arm64.img`, and
+   size**, choose the raw `tillyos-magneton-debian13-dvd-installer-arm64.img`, and
    accept "DD image" mode if asked. This erases that external device only.
 3. On the Chromebook (developer mode, USB boot already enabled for your earlier
    Debian image), connect the drive and press **Ctrl+U** at the developer screen.
@@ -388,8 +410,11 @@ media, and an explicit decision to replace the current internal installation.
 - The graphical frontend has been tested only in QEMU (virtio-gpu), not with
   Xorg on Magneton's MediaTek display driver; see the physical test plan.
 - No installer speech synthesis (no sound drivers in the installer; see above).
-- Netboot: no offline installation. Kernel module udebs are bundled, but target
-  packages still require the Debian mirror and backports kernel availability.
+- Offline installation covers the default selection in English. Other
+  languages, other desktops and vendor apps need the mirror or a network.
+- The package set is resolved from an empty system with APT; a package only a
+  rare answer needs may still be missing offline. The emulated installation
+  test runs with no internet to catch these.
 - Uses Debian's pinned 7.3.4 backports kernel. An earlier diagnostic image
   demonstrated display, keyboard, Wi-Fi and installation to eMMC. The latest
   overlay needs a fresh physical install. Suspend uses s2idle; lid close and idle drain are untested.
@@ -403,9 +428,13 @@ media, and an explicit decision to replace the current internal installation.
 
 ## Reuse decision and sources
 
-- [Debian d-i graphical depthcharge netboot image](https://deb.debian.org/debian/dists/trixie/main/installer-arm64/20250803+deb13u8/images/netboot/gtk/depthcharge/)
-  is used rather than rebuilding d-i or writing a frontend. The text-only
-  [netboot/depthcharge](https://deb.debian.org/debian/dists/trixie/main/installer-arm64/20250803+deb13u8/images/netboot/depthcharge/)
+- [Debian d-i graphical depthcharge cdrom image](https://deb.debian.org/debian/dists/trixie/main/installer-arm64/20250803+deb13u8/images/cdrom/gtk/depthcharge/)
+  is used rather than rebuilding d-i or writing a frontend. It is Debian's
+  offline flavour (`cdrom-detect`, `cdrom-retriever`), so the medium's package
+  archive works the way Debian's DVDs do. The graphical
+  [netboot image](https://deb.debian.org/debian/dists/trixie/main/installer-arm64/20250803+deb13u8/images/netboot/gtk/depthcharge/)
+  was used until 2026-12-04 and needed a network for every installation. The text-only
+    [netboot/depthcharge](https://deb.debian.org/debian/dists/trixie/main/installer-arm64/20250803+deb13u8/images/netboot/depthcharge/)
   image was used until the graphical frontend was added; the text medium now
   reuses the graphical image with a different command line, so only one Debian
   image is pinned.
@@ -416,7 +445,7 @@ media, and an explicit decision to replace the current internal installation.
   [depthcharge-tools](https://packages.debian.org/trixie/depthcharge-tools) 0.6.2-2
   (its `boards.ini` contains a Magneton entry under Corsola/Steelix).
 - Considered and not adopted: Cadmium (separate kernel/loader trees, no Magneton
-  evidence), live-build (adds a live root to maintain; not needed for netboot),
+  evidence), live-build (adds a live root to maintain; d-i's own offline flavour is enough),
   Calamares (no evidence that d-i is unsuitable).
 - The overlay contains upstream Linux sources for its DKMS modules and upstream
   ALSA UCM files. The respective overlay directories include provenance and
@@ -449,7 +478,14 @@ media, and an explicit decision to replace the current internal installation.
   images/SHA256SUMS (SHA256
   `5bef083e20b874b76404aa67a5dcfd21b601de1d9c40cbeb65463cd869f9ff4b`), which
   binds the compressed image.
-- Graphical image `netboot/gtk/depthcharge/arm64-generic.disk.img.gz`:
+- Graphical image `cdrom/gtk/depthcharge/arm64-generic.disk.img.gz`:
+  compressed SHA256 `0c5ecf455f4aab5df61347680e322dfae34c67a968444c5288bda20de1643d34`
+  (listed in that SHA256SUMS, checked 2026-12-04); raw 999,997,440 bytes,
+  SHA256 `dbd47d8f83c34acb5a842d0f3dc2ba3c091eeb062d7c6e7cf204142fd8de2550`.
+  Its initrd adds `cdrom-detect`, `cdrom-retriever`, `load-cdrom` and the
+  ISO 9660 modules to the graphical netboot set; its data partition is an
+  empty FAT volume and is not used.
+- Previous graphical image `netboot/gtk/depthcharge/arm64-generic.disk.img.gz`:
   compressed SHA256 `e8881dec52580d4f87185b93d3528c10ac8f1f0b0c8c215ee12c50ea29f1aa98`
   (listed in that SHA256SUMS, checked 2026-12-03); raw 999,997,440 bytes,
   SHA256 `6be9205ca684415ac23024ac4cb4f39af0686614d79ba89f5b0f4920052606b7`.

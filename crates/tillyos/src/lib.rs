@@ -5,6 +5,8 @@
 pub mod acquire;
 pub mod board;
 #[cfg(unix)]
+pub mod dvd;
+#[cfg(unix)]
 pub mod emulate;
 pub mod error;
 pub mod fdt;

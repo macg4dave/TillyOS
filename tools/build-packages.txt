@@ -1,3 +1,4 @@
+apt-utils
 bash
 ca-certificates
 cargo
@@ -15,6 +16,7 @@ git
 gpgv
 initramfs-tools
 kmod
+librsvg2-bin
 make
 openssl
 rust-clippy
@@ -25,5 +27,6 @@ tar
 u-boot-tools
 util-linux
 vboot-kernel-utils
+xorriso
 xz-utils
 zstd

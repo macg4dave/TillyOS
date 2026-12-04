@@ -1,0 +1,34 @@
+Task: tillyos-apps-internet
+Section: user
+Description: TillyOS internet applications
+ Web browsing, email, downloads and remote desktop.
+Key:
+ tillyos-apps-internet
+
+Task: tillyos-apps-media
+Section: user
+Description: TillyOS media applications
+ Media playback, graphics, and audio and video editing.
+Key:
+ tillyos-apps-media
+
+Task: tillyos-apps-office
+Section: user
+Description: TillyOS office applications
+ Documents, spreadsheets, presentations, scanning and passwords.
+Key:
+ tillyos-apps-office
+
+Task: tillyos-apps-tools
+Section: user
+Description: TillyOS system tools
+ Command-line utilities, disk management, backups and Flatpak.
+Key:
+ tillyos-apps-tools
+
+Task: tillyos-apps-dev
+Section: user
+Description: TillyOS development tools
+ Git, compilers, build tools, debugging and containers.
+Key:
+ tillyos-apps-dev

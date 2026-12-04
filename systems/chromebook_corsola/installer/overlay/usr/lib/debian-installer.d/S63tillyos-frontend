@@ -17,6 +17,14 @@ if [ "${DEBIAN_FRONTEND:-}" = gtk ] && [ -z "${LIVE_INSTALLER_MODE:-}" ]; then
 		unset tillyos_frontend
 	fi
 fi
+# Without a cursor theme X draws its 16-pixel core cursor, which is hard to
+# find on the Magneton panel. The image build adds Adwaita's cursors, the
+# installed desktop's; 48 is GNOME's "larger" size and fits the cursor plane.
+if [ "${DEBIAN_FRONTEND:-}" = gtk ]; then
+	XCURSOR_THEME=Adwaita
+	XCURSOR_SIZE=48
+	export XCURSOR_THEME XCURSOR_SIZE
+fi
 # The kernel log reaches the serial console, the diagnostic log partition and
 # dmesg. Logging is best effort: a missing /dev/kmsg must not stop the
 # installer, which runs this file under set -e.

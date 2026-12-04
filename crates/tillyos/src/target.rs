@@ -155,11 +155,11 @@ pub fn inspect(repo: &Repo, test_dir: &Path, reports: &Path) -> Result<()> {
             format!("TillyOS package {name} {tillyos_version} was not installed")
         })?;
     }
-    // ShellMate comes from the TillyOS archive that tillyos-archive adds, at
-    // whatever version is current, and loads through Debian's diverted
+    // ShellMate comes from the DVD medium (or, with a network, the newest one
+    // from the TillyOS archive) and loads through Debian's diverted
     // /etc/bash.bashrc.
     ensure(packages.contains_key("shellmate"), || {
-        "shellmate was not installed from the TillyOS archive".into()
+        "shellmate was not installed".into()
     })?;
     ensure(
         read("/var/lib/dpkg/diversions")?

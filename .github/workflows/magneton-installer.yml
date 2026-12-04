@@ -1,4 +1,4 @@
-name: TillyOS Debian Installer candidate
+name: TillyOS DVD installer candidate
 on:
   workflow_dispatch:
   # Build when explicitly requested by changing the request file.
@@ -49,7 +49,7 @@ jobs:
           path: |
             build/images/debian-installer-*
             build/images/dependencies
-          key: installer-inputs-${{ hashFiles('systems/chromebook_corsola/installer.lock.json', 'systems/chromebook_corsola/installer/firmware.lock.json', 'systems/chromebook_corsola/installer/kernel.lock.json') }}
+          key: installer-inputs-${{ hashFiles('systems/chromebook_corsola/installer.lock.json', 'systems/chromebook_corsola/installer/firmware.lock.json', 'systems/chromebook_corsola/installer/cursor.lock.json', 'systems/chromebook_corsola/installer/kernel.lock.json', 'systems/chromebook_corsola/installer/dvd-packages.lock.json') }}
       - uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809
         with:
           path: |
@@ -60,10 +60,14 @@ jobs:
           # v2: packages build from tools/package-build.sh's fixed copy path;
           # dpkg's CFLAGS carry the source path, so older caches never match.
           key: installer-cargo-v2-${{ runner.arch }}-${{ hashFiles('Cargo.lock') }}
+      # The DVD image carries every TillyOS package: core, app collections and
+      # ShellMate (its build asks the GitHub API for the latest release).
       - name: Safe checks and Debian packages
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/workspace" magneton-dev:trixie make test
-          docker compose run --rm -T --user "$(id -u):$(id -g)" packages
+          docker compose run --rm -T --user "$(id -u):$(id -g)" -e GITHUB_TOKEN packages
       - name: File-only image construction
         run: |
           docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/workspace" magneton-dev:trixie make installer-build OUTPUT=build/images/tillyos-installer
@@ -101,7 +105,7 @@ jobs:
       - name: Upload candidate with explicit validation limits
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: tillyos-magneton-debian13-installer-arm64
+          name: tillyos-magneton-debian13-dvd-installer-arm64
           path: |
             build/images/tillyos-installer/*.zst
             build/images/tillyos-installer/SHA256SUMS
