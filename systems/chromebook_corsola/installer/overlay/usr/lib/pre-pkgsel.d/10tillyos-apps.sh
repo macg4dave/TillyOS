@@ -4,22 +4,7 @@ set -eu
 db_get pkgsel/run_tasksel
 [ "$RET" = true ] || exit 0
 
-# Make the signed archive available before tasksel checks for the collections.
-set -- /tillyos-packages/tillyos-archive_*.deb
-[ -f "$1" ]
-target_tmp=$(mktemp -d /target/tmp/tillyos-archive.XXXXXX)
-trap 'rm -r -- "$target_tmp"' EXIT
-chmod 755 "$target_tmp"
-cp "$1" "$target_tmp/tillyos-archive.deb"
-apt-install "${target_tmp#/target}/tillyos-archive.deb"
-# The collections are on the DVD medium. With a network, refresh the TillyOS
-# archive too; without one, the medium's copies are used.
-if ! in-target apt-get update \
-    -o Dir::Etc::sourcelist=sources.list.d/tillyos.sources \
-    -o Dir::Etc::sourceparts=- \
-    -o APT::Get::List-Cleanup=false; then
-    logger -t tillyos "TillyOS archive unreachable; app collections come from the medium"
-fi
+# Both tasksel and the collections are available from the DVD.
 apt-install tasksel
 
 # Debian's pkgsel runs tasksel with DEBIAN_TASKS_ONLY=1, so local .desc files
@@ -62,11 +47,16 @@ while IFS= read -r line || [ -n "$line" ]; do
 }$line
 done <"$tasks" >"$filtered"
 flush >>"$filtered"
-for task in desktop gnome-desktop xfce-desktop kde-desktop ssh-server standard; do
-    grep -qx "Task: $task" "$filtered"
-done
-grep -A6 '^Task: ssh-server$' "$filtered" | grep -qx 'Test-new-install: mark show'
-grep -A8 '^Task: standard$' "$filtered" | grep -qx 'Test-new-install: install skip'
+# The installer's BusyBox grep has no whole-line or context options.
+awk '
+    /^Task: / { task = $2; seen[task] = 1 }
+    task == "ssh-server" && $0 == "Test-new-install: mark show" { ssh = 1 }
+    task == "standard" && $0 == "Test-new-install: install skip" { standard = 1 }
+    END {
+        exit !(seen["desktop"] && seen["gnome-desktop"] && seen["xfce-desktop"] &&
+               seen["kde-desktop"] && ssh && standard)
+    }
+' "$filtered"
 cat /usr/share/tillyos/installer/tillyos-apps.desc >>"$filtered"
 mv "$filtered" "$tasks"
 

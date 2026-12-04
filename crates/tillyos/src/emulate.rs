@@ -23,7 +23,15 @@ const GUEST_HOSTNAME: &str = "tillyos-vm-test";
 const GUEST_DOMAIN: &str = "test.invalid";
 const INSTALL_TIMEOUT: &str = "3600";
 const UPDATE_TIMEOUT: &str = "2400";
-const TARGET_BYTES: u64 = 12 * 1024 * 1024 * 1024;
+const TARGET_BYTES: u64 = 24 * 1024 * 1024 * 1024;
+const COLLECTION_TASKS: [&str; 6] = [
+    "tillyos-apps-internet",
+    "tillyos-apps-media",
+    "tillyos-apps-office",
+    "tillyos-apps-tools",
+    "tillyos-apps-dev",
+    "tillyos-apps-extra",
+];
 
 /// Private files extracted from the signed kernel slot of the image under test.
 pub(crate) struct InstallerBoot {
@@ -117,7 +125,7 @@ pub(crate) fn drive_options(attachment: &str, path: &Path) -> OsString {
     OsString::from_vec(options)
 }
 
-/// Run a d-i installation from a copy of `media`'s image onto a new 12 GiB
+/// Run a d-i installation from a copy of `media`'s image onto a new 24 GiB
 /// regular-file disk in `test_dir` (which must not exist), the way the
 /// Chromebook runs it: the medium's own preseed at the installer's default
 /// priority, the medium found through `kern_guid`, a network without internet,
@@ -249,10 +257,12 @@ fn preseed(test_dir: &Path) -> Result<String> {
 /// from) or one d-i would not show (such as `pkgsel/upgrade`), so the test
 /// installs the way a real installation does.
 fn test_answers(hash: &str) -> String {
+    let collections = COLLECTION_TASKS.join(", ");
     format!(
         "d-i debian-installer/locale string en_GB.UTF-8
 d-i keyboard-configuration/xkb-keymap select gb
 d-i netcfg/choose_interface select auto
+d-i netcfg/get_nameservers string 10.0.2.3
 d-i netcfg/get_hostname string {GUEST_HOSTNAME}
 d-i netcfg/get_domain string {GUEST_DOMAIN}
 d-i passwd/root-login boolean false
@@ -271,7 +281,8 @@ d-i partman/confirm boolean true
 d-i partman/confirm_nooverwrite boolean true
 d-i partman-basicfilesystems/no_swap boolean false
 d-i depthcharge-tools-installer/board string magneton
-tasksel tasksel/first multiselect standard, desktop, gnome-desktop, ssh-server
+tasksel tasksel/first multiselect standard, desktop, gnome-desktop, ssh-server, {collections}
+shared shared/default-x-display-manager select gdm3
 popularity-contest popularity-contest/participate boolean false
 d-i finish-install/reboot_in_progress note
 d-i debian-installer/exit/poweroff boolean true
@@ -356,13 +367,22 @@ fn check_installer_run(syslog: &str, installer_status: &str, target_status: &str
     ensure(syslog.contains("pkgsel: starting tasksel"), || {
         "the Software selection never ran".into()
     })?;
+    for line in syslog.lines() {
+        ensure(
+            !line.contains("10tillyos-apps.sh returned error code"),
+            || format!("the software-selection hook failed: {line}"),
+        )?;
+    }
     let packages = installed_packages(target_status);
     for package in [
         "tasksel",
         "task-desktop",
         "task-gnome-desktop",
         "task-ssh-server",
-    ] {
+    ]
+    .into_iter()
+    .chain(COLLECTION_TASKS)
+    {
         ensure(packages.contains_key(package), || {
             format!("{package} from the Software selection was not installed")
         })?;
@@ -691,7 +711,8 @@ mod tests {
             "task-gnome-desktop",
             "task-ssh-server",
         ]
-        .iter()
+        .into_iter()
+        .chain(COLLECTION_TASKS)
         .map(|p| format!("Package: {p}\nStatus: install ok installed\nVersion: 3.81\n"))
         .collect::<Vec<_>>()
         .join("\n")
@@ -731,6 +752,26 @@ mod tests {
             "Package: task-ssh-server\nStatus: install ok unpacked",
         );
         assert!(check_installer_run(SYSLOG, UDEBS, &unpacked).is_err());
+    }
+
+    #[test]
+    fn a_missing_collection_or_failed_hook_fails_the_installation_test() {
+        for task in COLLECTION_TASKS {
+            assert!(test_answers("$6$hash").lines().any(|line| {
+                line.strip_prefix("tasksel tasksel/first multiselect ")
+                    .is_some_and(|choices| choices.split(", ").any(|choice| choice == task))
+            }));
+            let missing = target_status().replace(&format!("Package: {task}\n"), "Package: x\n");
+            let err = check_installer_run(SYSLOG, UDEBS, &missing)
+                .err()
+                .map(|error| error.to_string())
+                .unwrap_or_default();
+            assert!(err.contains(task), "{err}");
+        }
+        let failed_hook = format!(
+            "{SYSLOG}Dec  4 20:42:00 pkgsel: warning: /usr/lib/pre-pkgsel.d/10tillyos-apps.sh returned error code 1\n"
+        );
+        assert!(check_installer_run(&failed_hook, UDEBS, &target_status()).is_err());
     }
 
     /// The medium must be found by the TillyOS hook, as on the Chromebook,

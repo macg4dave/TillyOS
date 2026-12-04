@@ -1,0 +1,30 @@
+# The EC can time out during the first SPI probe. Retry before d-i starts
+# its frontend, without unbinding an EC that is already working.
+(
+    tr '\000' '\n' 2>/dev/null </proc/device-tree/compatible |
+        grep -q '^google,steelix$' || exit 0
+    for ec in /sys/bus/spi/devices/spi*.0; do
+        case "$(readlink -f "$ec")" in
+            */11010000.spi/*) ;;
+            *) continue ;;
+        esac
+
+        bind=/sys/bus/spi/drivers/cros-ec-spi/bind
+        for attempt in 1 2 3; do
+            [ ! -L "$ec/driver" ] || break
+            logger -t tillyos "Retrying Magneton EC probe for ${ec##*/} (attempt $attempt)."
+            if [ -w "$bind" ]; then
+                { printf '%s\n' "${ec##*/}" >"$bind"; } 2>/dev/null || :
+            fi
+            [ ! -L "$ec/driver" ] || break
+            sleep 1
+        done
+        break
+    done
+    udevadm settle --timeout=3 || :
+    if grep -q '^N: Name="cros_ec"$' /proc/bus/input/devices; then
+        logger -t tillyos 'Magneton built-in keyboard registered.'
+    else
+        logger -t tillyos 'Magneton built-in keyboard did not register.'
+    fi
+) || :

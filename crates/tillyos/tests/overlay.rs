@@ -48,6 +48,25 @@ fn run(shell: &str, script: &str, envs: &[(&str, String)]) -> Result<(i32, Strin
     ))
 }
 
+// Debian Installer's busybox-udeb omits whole-line, NUL and context options
+// from grep. Keep that constraint in host hook tests.
+fn run_with_installer_grep(script: &str, env: &[(&str, String)]) -> Result<(i32, String)> {
+    let restricted_grep = r#"
+grep() {
+    for arg do
+        case "$arg" in
+            --) break ;;
+            -*[x-zABC]*) echo "unsupported installer grep option: $arg" >&2; return 2 ;;
+            -*) ;;
+            *) break ;;
+        esac
+    done
+    command grep "$@"
+}
+"#;
+    run("sh", &format!("{restricted_grep}\n{script}"), env)
+}
+
 #[test]
 fn preseed_has_no_account_disk_or_confirmation_answers() -> Result<()> {
     let preseed = overlay_file("preseed.cfg")?;
@@ -359,6 +378,12 @@ fn diagnostic_log_writer_copies_state_to_the_medium_partition_and_stops() -> Res
     )?;
     write(&root.join("var/log/syslog"), "fake installer syslog\n")?;
     write(&root.join("var/log/syslog.0"), "rotated syslog\n")?;
+    write(&root.join("var/log/Xorg.0.log"), "fake Xorg log\n")?;
+    mkdirs(root, &["proc/bus/input"])?;
+    write(
+        &root.join("proc/bus/input/devices"),
+        "N: Name=\"cros_ec\"\n",
+    )?;
     mkdirs(root, &["var/lib/dpkg", "var/lib/cdebconf"])?;
     write(
         &root.join("var/lib/dpkg/status"),
@@ -404,6 +429,8 @@ fn diagnostic_log_writer_copies_state_to_the_medium_partition_and_stops() -> Res
         "fake installer syslog\n"
     );
     assert_eq!(read_text(&boot.join("syslog.0.txt"))?, "rotated syslog\n");
+    assert_eq!(read_text(&boot.join("xorg.txt"))?, "fake Xorg log\n");
+    assert_eq!(read_text(&boot.join("input.txt"))?, "N: Name=\"cros_ec\"\n");
     assert_eq!(
         read_text(&boot.join("udebs.txt"))?,
         "Package: apt-setup-udeb\n"
@@ -543,6 +570,95 @@ fn log_writer_starts_only_with_the_diagnostic_parameter() -> Result<()> {
         let (code, stderr) = run("sh", &format!("{script}\nwait\n"), &[])?;
         assert_eq!(code, 0, "{stderr}");
         assert_eq!(marker.exists(), expected, "{cmdline}");
+    }
+    Ok(())
+}
+
+#[test]
+fn keyboard_startup_retries_only_the_unbound_magneton_ec() -> Result<()> {
+    let hook = overlay_file("usr/lib/debian-installer-startup.d/S34tillyos-keyboard")?;
+    for (board, bound, recovers, retries) in [
+        ("linux,dummy-virt", false, false, 0),
+        ("google,steelix", true, false, 0),
+        ("google,steelix", false, true, 1),
+        ("google,steelix", false, false, 3),
+    ] {
+        let dir = TempDir::new("tillyos-ec-")?;
+        let root = dir.path();
+        let ec = "sys/devices/platform/soc/11010000.spi/spi_master/spi1/spi1.0";
+        let bus = root.join("sys/bus/spi");
+        let driver = bus.join("drivers/cros-ec-spi");
+        mkdirs(
+            root,
+            &[
+                "dev",
+                "proc/device-tree",
+                "proc/bus/input",
+                "sys/bus/spi/devices/spi0.0",
+                "sys/bus/spi/drivers/cros-ec-spi",
+                ec,
+            ],
+        )?;
+        symlink(root.join(ec), bus.join("devices/spi1.0")).map_err(io(&bus))?;
+        let ec_driver = root.join(ec).join("driver");
+        let bind = driver.join("bind");
+        let input = root.join("proc/bus/input/devices");
+        let keyboard = "N: Name=\"cros_ec\"";
+        if bound {
+            symlink(&driver, &ec_driver).map_err(io(&ec_driver))?;
+        }
+        write(
+            &input,
+            if bound {
+                format!("{keyboard}\n")
+            } else {
+                String::new()
+            },
+        )?;
+        write(&bind, b"")?;
+        write(
+            &root.join("proc/device-tree/compatible"),
+            format!("{board}\0test,other\0"),
+        )?;
+        let script = localise(&hook, root)?;
+        let log = root.join("log");
+        write(&log, b"")?;
+        let mocks = r#"set -eu
+logger() { printf '%s\n' "$*" >>"$LOG"; }
+udevadm() { :; }
+sleep() {
+    if [ "$RECOVERS" = true ] && [ "$(cat "$BIND")" = spi1.0 ]; then
+        ln -s "$DRIVER" "$EC_DRIVER"
+        printf '%s\n' 'N: Name="cros_ec"' >"$INPUT"
+    fi
+}
+"#;
+        let env = [
+            ("LOG", log.display().to_string()),
+            ("RECOVERS", recovers.to_string()),
+            ("BIND", bind.display().to_string()),
+            ("DRIVER", driver.display().to_string()),
+            ("EC_DRIVER", ec_driver.display().to_string()),
+            ("INPUT", input.display().to_string()),
+        ];
+        let (code, stderr) = run_with_installer_grep(&format!("{mocks}\n{script}"), &env)?;
+        assert_eq!(code, 0, "{stderr}");
+        assert_eq!(
+            read_text(&bind)?.trim(),
+            if retries == 0 { "" } else { "spi1.0" },
+            "{stderr}"
+        );
+        let log = read_text(&log)?;
+        assert_eq!(log.matches("Retrying Magneton EC probe").count(), retries);
+        assert_eq!(
+            log.contains("built-in keyboard registered"),
+            bound || recovers
+        );
+        if board == "linux,dummy-virt" {
+            assert!(log.is_empty());
+        } else if !bound && !recovers {
+            assert!(log.contains("built-in keyboard did not register"));
+        }
     }
     Ok(())
 }
@@ -1366,14 +1482,13 @@ fn run_pre_pkgsel(root: &Path, run_tasksel: bool) -> Result<(i32, String)> {
             ". /usr/share/debconf/confmodule",
             "db_get() { RET=$TEST_RUN_TASKSEL; }",
         )
-        .replace("/tillyos-packages/", &format!("{r}/tillyos-packages/"))
         .replace(
             "/usr/share/tillyos/installer/",
             &format!("{}/", installer.display()),
         );
     let mut env = path_env(root);
     env.push(("TEST_RUN_TASKSEL", run_tasksel.to_string()));
-    run("sh", &script, &env)
+    run_with_installer_grep(&script, &env)
 }
 
 /// (Task, Section, other single-line fields, Key packages) per stanza.
@@ -1414,24 +1529,12 @@ fn software_selection_offers_only_supported_software_and_all_of_it_is_on_the_med
 {
     let dir = TempDir::new("tillyos-pkgsel-")?;
     let root = dir.path();
-    mkdirs(
-        root,
-        &[
-            "target/tmp",
-            "target/usr/share/tasksel/descs",
-            "tillyos-packages",
-        ],
-    )?;
-    write(
-        &root.join("tillyos-packages/tillyos-archive_1_all.deb"),
-        "archive",
-    )?;
+    mkdirs(root, &["target/usr/share/tasksel/descs"])?;
     let tasks = root.join("target/usr/share/tasksel/descs/debian-tasks.desc");
     let debian = fixture("debian-tasks.desc")?;
     write(&tasks, &debian)?;
     mock_bin(root, "apt-install", "exit 0")?;
-    mock_bin(root, "in-target", "exit 0")?;
-    mock_bin(root, "logger", "exit 0")?;
+    mock_bin(root, "in-target", "exit 99")?;
 
     // Without the Software selection the hook changes nothing.
     let (code, stderr) = run_pre_pkgsel(root, false)?;
@@ -1445,13 +1548,7 @@ fn software_selection_offers_only_supported_software_and_all_of_it_is_on_the_med
         assert_eq!(code, 0, "{stderr}");
     }
     let installed = calls(root);
-    assert!(
-        installed
-            .iter()
-            .any(|call| call.starts_with("apt-install ") && call.ends_with("/tillyos-archive.deb")),
-        "{installed:?}"
-    );
-    assert!(installed.contains(&"apt-install tasksel".to_owned()));
+    assert_eq!(installed, ["apt-install tasksel", "apt-install tasksel"]);
     let pin = read_text(&root.join("target/etc/apt/preferences.d/tillyos-installer-office.pref"))?;
     assert!(pin.contains("Package: libreoffice*") && pin.contains("Pin-Priority: -1"));
 
@@ -1681,7 +1778,7 @@ fn kernel_policy_hook_hands_the_kernel_to_the_tillyos_metapackage() -> Result<()
             }
             .into(),
         ));
-        let (code, stderr) = run("sh", &script, &env)?;
+        let (code, stderr) = run_with_installer_grep(&script, &env)?;
         let remove = "in-target apt-get -y remove linux-base-arm64 linux-image-arm64 \
                       linux-modules-arm64 linux-headers-arm64"
             .to_owned();

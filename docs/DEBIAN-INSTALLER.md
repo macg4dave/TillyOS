@@ -171,8 +171,9 @@ GNOME Flashback, web server) are removed. Standard system utilities, which
 include the SSH client, are always installed without a checkbox; laptop and
 language support stay automatic as in Debian. The
 [pre-pkgsel hook](../systems/chromebook_corsola/installer/overlay/usr/lib/pre-pkgsel.d/10tillyos-apps.sh)
-filters Debian's task list, adds the collections and makes the TillyOS
-archive available to tasksel before the screen opens.
+filters Debian's task list and adds the collections from the DVD before
+the screen opens. The installed system receives the TillyOS archive
+from the finish-install package hook.
 
 The `tillyos installer build` command ([crates/tillyos](../crates/tillyos/src/media.rs))
 acquires the pinned Debian image (see [input evidence](#input-evidence)), replaces

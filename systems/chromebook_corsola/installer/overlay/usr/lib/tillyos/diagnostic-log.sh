@@ -38,7 +38,7 @@ dir=$mnt/boot-$n
 mkdir "$dir"
 printf '%s\r\n' 'TillyOS diagnostic installer logs. Each boot-N folder is one boot.' \
     'Updated every 3 seconds until the installer reboots: syslog.txt (installer' \
-    'and kernel), dmesg.txt, modules.txt, ps.txt, blocked.txt (stacks of' \
+    'and kernel), dmesg.txt, modules.txt, input.txt, xorg.txt, ps.txt, blocked.txt (stacks of' \
     'processes stuck in D state), partman.txt, udebs.txt (installer components),' \
     'answers.txt (package source and software answers), and from the installed' \
     'system apt-term.txt, apt-history.txt and apt-sources.txt. syslog.0.txt is' \
@@ -71,6 +71,8 @@ snapshot() {
     # /sys/module instead of /proc/modules, which needs the module mutex.
     cat /proc/uptime >"$dir/uptime.txt" 2>&1
     ls /sys/module >"$dir/modules.txt" 2>&1
+    copy /proc/bus/input/devices "$dir/input.txt"
+    copy /var/log/Xorg.0.log "$dir/xorg.txt"
     copy /var/log/syslog "$dir/syslog.txt"
     # busybox syslogd may rotate a large log.
     copy /var/log/syslog.0 "$dir/syslog.0.txt"

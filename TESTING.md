@@ -169,7 +169,7 @@ of each previous package outside the update.
   Text media (`--text`) are smoke-tested like standard media; `tillyos test
   install` still requires standard media.
 - `tillyos test install <dir> <new test dir>`: d-i installation from a copy of
-  the medium onto a new 12 GiB regular-file disk, run the way the Chromebook
+  the medium onto a new 24 GiB regular-file disk, run the way the Chromebook
   runs it. The kernel command line is the signed one with the real `kern_guid`,
   plus only the serial console and `cros_secure`: no `auto`, `priority` or
   preseed URL, so d-i runs at its default priority from the medium's own
@@ -181,7 +181,10 @@ of each previous package outside the update.
   `installer-syslog.log`) the test requires that `dvd-medium.sh` mounted the
   medium, that no main-menu step failed, that `apt-setup-udeb`,
   `apt-cdrom-setup` and `pkgsel` were loaded, that tasksel ran, and that the
-  chosen tasks are installed. (The earlier version used `auto=true
+  chosen tasks, including all six TillyOS collections, are installed.
+  Debian continues after an optional pre-pkgsel hook fails, so the test
+  also rejects that warning for the TillyOS software-selection hook.
+  (The earlier version used `auto=true
   priority=critical` with a preseed server and only looked for the power-off,
   so it could not see "Configure the package manager" failing on Magneton.)
   The medium copy must be byte-identical afterwards. The target inherits the
