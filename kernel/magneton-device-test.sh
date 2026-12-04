@@ -59,6 +59,28 @@ case "$action" in
         for module in ite_it6505 snd_soc_mtk_common mtk_svs; do
             test -d "/sys/module/$module"
         done
+        grep -q 'Name="Synaptics TM3553-003"' /proc/bus/input/devices
+        grep -qx connected /sys/class/drm/card*-eDP-*/status
+        test -c /dev/dri/renderD128
+        timeout 10 eglinfo -B 2>/dev/null | grep -q 'Mali-G52.*Panfrost'
+        test -d /sys/class/bluetooth/hci0
+        test -d /sys/class/tpm/tpm0
+        grep -qx Battery /sys/class/power_supply/*/type
+        [ "$(findmnt -n -o FSTYPE /)" = ext4 ]
+
+        camera=
+        for name in /sys/class/video4linux/video*/name; do
+            grep -q 'Integrated RGB Camera' "$name" || continue
+            device="/dev/$(basename "$(dirname "$name")")"
+            if v4l2-ctl -d "$device" --list-formats | grep -q "'MJPG'"; then
+                camera=$device
+                break
+            fi
+        done
+        [ -n "$camera" ]
+        timeout 12 v4l2-ctl -d "$camera" --set-fmt-video=width=640,height=480,pixelformat=MJPG \
+            --stream-mmap=4 --stream-count=20 --stream-to=/dev/null
+        echo 'Input, audio PCM, CPU, SVS, WLAN, Bluetooth controller, display, Panfrost, webcam, TPM, battery and ext4 checks passed'
         dkms status -k "$abi"
         depthchargectl list
         printf 'boot_slot=%s\n' "$boot_slot"

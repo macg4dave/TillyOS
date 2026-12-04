@@ -72,7 +72,8 @@ fails.
 ## LAN test controller
 
 From a Windows controller signed in to GitHub CLI with SSH and noninteractive
-`sudo` access to the dedicated Magneton, run:
+`sudo` access to the dedicated Magneton, run the following. Install
+`mesa-utils` and `v4l-utils` on the test Magneton for the GPU and webcam checks.
 
 ```powershell
 pwsh -File kernel/Test-MagnetonCandidate.ps1 -Device dave@magneton-test -IdentityFile C:\path\to\magneton_key
@@ -82,6 +83,7 @@ With no run ID, the controller picks a candidate waiting at the GitHub hardware
 gate. It verifies the test packages against the candidate manifest, installs
 through APT, checks the trial boot and exercises one-shot firmware fallback.
 It records evidence under `build/magneton-hardware/<run-id>/hardware.log`.
-The check confirms that the audio driver and card appear. Listening to the
-speakers and testing microphone capture remain part of release approval.
+The check confirms the audio driver, playback and capture endpoints. For the
+attended audio check, play a short tone through the speakers at 100% volume
+while capturing from the internal microphone, then restore the previous volume.
 The device needs physical recovery if it hangs before SSH returns.
