@@ -1,22 +1,76 @@
-# Preparing a release
+# Releasing TillyOS
 
-Only publish installation images after the relevant hardware has been tested. There are no verified TillyOS release images established by this document.
+Each **major version** (1.0.0, 2.0.0, …) gets a new installation image,
+built locally and published as a GitHub release. Between major versions,
+fixes reach installed systems as package updates through the TillyOS APT
+archive and Debian's own updates. A minor or patch image release
+(`1.1.0`, `1.0.1`) uses the same steps when a new image is worth it.
 
-## Release checklist
+Only publish an image after it has been tested on the hardware.
 
-- Record the source commit, Debian version, architecture, board and build instructions.
-- Build in an isolated environment using known package and firmware sources.
-- Check redistribution rights, notices and corresponding source obligations.
-- Test the actual image on the target device and document known limitations.
-- Generate checksums for the exact distributed files, then verify them.
-- Publish installation and recovery instructions alongside the image.
-- Label experimental releases accurately. Replace placeholder screenshots with real captures.
+## Before the release
 
-Example checksum commands (run from the directory containing the actual release image):
+1. **Test** the image you intend to release on a Magneton Chromebook: install,
+   boot, log in, Wi-Fi, sound, suspend and a kernel update
+   ([DEBIAN-INSTALLER.md](DEBIAN-INSTALLER.md) has the physical test plan).
+   Record limitations in the changelog.
+2. **Version** the TillyOS packages: add a `debian/changelog` entry for exactly
+   `X.Y.Z` (no `~dev` suffix), for example `dch -v 1.0.0 "TillyOS 1.0.0."`.
+3. **Release notes:** rename `## Unreleased` in [CHANGELOG.md](../CHANGELOG.md)
+   to `## X.Y.Z` (the script uses that section as the release notes) and add a
+   new empty `## Unreleased` above it.
+4. **Commit and push** to `main`. The script releases the commit `HEAD` names
+   and refuses one that is not on GitHub.
+5. Check redistribution rights and notices for anything new on the medium
+   (vendor applications such as Google Chrome and VS Code are redistributed
+   as their vendors publish them).
+
+## Building and publishing
+
+On the build computer (Linux, or Windows with Docker Desktop and Git Bash),
+logged in with `gh auth login` as an account that can push to the repository:
 
 ```sh
-sha256sum -- IMAGE_FILENAME > SHA256SUMS
-sha256sum --check SHA256SUMS
+DRY_RUN=1 make release VERSION=1.0.0   # build and prepare only
+make release VERSION=1.0.0             # build, confirm, tag, publish
 ```
 
-Replace IMAGE_FILENAME with the actual filename. Do not publish dummy checksums. Automated syntax validation is not release qualification.
+Without `make`: `sh tools/release.sh 1.0.0`.
+
+[tools/release.sh](../tools/release.sh):
+
+1. Checks the version against `debian/changelog` and `CHANGELOG.md`, that the
+   commit is on GitHub, and that neither the tag nor the release exists.
+2. Clones that commit into `build/release/vX.Y.Z/source`. Uncommitted changes
+   in the checkout are never built. Pinned downloads in `build/images` and the
+   Cargo registry are shared with the checkout.
+3. Builds the TillyOS, application and ShellMate packages (`cross-packages`
+   container, native speed) and then the installer image with its structural
+   validation (ARM64 development container), the same as `make packages` and
+   `make installer-build`. About 30–60 minutes.
+4. Prepares `build/release/vX.Y.Z/assets`: the compressed image
+   `tillyos-X.Y.Z-magneton-dvd-arm64.img.zst`, the build report, the pinned
+   source list and `SHA256SUMS` (for the decompressed image too). GitHub
+   accepts files under 2 GiB only; a larger image is split into
+   `.zst.partNN` files and the notes explain how to join them.
+5. Asks for confirmation, then creates the annotated tag `vX.Y.Z`, pushes it
+   and publishes the release with `gh release create` (marked latest). gh
+   uploads every file before the release becomes visible.
+
+If the confirmation is declined or an upload fails, the files stay in
+`build/release/vX.Y.Z/assets`. After a failed upload, delete the incomplete
+release and tag on GitHub (`gh release delete vX.Y.Z --cleanup-tag`) and run
+the script again.
+
+## After the release
+
+- The TillyOS packages of the release reach the APT archive through the
+  package workflows on `main` (see [APPS.md](APPS.md)); check
+  `apt policy tillyos-tools` on an installed system shows `X.Y.Z`.
+- Start the next development version in `debian/changelog`
+  (`X.Y.(Z+1)~dev1`).
+- Verify the published files from a different computer:
+
+  ```sh
+  sha256sum --check --ignore-missing SHA256SUMS
+  ```

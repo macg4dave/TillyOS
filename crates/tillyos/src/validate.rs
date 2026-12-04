@@ -545,6 +545,7 @@ mod tests {
             filename: filename.into(),
             size: fs::metadata(&udeb).at(&udeb)?.len(),
             sha256: digest,
+            base_url: None,
         };
         let verified = TempDir::new_in(fixture.path(), "verified-")?;
         check_dvd_wpa_package(&image, &part, &pin, verified.path())?;

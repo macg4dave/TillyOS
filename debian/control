@@ -93,3 +93,16 @@ Description: TillyOS APT archive source and signing key
  .
  The archive's public key is installed for this source only (Signed-By):
  it is not trusted for any other repository.
+
+Package: tillyos-kernel-magneton
+Architecture: arm64
+Depends: tillyos-archive, depthcharge-tools, dkms, initramfs-tools,
+ linux-image-7.3.4+deb13-arm64 (= 7.3.4-1~bpo13+1),
+ linux-modules-7.3.4+deb13-arm64 (= 7.3.4-1~bpo13+1),
+ linux-headers-7.3.4+deb13-arm64 (= 7.3.4-1~bpo13+1),
+ linux-kbuild-7.3.4+deb13 (= 7.3.4-1~bpo13+1),
+ ${misc:Depends}
+Description: Tested kernel and hardware fixes for TillyOS Magneton
+ Selects the reviewed Debian kernel build for Magneton and carries its
+ audio and CPU voltage scaling DKMS sources. APT selects future reviewed
+ kernels from the signed TillyOS archive.

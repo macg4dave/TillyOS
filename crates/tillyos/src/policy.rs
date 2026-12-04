@@ -17,12 +17,16 @@ pub const DVD_VOLUME_ID: &str = "TILLYOS_13_ARM64";
 /// task): the default tasks, the TillyOS hooks' packages and what d-i's own
 /// components install for common answers (encryption, LVM, file systems).
 /// `firmware-mediatek` is not listed: the pinned backports package goes on the
-/// medium instead. Other languages and desktops still need the mirror.
-pub const DVD_PACKAGES: [&str; 32] = [
+/// medium instead. Only their dependencies go on the medium, not their
+/// recommendations (the full GNOME suite, apps, other languages and desktops):
+/// those come from the mirror when there is a network.
+pub const DVD_PACKAGES: [&str; 34] = [
     "task-desktop",
     "task-gnome-desktop",
     "task-laptop",
     "task-english",
+    "task-ssh-server",
+    "openssh-server",
     "pipewire-audio",
     "linux-image-arm64",
     "linux-headers-arm64",

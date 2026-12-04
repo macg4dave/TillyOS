@@ -30,6 +30,10 @@ if ! grep -qx 'Task: tillyos-apps-internet' "$tasks"; then
     printf '\n\n' >> "$tasks"
     cat /usr/share/tillyos/installer/tillyos-apps.desc >> "$tasks"
 fi
+# TillyOS installs the SSH server by default (openssh-server enables it);
+# Debian marks it only on servers. It can still be unselected.
+sed -i '/^Task: ssh-server$/,/^$/s/^Test-server: .*/Test-new-install: mark show/' "$tasks"
+grep -A6 '^Task: ssh-server$' "$tasks" | grep -qx 'Test-new-install: mark show'
 
 # Debian desktop tasks recommend LibreOffice. Leave recommendations on for
 # everything else and defer LibreOffice until the Office choice is known.

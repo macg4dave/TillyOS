@@ -179,6 +179,10 @@ pub struct PoolFile {
     pub filename: String,
     pub size: u64,
     pub sha256: String,
+    /// The repository `filename` is relative to, for a third-party
+    /// application (see dvd::VENDORS); Debian's archive otherwise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base_url: Option<String>,
 }
 
 impl PoolFile {

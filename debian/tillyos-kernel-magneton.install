@@ -1,0 +1,5 @@
+kernel/00-tillyos-magneton-kernel.pref etc/apt/preferences.d/
+kernel/00tillyos-magneton-retain etc/apt/apt.conf.d/
+kernel/magneton-keyboard-ready.sh usr/lib/tillyos/
+kernel/20-tillyos-magneton-keyboard.conf usr/lib/systemd/system/depthcharge-tools.service.d/
+systems/chromebook_corsola/installer/overlay/usr/share/tillyos/dkms/* usr/share/tillyos/dkms/

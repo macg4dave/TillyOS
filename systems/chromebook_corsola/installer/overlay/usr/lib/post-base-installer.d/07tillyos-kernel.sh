@@ -2,8 +2,8 @@
 # Before base-installer installs the target kernel: pin kernel packages to
 # Debian trixie-backports (see the .pref file), so the installed kernel
 # matches the installer's. The DVD medium carries only the backports kernel,
-# so base-installer installs it from there; 06tillyos-backports.sh in
-# finish-install adds the backports source for later kernel updates. If the
+# so base-installer installs it from there. The finish-install hooks
+# replace this bootstrap preference with the TillyOS upgrade policy. If the
 # base system came from a network mirror instead, add backports on it now.
 set -eu
 mkdir -p /target/etc/apt/sources.list.d /target/etc/apt/preferences.d

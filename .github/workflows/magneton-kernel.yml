@@ -1,0 +1,153 @@
+name: Magneton kernel release
+on:
+  schedule:
+    - cron: '17 6 * * *'
+  push:
+    branches: [main]
+    paths:
+      - 'kernel/00*'
+      - 'kernel/check-*.sh'
+      - 'kernel/20-tillyos-magneton-keyboard.conf'
+      - 'kernel/magneton-keyboard-ready.sh'
+      - 'kernel/stage-release.sh'
+      - 'debian/**'
+      - 'systems/chromebook_corsola/installer/kernel.lock.json'
+      - 'systems/chromebook_corsola/installer/dvd-packages.lock.json'
+      - 'systems/chromebook_corsola/installer/overlay/usr/share/tillyos/dkms/**'
+      - '.github/workflows/magneton-kernel.yml'
+  pull_request:
+    paths:
+      - 'kernel/**'
+      - 'debian/**'
+      - 'tests/magneton-kernel-apt-test.sh'
+      - 'systems/chromebook_corsola/installer/**'
+      - '.github/workflows/magneton-kernel.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: magneton-kernel-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  detect:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && github.repository == 'macg4dave/TillyOS'
+    runs-on: ubuntu-24.04-arm
+    outputs:
+      build: ${{ steps.versions.outputs.build }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Compare signed Debian and TillyOS indexes with the reviewed kernel
+        id: versions
+        run: sh kernel/check-release.sh
+  apt-policy:
+    if: always() && (github.event_name == 'pull_request' || needs.detect.outputs.build == 'true')
+    needs: detect
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: docker run --rm -v "$PWD:/src:ro" -w /src debian:trixie-slim sh tests/magneton-kernel-apt-test.sh
+  candidate:
+    needs: [detect, apt-policy]
+    if: needs.detect.outputs.build == 'true'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 90
+    outputs:
+      manifest: ${{ steps.manifest.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Build the same packages as the DVD
+        run: |
+          docker compose build packages
+          docker compose run --rm -T --user "$(id -u):$(id -g)" packages sh tools/package-build.sh core
+      - name: Assemble and compile-test the checked kernel bundle
+        run: |
+          sh kernel/stage-release.sh build/packages build/kernel-release
+          abi=$(jq -er .abi systems/chromebook_corsola/installer/kernel.lock.json)
+          docker run --rm -v "$PWD:/src:ro" debian:trixie-slim \
+            sh /src/kernel/check-dkms.sh /src/build/kernel-release "$abi"
+      - name: Create the signed test APT repository
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends apt-utils gpg gpg-agent xz-utils
+          export GNUPGHOME
+          GNUPGHOME=$(mktemp -d)
+          trap 'rm -r -- "$GNUPGHOME"' EXIT
+          gpg --batch --passphrase '' --quick-generate-key 'TillyOS Magneton candidate' ed25519 sign 7d
+          key=$(gpg --with-colons --list-secret-keys | awk -F: '$1 == "fpr" { print $10; exit }')
+          sh apps/build-archive.sh build/kernel-release build/kernel-test-apt "$key"
+          cp build/kernel-release/SHA256SUMS build/kernel-test-apt/
+      - name: Record candidate identity and verify the approval gate exists
+        id: manifest
+        run: |
+          curl -fsS "https://api.github.com/repos/$GITHUB_REPOSITORY/environments/magneton-hardware" |
+            jq -e '.protection_rules | any(.type == "required_reviewers" and (.reviewers | length > 0))'
+          sha256sum build/kernel-release/SHA256SUMS | awk '{ print "sha256=" $1 }' >>"$GITHUB_OUTPUT"
+          sha256sum build/kernel-release/SHA256SUMS >>"$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: magneton-kernel-candidate
+          path: build/kernel-release/
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: magneton-test-apt
+          path: build/kernel-test-apt/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7
+  promote:
+    needs: candidate
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      statuses: read
+    environment:
+      name: magneton-hardware
+      url: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Require a passing hardware verdict for this candidate attempt
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MANIFEST_SHA: ${{ needs.candidate.outputs.manifest }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/statuses" --paginate --slurp |
+            jq -e --arg context "magneton-hardware/$GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT" \
+              --arg owner "$GITHUB_REPOSITORY_OWNER" --arg expected "Hardware passed $MANIFEST_SHA" '
+                (flatten | map(select(.context == $context)) | first) as $verdict
+                | $verdict.state == "success" and $verdict.creator.login == $owner
+                  and $verdict.description == $expected
+              '
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: magneton-kernel-candidate
+          path: build/kernel-release
+      - name: Verify the hardware-approved candidate
+        working-directory: build/kernel-release
+        env:
+          MANIFEST_SHA: ${{ needs.candidate.outputs.manifest }}
+        run: |
+          printf '%s  SHA256SUMS\n' "$MANIFEST_SHA" | sha256sum -c -
+          sha256sum -c SHA256SUMS
+          diff <(awk '{print $2}' SHA256SUMS | sort) <(printf '%s\n' *.deb | sort)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: magneton-kernel-tested
+          path: build/kernel-release/*.deb
+          if-no-files-found: error
+  publish:
+    needs: promote
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/apt-publish.yml
+    with:
+      artifact: magneton-kernel-tested
+    secrets: inherit

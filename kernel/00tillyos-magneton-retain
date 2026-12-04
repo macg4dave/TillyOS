@@ -1,0 +1,5 @@
+// Depthcharge can still boot a kernel on the other partition.
+APT::NeverAutoRemove {
+    "^linux-image-[0-9]";
+    "^linux-modules-[0-9]";
+};

@@ -1,5 +1,6 @@
 Task: tillyos-apps-internet
 Section: user
+Test-new-install: mark show
 Description: TillyOS internet applications
  Web browsing, email, downloads and remote desktop.
 Key:
@@ -7,6 +8,7 @@ Key:
 
 Task: tillyos-apps-media
 Section: user
+Test-new-install: mark show
 Description: TillyOS media applications
  Media playback, graphics, and audio and video editing.
 Key:
@@ -14,6 +16,7 @@ Key:
 
 Task: tillyos-apps-office
 Section: user
+Test-new-install: mark show
 Description: TillyOS office applications
  Documents, spreadsheets, presentations, scanning and passwords.
 Key:
@@ -21,6 +24,7 @@ Key:
 
 Task: tillyos-apps-tools
 Section: user
+Test-new-install: mark show
 Description: TillyOS system tools
  Command-line utilities, disk management, backups and Flatpak.
 Key:
@@ -28,7 +32,19 @@ Key:
 
 Task: tillyos-apps-dev
 Section: user
+Test-new-install: mark show
 Description: TillyOS development tools
  Git, compilers, build tools, debugging and containers.
 Key:
  tillyos-apps-dev
+
+Task: tillyos-apps-extra
+Section: user
+Test-new-install: mark show
+Description: TillyOS third-party applications
+ Google Chrome and Visual Studio Code, kept up to date from Google's and
+ Microsoft's repositories.
+Key:
+ tillyos-apps-extra
+ tillyos-repo-google-chrome
+ tillyos-repo-vscode

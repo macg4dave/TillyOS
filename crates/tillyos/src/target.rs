@@ -118,10 +118,6 @@ pub fn inspect(repo: &Repo, test_dir: &Path, reports: &Path) -> Result<()> {
             "/etc/depthcharge-tools/config.d/tillyos-steelix",
             "usr/share/tillyos/depthcharge-tools-steelix.conf",
         ),
-        (
-            "/etc/apt/preferences.d/tillyos-kernel-backports",
-            "usr/share/tillyos/kernel-backports.pref",
-        ),
     ] {
         ensure(
             read(target)? == fsutil::read_text(&overlay.join(source))?,
@@ -136,6 +132,19 @@ pub fn inspect(repo: &Repo, test_dir: &Path, reports: &Path) -> Result<()> {
     let target_params: Vec<_> = target_cmdline.split_whitespace().collect();
 
     let packages = installed_packages(&read("/var/lib/dpkg/status")?);
+    ensure(
+        read("/etc/apt/preferences.d/00-tillyos-magneton-kernel.pref")?
+            == fsutil::read_text(&repo.root.join("kernel/00-tillyos-magneton-kernel.pref"))?
+            && [
+                "linux-base-arm64",
+                "linux-image-arm64",
+                "linux-modules-arm64",
+                "linux-headers-arm64",
+            ]
+            .iter()
+            .all(|name| !packages.contains_key(*name)),
+        || "target is not using the TillyOS kernel upgrade policy".into(),
+    )?;
     let sources = read("/etc/apt/sources.list.d/tillyos-kernel-backports.sources")?;
     ensure(
         sources

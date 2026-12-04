@@ -53,8 +53,16 @@ mounts it at `/cdrom` and records it for Debian's `cdrom-detect`, as a USB
 "hybrid" disk. debootstrap, anna and apt-setup then use it as Debian's own
 DVDs are used. If a network is available, apt-setup also offers the Debian
 mirror and security updates; other languages' packages and other desktops come
-from there. Google Chrome, VS Code and Flatpak apps (`tillyos-apps-extra`)
-always come from their vendors and need a network.
+from there.
+
+The medium carries what the default selection installs and what those packages
+depend on, not every recommendation: the bootable base, GNOME, the SSH server,
+every TillyOS package and every application the TillyOS collections list,
+including Google Chrome and VS Code. The pin reads Google's and Microsoft's
+signed repositories for those two (`VENDORS` in dvd.rs); afterwards they update
+from there. The target installs with recommendations on, so with a network
+apt also fetches the recommendations not on the medium, and without one it
+skips them. Flathub apps (`tillyos-apps flatpak`) always need a network.
 
 ### Hardware coverage audit (original 6.12 baseline)
 
@@ -81,8 +89,10 @@ Current wireless gate: validation requires the SDIO-specific `mt7921s`,
 `mtk-sd` and `reset-gpio` modules, uses Debian kmod with `--show-depends`
 against the image's indexes to check their complete dependency chains, and
 resolves the driver's supported SDIO alias and `auxiliary:reset.gpio`. It also
-checks executable `wpa_supplicant`, nonempty `regulatory.db` and its signature,
-and in all three Magneton DTBs the enabled four-bit SDIO host, interrupt
+checks nonempty `regulatory.db` and its signature. It verifies executable
+`wpa_supplicant` in the initrd or in the DVD's pinned `wpasupplicant-udeb`,
+including the installer package index entry on DVD. In all three Magneton
+DTBs it checks the enabled four-bit SDIO host, interrupt
 capability, power-sequence phandle and the power sequence's `reset-gpios`
 (no `resets`). With 7.3.4, that `reset-gpios` binding needs `reset-gpio`;
 without it the first 7.3.4 image found no network card on Magneton.
@@ -130,9 +140,11 @@ is not fatal: without the archive the installation finishes with plain Bash.
 Target inspection requires `shellmate` and its `/etc/bash.bashrc` diversion.
 
 Debian's **Software selection** screen offers separate TillyOS collections
-for internet, media, office, system tools and development when the TillyOS
-archive is reachable. Each checkbox starts unchecked. A pre-pkgsel hook
-makes the archive available to tasksel before the screen opens.
+for internet, media, office, system tools, development and third-party
+applications (Chrome and VS Code with their repositories). All of them, and
+Debian's SSH server task, start checked on a new installation; each can be
+unchecked. A pre-pkgsel hook adds the collections and makes the TillyOS
+archive available to tasksel before the screen opens.
 
 The `tillyos installer build` command ([crates/tillyos](../crates/tillyos/src/media.rs))
 acquires the pinned Debian image (see [input evidence](#input-evidence)), replaces
@@ -281,14 +293,15 @@ its Wi-Fi card appeared. With both changes it reached the Debian mirror on
 Magneton. The [fourth physical boot record](../HARDWARE.md#tillyos-d-i-image-fourth-physical-boot-and-emmc-install-2026-12-02)
 identifies the tested image.
 
-The post-base-installer hook pins `linux-*` packages to priority 990. The DVD
-medium carries only the backports kernel, so base-installer installs it from
-there; a finish-install hook then adds `trixie-backports` on the configured
-mirror (or deb.debian.org without a network) for later kernel updates. The initial target inspection
-requires the kernel lock ABI and an exact copy of the APT preference file.
-Normal APT kernel updates then follow backports; the owner's existing internal
-installation is unaffected. Installer kernel modules are bundled, so anna is
-told not to download kernel modules from trixie's different ABI.
+During installation, the DVD supplies the pinned Debian backports kernel.
+Before reboot, the `tillyos-kernel-magneton` package takes over its exact image,
+modules and header dependencies. The installer removes Debian's generic
+kernel metapackages and switches to the TillyOS APT policy. The policy accepts
+kernel builds from the signed TillyOS archive and keeps previous images and
+modules available for Depthcharge. Ordinary Debian packages continue to
+update from their configured sources. Use `apt upgrade` to allow dependencies
+for a new kernel ABI to be installed. With `apt-get`, use
+`apt-get upgrade --with-new-pkgs`.
 
 Regenerate the kernel pin deliberately with `tillyos installer pin-kernel <abi>`.
 It verifies Debian's InRelease using `gpgv` and the archive keyring, then verifies
@@ -317,6 +330,9 @@ The installed system uses Debian's `depthcharge-tools` 0.6.2-2 (source reviewed)
 Initially only one slot is populated; the first kernel update fills the second.
 `tillyos test kernel-update` checks the bless/write/priority half in emulation. The
 firmware fallback itself can only be tested on the device.
+
+See [Magneton kernel releases](MAGNETON-KERNEL-RELEASE.md) for the physical
+release gate and how to migrate an existing installation.
 
 ## Write the image (Windows, Rufus)
 
@@ -411,7 +427,8 @@ media, and an explicit decision to replace the current internal installation.
   Xorg on Magneton's MediaTek display driver; see the physical test plan.
 - No installer speech synthesis (no sound drivers in the installer; see above).
 - Offline installation covers the default selection in English. Other
-  languages, other desktops and vendor apps need the mirror or a network.
+  languages, other desktops, recommendations beyond the default selection and
+  Flathub apps need the mirror or a network.
 - The package set is resolved from an empty system with APT; a package only a
   rare answer needs may still be missing offline. The emulated installation
   test runs with no internet to catch these.
