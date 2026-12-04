@@ -51,15 +51,18 @@ other disk image. **No network is needed.** An early preseed command
 finds the package partition on the disk the firmware booted (by `kern_guid`),
 mounts it at `/cdrom` and records it for Debian's `cdrom-detect`, as a USB
 "hybrid" disk. debootstrap, anna and apt-setup then use it as Debian's own
-DVDs are used.
+DVDs are used. Because `/cdrom` is already mounted, Debian's `cdrom-detect`
+exits before queuing `apt-cdrom-setup`, `apt-mirror-setup`, `eject-udeb` and
+`trixie-support` for anna, so the hook queues them with `anna-install`.
+Without `apt-cdrom-setup`, "Configure the package manager" has no source for
+the medium and fails, and the Software selection cannot run.
 
 The installer takes packages **only** from the medium, with or without a
 network: the preseed answers "Use a network mirror?" with no and selects no
 update services, so "Configure the package manager" adds just the medium.
-(On Magneton on 2026-12-04, with Wi-Fi up, this step quit to d-i's main menu
-and nothing could be installed afterwards; the diagnostic log stopped at
-partitioning, so the failing command is not known. The medium-only path is
-the one the emulated installation test exercises.) Near the end,
+(On Magneton on 2026-12-04 this step quit to d-i's main menu and nothing
+could be installed afterwards: `apt-cdrom-setup` had not been loaded, see
+above.) Near the end,
 [09tillyos-debian-sources.sh](../systems/chromebook_corsola/installer/overlay/usr/lib/finish-install.d/09tillyos-debian-sources.sh)
 gives the installed system `/etc/apt/sources.list.d/debian.sources` with
 Debian trixie, trixie-updates and trixie-security from `deb.debian.org` and

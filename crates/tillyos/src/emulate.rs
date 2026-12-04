@@ -5,31 +5,22 @@
 
 use std::ffi::OsString;
 use std::fs::{self, File};
-use std::io::{Read, Write};
-use std::net::{TcpListener, UdpSocket};
+use std::io::Read;
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
 use std::path::Path;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::thread::{self, JoinHandle};
-use std::time::Duration;
 
 use crate::error::{Error, IoContext, Result, ensure};
 use crate::fsutil::{self, hex, sha256_file, write};
 use crate::gpt;
 use crate::kernel;
+use crate::newc;
 use crate::policy::{IMAGE_NAME, Variant};
 use crate::process::Cmd;
-use crate::target::guided_root;
+use crate::target::{guided_root, installed_packages};
 
-const GUEST_HTTP_PORT: u16 = 18080;
-/// Address QEMU forwards to the host's preseed server in the isolated network.
-const GUEST_HTTP: &str = "10.0.2.100";
-const GUEST_DNS: &str = "10.0.2.3";
 const GUEST_HOSTNAME: &str = "tillyos-vm-test";
 const GUEST_DOMAIN: &str = "test.invalid";
-const DEFAULT_SYSLOG_PORT: u16 = 5514;
 const INSTALL_TIMEOUT: &str = "3600";
 const UPDATE_TIMEOUT: &str = "2400";
 const TARGET_BYTES: u64 = 12 * 1024 * 1024 * 1024;
@@ -71,6 +62,23 @@ impl InstallerBoot {
         })
     }
 
+    /// Append the medium's preseed.cfg with `answers` added, as the last
+    /// archive of the initrd. The medium itself is not changed.
+    pub(crate) fn add_answers(&self, answers: &str) -> Result<()> {
+        let path = self.files.path().join("initrd");
+        let mut initrd = fs::read(&path).at(&path)?;
+        let cpio = Cmd::new("xz")
+            .args(["-dc", "-T1"])
+            .stdin(initrd.clone())
+            .output()?;
+        let archive = answers_archive(&cpio, answers)?;
+        // The kernel unpacks concatenated archives and skips the zeros
+        // between them; an uncompressed one must start 4-byte aligned.
+        initrd.resize(initrd.len().div_ceil(512) * 512, 0);
+        initrd.extend(archive);
+        write(&path, initrd)
+    }
+
     pub(crate) fn boot(&self, command: Cmd) -> Cmd {
         command
             .arg("-kernel")
@@ -109,8 +117,18 @@ pub(crate) fn drive_options(attachment: &str, path: &Path) -> OsString {
     OsString::from_vec(options)
 }
 
-/// Run an unattended d-i installation from a copy of `media`'s image onto a
-/// new 12 GiB regular-file disk in `test_dir` (which must not exist).
+/// Run a d-i installation from a copy of `media`'s image onto a new 12 GiB
+/// regular-file disk in `test_dir` (which must not exist), the way the
+/// Chromebook runs it: the medium's own preseed at the installer's default
+/// priority, the medium found through `kern_guid`, a network without internet,
+/// and no preseed server. The test adds only the personal and disk answers
+/// (`test_answers`), appended to the initrd's preseed.cfg. A question nobody
+/// answers waits until the timeout, as it would on the device.
+///
+/// Powering off is not success: the installer's own logs on the target must
+/// show that no step failed, that the medium was mounted by the TillyOS hook,
+/// that "Configure the package manager" and the Software selection ran, and
+/// that the chosen tasks were installed.
 pub fn install(media: &Path, test_dir: &Path) -> Result<()> {
     let image = media.join(IMAGE_NAME);
     ensure(!test_dir.exists(), || {
@@ -138,27 +156,10 @@ pub fn install(media: &Path, test_dir: &Path) -> Result<()> {
         .at(&target)?;
     let before = sha256_file(&medium)?;
 
-    let preseed = preseed(test_dir)?;
-    let http_context = Path::new("preseed loopback listener");
-    let listener = TcpListener::bind(("127.0.0.1", 0)).at(http_context)?;
-    let http_address = listener.local_addr().at(http_context)?;
-    let syslog_path = test_dir.join("syslog.log");
-    let socket = UdpSocket::bind(("127.0.0.1", 0)).at(&syslog_path)?;
-    let syslog_port = socket.local_addr().at(&syslog_path)?.port();
+    boot.add_answers(&preseed(test_dir)?)?;
     // Depthcharge passes kern_guid in upper case; keep exercising that path.
-    let append =
-        installer_append_with_syslog(signed, &boot.kernel_guid.to_uppercase(), syslog_port)?;
-
-    let stop = Arc::new(AtomicBool::new(false));
-    let http = serve_preseed(listener, preseed, stop.clone())?;
-    let syslog = match capture_syslog(socket, &syslog_path, stop.clone()) {
-        Ok(syslog) => syslog,
-        Err(error) => {
-            stop.store(true, Ordering::Relaxed);
-            join(http)?;
-            return Err(error);
-        }
-    };
+    let append = installer_append(signed, &boot.kernel_guid.to_uppercase())?;
+    let console = test_dir.join("console.log");
     let result = boot
         .boot(qemu(INSTALL_TIMEOUT))
         .arg("-append")
@@ -167,25 +168,11 @@ pub fn install(media: &Path, test_dir: &Path) -> Result<()> {
         .arg(drive_options("if=virtio", &medium))
         .arg("-drive")
         .arg(drive_options("if=virtio", &target))
-        // No internet: everything must come from the DVD medium. The guest
-        // reaches only the preseed server, through GUEST_HTTP. `restrict` also
-        // stops the remote syslog, so syslog.log stays empty; d-i keeps its
-        // log in the target's /var/log/installer.
-        // Start netcat per guest connection. A persistent chardev connects
-        // during QEMU startup, before d-i can send its HTTP request.
-        .arg("-netdev")
-        .arg(format!(
-            "user,id=net,restrict=on,guestfwd=tcp:{GUEST_HTTP}:{GUEST_HTTP_PORT}-cmd:nc {} {}",
-            http_address.ip(),
-            http_address.port()
-        ))
+        // A network that DHCP configures but that reaches nothing: every
+        // package must come from the DVD medium.
+        .args(["-netdev", "user,id=net,restrict=on"])
         .args(["-device", "virtio-net-pci,netdev=net,romfile="])
-        .stdout_to(&test_dir.join("console.log"));
-    stop.store(true, Ordering::Relaxed);
-    let http_result = join(http);
-    let syslog_result = join(syslog);
-    http_result?;
-    syslog_result?;
+        .stdout_to(&console);
     write(
         &test_dir.join("result.txt"),
         format!("qemu={}\nappend={append}\n", status_text(&result)),
@@ -195,20 +182,22 @@ pub fn install(media: &Path, test_dir: &Path) -> Result<()> {
     })?;
     result.map_err(|e| {
         Error::invalid(format!(
-            "installation did not complete ({e}); inspect {}/console.log and syslog.log",
-            test_dir.display()
+            "installation did not complete ({e}); the installer may be waiting on a \
+             question the medium does not answer: inspect {}",
+            console.display()
         ))
     })?;
-    let console = fs::read(test_dir.join("console.log")).at(test_dir)?;
-    ensure(contains(&console, b"Power down"), || {
-        format!("no power-off in {}/console.log", test_dir.display())
-    })
+    let log = fs::read(&console).at(&console)?;
+    ensure(contains(&log, b"Power down"), || {
+        format!("no power-off in {}", console.display())
+    })?;
+    check_installed(test_dir)
 }
 
 fn immutable_installer_cmdline(signed: &str) -> Result<&'static str> {
     match Variant::from_cmdline(signed) {
         // The smoke test exercises FAT writes. The full install checks that
-        // the source medium stays byte-identical and captures logs over syslog.
+        // the source medium stays byte-identical.
         Some(Variant::Standard | Variant::DebugVol) => Ok(Variant::Standard.cmdline()),
         _ => Err(Error::invalid(
             "immutable-medium installation test requires graphical media without verbose diagnostics",
@@ -216,33 +205,25 @@ fn immutable_installer_cmdline(signed: &str) -> Result<&'static str> {
     }
 }
 
-/// The signed installer command line with the real GUID substituted, plus
-/// test-only parameters before `---`. The last console is the serial port so
+/// The signed installer command line with the real GUID substituted, plus the
+/// serial console and Depthcharge's `cros_secure` before `---`. Nothing that
+/// changes how d-i runs (no `auto`, `priority` or preseed `url`): the
+/// Chromebook boots without them. The last console is the serial port so
 /// QEMU's log shows d-i; the target inherits console=tty0 from the signed part.
 pub fn installer_append(signed: &str, guid: &str) -> Result<String> {
-    installer_append_with_syslog(signed, guid, DEFAULT_SYSLOG_PORT)
-}
-
-fn installer_append_with_syslog(signed: &str, guid: &str, syslog_port: u16) -> Result<String> {
     ensure(signed.contains("kern_guid=%U"), || {
         "signed command line lacks kern_guid=%U".into()
     })?;
     let signed = signed.replace("kern_guid=%U", &format!("kern_guid={guid}"));
-    // netcfg runs before the HTTP preseed is available. Restricted DHCP
-    // supplies an address without DNS, so answer these questions at boot.
-    let test = format!(
-        "console=ttyAMA0 auto=true priority=critical url=http://{GUEST_HTTP}:{GUEST_HTTP_PORT}/preseed.cfg \
-         netcfg/get_nameservers={GUEST_DNS} netcfg/get_hostname={GUEST_HOSTNAME} netcfg/get_domain={GUEST_DOMAIN} \
-         log_host=10.0.2.2 log_port={syslog_port} cros_secure"
-    );
+    let test = "console=ttyAMA0 cros_secure";
     Ok(match signed.split_once(" --- ") {
         Some((before, after)) => format!("{before} {test} --- {after}"),
         None => format!("{signed} {test}"),
     })
 }
 
-/// Test-only preseed with random credentials kept in the private test directory.
-fn preseed(test_dir: &Path) -> Result<Vec<u8>> {
+/// Test-only answers with random credentials kept in the private test directory.
+fn preseed(test_dir: &Path) -> Result<String> {
     let mut random = [0u8; 32];
     File::open("/dev/urandom")
         .and_then(|mut f| f.read_exact(&mut random))
@@ -259,18 +240,21 @@ fn preseed(test_dir: &Path) -> Result<Vec<u8>> {
     let expected = test_dir.join("expected-password-hash");
     write(&expected, format!("{hash}\n"))?;
     fs::set_permissions(&expected, fs::Permissions::from_mode(0o600)).at(&expected)?;
-    Ok(test_answers(&hash).into_bytes())
+    Ok(test_answers(&hash))
 }
 
-/// The answers the test adds to the medium's own preseed.cfg: the personal
-/// and disk questions a person answers. It never answers a question the
-/// medium answers itself (such as where packages come from), so the test
+/// The answers the test adds to the medium's own preseed.cfg: the personal,
+/// network-name and disk questions a person answers on the device. It never
+/// answers a question the medium answers itself (such as where packages come
+/// from) or one d-i would not show (such as `pkgsel/upgrade`), so the test
 /// installs the way a real installation does.
 fn test_answers(hash: &str) -> String {
     format!(
         "d-i debian-installer/locale string en_GB.UTF-8
 d-i keyboard-configuration/xkb-keymap select gb
 d-i netcfg/choose_interface select auto
+d-i netcfg/get_hostname string {GUEST_HOSTNAME}
+d-i netcfg/get_domain string {GUEST_DOMAIN}
 d-i passwd/root-login boolean false
 d-i passwd/user-fullname string Disposable VM Test
 d-i passwd/username string vmtest
@@ -288,7 +272,6 @@ d-i partman/confirm_nooverwrite boolean true
 d-i partman-basicfilesystems/no_swap boolean false
 d-i depthcharge-tools-installer/board string magneton
 tasksel tasksel/first multiselect standard, desktop, gnome-desktop, ssh-server
-d-i pkgsel/upgrade select none
 popularity-contest popularity-contest/participate boolean false
 d-i finish-install/reboot_in_progress note
 d-i debian-installer/exit/poweroff boolean true
@@ -296,94 +279,95 @@ d-i debian-installer/exit/poweroff boolean true
     )
 }
 
-/// Serve `body` to every HTTP request on 127.0.0.1 (QEMU user networking maps
-/// the guest's 10.0.2.2 there) until `stop` is set. The accept loop polls so
-/// it can notice `stop`; the poll interval is not a retry of a failure.
-fn serve_preseed(
-    listener: TcpListener,
-    body: Vec<u8>,
-    stop: Arc<AtomicBool>,
-) -> Result<JoinHandle<Result<()>>> {
-    let context = Path::new("preseed loopback listener");
-    listener.set_nonblocking(true).at(context)?;
-    Ok(thread::spawn(move || {
-        while !stop.load(Ordering::Relaxed) {
-            match listener.accept() {
-                Ok((mut stream, _)) => {
-                    stream.set_nonblocking(false).at(context)?;
-                    let timeout = Some(Duration::from_secs(2));
-                    stream.set_read_timeout(timeout).at(context)?;
-                    stream.set_write_timeout(timeout).at(context)?;
-                    let mut request = [0u8; 4096];
-                    match stream.read(&mut request) {
-                        Ok(0) => continue,
-                        Ok(_) => {}
-                        Err(error)
-                            if matches!(
-                                error.kind(),
-                                std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
-                            ) =>
-                        {
-                            continue;
-                        }
-                        Err(error) => return Err(error).at(context),
-                    }
-                    let header = format!(
-                        "HTTP/1.0 200 OK\r\nContent-Type: text/plain\r\nContent-Length: {}\r\n\r\n",
-                        body.len()
-                    );
-                    stream
-                        .write_all(header.as_bytes())
-                        .and_then(|()| stream.write_all(&body))
-                        .at(context)?;
-                }
-                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
-                    thread::sleep(Duration::from_millis(200));
-                }
-                Err(e) => return Err(e).at(context),
-            }
-        }
-        Ok(())
-    }))
+/// The medium's preseed.cfg followed by the test answers, as one archive to
+/// append to the installer initrd (the last /preseed.cfg wins).
+fn answers_archive(initrd_cpio: &[u8], answers: &str) -> Result<Vec<u8>> {
+    let entries = newc::parse(initrd_cpio)?;
+    let shipped = entries
+        .get("preseed.cfg")
+        .filter(|entry| entry.is_regular_file())
+        .ok_or_else(|| Error::invalid("the installer initrd has no preseed.cfg"))?;
+    let mut data = shipped.data.clone();
+    if !data.ends_with(b"\n") {
+        data.push(b'\n');
+    }
+    data.extend_from_slice(b"# tillyos test install: personal and disk answers only\n");
+    data.extend_from_slice(answers.as_bytes());
+    newc::write(&[newc::Record {
+        name: "preseed.cfg".into(),
+        fields: [1, 0o100644, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0],
+        data,
+    }])
 }
 
-/// Append d-i's remote syslog datagrams to `log` until `stop` is set.
-fn capture_syslog(
-    socket: UdpSocket,
-    log: &Path,
-    stop: Arc<AtomicBool>,
-) -> Result<JoinHandle<Result<()>>> {
-    socket
-        .set_read_timeout(Some(Duration::from_millis(500)))
-        .at(log)?;
-    let path = log.to_path_buf();
-    let mut file = File::create(&path).at(&path)?;
-    Ok(thread::spawn(move || {
-        let mut buffer = vec![0u8; 65536];
-        while !stop.load(Ordering::Relaxed) {
-            match socket.recv(&mut buffer) {
-                Ok(n) => {
-                    let line = buffer[..n].strip_suffix(b"\n").unwrap_or(&buffer[..n]);
-                    file.write_all(line)
-                        .and_then(|()| file.write_all(b"\n"))
-                        .at(&path)?;
-                }
-                Err(e)
-                    if matches!(
-                        e.kind(),
-                        std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
-                    ) => {}
-                Err(e) => return Err(e).at(&path),
-            }
-        }
-        Ok(())
-    }))
+/// Read the installed target's root file system in place (no copy, no mount).
+fn check_installed(test_dir: &Path) -> Result<()> {
+    let image = test_dir.join("target.img");
+    let parts = gpt::read(&image)?;
+    let root = format!("target.img?offset={}", guided_root(&parts)?.first * 512);
+    let read = |path: &str| -> Result<String> {
+        let data = Cmd::new("debugfs")
+            .cwd(test_dir)
+            .arg("-R")
+            .arg(format!("cat {path}"))
+            .arg(&root)
+            .output()?;
+        ensure(!data.is_empty(), || {
+            format!("missing or empty target file {path}")
+        })?;
+        Ok(String::from_utf8_lossy(&data).into_owned())
+    };
+    let syslog = read("/var/log/installer/syslog")?;
+    let saved = test_dir.join("installer-syslog.log");
+    write(&saved, &syslog)?;
+    check_installer_run(
+        &syslog,
+        &read("/var/log/installer/status")?,
+        &read("/var/lib/dpkg/status")?,
+    )
+    .map_err(|e| Error::invalid(format!("{e}; inspect {}", saved.display())))
 }
 
-fn join(handle: JoinHandle<Result<()>>) -> Result<()> {
-    handle
-        .join()
-        .map_err(|_| Error::invalid("test helper thread panicked"))?
+/// What the installer's own logs must show after a powered-off installation.
+fn check_installer_run(syslog: &str, installer_status: &str, target_status: &str) -> Result<()> {
+    ensure(syslog.contains("tillyos: DVD packages: "), || {
+        "dvd-medium.sh did not mount the medium, as it does on the Chromebook".into()
+    })?;
+    let failed: Vec<&str> = syslog
+        .lines()
+        .filter(|line| {
+            line.contains("main-menu[")
+                && ((line.contains("Menu item '") && line.contains("' failed."))
+                    || (line.contains("Configuring '")
+                        && line.contains("' failed with error code")))
+        })
+        .collect();
+    ensure(failed.is_empty(), || {
+        format!("installer steps failed:\n{}", failed.join("\n"))
+    })?;
+    // apt-cdrom-setup is optional priority: only cdrom-detect, or the TillyOS
+    // hook in its place, asks anna for it. Without it apt-setup has no source.
+    let udebs = installed_packages(installer_status);
+    for udeb in ["apt-setup-udeb", "apt-cdrom-setup", "pkgsel"] {
+        ensure(udebs.contains_key(udeb), || {
+            format!("the installer never loaded or configured {udeb}")
+        })?;
+    }
+    ensure(syslog.contains("pkgsel: starting tasksel"), || {
+        "the Software selection never ran".into()
+    })?;
+    let packages = installed_packages(target_status);
+    for package in [
+        "tasksel",
+        "task-desktop",
+        "task-gnome-desktop",
+        "task-ssh-server",
+    ] {
+        ensure(packages.contains_key(package), || {
+            format!("{package} from the Software selection was not installed")
+        })?;
+    }
+    Ok(())
 }
 
 fn status_text(result: &Result<()>) -> String {
@@ -551,7 +535,6 @@ fn file_nonempty(path: &Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::net::TcpStream;
 
     /// The installation test must install the way the medium does: it may
     /// answer the personal and disk questions, but never one the medium's
@@ -580,28 +563,6 @@ mod tests {
                 "the installation test chooses its own package source: {answer}"
             );
         }
-        Ok(())
-    }
-
-    #[test]
-    fn silent_connection_does_not_block_preseed() -> std::io::Result<()> {
-        let listener = TcpListener::bind(("127.0.0.1", 0))?;
-        let address = listener.local_addr()?;
-        let stop = Arc::new(AtomicBool::new(false));
-        let helper = serve_preseed(listener, b"test preseed".to_vec(), stop.clone())
-            .map_err(std::io::Error::other)?;
-        let result = (|| {
-            let _silent = TcpStream::connect(address)?;
-            let mut client = TcpStream::connect(address)?;
-            client.set_read_timeout(Some(Duration::from_secs(5)))?;
-            client.write_all(b"GET /preseed.cfg HTTP/1.0\r\n\r\n")?;
-            let mut response = String::new();
-            client.read_to_string(&mut response)?;
-            Ok::<_, std::io::Error>(response)
-        })();
-        stop.store(true, Ordering::Relaxed);
-        join(helper).map_err(std::io::Error::other)?;
-        assert!(result?.ends_with("\r\n\r\ntest preseed"));
         Ok(())
     }
 
@@ -658,25 +619,127 @@ mod tests {
         Ok(())
     }
 
+    /// Only the serial console and Depthcharge's cros_secure are added: no
+    /// parameter that changes how d-i runs. (The test once booted with
+    /// `auto=true priority=critical` and a preseed URL, an installation the
+    /// Chromebook never does, and missed a failing package-manager step.)
     #[test]
-    fn append_keeps_signed_parameters_and_puts_test_ones_before_separator() -> Result<()> {
+    fn append_adds_nothing_that_changes_how_the_installer_runs() -> Result<()> {
         let signed = "console=tty0 kern_guid=%U --- quiet";
-        let append = installer_append(signed, "ABCD")?;
         assert_eq!(
-            append,
-            format!(
-                "console=tty0 kern_guid=ABCD console=ttyAMA0 auto=true priority=critical \
-                 url=http://{GUEST_HTTP}:{GUEST_HTTP_PORT}/preseed.cfg \
-                 netcfg/get_nameservers={GUEST_DNS} netcfg/get_hostname={GUEST_HOSTNAME} netcfg/get_domain={GUEST_DOMAIN} \
-                 log_host=10.0.2.2 \
-                 log_port={DEFAULT_SYSLOG_PORT} cros_secure --- quiet"
-            )
+            installer_append(signed, "ABCD")?,
+            "console=tty0 kern_guid=ABCD console=ttyAMA0 cros_secure --- quiet"
         );
+        let append = installer_append(Variant::Standard.cmdline(), "ABCD")?;
+        for word in append.split_whitespace() {
+            assert!(
+                ![
+                    "auto",
+                    "priority",
+                    "url",
+                    "preseed",
+                    "file",
+                    "DEBIAN_FRONTEND"
+                ]
+                .iter()
+                .any(|key| word.starts_with(&format!("{key}=")))
+                    && !word.contains('/'),
+                "{word} changes how d-i runs"
+            );
+        }
         assert!(installer_append("console=tty0 --- quiet", "ABCD").is_err());
-        assert!(installer_append_with_syslog(signed, "ABCD", 40551)?.contains("log_port=40551 "));
         Ok(())
     }
 
+    /// The answers ride in the initrd after the medium's own preseed.cfg,
+    /// which is kept whole, so the medium's answers still apply.
+    #[test]
+    fn answers_extend_the_mediums_preseed() -> Result<()> {
+        let mut initrd = newc::entry(
+            "preseed.cfg",
+            b"d-i apt-setup/use_mirror boolean false",
+            0o100644,
+        );
+        initrd.extend(newc::entry("TRAILER!!!", b"", 0));
+        let archive = answers_archive(&initrd, "d-i passwd/username string vmtest\n")?;
+        let mut both = initrd.clone();
+        both.extend(&archive);
+        let preseed = String::from_utf8(newc::parse(&both)?["preseed.cfg"].data.clone())
+            .map_err(|_| Error::invalid("not UTF-8"))?;
+        assert!(
+            preseed.starts_with("d-i apt-setup/use_mirror boolean false\n")
+                && preseed.ends_with("d-i passwd/username string vmtest\n"),
+            "{preseed}"
+        );
+        let mut without = newc::entry("init", b"#!/bin/sh", 0o100755);
+        without.extend(newc::entry("TRAILER!!!", b"", 0));
+        assert!(answers_archive(&without, "").is_err());
+        Ok(())
+    }
+
+    const UDEBS: &str = "Package: apt-setup-udeb\nStatus: install ok installed\nVersion: 1:0.198\n\n\
+        Package: apt-cdrom-setup\nStatus: install ok installed\nVersion: 1:0.198\n\n\
+        Package: pkgsel\nStatus: install ok installed\nVersion: 0.85\n";
+    const SYSLOG: &str = "Dec  4 20:40:00 tillyos: DVD packages: /dev/vda2 mounted at /cdrom (TillyOS)\n\
+        Dec  4 20:41:00 main-menu[946]: INFO: Menu item 'apt-setup-udeb' selected\n\
+        Dec  4 20:42:00 pkgsel: starting tasksel\n";
+
+    fn target_status() -> String {
+        [
+            "tasksel",
+            "task-desktop",
+            "task-gnome-desktop",
+            "task-ssh-server",
+        ]
+        .iter()
+        .map(|p| format!("Package: {p}\nStatus: install ok installed\nVersion: 3.81\n"))
+        .collect::<Vec<_>>()
+        .join("\n")
+    }
+
+    #[test]
+    fn a_complete_installation_passes() -> Result<()> {
+        check_installer_run(SYSLOG, UDEBS, &target_status())
+    }
+
+    /// The Magneton installation of 2026-12-04: cdrom-detect never queued
+    /// apt-cdrom-setup, "Configure the package manager" failed, and the
+    /// installer still reached the end and powered off.
+    #[test]
+    fn the_magneton_package_manager_failure_fails_the_test() {
+        let syslog = format!(
+            "{SYSLOG}Dec  4 20:41:01 main-menu[946]: WARNING **: Configuring 'apt-setup-udeb' failed with error code 1\n\
+             Dec  4 20:41:01 main-menu[946]: WARNING **: Menu item 'apt-setup-udeb' failed.\n"
+        );
+        let error = check_installer_run(&syslog, UDEBS, &target_status())
+            .err()
+            .map(|e| e.to_string())
+            .unwrap_or_default();
+        assert!(error.contains("apt-setup-udeb"), "{error}");
+        let without_cdrom_setup = UDEBS.replace("Package: apt-cdrom-setup", "Package: other");
+        assert!(check_installer_run(SYSLOG, &without_cdrom_setup, &target_status()).is_err());
+    }
+
+    #[test]
+    fn a_skipped_software_selection_fails_the_test() {
+        let no_tasksel = SYSLOG.replace("pkgsel: starting tasksel", "pkgsel: finishing up");
+        assert!(check_installer_run(&no_tasksel, UDEBS, &target_status()).is_err());
+        let no_desktop = target_status().replace("Package: task-gnome-desktop", "Package: x");
+        assert!(check_installer_run(SYSLOG, UDEBS, &no_desktop).is_err());
+        let unpacked = target_status().replace(
+            "Package: task-ssh-server\nStatus: install ok installed",
+            "Package: task-ssh-server\nStatus: install ok unpacked",
+        );
+        assert!(check_installer_run(SYSLOG, UDEBS, &unpacked).is_err());
+    }
+
+    /// The medium must be found by the TillyOS hook, as on the Chromebook,
+    /// not by cdrom-detect's own search.
+    #[test]
+    fn a_medium_not_mounted_by_the_hook_fails_the_test() {
+        let syslog = SYSLOG.replace("tillyos: DVD packages:", "cdrom-detect: Detected CD");
+        assert!(check_installer_run(&syslog, UDEBS, &target_status()).is_err());
+    }
     fn slot(successful: bool, priority: u64, tries: u64, sha: &str) -> Slot {
         Slot {
             successful,

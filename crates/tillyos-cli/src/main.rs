@@ -236,7 +236,9 @@ fn dispatch(args: &[String]) -> Result<String> {
         #[cfg(unix)]
         ["test", "install", media_dir, test_dir] => {
             emulate::install(&absolute(media_dir)?, &absolute(test_dir)?)?;
-            "PASS: emulated d-i installation powered off; medium unchanged".into()
+            "PASS: emulated d-i installation from the medium's own preseed: no step failed, \
+             package manager and Software selection ran, chosen tasks installed; medium unchanged"
+                .into()
         }
         #[cfg(unix)]
         ["test", "kernel-update", test_dir] => {

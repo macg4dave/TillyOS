@@ -231,7 +231,14 @@ fn localise(script: &str, root: &Path) -> Result<String> {
     let helper = overlay_file("usr/lib/tillyos/medium.sh")?;
     let r = root.display().to_string();
     let mut out = script.replace(". /usr/lib/tillyos/medium.sh", &helper);
-    for prefix in ["/proc/", "/sys/", "/dev/", "/run/", "/var/log/"] {
+    for prefix in [
+        "/proc/",
+        "/sys/",
+        "/dev/",
+        "/run/",
+        "/var/log/",
+        "/var/lib/",
+    ] {
         out = out.replace(prefix, &format!("{r}{prefix}"));
     }
     Ok(out)
@@ -351,6 +358,19 @@ fn diagnostic_log_writer_copies_state_to_the_medium_partition_and_stops() -> Res
         &format!("{GUID} tillyos.log"),
     )?;
     write(&root.join("var/log/syslog"), "fake installer syslog\n")?;
+    write(&root.join("var/log/syslog.0"), "rotated syslog\n")?;
+    mkdirs(root, &["var/lib/dpkg", "var/lib/cdebconf"])?;
+    write(
+        &root.join("var/lib/dpkg/status"),
+        "Package: apt-setup-udeb\n",
+    )?;
+    write(
+        &root.join("var/lib/cdebconf/questions.dat"),
+        "Name: apt-setup/use_mirror\nValue: false\n\n\
+         Name: passwd/user-password\nValue: secret\n\n\
+         Name: netcfg/wireless_wpa\nValue: wifisecret\n\n\
+         Name: pkgsel/run_tasksel\nValue: true\n",
+    )?;
     mkdirs(root, &["sys/module/mtk_sd"])?;
     write(&root.join("proc/uptime"), "12.0 30.0\n")?;
     mkdirs(root, &["proc/123", "proc/456"])?;
@@ -383,6 +403,30 @@ fn diagnostic_log_writer_copies_state_to_the_medium_partition_and_stops() -> Res
         read_text(&boot.join("syslog.txt"))?,
         "fake installer syslog\n"
     );
+    assert_eq!(read_text(&boot.join("syslog.0.txt"))?, "rotated syslog\n");
+    assert_eq!(
+        read_text(&boot.join("udebs.txt"))?,
+        "Package: apt-setup-udeb\n"
+    );
+    // Package-source answers only: never passwords or the Wi-Fi passphrase.
+    let answers = read_text(&boot.join("answers.txt"))?;
+    assert!(
+        answers.contains("apt-setup/use_mirror") && answers.contains("pkgsel/run_tasksel"),
+        "{answers}"
+    );
+    assert!(
+        !answers.contains("secret") && !answers.contains("passwd"),
+        "{answers}"
+    );
+    // Copies are renamed into place; no temporary file is left.
+    for entry in fs::read_dir(&boot).map_err(io(&boot))? {
+        let name = entry.map_err(io(&boot))?.file_name();
+        let name = name.to_string_lossy();
+        assert!(
+            !name.ends_with(".new") && !name.ends_with(".tmp"),
+            "left {name}"
+        );
+    }
     assert!(read_text(&boot.join("dmesg.txt"))?.contains("fake kernel log"));
     assert_eq!(read_text(&boot.join("modules.txt"))?, "mtk_sd\n");
     let blocked = read_text(&boot.join("blocked.txt"))?;
@@ -1787,6 +1831,11 @@ fn dvd_medium_hook_mounts_only_the_booted_package_partition() -> Result<()> {
         if case != "not-tillyos" {
             mkdirs(root, &["cdrom/.disk"])?;
             write(&root.join("cdrom/.disk/info"), "TillyOS 13 Magneton DVD")?;
+            mkdirs(root, &["cdrom/dists/trixie"])?;
+            write(
+                &root.join("cdrom/dists/trixie/Release"),
+                "Suite: stable\nCodename: trixie\n",
+            )?;
         }
         // Only the mount point, not the cdrom-detect/... question names.
         let script = localise(&original, root)?.replace(" /cdrom", &format!(" {r}/cdrom"));
@@ -1804,7 +1853,8 @@ fn dvd_medium_hook_mounts_only_the_booted_package_partition() -> Result<()> {
         env.push(("SCRIPT", format!("{r}/medium.sh")));
         let harness = format!(
             "{MOCKS}modprobe() {{ :; }}\nsleep() {{ :; }}\n\
-             debconf-set() {{ printf '%s\\n' \"$*\" >>\"$LOG.debconf\"; }}\nsource \"$SCRIPT\"\n"
+             debconf-set() {{ printf '%s\\n' \"$*\" >>\"$LOG.debconf\"; }}\n\
+             anna-install() {{ printf '%s\\n' \"$*\" >>\"$LOG.anna\"; }}\nsource \"$SCRIPT\"\n"
         );
         let (code, stderr) = run("bash", &harness, &env)?;
         assert_eq!(
@@ -1813,8 +1863,22 @@ fn dvd_medium_hook_mounts_only_the_booted_package_partition() -> Result<()> {
         );
         let debconf = read_text(&root.join("writes.debconf")).unwrap_or_default();
         let mounted = read_text(&root.join("writes.mount")).unwrap_or_default();
+        let queued = read_text(&root.join("writes.anna")).unwrap_or_default();
         match case {
             "found" => {
+                // cdrom-detect exits early on a mounted /cdrom, so the hook
+                // queues what cdrom-detect's last step would: without
+                // apt-cdrom-setup, "Configure the package manager" fails.
+                assert_eq!(
+                    queued.lines().collect::<Vec<_>>(),
+                    [
+                        "apt-mirror-setup",
+                        "apt-cdrom-setup",
+                        "eject-udeb",
+                        "trixie-support"
+                    ],
+                    "{queued}"
+                );
                 assert_eq!(
                     debconf.lines().collect::<Vec<_>>(),
                     [
@@ -1828,13 +1892,13 @@ fn dvd_medium_hook_mounts_only_the_booted_package_partition() -> Result<()> {
             }
             "other-disk" => {
                 assert!(
-                    mounted.is_empty() && debconf.is_empty(),
-                    "{mounted}{debconf}"
+                    mounted.is_empty() && debconf.is_empty() && queued.is_empty(),
+                    "{mounted}{debconf}{queued}"
                 );
             }
             _ => {
                 // Mounted, found not to be a TillyOS medium, unmounted again.
-                assert!(debconf.is_empty(), "{debconf}");
+                assert!(debconf.is_empty() && queued.is_empty(), "{debconf}{queued}");
                 assert!(read_text(&root.join("writes.umount")).is_ok());
             }
         }

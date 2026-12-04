@@ -168,14 +168,24 @@ of each previous package outside the update.
   covered by the hook tests in `cargo test` and by the physical test plan.
   Text media (`--text`) are smoke-tested like standard media; `tillyos test
   install` still requires standard media.
-- `tillyos test install <dir> <new test dir>`: unattended d-i installation
-  (test-only preseed with random credentials) from a copy of the medium onto a
-  new 12 GiB regular-file disk. QEMU uses `nc` from `netcat-openbsd` (included
-  in the VM container) to forward each preseed request to the loopback server.
-  The isolated guest keeps its syslog in the target's `/var/log/installer`.
-  The medium copy must be byte-identical afterwards. QEMU uses the signed
-  command line with the real `kern_guid` and test parameters. The target
-  inherits the same installed-system parameters as on hardware.
+- `tillyos test install <dir> <new test dir>`: d-i installation from a copy of
+  the medium onto a new 12 GiB regular-file disk, run the way the Chromebook
+  runs it. The kernel command line is the signed one with the real `kern_guid`,
+  plus only the serial console and `cros_secure`: no `auto`, `priority` or
+  preseed URL, so d-i runs at its default priority from the medium's own
+  `preseed.cfg`. The test's personal, host-name and disk answers (random
+  credentials) are appended to that `preseed.cfg` in an extra initrd archive;
+  a question that neither answers waits until the timeout, as on the device.
+  The guest has a DHCP network that reaches nothing. Powering off is not
+  enough: from the target's `/var/log/installer` (saved as
+  `installer-syslog.log`) the test requires that `dvd-medium.sh` mounted the
+  medium, that no main-menu step failed, that `apt-setup-udeb`,
+  `apt-cdrom-setup` and `pkgsel` were loaded, that tasksel ran, and that the
+  chosen tasks are installed. (The earlier version used `auto=true
+  priority=critical` with a preseed server and only looked for the power-off,
+  so it could not see "Configure the package manager" failing on Magneton.)
+  The medium copy must be byte-identical afterwards. The target inherits the
+  same installed-system parameters as on hardware.
   Only the standard variant is accepted, before any test files are created:
   diagnostic media deliberately write to TILLYOSLOG. Test their
   logger separately with a USB-storage boot and FAT readback.

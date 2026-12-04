@@ -39,16 +39,32 @@ mkdir "$dir"
 printf '%s\r\n' 'TillyOS diagnostic installer logs. Each boot-N folder is one boot.' \
     'Updated every 3 seconds until the installer reboots: syslog.txt (installer' \
     'and kernel), dmesg.txt, modules.txt, ps.txt, blocked.txt (stacks of' \
-    'processes stuck in D state), partman.txt, and from the installed system' \
-    'apt-term.txt, apt-history.txt and apt-sources.txt.' >"$mnt/README.TXT"
+    'processes stuck in D state), partman.txt, udebs.txt (installer components),' \
+    'answers.txt (package source and software answers), and from the installed' \
+    'system apt-term.txt, apt-history.txt and apt-sources.txt. syslog.0.txt is' \
+    'the older part of the syslog if it was rotated.' >"$mnt/README.TXT"
 echo $$ >"$pidfile"
 printf '%s\n' "$part" >"$partfile"
 logger -t tillyos-log "Writing diagnostics to $part ($dir)"
 
 # Copy only when changed: the logs grow large during package installation.
+# Copy beside the file and rename, so power lost mid-copy keeps the previous
+# copy instead of an empty or partial file.
 copy() {
     [ -f "$1" ] || return 0
-    cmp -s "$1" "$2" 2>/dev/null || cp "$1" "$2" 2>/dev/null
+    cmp -s "$1" "$2" 2>/dev/null && return 0
+    cp "$1" "$2.new" 2>/dev/null && mv -f "$2.new" "$2" 2>/dev/null
+}
+# The answers that decide the package sources and Software selection. Only
+# these namespaces: never passwords or the Wi-Fi passphrase.
+answers() {
+    awk '
+        /^Name: / { keep = ($2 ~ /^(apt-setup|pkgsel|tasksel|cdrom|cdrom-detect|mirror|anna)\//) }
+        /^$/ { if (keep) print ""; keep = 0; next }
+        keep
+    ' /var/lib/cdebconf/questions.dat >"$dir/answers.tmp" 2>/dev/null &&
+        copy "$dir/answers.tmp" "$dir/answers.txt"
+    rm -f "$dir/answers.tmp"
 }
 snapshot() {
     # Cheapest first, so a later step that blocks still leaves a heartbeat.
@@ -56,6 +72,11 @@ snapshot() {
     cat /proc/uptime >"$dir/uptime.txt" 2>&1
     ls /sys/module >"$dir/modules.txt" 2>&1
     copy /var/log/syslog "$dir/syslog.txt"
+    # busybox syslogd may rotate a large log.
+    copy /var/log/syslog.0 "$dir/syslog.0.txt"
+    # The installer components anna loaded (apt-setup, pkgsel, ...).
+    copy /var/lib/dpkg/status "$dir/udebs.txt"
+    answers
     copy /var/log/partman "$dir/partman.txt"
     copy /target/var/log/apt/term.log "$dir/apt-term.txt"
     copy /target/var/log/apt/history.log "$dir/apt-history.txt"

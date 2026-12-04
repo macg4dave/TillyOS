@@ -42,5 +42,13 @@ fi
 debconf-set cdrom-detect/cdrom_device "$found"
 debconf-set cdrom-detect/cdrom_fs iso9660
 debconf-set cdrom-detect/hybrid true
+# cdrom-detect finds /cdrom already mounted and exits before its last step,
+# which queues these optional udebs for anna. Without apt-cdrom-setup (its
+# 40cdrom generator adds the medium), "Configure the package manager" writes
+# no source and fails, so the Software selection cannot run either.
+codename=$(sed -n 's/^Codename: *//p' /cdrom/dists/*/Release 2>/dev/null | head -n1)
+for udeb in apt-mirror-setup apt-cdrom-setup eject-udeb ${codename:+"$codename-support"}; do
+    anna-install "$udeb" || log "Cannot queue $udeb for anna."
+done
 log "DVD packages: $found mounted at /cdrom ($(cat /cdrom/.disk/info))."
 exit 0
