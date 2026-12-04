@@ -26,6 +26,9 @@ use crate::target::guided_root;
 const GUEST_HTTP_PORT: u16 = 18080;
 /// Address QEMU forwards to the host's preseed server in the isolated network.
 const GUEST_HTTP: &str = "10.0.2.100";
+const GUEST_DNS: &str = "10.0.2.3";
+const GUEST_HOSTNAME: &str = "tillyos-vm-test";
+const GUEST_DOMAIN: &str = "test.invalid";
 const DEFAULT_SYSLOG_PORT: u16 = 5514;
 const INSTALL_TIMEOUT: &str = "3600";
 const UPDATE_TIMEOUT: &str = "2400";
@@ -223,8 +226,11 @@ fn installer_append_with_syslog(signed: &str, guid: &str, syslog_port: u16) -> R
         "signed command line lacks kern_guid=%U".into()
     })?;
     let signed = signed.replace("kern_guid=%U", &format!("kern_guid={guid}"));
+    // netcfg runs before the HTTP preseed is available. Restricted DHCP
+    // supplies an address without DNS, so answer these questions at boot.
     let test = format!(
         "console=ttyAMA0 auto=true priority=critical url=http://{GUEST_HTTP}:{GUEST_HTTP_PORT}/preseed.cfg \
+         netcfg/get_nameservers={GUEST_DNS} netcfg/get_hostname={GUEST_HOSTNAME} netcfg/get_domain={GUEST_DOMAIN} \
          log_host=10.0.2.2 log_port={syslog_port} cros_secure"
     );
     Ok(match signed.split_once(" --- ") {
@@ -255,8 +261,6 @@ fn preseed(test_dir: &Path) -> Result<Vec<u8>> {
         "d-i debian-installer/locale string en_GB.UTF-8
 d-i keyboard-configuration/xkb-keymap select gb
 d-i netcfg/choose_interface select auto
-d-i netcfg/get_hostname string tillyos-vm-test
-d-i netcfg/get_domain string test.invalid
 d-i apt-setup/use_mirror boolean false
 d-i apt-setup/services-select multiselect
 d-i passwd/root-login boolean false
@@ -620,7 +624,9 @@ mod tests {
             append,
             format!(
                 "console=tty0 kern_guid=ABCD console=ttyAMA0 auto=true priority=critical \
-                 url=http://{GUEST_HTTP}:{GUEST_HTTP_PORT}/preseed.cfg log_host=10.0.2.2 \
+                 url=http://{GUEST_HTTP}:{GUEST_HTTP_PORT}/preseed.cfg \
+                 netcfg/get_nameservers={GUEST_DNS} netcfg/get_hostname={GUEST_HOSTNAME} netcfg/get_domain={GUEST_DOMAIN} \
+                 log_host=10.0.2.2 \
                  log_port={DEFAULT_SYSLOG_PORT} cros_secure --- quiet"
             )
         );
