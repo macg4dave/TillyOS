@@ -5,7 +5,9 @@ use percent_encoding::percent_decode_str;
 use pulldown_cmark::{Event, Options, Parser, Tag};
 use tillyos::error::{Error, IoContext, Result};
 use tillyos::fsutil::walk;
+use tillyos::policy::DVD_PACKAGES;
 use tillyos::process::Cmd;
+use tillyos::repo::Repo;
 
 const REQUIRED: &[&str] = &[
     "readme.md",
@@ -36,6 +38,17 @@ pub(crate) fn run(root: &Path) -> Result<String> {
         if !fs::metadata(&path).is_ok_and(|item| item.is_file() && item.len() > 0) {
             failures.push(format!("Missing or empty required file: {name}"));
         }
+    }
+    let repo = Repo::new(&root);
+    match repo.dvd_packages_lock() {
+        Ok(lock) => {
+            for name in DVD_PACKAGES {
+                if !lock.packages.iter().any(|entry| entry.package == name) {
+                    failures.push(format!("Offline DVD package lock is missing {name}"));
+                }
+            }
+        }
+        Err(error) => failures.push(error.to_string()),
     }
     let mut files = fs::read_dir(&root)
         .at(&root)?
@@ -91,7 +104,7 @@ pub(crate) fn run(root: &Path) -> Result<String> {
     }
     if failures.is_empty() {
         Ok(format!(
-            "Checked {docs} Markdown files, {svgs} SVGs and {scripts} shell scripts."
+            "Checked the offline DVD package lock, {docs} Markdown files, {svgs} SVGs and {scripts} shell scripts."
         ))
     } else {
         Err(Error::invalid(failures.join("\n")))

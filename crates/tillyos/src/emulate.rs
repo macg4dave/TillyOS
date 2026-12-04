@@ -281,7 +281,7 @@ d-i partman/confirm boolean true
 d-i partman/confirm_nooverwrite boolean true
 d-i partman-basicfilesystems/no_swap boolean false
 d-i depthcharge-tools-installer/board string magneton
-tasksel tasksel/first multiselect standard
+tasksel tasksel/first multiselect standard, desktop, gnome-desktop
 d-i pkgsel/upgrade select none
 popularity-contest popularity-contest/participate boolean false
 d-i finish-install/reboot_in_progress note

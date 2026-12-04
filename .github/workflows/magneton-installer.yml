@@ -1,6 +1,22 @@
 name: TillyOS DVD installer candidate
 on:
   workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/magneton-installer.yml'
+      - 'apps/**'
+      - 'crates/tillyos/**'
+      - 'crates/tillyos-cli/**'
+      - 'debian/**'
+      - 'docker/**'
+      - 'shellmate/**'
+      - 'systems/chromebook_corsola/**'
+      - 'tools/package-build.sh'
+      - 'tools/build-packages.txt'
+      - 'Cargo.lock'
+      - 'Cargo.toml'
+      - 'compose.yaml'
+      - 'Makefile'
   # Build when explicitly requested by changing the request file.
   push:
     branches: [main]
@@ -103,6 +119,7 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
       - name: Upload candidate with explicit validation limits
+        if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: tillyos-magneton-debian13-dvd-installer-arm64
