@@ -11,10 +11,7 @@ use crate::desktop_session;
 const STAMPS: &str = "tillyos/first-run";
 
 fn desktop_stamp(session: &str) -> String {
-    let desktop = session
-        .split(':')
-        .map(str::trim)
-        .find(|name| !name.is_empty());
+    let desktop = desktop_session::identifiers(session).next();
     let Some(desktop) = desktop else {
         return "unknown.done".into();
     };

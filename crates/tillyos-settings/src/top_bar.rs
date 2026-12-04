@@ -12,7 +12,7 @@ use std::path::Path;
 
 use tillyos::error::Result;
 
-use crate::gsettings;
+use crate::{desktop_session, gsettings};
 
 pub(crate) const EXTENSION_UUID: &str = "tillyos-settings@tillyos.org";
 const EXTENSION_DIR: &str = "/usr/share/gnome-shell/extensions/tillyos-settings@tillyos.org";
@@ -22,9 +22,13 @@ const DISABLED: &str = "disabled-extensions";
 
 /// True when this is a GNOME session and the extension is installed.
 pub(crate) fn is_available() -> bool {
-    let gnome = std::env::var("XDG_CURRENT_DESKTOP")
-        .is_ok_and(|desktops| desktops.split(':').any(|desktop| desktop == "GNOME"));
-    gnome && Path::new(EXTENSION_DIR).is_dir()
+    desktop_session::current().is_some_and(|session| is_gnome(&session))
+        && Path::new(EXTENSION_DIR).is_dir()
+}
+
+fn is_gnome(session: &str) -> bool {
+    desktop_session::identifiers(session)
+        .any(|desktop| desktop_session::matches(desktop, desktop_session::GNOME_IDENTIFIERS))
 }
 
 /// True when the extension is on for this user. GNOME runs an extension
@@ -63,4 +67,16 @@ fn update_list(key: &str, change: impl FnOnce(&mut Vec<String>)) -> Result<()> {
         return Ok(());
     }
     gsettings::set(SCHEMA, key, &gsettings::format_string_array(&list))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn recognizes_gnome_desktop_identifiers() {
+        assert!(is_gnome("ubuntu: gnome "));
+        assert!(is_gnome("GNOME-Classic"));
+        assert!(!is_gnome("XFCE:KDE"));
+    }
 }
