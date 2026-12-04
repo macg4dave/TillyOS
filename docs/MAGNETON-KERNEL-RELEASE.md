@@ -63,9 +63,11 @@ candidate pipeline automatically.
    exact packages to the signed archive publisher. Remove the temporary test
    source from the device when the test is over.
 
-Depthcharge currently marks success through Debian's boot service. Physical
-release testing is the hardware gate. Per-device health checks before marking a
-trial boot successful still need to be implemented and exercised on Magneton.
+The Magneton package checks for the built-in keyboard before Debian's
+Depthcharge service marks the boot successful. If the keyboard is missing, the
+trial stays unblessed and can fall back on the next reboot. The physical test
+also checks the keyboard and returns to the prior slot if hardware validation
+fails.
 
 ## LAN test controller
 

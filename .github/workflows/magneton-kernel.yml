@@ -7,6 +7,8 @@ on:
     paths:
       - 'kernel/00*'
       - 'kernel/check-*.sh'
+      - 'kernel/20-tillyos-magneton-keyboard.conf'
+      - 'kernel/magneton-keyboard-ready.sh'
       - 'kernel/stage-release.sh'
       - 'debian/**'
       - 'systems/chromebook_corsola/installer/kernel.lock.json'

@@ -45,6 +45,8 @@ case "$action" in
         ;;
     health)
         [ "$(uname -r)" = "$abi" ]
+        grep -Fxq 'N: Name="cros_ec"' /proc/bus/input/devices ||
+            { echo 'Magneton built-in keyboard did not register' >&2; exit 1; }
         grep -q 'sof-mt8186_rt10' /proc/asound/cards
         grep -q '^00-.*playback' /proc/asound/pcm
         grep -q '^00-.*capture' /proc/asound/pcm
@@ -80,6 +82,13 @@ case "$action" in
     clear-rollback)
         rm -f "$dropin"
         systemctl daemon-reload
+        ;;
+    recover)
+        previous_slot=$3
+        depthchargectl list | awk -v previous="$previous_slot" '
+            $4 == previous && $1 == 1 && $2 > 0 { found = 1 }
+            END { exit !found }'
+        depthchargectl bless "$previous_slot"
         ;;
     *) exit 2 ;;
 esac

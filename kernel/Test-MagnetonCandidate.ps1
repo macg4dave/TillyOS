@@ -165,7 +165,11 @@ try {
     } while ((Get-Date) -lt $healthDeadline)
     $health | Tee-Object -FilePath $log -Append
     $slot = ($health | Where-Object { $_ -match '^boot_slot=' }) -replace '^boot_slot=', ''
-    if ($code -or $slot -notmatch '^/dev/[A-Za-z0-9]+$' -or $slot -eq $previous) { throw 'Trial kernel failed its hardware or slot checks' }
+    if ($code -or $slot -notmatch '^/dev/[A-Za-z0-9]+$' -or $slot -eq $previous) {
+        ssh @connection $Device "sudo -n sh $remote/magneton-device-test.sh recover $abi $previous"
+        if ($LASTEXITCODE -eq 0) { Restart-Magneton }
+        throw 'Trial kernel failed its hardware or slot checks'
+    }
     $rollbackArmed = $true
     $arming = ssh @connection $Device "sudo -n sh $remote/magneton-device-test.sh arm-rollback $abi $previous"
     $code = $LASTEXITCODE
