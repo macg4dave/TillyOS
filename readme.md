@@ -20,7 +20,7 @@
   <a href="#developers-and-contributors">Development</a>
 </p>
 
-TillyOS makes it easier to install Debian on a supported Chromebook. You get a normal Linux desktop, with your own account, your choice of applications and the usual Debian software updates. The project takes care of the Chromebook-specific work needed to get Debian running.
+TillyOS makes it easier to install Debian on Magneton Chromebooks. You get a normal Linux desktop, with your own account, your choice of applications and the usual Debian software updates. The project takes care of the Chromebook-specific work needed to get Debian running.
 
 You do not need to replace your Chromebook's firmware or build Linux yourself.
 
@@ -38,16 +38,38 @@ TillyOS uses the standard Debian installer, so you can choose a desktop such as 
 
 ## 1. Check your Chromebook
 
-Only the following model is currently targeted:
+TillyOS currently targets Chromebooks with the **Magneton** hardware codename. Compatibility is based on the hardware inside your Chromebook, not its brand or shop model name.
 
-| | |
+| Hardware | Supported target |
 | --- | --- |
-| Chromebook | Lenovo IdeaPad Slim 3 Chromebook 14M868 |
-| Model number | 82XJ |
-| Board | Magneton (Corsola) |
+| Device codename | **Magneton** |
+| Platform family | Corsola |
 | Processor | MediaTek MT8186 (ARM64) |
 
-Check the label underneath your Chromebook. A similar-looking Lenovo Chromebook may have completely different hardware. **Do not use this image on another model.**
+### Is my Chromebook compatible?
+
+You can check in ChromeOS without installing anything or enabling Developer Mode.
+
+1. Open Chrome on your Chromebook.
+2. Type `chrome://system` into the address bar and press Enter.
+3. Press **Ctrl+F** and search for `HWID` (Hardware ID).
+4. Look at the beginning of the hardware ID.
+
+| What you see | What it means |
+| --- | --- |
+| Starts with `MAGNETON` | Your Chromebook matches the current TillyOS hardware target. |
+| Starts with anything else | Your Chromebook is not currently supported. |
+
+<!-- SCREENSHOT: images/screenshots/hardware-id.png — ChromeOS system information showing the MAGNETON HWID, with unnecessary identifying information hidden. -->
+
+If ChromeOS will not start, you can also enter the recovery screen using **Esc + Refresh + Power** and look for the model or hardware ID (which may be under debug information). You do not need to start recovery or enable Developer Mode just to check it. Switch off afterwards.
+
+See the [Chromebook hardware identification guide](https://docs.chrultrabook.com/docs/getting-started/prerequisites.html) for more help.
+
+> [!IMPORTANT]
+> Corsola or MT8186 alone does not establish compatibility. The current image is specifically for Magneton. Other devices in the same hardware family may need different drivers or configuration.
+
+The Lenovo IdeaPad Slim 3 Chromebook 14M868 (82XJ) is the device used for physical development and testing, not the rule for deciding compatibility. Other Magneton variants have not necessarily been physically tested. See the [hardware test matrix](HARDWARE.md) for confirmed results.
 
 You will need:
 
