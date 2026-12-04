@@ -22,7 +22,7 @@ if (-not $RunId) {
             break
         }
     }
-    if (-not $RunId -or (Test-Path (Join-Path $ControllerDirectory "../build/magneton-hardware/$RunId"))) { return }
+    if (-not $RunId -or (Test-Path (Join-Path $ControllerDirectory "../build/magneton-hardware/$RunId/hardware.log"))) { return }
 }
 $run = gh run view $RunId --repo $repository --json event,headBranch,workflowName | ConvertFrom-Json
 if ($LASTEXITCODE -or $run.headBranch -ne 'main' -or $run.workflowName -ne 'Magneton kernel release' -or $run.event -eq 'pull_request') {
@@ -34,17 +34,76 @@ if ($LASTEXITCODE -or 'magneton-hardware' -notin @($approval | ForEach-Object { 
 }
 
 $root = Join-Path $ControllerDirectory "../build/magneton-hardware/$RunId"
-if (Test-Path $root) { throw 'This run already has a local test directory. Inspect it before retrying.' }
-New-Item -ItemType Directory -Path $root | Out-Null
+if (Test-Path (Join-Path $root 'hardware.log')) { throw 'This run already reached the device. Inspect its report before retrying.' }
+New-Item -ItemType Directory -Force -Path $root | Out-Null
 $root = (Resolve-Path $root).Path
 $source = Join-Path $root 'repository'
 $candidate = Join-Path $root 'candidate'
-gh run download $RunId --repo $repository --name magneton-test-apt --dir $source
-if ($LASTEXITCODE) { throw 'Cannot download test APT repository' }
-gh run download $RunId --repo $repository --name magneton-kernel-candidate --dir $candidate
-if ($LASTEXITCODE) { throw 'Cannot download candidate manifest' }
+$artifacts = gh api "repos/$repository/actions/runs/$RunId/artifacts" | ConvertFrom-Json
+if ($LASTEXITCODE) { throw 'Cannot list the candidate artifacts' }
+$headers = @{ Authorization = ('Bearer ' + (gh auth token)); Accept = 'application/vnd.github+json' }
+if ($LASTEXITCODE) { throw 'Cannot authenticate artifact downloads' }
 
-$manifest = Join-Path $candidate 'SHA256SUMS'
+function Get-CandidateArtifact($Name, $Destination) {
+    $artifact = @($artifacts.artifacts | Where-Object Name -eq $Name)
+    if ($artifact.Count -ne 1 -or $artifact[0].digest -notmatch '^sha256:([a-f0-9]{64})$') {
+        throw "Missing artifact or checksum: $Name"
+    }
+    $digest = $Matches[1]
+    $zip = Join-Path $root "$Name.zip"
+    $verified = Join-Path $root "$Name.verified"
+    if ((Test-Path $Destination) -and (Test-Path $verified) -and (Get-Content $verified) -eq $digest) { return }
+    if ((Test-Path $zip) -and (Get-FileHash $zip).Hash -eq $digest) {
+        [IO.Compression.ZipFile]::ExtractToDirectory($zip, $Destination, $true)
+        Set-Content -LiteralPath $verified -Value $digest
+        Remove-Item -LiteralPath $zip
+        return
+    }
+    try {
+        $response = Invoke-WebRequest -Uri $artifact[0].archive_download_url -Headers $headers -MaximumRedirection 0 -ErrorAction Stop
+    } catch {
+        $response = $_.Exception.Response
+    }
+    $location = [uri]$response.Headers.Location
+    if (-not $location.IsAbsoluteUri -or $location.Scheme -ne 'https') { throw "Cannot resolve artifact download: $Name" }
+    $chunkSize = 1MB
+    $size = [long]$artifact[0].size_in_bytes
+    $chunks = [int][Math]::Ceiling($size / $chunkSize)
+    if ($chunks -lt 1) { throw "Empty artifact: $Name" }
+    $url = $location.AbsoluteUri
+    0..($chunks - 1) | ForEach-Object -ThrottleLimit 8 -Parallel {
+        $start = [long]$_ * $using:chunkSize
+        $end = [Math]::Min($using:size, $start + $using:chunkSize) - 1
+        $part = "$using:zip.$_"
+        if ((Test-Path $part) -and (Get-Item -LiteralPath $part).Length -eq ($end - $start + 1)) { return }
+        curl.exe --silent --fail --http1.1 --max-time 20 --retry 5 --retry-delay 2 --range "$start-$end" -o $part $using:url 2>$null
+        if ($LASTEXITCODE -or (Get-Item -LiteralPath $part).Length -ne ($end - $start + 1)) {
+            throw "Could not download artifact chunk $_"
+        }
+    }
+    $output = [IO.File]::Create($zip)
+    try {
+        foreach ($index in 0..($chunks - 1)) {
+            $part = "$zip.$index"
+            $inputStream = [IO.File]::OpenRead($part)
+            try { $inputStream.CopyTo($output) } finally { $inputStream.Dispose() }
+            Remove-Item -LiteralPath $part
+        }
+    } finally {
+        $output.Dispose()
+    }
+    if ((Get-FileHash $zip).Hash -ne $digest) { throw "Artifact checksum failed: $Name" }
+    [IO.Compression.ZipFile]::ExtractToDirectory($zip, $Destination, $true)
+    Set-Content -LiteralPath $verified -Value $digest
+    Remove-Item -LiteralPath $zip
+}
+
+Get-CandidateArtifact magneton-test-apt $source
+$manifest = Join-Path $source 'SHA256SUMS'
+if (-not (Test-Path $manifest)) {
+    Get-CandidateArtifact magneton-kernel-candidate $candidate
+    $manifest = Join-Path $candidate 'SHA256SUMS'
+}
 $packages = Get-ChildItem $source -Filter '*.deb' -File -Recurse
 $lines = @(Get-Content $manifest)
 if ($lines.Count -ne $packages.Count) { throw 'Staging repository and candidate have different package counts' }
@@ -97,8 +156,13 @@ try {
     $previous = ($prepared | Where-Object { $_ -match '^previous_slot=' }) -replace '^previous_slot=', ''
     if ($previous -notmatch '^/dev/[A-Za-z0-9]+$') { throw 'Cannot identify the fallback slot' }
     Restart-Magneton
-    $health = ssh @connection $Device "sudo -n sh $remote/magneton-device-test.sh health $abi"
-    $code = $LASTEXITCODE
+    $healthDeadline = (Get-Date).AddMinutes(1)
+    do {
+        $health = ssh @connection $Device "sudo -n sh $remote/magneton-device-test.sh health $abi"
+        $code = $LASTEXITCODE
+        if (-not $code) { break }
+        Start-Sleep -Seconds 5
+    } while ((Get-Date) -lt $healthDeadline)
     $health | Tee-Object -FilePath $log -Append
     $slot = ($health | Where-Object { $_ -match '^boot_slot=' }) -replace '^boot_slot=', ''
     if ($code -or $slot -notmatch '^/dev/[A-Za-z0-9]+$' -or $slot -eq $previous) { throw 'Trial kernel failed its hardware or slot checks' }

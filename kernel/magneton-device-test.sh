@@ -46,10 +46,14 @@ case "$action" in
     health)
         [ "$(uname -r)" = "$abi" ]
         grep -q 'sof-mt8186_rt10' /proc/asound/cards
-        test -d /sys/devices/system/cpu/cpufreq/policy0
-        test -d /sys/devices/system/cpu/cpufreq/policy6
-        test -d /sys/module/mtk_svs
+        grep -q '^00-.*playback' /proc/asound/pcm
+        grep -q '^00-.*capture' /proc/asound/pcm
+        for policy in policy0 policy6; do
+            grep -qx mtk-cpufreq "/sys/devices/system/cpu/cpufreq/$policy/scaling_driver"
+        done
+        test -L /sys/bus/platform/drivers/mtk-svs/1100bc00.svs
         grep -qx up /sys/class/net/wlan0/operstate
+        test "$(basename "$(readlink /sys/class/net/wlan0/device/driver)")" = mt7921s
         for module in ite_it6505 snd_soc_mtk_common mtk_svs; do
             test -d "/sys/module/$module"
         done

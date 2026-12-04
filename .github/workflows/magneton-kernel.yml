@@ -5,7 +5,9 @@ on:
   push:
     branches: [main]
     paths:
-      - 'kernel/**'
+      - 'kernel/00*'
+      - 'kernel/check-*.sh'
+      - 'kernel/stage-release.sh'
       - 'debian/**'
       - 'systems/chromebook_corsola/installer/kernel.lock.json'
       - 'systems/chromebook_corsola/installer/dvd-packages.lock.json'
@@ -77,6 +79,7 @@ jobs:
           gpg --batch --passphrase '' --quick-generate-key 'TillyOS Magneton candidate' ed25519 sign 7d
           key=$(gpg --with-colons --list-secret-keys | awk -F: '$1 == "fpr" { print $10; exit }')
           sh apps/build-archive.sh build/kernel-release build/kernel-test-apt "$key"
+          cp build/kernel-release/SHA256SUMS build/kernel-test-apt/
       - name: Record candidate identity and verify the approval gate exists
         id: manifest
         run: |
