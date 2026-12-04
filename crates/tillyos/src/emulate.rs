@@ -612,14 +612,15 @@ mod tests {
     }
 
     #[test]
-    fn immutable_install_uses_standard_boot_parameters() {
+    fn immutable_install_uses_standard_boot_parameters() -> Result<()> {
         assert_eq!(
-            immutable_installer_cmdline(Variant::DebugVol.cmdline()).unwrap(),
+            immutable_installer_cmdline(Variant::DebugVol.cmdline())?,
             Variant::Standard.cmdline()
         );
         assert!(immutable_installer_cmdline(Variant::Standard.cmdline()).is_ok());
         assert!(immutable_installer_cmdline(Variant::Diagnostic.cmdline()).is_err());
         assert!(immutable_installer_cmdline("kern_guid=%U unknown").is_err());
+        Ok(())
     }
 
     #[test]

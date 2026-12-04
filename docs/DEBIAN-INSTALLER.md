@@ -91,7 +91,10 @@ against the image's indexes to check their complete dependency chains, and
 resolves the driver's supported SDIO alias and `auxiliary:reset.gpio`. It also
 checks nonempty `regulatory.db` and its signature. It verifies executable
 `wpa_supplicant` in the initrd or in the DVD's pinned `wpasupplicant-udeb`,
-including the installer package index entry on DVD. In all three Magneton
+including the installer package index entry on DVD. On DVD it also requires
+the preseed's `anna/choose_modules` to load `wpasupplicant-udeb`: without
+`wpa_supplicant`, netcfg offers only a WEP key, with no WPA/WPA2 choice and
+so no DHCP over Wi-Fi. In all three Magneton
 DTBs it checks the enabled four-bit SDIO host, interrupt
 capability, power-sequence phandle and the power sequence's `reset-gpios`
 (no `resets`). With 7.3.4, that `reset-gpios` binding needs `reset-gpio`;

@@ -156,8 +156,28 @@ fn prerequisites(
         )?;
         return Ok("Debian wpa_supplicant executable present in initrd");
     }
+    // netcfg offers WPA (and so DHCP over Wi-Fi) only when wpa_supplicant is
+    // installed; without it, it asks for a WEP key alone. On the DVD, anna
+    // must be told to load it (Magneton test, 2026-12-04).
+    ensure(preseed_loads_wpa(entries), || {
+        "preseed.cfg anna/choose_modules must load wpasupplicant-udeb from the DVD".into()
+    })?;
     check_dvd_authentication()?;
-    Ok("Debian wpa_supplicant executable verified in pinned DVD udeb")
+    Ok("Debian wpa_supplicant from the pinned DVD udeb, loaded by anna/choose_modules")
+}
+
+fn preseed_loads_wpa(entries: &BTreeMap<String, Entry>) -> bool {
+    entries.get("preseed.cfg").is_some_and(|entry| {
+        String::from_utf8_lossy(&entry.data).lines().any(|line| {
+            let mut fields = line.split_whitespace();
+            fields.next() == Some("d-i")
+                && fields.next() == Some("anna/choose_modules")
+                && fields.next() == Some("string")
+                && fields
+                    .flat_map(|f| f.split(','))
+                    .any(|module| module.trim() == "wpasupplicant-udeb")
+        })
+    })
 }
 
 fn check_dependency_output(
@@ -283,9 +303,19 @@ mod tests {
         assert!(prerequisites(&all, "other-abi", no_dvd).is_err());
         let mut dvd = all.clone();
         dvd.remove("usr/sbin/wpa_supplicant");
+        // On the DVD but never loaded: netcfg would offer WEP only.
+        dvd.insert(
+            "preseed.cfg".into(),
+            entry(b"d-i anna/choose_modules string partman-cros, netcfg\n"),
+        );
+        assert!(prerequisites(&dvd, "test", || Ok(())).is_err());
+        dvd.insert(
+            "preseed.cfg".into(),
+            entry(b"d-i anna/choose_modules string partman-cros, netcfg, wpasupplicant-udeb\n"),
+        );
         assert_eq!(
             prerequisites(&dvd, "test", || Ok(()))?,
-            "Debian wpa_supplicant executable verified in pinned DVD udeb"
+            "Debian wpa_supplicant from the pinned DVD udeb, loaded by anna/choose_modules"
         );
         let mut no_exec = all.clone();
         if let Some(wpa) = no_exec.get_mut("usr/sbin/wpa_supplicant") {
