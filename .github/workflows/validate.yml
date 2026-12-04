@@ -16,5 +16,5 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
-      - name: Check required files, documentation, SVGs and shell syntax
+      - name: Check required files, offline DVD package pins, documentation, SVGs and shell syntax
         run: cargo run --locked --bin tillyos -- repo check
