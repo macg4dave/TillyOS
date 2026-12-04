@@ -57,6 +57,41 @@ platform for builds and runs so the VM can execute the CLI built by `dev`.
 The development container runs as UID 1000,
 drops all capabilities and mounts no devices or Docker socket.
 
+The `packages` service runs `tools/package-build.sh`, which builds from a
+temporary copy of the checkout with file modes taken from Git's index.
+Docker Desktop shows every file of a Windows checkout as executable, and
+debhelper would run `debian/*.install` as a script. The copy links back
+to `build/`, so the Cargo cache and `build/packages/` stay in the checkout.
+Stage a new executable script with `git add --chmod=+x` on Windows.
+
+On an x86-64 host, the `cross-packages` service builds the same ARM64
+packages much faster. It runs natively on the engine's architecture and
+cross-compiles with Debian's `crossbuild-essential-arm64` and
+`libstd-rust-dev:arm64` (`dpkg-buildpackage --host-arch=arm64`), not
+under emulation. It ignores `DEV_PLATFORM`:
+
+```
+docker compose build cross-packages
+docker compose run --rm -T cross-packages
+```
+
+A cross build skips the Rust tests, since its binaries cannot run on the
+build host. Run `make docker-test` for those. Native ARM64 builds, including
+CI, still run them during packaging. The installer build itself
+(`make installer-build`) still runs in the ARM64 `dev` container.
+
+On Windows, `docker compose build` (recent Compose releases build through
+Buildx bake) can stop with `additional privileges requested: pass
+"--allow=fs.read=docker\\Dockerfile"`: bake checks the Windows path to
+the Dockerfile. Build the same images with `docker build`, which Compose
+then runs as they are:
+
+```
+docker build --platform linux/arm64 --target dev -f docker/Dockerfile -t magneton-dev:trixie .
+docker build --platform linux/arm64 --target vm -f docker/Dockerfile -t magneton-vm:trixie .
+docker build --platform linux/arm64 --target tools-package -f docker/Dockerfile -t tillyos-package:trixie .
+```
+
 Pinned Debian inputs are cached under ignored `build/images/` (the official d-i
 image as `debian-installer-<version>-<raw SHA256 prefix>/`, packages under `dependencies/`) and are
 re-verified against the locks on reuse. The official d-i check verifies the

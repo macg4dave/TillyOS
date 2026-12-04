@@ -35,13 +35,32 @@ services:
     init: true
     security_opt: [no-new-privileges:true]
     cap_drop: [ALL]
-    # dpkg-buildpackage outputs to the source directory's writable parent.
+    # tools/package-build.sh builds from a copy with Git's file modes (a
+    # Windows bind mount marks every file executable) and keeps build/ here.
     working_dir: /tmp/source
     environment:
       CARGO_HOME: /tmp/source/build/cargo
       CARGO_TARGET_DIR: /tmp/source/build/target
     volumes:
       - ${WORKSPACE_DIR:-.}:/tmp/source
-    command: [sh, -ec, 'cargo fetch --locked --target "$$(rustc --print host-tuple)" && make packages']
+    command: [sh, tools/package-build.sh]
+  # The same ARM64 packages cross-built on the Docker engine's own
+  # architecture (no emulation, no DEV_PLATFORM): faster on x86-64 hosts.
+  cross-packages:
+    image: tillyos-cross-package:trixie
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      target: cross-package
+    init: true
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    working_dir: /tmp/source
+    environment:
+      CARGO_HOME: /tmp/source/build/cargo
+      PACKAGE_ARCH: arm64
+    volumes:
+      - ${WORKSPACE_DIR:-.}:/tmp/source
+    command: [sh, tools/package-build.sh]
 volumes:
   vm-data:

@@ -37,5 +37,25 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
       librsvg2-bin libglib2.0-bin gsettings-desktop-schemas
 USER developer
 
+# The same packages cross-built for ARM64 on the build host's own architecture,
+# so rustc runs natively instead of under emulation (docs/DEVELOPMENT.md).
+# Debian's cross toolchain and ARM64 Rust standard library; the crates load
+# their C libraries at run time and link none. Runs natively on any host.
+FROM --platform=$BUILDPLATFORM debian:13-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS cross-package
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
+    rm -f /etc/apt/apt.conf.d/docker-clean && \
+    if [ "$(dpkg --print-architecture)" = arm64 ]; then \
+      cross=; \
+    else \
+      dpkg --add-architecture arm64 && \
+      cross='crossbuild-essential-arm64 libstd-rust-dev:arm64'; \
+    fi && \
+    apt-get update && apt-get install -y --no-install-recommends \
+      ca-certificates git make build-essential debhelper dpkg-dev cargo rustc \
+      librsvg2-bin libglib2.0-bin gsettings-desktop-schemas $cross && \
+    useradd --create-home --uid 1000 developer
+USER developer
+
 # Keep the default target identical to the Actions development/build tools image.
 FROM dev-base AS dev

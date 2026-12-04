@@ -1,25 +1,43 @@
 #!/usr/bin/make -f
-export CARGO_TARGET_DIR = $(CURDIR)/build/target-package-$(shell dpkg --print-architecture)
+include /usr/share/dpkg/architecture.mk
+
+export CARGO_TARGET_DIR = $(CURDIR)/build/target-package-$(DEB_BUILD_ARCH)
 BRANDING = $(MAKE) -C branding OUT=$(CURDIR)/build/branding-package
+RELEASE = $(CARGO_TARGET_DIR)/release
+
+# Cross builds (dpkg-buildpackage -a arm64, docs/DEVELOPMENT.md): Cargo
+# targets the host architecture and links with its cross gcc. Their
+# binaries cannot run here, so the Rust tests run only in native builds.
+ifneq ($(DEB_BUILD_ARCH),$(DEB_HOST_ARCH))
+export CARGO_TARGET_DIR = $(CURDIR)/build/target-package-$(DEB_BUILD_ARCH)-$(DEB_HOST_ARCH)
+RUST_TARGET = $(DEB_HOST_GNU_CPU)-unknown-$(DEB_HOST_GNU_SYSTEM)
+CARGO_TARGET = --target $(RUST_TARGET)
+RELEASE = $(CARGO_TARGET_DIR)/$(RUST_TARGET)/release
+export CARGO_TARGET_$(shell echo $(RUST_TARGET) | tr a-z- A-Z_)_LINKER = $(DEB_HOST_GNU_TYPE)-gcc
+endif
 
 %:
 	dh $@ --buildsystem=none
 
 override_dh_auto_build-arch:
-	cargo build --release --locked --offline --bin tillyos --bin tillyos-settings
+	cargo build --release --locked --offline $(CARGO_TARGET) --bin tillyos --bin tillyos-settings
 
 override_dh_auto_build-indep:
 	$(BRANDING) all
 
 override_dh_auto_test-arch:
+ifeq ($(DEB_BUILD_ARCH),$(DEB_HOST_ARCH))
 	cargo test --workspace --locked --offline
+else
+	@echo 'Cross build: Rust tests skipped (they run in native builds and make test).'
+endif
 
 override_dh_auto_test-indep:
 	$(BRANDING) check
 
 override_dh_auto_install-arch:
-	install -D -m0755 $(CARGO_TARGET_DIR)/release/tillyos debian/tillyos-tools/usr/bin/tillyos
-	$(MAKE) -C crates/tillyos-settings install BINARY=$(CARGO_TARGET_DIR)/release/tillyos-settings DESTDIR=$(CURDIR)/debian/tillyos-settings
+	install -D -m0755 $(RELEASE)/tillyos debian/tillyos-tools/usr/bin/tillyos
+	$(MAKE) -C crates/tillyos-settings install BINARY=$(RELEASE)/tillyos-settings DESTDIR=$(CURDIR)/debian/tillyos-settings
 
 override_dh_auto_install-indep:
 	$(BRANDING) install-branding DESTDIR=$(CURDIR)/debian/tillyos-branding

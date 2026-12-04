@@ -47,8 +47,11 @@ image-decompress:
 # installer build requires all of them at the debian/changelog version.
 # dpkg-buildpackage writes into the parent directory; move them into build/.
 PACKAGES_DIR = build/packages
+# PACKAGE_ARCH=arm64 cross-builds the arch-specific packages (cross-packages
+# service in compose.yaml); left empty, they are built for this machine.
+PACKAGE_ARCH ?=
 packages:
-	dpkg-buildpackage -b -us -uc
+	dpkg-buildpackage $(if $(PACKAGE_ARCH),--host-arch=$(PACKAGE_ARCH)) -b -us -uc
 	rm -rf $(PACKAGES_DIR) && mkdir -p $(PACKAGES_DIR)
 	version=$$(dpkg-parsechangelog -S Version); version=$${version#*:}; \
 	mv ../tillyos*_$${version}_*.deb $(PACKAGES_DIR)/ && \

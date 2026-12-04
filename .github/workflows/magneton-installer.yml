@@ -57,7 +57,9 @@ jobs:
             build/cargo/git
             build/target
             build/target-package-arm64
-          key: installer-cargo-${{ runner.arch }}-${{ hashFiles('Cargo.lock') }}
+          # v2: packages build from tools/package-build.sh's fixed copy path;
+          # dpkg's CFLAGS carry the source path, so older caches never match.
+          key: installer-cargo-v2-${{ runner.arch }}-${{ hashFiles('Cargo.lock') }}
       - name: Safe checks and Debian packages
         run: |
           docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/workspace" magneton-dev:trixie make test
