@@ -67,7 +67,7 @@ above.) Near the end,
 gives the installed system `/etc/apt/sources.list.d/debian.sources` with
 Debian trixie, trixie-updates and trixie-security from `deb.debian.org` and
 `security.debian.org`, and Debian's own hook then disables the medium's
-`cdrom:` entry. Updates and other languages come from there after installation.
+`cdrom:` entry. Updates and other languages come from there after installation. The DVD carries unattended-upgrades and its dependencies. The preseed enables automatic security updates once the installed system has network access.
 
 The medium carries what the Software selection offers and what those packages
 depend on: the bootable base, GNOME, Xfce and KDE Plasma (each task's
