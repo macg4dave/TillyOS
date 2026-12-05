@@ -2,14 +2,13 @@
 
 [Home](../readme.md) · [Downloads](DOWNLOAD.md) · [What's new](WHATS-NEW.md) · [Compatibility](DEVICES.md) · [Features](FEATURES.md) · [FAQ](FAQ.md)
 
-
-TillyOS targets hardware codenames, not manufacturers or marketing names. Devices in the same platform family can still require different drivers and firmware.
+Check the hardware codename, not the brand or model name. Devices in the same platform family may need different drivers.
 
 | Platform family | Device codename | Processor | Support |
 | --- | --- | --- | --- |
 | Corsola | [Magneton](devices/MAGNETON.md) | MediaTek MT8186 | Beta target |
 
-No other device is currently declared supported.
+Other codenames are not supported.
 
 ## Find your device
 
@@ -18,8 +17,8 @@ No other device is currently declared supported.
 3. Search for `HWID` using Ctrl+F.
 4. Compare the beginning of the hardware ID with the device codename above.
 
-You do not need Developer Mode to check. See the [hardware identification guide](https://docs.chrultrabook.com/docs/getting-started/prerequisites.html) for further help.
+Developer Mode is not required. See the [hardware identification guide](https://docs.chrultrabook.com/docs/getting-started/prerequisites.html) for details.
 
 ## Another Chromebook?
 
-Do not install an image intended for a different codename. Share your device codename and interest in [Discussions](https://github.com/macg4dave/TillyOS/discussions). New devices need their own hardware validation before being listed here.
+Do not install an image intended for a different codename. Share your hardware codename in [Discussions](https://github.com/macg4dave/TillyOS/discussions).
