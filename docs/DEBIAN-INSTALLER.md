@@ -17,7 +17,7 @@ and recovery media until it passes.
 | --- | --- | --- |
 | Installer userland | Debian d-i `20250803+deb13u8` cdrom/gtk/depthcharge image (Debian's offline installer flavour; graphical, also contains the newt and text frontends) | Pinned in [installer.lock.json](../systems/chromebook_corsola/installer.lock.json); original kernel modules and udeb records removed |
 | Kernel, module udebs and device trees | Debian trixie-backports `7.3.4-1~bpo13+1` | ABI `7.3.4+deb13-arm64`; 29 udebs pinned in [kernel.lock.json](../systems/chromebook_corsola/installer/kernel.lock.json), including Magneton `sku393216/7/8` DTBs |
-| Wi-Fi power-sequence reset driver | Debian `linux-modules-7.3.4+deb13-arm64` (same kernel build) | Pinned in kernel.lock.json; only `reset-gpio.ko.xz`, which no Debian udeb ships, is copied unchanged into the initrd ([third physical boot record](https://github.com/macg4dave/TillyOS/blob/v0.5.0/HARDWARE.md#tillyos-d-i-image-third-physical-boot-734-2026-12-02)) |
+| Wi-Fi power-sequence reset driver | Debian `linux-modules-7.3.4+deb13-arm64` (same kernel build) | Pinned in kernel.lock.json; only `reset-gpio.ko.xz`, which no Debian udeb ships, is copied unchanged into the initrd ([third physical boot record](https://github.com/macg4dave/TillyOS/blob/0e29cf15362bee536fdcbe3d5310f75f66d33014/HARDWARE.md#tillyos-d-i-image-third-physical-boot-734-2026-12-02)) |
 | Firmware | Debian backports `firmware-mediatek 20260916-1~bpo13+1` | SHA256-pinned in [firmware.lock.json](../systems/chromebook_corsola/installer/firmware.lock.json); copied into the installer initrd and installed in the target |
 | Installer cursor | Debian `adwaita-icon-theme 48.1-1` | SHA256-pinned in [cursor.lock.json](../systems/chromebook_corsola/installer/cursor.lock.json); only its cursors are copied into the initrd, and the graphical frontend uses them at 48 px instead of X's 16 px core cursor |
 | Installer banner | TillyOS [banner masters](../images/banners/) | Rendered at build time over Debian's `logo_debian.png` and `logo_debian_dark.png` ([BRANDING.md](BRANDING.md#decisions)) |
@@ -81,7 +81,7 @@ need a network.
 
 ### Wireless validation
 
-The device-tree driver audit for the 7.3.4 kernel is tracked in [#25](https://github.com/macg4dave/TillyOS/issues/25); the 6.12 audit is in the [v0.5.0 version of this page](https://github.com/macg4dave/TillyOS/blob/v0.5.0/docs/DEBIAN-INSTALLER.md#hardware-coverage-audit-original-612-baseline).
+The device-tree driver audit for the 7.3.4 kernel is tracked in [#25](https://github.com/macg4dave/TillyOS/issues/25); the 6.12 audit is in the [0.5.0 development version of this page](https://github.com/macg4dave/TillyOS/blob/0e29cf15362bee536fdcbe3d5310f75f66d33014/docs/DEBIAN-INSTALLER.md#hardware-coverage-audit-original-612-baseline).
 
 Current wireless gate: validation requires the SDIO-specific `mt7921s`,
 `mtk-sd` and `reset-gpio` modules, uses Debian kmod with `--show-depends`
@@ -322,7 +322,7 @@ from the 6.12.117 image show netcfg blocked in MT7921S startup; that kernel lack
 upstream fix `fbce6136da0a` (firmware freeze during startup). The 7.3.4
 diagnostic image also needed the separately bundled `reset-gpio` module before
 its Wi-Fi card appeared. With both changes it reached the Debian mirror on
-Magneton. The [fourth physical boot record](https://github.com/macg4dave/TillyOS/blob/v0.5.0/HARDWARE.md#tillyos-d-i-image-fourth-physical-boot-and-emmc-install-2026-12-02)
+Magneton. The [fourth physical boot record](https://github.com/macg4dave/TillyOS/blob/0e29cf15362bee536fdcbe3d5310f75f66d33014/HARDWARE.md#tillyos-d-i-image-fourth-physical-boot-and-emmc-install-2026-12-02)
 identifies the tested image.
 
 During installation, the DVD supplies the pinned Debian backports kernel.

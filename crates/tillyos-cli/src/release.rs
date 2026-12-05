@@ -26,7 +26,15 @@ Usage:
       GitHub release vX.Y.Z (asks first). --dry-run builds and prepares the
       files in build/release/vX.Y.Z only. A 0.Y.Z version is a beta: the
       image keeps the TILLYOSLOG diagnostic log volume and is published as a
-      GitHub pre-release. See docs/RELEASING.md.";
+      GitHub pre-release. See docs/RELEASING.md.
+  tillyos release check <X.Y.Z>
+      Check that debian/changelog and CHANGELOG.md in the working tree are
+      ready for release X.Y.Z, and print the build settings for it as
+      KEY=value lines (BETA, DEBUGVOL, TITLE). Used by the release workflow.
+  tillyos release prepare <X.Y.Z> <built-image-dir> <out-dir> <commit>
+      Turn an installer build into the release files (renamed image, split
+      under GitHub's 2 GiB limit, SHA256SUMS, build report, pinned sources)
+      in <out-dir>/assets and the release notes in <out-dir>/notes.md.";
 
 /// GitHub refuses release files of 2 GiB or more.
 const GITHUB_LIMIT: u64 = 2 << 30;
@@ -35,6 +43,41 @@ const PART_BYTES: u64 = 2000 << 20;
 
 pub(crate) fn dispatch(args: &[&str], root: impl FnOnce() -> Result<PathBuf>) -> Result<String> {
     match args {
+        ["check", version] => {
+            let root = root()?;
+            let read = |file: &str| fs::read_to_string(root.join(file)).at(&root.join(file));
+            let version = parse_version(version)?;
+            check(version, &read("debian/changelog")?, &read("CHANGELOG.md")?)?;
+            let beta = is_beta(version);
+            Ok(format!(
+                "BETA={beta}\nDEBUGVOL={}\nTITLE={}",
+                debugvol(beta),
+                title(version)
+            ))
+        }
+        ["prepare", version, built, out, commit] => {
+            let root = root()?;
+            let version = parse_version(version)?;
+            let read = |file: &str| fs::read_to_string(root.join(file)).at(&root.join(file));
+            let changes = check(version, &read("debian/changelog")?, &read("CHANGELOG.md")?)?;
+            let out = Path::new(out);
+            let assets = out.join("assets");
+            fs::create_dir_all(&assets).at(&assets)?;
+            let notes = prepare(
+                &Progress::new(),
+                version,
+                Path::new(built),
+                &assets,
+                out,
+                commit,
+                &changes,
+            )?;
+            Ok(format!(
+                "Release files: {}\nNotes: {}",
+                assets.display(),
+                notes.display()
+            ))
+        }
         [version] if !version.starts_with('-') => run(&root()?, version, false),
         [version, "--dry-run"] | ["--dry-run", version] => run(&root()?, version, true),
         _ => Err(Error::invalid(HELP)),
@@ -82,19 +125,7 @@ fn run(root: &Path, version: &str, dry_run: bool) -> Result<String> {
     })?;
 
     let show = |file: &str| git().args(["show", &format!("{commit}:{file}")]).text();
-    let debian_changelog = show("debian/changelog")?;
-    let debian = debian_version(&debian_changelog).unwrap_or_default();
-    ensure(debian == version, || {
-        format!(
-            "debian/changelog is at '{debian}', not {version} \
-             (add a {version} entry and commit it)"
-        )
-    })?;
-    let changes = release_notes(&show("CHANGELOG.md")?, version).ok_or_else(|| {
-        Error::invalid(format!(
-            "CHANGELOG.md has no '## {version}' section with the release notes"
-        ))
-    })?;
+    let changes = check(version, &show("debian/changelog")?, &show("CHANGELOG.md")?)?;
 
     let out = root.join("build/release").join(&tag);
     let source = out.join("source");
@@ -179,12 +210,7 @@ fn run(root: &Path, version: &str, dry_run: bool) -> Result<String> {
         ],
     )?;
 
-    // A beta keeps the TILLYOSLOG volume, so testers can send installer logs.
-    let debugvol = if beta {
-        "DEBUGVOL=--debugvol"
-    } else {
-        "DEBUGVOL="
-    };
+    let debugvol = format!("DEBUGVOL={}", debugvol(beta));
     progress.step("Building and validating the installer image (about 30 minutes)");
     docker.run_watched(
         &progress,
@@ -205,60 +231,13 @@ fn run(root: &Path, version: &str, dry_run: bool) -> Result<String> {
             "magneton-dev:trixie",
             "make",
             "installer-build",
-            debugvol,
+            &debugvol,
             "INSTALLER_FLAGS=",
             &format!("OUTPUT=build/images/{built_name}"),
         ],
     )?;
 
-    let compressed = format!("{IMAGE}.zst");
-    ensure(built.join(&compressed).is_file(), || {
-        format!("the build produced no {compressed}")
-    })?;
-    let sums = images::verify_directory(&built)
-        .map_err(|error| Error::invalid(format!("build checksums do not match: {error}")))?;
-    let raw_sha = sums.get(IMAGE).ok_or_else(|| {
-        Error::invalid(format!("no checksum for {IMAGE} in the build's SHA256SUMS"))
-    })?;
-
-    // --- Assets -------------------------------------------------------------
-    let name = format!("tillyos-{version}-magneton-dvd-arm64.img");
-    let report = format!("tillyos-{version}-build-report.txt");
-    let pins = format!("tillyos-{version}-source.json");
-    let zst = assets.join(format!("{name}.zst"));
-    for (from, to) in [
-        (built.join(&compressed), zst.clone()),
-        (built.join("reports/build-report.txt"), assets.join(&report)),
-        (built.join("reports/source.json"), assets.join(&pins)),
-    ] {
-        fs::copy(&from, &to).at(&from)?;
-    }
-    let zst_sha = sha256_file(&zst)?;
-    let parts = split(&zst, GITHUB_LIMIT, PART_BYTES)?;
-    if !parts.is_empty() {
-        progress.note(&format!(
-            "Image split into {} parts under 2 GiB",
-            parts.len()
-        ));
-    }
-    let mut sums = format!("{raw_sha}  {name}\n{zst_sha}  {name}.zst\n");
-    for file in parts.iter().chain([&report, &pins]) {
-        sums.push_str(&format!("{}  {file}\n", sha256_file(&assets.join(file))?));
-    }
-    fsutil::write(&assets.join("SHA256SUMS"), sums)?;
-    let notes_path = out.join("notes.md");
-    fsutil::write(
-        &notes_path,
-        notes(
-            version,
-            &commit,
-            &name,
-            &changes,
-            !parts.is_empty(),
-            raw_sha,
-            beta,
-        ),
-    )?;
+    let notes_path = prepare(&progress, version, &built, &assets, &out, &commit, &changes)?;
 
     let files = sorted_files(&assets)?;
     let mut listing = format!("Release {tag} is ready in {}", assets.display());
@@ -325,6 +304,94 @@ fn run(root: &Path, version: &str, dry_run: bool) -> Result<String> {
         .cwd(root)
         .text()?;
     Ok(format!("Published: {}", url.trim()))
+}
+
+/// Turn the installer build in `built` into the release files in `assets`
+/// and write the release notes to `out/notes.md`; returns the notes path.
+fn prepare(
+    progress: &Progress,
+    version: &str,
+    built: &Path,
+    assets: &Path,
+    out: &Path,
+    commit: &str,
+    changes: &str,
+) -> Result<PathBuf> {
+    let compressed = format!("{IMAGE}.zst");
+    ensure(built.join(&compressed).is_file(), || {
+        format!("the build produced no {compressed}")
+    })?;
+    let sums = images::verify_directory(built)
+        .map_err(|error| Error::invalid(format!("build checksums do not match: {error}")))?;
+    let raw_sha = sums.get(IMAGE).ok_or_else(|| {
+        Error::invalid(format!("no checksum for {IMAGE} in the build's SHA256SUMS"))
+    })?;
+
+    // --- Assets -------------------------------------------------------------
+    let name = format!("tillyos-{version}-magneton-dvd-arm64.img");
+    let report = format!("tillyos-{version}-build-report.txt");
+    let pins = format!("tillyos-{version}-source.json");
+    let zst = assets.join(format!("{name}.zst"));
+    // Move the large image rather than copy it: runner disks are small.
+    let from = built.join(&compressed);
+    if fs::rename(&from, &zst).is_err() {
+        fs::copy(&from, &zst).at(&from)?;
+    }
+    for (from, to) in [
+        (built.join("reports/build-report.txt"), assets.join(&report)),
+        (built.join("reports/source.json"), assets.join(&pins)),
+    ] {
+        fs::copy(&from, &to).at(&from)?;
+    }
+    let zst_sha = sha256_file(&zst)?;
+    let parts = split(&zst, GITHUB_LIMIT, PART_BYTES)?;
+    if !parts.is_empty() {
+        progress.note(&format!(
+            "Image split into {} parts under 2 GiB",
+            parts.len()
+        ));
+    }
+    let mut sums = format!("{raw_sha}  {name}\n{zst_sha}  {name}.zst\n");
+    for file in parts.iter().chain([&report, &pins]) {
+        sums.push_str(&format!("{}  {file}\n", sha256_file(&assets.join(file))?));
+    }
+    fsutil::write(&assets.join("SHA256SUMS"), sums)?;
+    let notes_path = out.join("notes.md");
+    fsutil::write(
+        &notes_path,
+        notes(
+            version,
+            commit,
+            &name,
+            changes,
+            !parts.is_empty(),
+            raw_sha,
+            is_beta(version),
+        ),
+    )?;
+
+    Ok(notes_path)
+}
+
+/// Check that the Debian and project changelogs are ready for `version`;
+/// returns the `CHANGELOG.md` section used as the release notes.
+fn check(version: &str, debian_changelog: &str, changelog: &str) -> Result<String> {
+    let debian = debian_version(debian_changelog).unwrap_or_default();
+    ensure(debian == version, || {
+        format!(
+            "debian/changelog is at '{debian}', not {version} (add a {version} entry and commit it)"
+        )
+    })?;
+    release_notes(changelog, version).ok_or_else(|| {
+        Error::invalid(format!(
+            "CHANGELOG.md has no '## {version}' section with the release notes"
+        ))
+    })
+}
+
+/// A beta keeps the TILLYOSLOG volume, so testers can send installer logs.
+fn debugvol(beta: bool) -> &'static str {
+    if beta { "--debugvol" } else { "" }
 }
 
 /// `X.Y.Z`, each part one or more digits.
@@ -506,7 +573,7 @@ Remove passwords, Wi-Fi details and personal information first.
 
 ## Build
 
-- Source: commit `{commit}` (tag `{tag}`), built with `tillyos release`
+- Source: commit `{commit}` (tag `{tag}`)
 - Image SHA-256: `{raw_sha}` (`{name}`)
 - Build report and pinned sources: `tillyos-{version}-build-report.txt`, `tillyos-{version}-source.json`
 "
@@ -605,6 +672,73 @@ mod tests {
         let parts = notes("1.0.0", "abc", "img", "- change", true, "f00", false);
         assert!(parts.contains("cat img.zst.part* > img.zst"));
         assert!(parts.contains("copy /b img.zst.part00+img.zst.part01 img.zst"));
+    }
+
+    #[test]
+    fn check_needs_matching_debian_version_and_changelog_section() {
+        let debian = "tillyos (0.5.0) unstable; urgency=medium\n\n  * x\n";
+        let changelog = "# C\n\n## Unreleased\n\n## 0.5.0 (beta, 2026-12-05)\n- first\n\n## Development history\n- old\n";
+        assert_eq!(
+            check("0.5.0", debian, changelog).ok().as_deref(),
+            Some("- first")
+        );
+        assert!(check("0.6.0", debian, changelog).is_err());
+        assert!(check("0.5.0", debian, "## Unreleased\n- next\n").is_err());
+        assert_eq!(debugvol(true), "--debugvol");
+        assert_eq!(debugvol(false), "");
+    }
+
+    #[test]
+    fn prepare_renames_checksums_and_writes_notes() -> Result<()> {
+        let dir = TempDir::new("tillyos-release-prepare-")?;
+        let built = dir.path().join("built");
+        fs::create_dir_all(built.join("reports")).at(&built)?;
+        let raw = built.join(IMAGE);
+        let zst = built.join(format!("{IMAGE}.zst"));
+        fs::write(&raw, b"raw image").at(&raw)?;
+        fs::write(&zst, b"compressed").at(&zst)?;
+        let sums = format!(
+            "{}  {IMAGE}\n{}  {IMAGE}.zst\n",
+            sha256_file(&raw)?,
+            sha256_file(&zst)?
+        );
+        fs::write(built.join("SHA256SUMS"), sums).at(&built)?;
+        fs::write(built.join("reports/build-report.txt"), "report").at(&built)?;
+        fs::write(built.join("reports/source.json"), "{}").at(&built)?;
+        let out = dir.path().join("out");
+        let assets = out.join("assets");
+        fs::create_dir_all(&assets).at(&assets)?;
+
+        let notes = prepare(
+            &Progress::new(),
+            "0.5.0",
+            &built,
+            &assets,
+            &out,
+            "abc123",
+            "- first",
+        )?;
+        let names: Vec<_> = sorted_files(&assets)?
+            .iter()
+            .map(|f| file_name(f))
+            .collect();
+        assert_eq!(
+            names,
+            [
+                "SHA256SUMS",
+                "tillyos-0.5.0-build-report.txt",
+                "tillyos-0.5.0-magneton-dvd-arm64.img.zst",
+                "tillyos-0.5.0-source.json"
+            ]
+        );
+        let sums = fs::read_to_string(assets.join("SHA256SUMS")).at(&assets)?;
+        assert!(sums.contains(&format!(
+            "{}  tillyos-0.5.0-magneton-dvd-arm64.img\n",
+            sha256_file(&raw)?
+        )));
+        let notes = fs::read_to_string(&notes).at(&notes)?;
+        assert!(notes.starts_with("> [!WARNING]") && notes.contains("commit `abc123`"));
+        Ok(())
     }
 
     #[test]

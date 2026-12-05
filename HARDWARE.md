@@ -8,10 +8,10 @@ References: Linux `arch/arm64/boot/dts/mediatek/mt8186-corsola-magneton-sku39321
 This page is a one-line summary of where each component stands. Open work,
 test results and investigation notes live in the linked GitHub issues: see
 [Recording results](#recording-results). The detailed session records up to
-0.5.0 are kept at the `v0.5.0` tag:
-[hardware log](https://github.com/macg4dave/TillyOS/blob/v0.5.0/HARDWARE.md),
-[installed-system baseline](https://github.com/macg4dave/TillyOS/blob/v0.5.0/docs/MAGNETON-FIRST-BOOT.md)
-and [hardware follow-up](https://github.com/macg4dave/TillyOS/blob/v0.5.0/docs/MAGNETON-HARDWARE-FOLLOWUP.md)
+0.5.0 are kept at commit `0e29cf15`:
+[hardware log](https://github.com/macg4dave/TillyOS/blob/0e29cf15362bee536fdcbe3d5310f75f66d33014/HARDWARE.md),
+[installed-system baseline](https://github.com/macg4dave/TillyOS/blob/0e29cf15362bee536fdcbe3d5310f75f66d33014/docs/MAGNETON-FIRST-BOOT.md)
+and [hardware follow-up](https://github.com/macg4dave/TillyOS/blob/0e29cf15362bee536fdcbe3d5310f75f66d33014/docs/MAGNETON-HARDWARE-FOLLOWUP.md)
 (suspend, audio, touchpad and Developer Mode investigations).
 
 | Component | Current state (owner's Magneton, kernel 7.3.4) | Open issues |

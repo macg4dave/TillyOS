@@ -1,7 +1,7 @@
 # Releasing TillyOS
 
 Each **major version** (1.0.0, 2.0.0, …) gets a new installation image,
-built locally and published as a GitHub release. Between major versions,
+built on GitHub Actions and published as a GitHub release. Between major versions,
 fixes reach installed systems as package updates through the TillyOS APT
 archive and Debian's own updates. A minor or patch image release
 (`1.1.0`, `1.0.1`) uses the same steps when a new image is worth it.
@@ -11,7 +11,7 @@ Only publish an image after it has been tested on the hardware.
 ## Beta releases (0.Y.Z)
 
 Any version with major number 0 (for example `0.5.0`) is a **beta, live-testing
-release**. `tillyos release` treats it differently:
+release**. The release workflow treats it differently:
 
 - The image keeps the 128 MiB `TILLYOSLOG` diagnostic log volume (the same
   `--debugvol` build as `make installer-build`), so testers can attach
@@ -38,51 +38,60 @@ smoke test, but known gaps are acceptable when they are listed under
    notes are read on the release page, so write a short summary for users
    (what is new, known issues) and use absolute links
    (`https://github.com/macg4dave/TillyOS/blob/vX.Y.Z/…`): relative links break there.
-4. **Commit and push** to `main`. The script releases the commit `HEAD` names
-   and refuses one that is not on GitHub.
+4. **Commit and push** to `main`. The release is built from `main` as it is
+   when the workflow starts.
 5. Check redistribution rights and notices for anything new on the medium
    (vendor applications such as Google Chrome and VS Code are redistributed
    as their vendors publish them).
 
 ## Building and publishing
 
-On the build computer (Linux, or Windows with Docker Desktop), with Rust and
-git installed and logged in with `gh auth login` as an account that can push
-to the repository:
+Releases are built and published by the
+[Release workflow](../.github/workflows/release.yml) on GitHub's native ARM64
+runners. Nothing is built or uploaded from your computer. Start it from the
+**Actions → Release → Run workflow** page, or:
 
 ```sh
-DRY_RUN=1 make release VERSION=1.0.0   # build and prepare only
-make release VERSION=1.0.0             # build, confirm, tag, publish
+gh workflow run release.yml -f version=1.0.0             # build and publish
+gh workflow run release.yml -f version=1.0.0 -f draft=true   # publish as a draft to check first
+gh run watch                                             # follow it
 ```
 
-Without `make`:
-`cargo run --locked --release --bin tillyos -- release 1.0.0 [--dry-run]`.
+The workflow takes about an hour. It:
 
-`tillyos release` ([release.rs](../crates/tillyos-cli/src/release.rs)):
-
-1. Checks the version against `debian/changelog` and `CHANGELOG.md`, that the
-   commit is on GitHub, and that neither the tag nor the release exists.
-2. Clones that commit into `build/release/vX.Y.Z/source`. Uncommitted changes
-   in the checkout are never built. Pinned downloads in `build/downloads` and the
-   Cargo registry are shared with the checkout.
-3. Builds the TillyOS, application and ShellMate packages (`cross-packages`
-   container, native speed) and then the installer image with its structural
-   validation (ARM64 development container), the same as `make packages` and
-   `make installer-build DEBUGVOL=`. About 30–60 minutes.
-4. Prepares `build/release/vX.Y.Z/assets`: the compressed image
+1. Refuses a version whose tag or release already exists, then checks the
+   version against `debian/changelog` and `CHANGELOG.md`
+   (`tillyos release check X.Y.Z`).
+2. Builds the TillyOS, application and ShellMate packages and the installer
+   image with its structural validation: the same steps as the
+   [installer candidate workflow](../.github/workflows/magneton-installer.yml),
+   with the same caches. A beta keeps the `TILLYOSLOG` log volume.
+3. Tests the image in emulation: a full Debian Installer installation onto a
+   throwaway disk, target inspection and a kernel update (and, for a beta, the
+   installer smoke test with log readback). Their logs are kept as the
+   `release-emulated-install-logs` artifact.
+4. Prepares the release files (`tillyos release prepare`): the compressed image
    `tillyos-X.Y.Z-magneton-dvd-arm64.img.zst`, the build report, the pinned
    source list and `SHA256SUMS` (for the decompressed image too). GitHub
    accepts files under 2 GiB only; a larger image is split into
    `.zst.partNN` files and the notes explain how to join them.
-5. Asks for confirmation, then creates the annotated tag `vX.Y.Z`, pushes it
-   and publishes the release with `gh release create` (marked latest, or as a
-   pre-release for a beta). gh uploads every file before the release becomes
-   visible.
+5. Attests the files' build provenance, so anyone can check a download with
+   `gh attestation verify <file> --repo macg4dave/TillyOS`.
+6. Creates the tag `vX.Y.Z` at the built commit and publishes the release
+   (marked latest, or as a pre-release for a beta; a draft if asked).
 
-If the confirmation is declined or an upload fails, the files stay in
-`build/release/vX.Y.Z/assets`. After a failed upload, delete the incomplete
-release and tag on GitHub (`gh release delete vX.Y.Z --cleanup-tag`) and run
-the script again.
+If a step fails, nothing is published. Fix the problem, push, and run the
+workflow again. If a draft turns out to be wrong, delete it with
+`gh release delete vX.Y.Z --cleanup-tag` before running it again.
+
+### Building locally (fallback)
+
+If GitHub Actions is unavailable, `make release VERSION=X.Y.Z` (or
+`cargo run --locked --release --bin tillyos -- release X.Y.Z [--dry-run]`)
+does the same build on a Linux or Windows computer with Docker, from a clean
+clone of the pushed `HEAD`, and asks before it tags and uploads. It does not
+run the emulated tests or attest the files, and uploading a 3–4 GB image from
+a home connection can take hours.
 
 ## After the release
 
@@ -95,6 +104,7 @@ the script again.
 
   ```sh
   sha256sum --check --ignore-missing SHA256SUMS
+  gh attestation verify tillyos-X.Y.Z-magneton-dvd-arm64.img.zst.part00 --repo macg4dave/TillyOS
   ```
 
 - Post an announcement in the Discussions **Announcements** category that

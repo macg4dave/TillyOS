@@ -7,7 +7,7 @@ help:
 	@printf '%s\n' 'make packages      Build the TillyOS .deb files the installer puts on every install' 'make apps-packages Build the optional application collection packages' 'make shellmate-package Build shellmate from the latest ShellMate release' 'make installer-download  Acquire pinned official Debian d-i input' 'make installer-build OUTPUT=build/images/tillyos-installer  Build and validate installer media'
 	@printf '%s\n' 'make candidate-download / images' 'make image-verify / image-decompress DIRECTORY=build/images/<candidate>' 'Windows: cargo run --locked --bin tillyos -- image --help'
 	@printf '%s\n' 'make test-image    Incremental test image from this checkout (build/images/tillyos-test)'
-	@printf '%s\n' 'make release VERSION=X.Y.Z  Build from a clean clone of HEAD and publish on GitHub (docs/RELEASING.md)'
+	@printf '%s\n' 'make release VERSION=X.Y.Z  Local fallback; releases normally use the GitHub Release workflow (docs/RELEASING.md)'
 
 build:
 	cargo build --release --workspace --locked

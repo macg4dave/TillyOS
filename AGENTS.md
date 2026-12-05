@@ -19,7 +19,7 @@
 
 Repository docs only explain how TillyOS works and how to build, test, install and release it. They change when the code or process changes. [HARDWARE.md](HARDWARE.md) is the one status page: a one-line state per component with issue links.
 
-- **Before starting work**, search for an existing issue (`gh issue list --search "<words>" --state all`). Read it and its comments for context. Older evidence (before 0.5.0) is in the docs at the `v0.5.0` tag, which the issues link to.
+- **Before starting work**, search for an existing issue (`gh issue list --search "<words>" --state all`). Read it and its comments for context. Older evidence (before 0.5.0) is in the docs at commit `0e29cf15`, which the issues link to.
 - **Don't add TODO lists, "next steps", "pending" or "remaining" sections, status tables, dated session logs or investigation write-ups to docs.** Put them in an issue and, where a doc needs to mention the work, link the issue with a full URL (`[#12](https://github.com/macg4dave/TillyOS/issues/12)`). A bare `#12` is not a link in a repository file.
 - **If you find issue-like content in a doc**, move it to an issue (new or existing), replace it in the doc with a link, and tell the user.
 - **Open an issue** when the user asks, or when work uncovers a defect, a follow-up test or an upstream report that the current change will not finish. Tell the user which issues you opened. Write a short problem statement, links to the evidence in the repo, and a **Done when:** line.

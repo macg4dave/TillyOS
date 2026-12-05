@@ -1,0 +1,166 @@
+# Build the TillyOS installer image on GitHub and publish it as a GitHub
+# release (docs/RELEASING.md). Started by hand only:
+#   gh workflow run release.yml -f version=0.5.0
+# The image is built from main as it is when the workflow starts, with the
+# same steps as the installer candidate workflow, tested in emulation, then
+# published with a build provenance attestation. 0.Y.Z versions are betas:
+# they keep the TILLYOSLOG log volume and are published as pre-releases.
+name: Release
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version X.Y.Z (0.Y.Z is a beta pre-release)
+        required: true
+        type: string
+      draft:
+        description: Create a draft release to check and publish by hand
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: release
+  cancel-in-progress: false
+jobs:
+  release:
+    if: github.repository == 'macg4dave/TillyOS' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 240
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      VERSION: ${{ inputs.version }}
+      OUT: build/release-out
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: The tag and release must not exist yet
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git ls-remote --exit-code --tags origin "refs/tags/v$VERSION" >/dev/null; then
+            echo "::error::Tag v$VERSION already exists"; exit 1
+          fi
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            echo "::error::Release v$VERSION already exists"; exit 1
+          fi
+      - name: Free disk space for the image
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h .
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8
+        with:
+          context: .
+          file: docker/Dockerfile
+          target: dev
+          load: true
+          tags: magneton-dev:trixie
+          cache-from: type=gha,scope=magneton-installer-tools-arm64
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8
+        with:
+          context: .
+          file: docker/Dockerfile
+          target: vm
+          load: true
+          tags: magneton-vm:trixie
+          cache-from: type=gha,scope=magneton-installer-tools-arm64
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8
+        with:
+          context: .
+          file: docker/Dockerfile
+          target: tools-package
+          load: true
+          tags: tillyos-package:trixie
+          cache-from: type=gha,scope=magneton-installer-package-arm64
+      # Same pinned downloads and Cargo cache as the installer candidate workflow.
+      - uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809
+        with:
+          path: |
+            build/downloads
+          key: installer-inputs-${{ hashFiles('systems/chromebook_corsola/installer.lock.json', 'systems/chromebook_corsola/installer/firmware.lock.json', 'systems/chromebook_corsola/installer/cursor.lock.json', 'systems/chromebook_corsola/installer/kernel.lock.json', 'systems/chromebook_corsola/installer/dvd-packages.lock.json') }}
+      - uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809
+        with:
+          path: |
+            build/cargo/registry
+            build/cargo/git
+            build/target
+            build/target-package-arm64
+          key: installer-cargo-v2-${{ runner.arch }}-${{ hashFiles('Cargo.lock') }}
+      - name: Check the version and changelogs
+        id: check
+        run: |
+          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/workspace" magneton-dev:trixie \
+            cargo run --locked --quiet --release --bin tillyos -- release check "$VERSION" | tee -a "$GITHUB_OUTPUT"
+      - name: Safe checks and Debian packages
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/workspace" magneton-dev:trixie make test
+          docker compose run --rm -T --user "$(id -u):$(id -g)" -e GITHUB_TOKEN packages
+      - name: Build and validate the installer image
+        env:
+          DEBUGVOL: ${{ steps.check.outputs.DEBUGVOL }}
+        run: |
+          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/workspace" magneton-dev:trixie \
+            make installer-build "DEBUGVOL=$DEBUGVOL" INSTALLER_FLAGS= OUTPUT=build/images/release
+          df -h .
+      - name: Generic ARM64 d-i userspace smoke and USB log readback
+        if: steps.check.outputs.BETA == 'true'
+        run: |
+          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/workspace" -v "$RUNNER_TEMP:/runner" \
+            magneton-vm:trixie build/target/release/tillyos test smoke build/images/release /runner/smoke
+      # Throwaway regular-file disks only; random credentials stay in the runner.
+      - name: Emulated full d-i installation, target inspection and kernel update
+        run: |
+          vm() { docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/workspace" -v "$RUNNER_TEMP:/runner" magneton-vm:trixie build/target/release/tillyos "$@"; }
+          vm test install build/images/release /runner/install
+          vm installer inspect-target /runner/install /runner/target-report
+          vm test kernel-update /runner/install
+          # The throwaway VM disks are no longer needed; free their space.
+          find "$RUNNER_TEMP" -name '*.img' -delete
+          df -h .
+      - name: Collect emulated installation logs (password lines removed)
+        if: always()
+        run: |
+          mkdir -p install-logs
+          for log in console.log syslog.log update/console.log; do
+            if [ -f "$RUNNER_TEMP/install/$log" ]; then
+              grep -aiv 'passw' "$RUNNER_TEMP/install/$log" >"install-logs/${log//\//-}" || true
+            fi
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: release-emulated-install-logs
+          path: install-logs/
+          retention-days: 14
+          if-no-files-found: ignore
+      - name: Prepare the release files
+        run: |
+          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/workspace" magneton-dev:trixie \
+            cargo run --locked --quiet --release --bin tillyos -- release prepare "$VERSION" build/images/release "$OUT" "$GITHUB_SHA"
+          cat >>"$OUT/notes.md" <<EOF
+          - Built by the [Release workflow]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID) on GitHub Actions. Check that a download came from it with \`gh attestation verify <file> --repo $GITHUB_REPOSITORY\`.
+          EOF
+          ls -l "$OUT/assets"
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
+        with:
+          subject-path: ${{ env.OUT }}/assets/*
+      - name: Publish the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: ${{ steps.check.outputs.TITLE }}
+          BETA: ${{ steps.check.outputs.BETA }}
+          DRAFT: ${{ inputs.draft }}
+        run: |
+          flags=(--latest)
+          if [ "$BETA" = true ]; then flags=(--prerelease --latest=false); fi
+          if [ "$DRAFT" = true ]; then flags+=(--draft); fi
+          gh release create "v$VERSION" --target "$GITHUB_SHA" --title "$TITLE" \
+            --notes-file "$OUT/notes.md" "${flags[@]}" "$OUT"/assets/*
+          gh release view "v$VERSION" --json url --jq .url >>"$GITHUB_STEP_SUMMARY"

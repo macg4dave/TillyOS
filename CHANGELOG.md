@@ -66,6 +66,9 @@ known issues below before installing, and
 - `tillyos release` treats any 0.Y.Z version as a beta. A beta keeps the
   `TILLYOSLOG` diagnostic volume and is published as a GitHub pre-release
   with a testing notice.
+- Releases are built, tested in emulation and published by a GitHub Actions
+  workflow on native ARM64 runners, with a build provenance attestation:
+  check a download with `gh attestation verify <file> --repo macg4dave/TillyOS`.
 
 ## Development history up to 0.5.0
 
