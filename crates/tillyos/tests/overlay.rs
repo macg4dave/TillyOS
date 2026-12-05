@@ -1752,6 +1752,18 @@ fn finish_hooks_install_packages_only_while_the_medium_is_a_source() -> Result<(
     Ok(())
 }
 
+#[test]
+fn installer_asks_about_security_updates_at_high_priority() -> Result<()> {
+    let script = overlay_file("usr/lib/pre-pkgsel.d/19tillyos-update-policy.sh")?.replace(
+        ". /usr/share/debconf/confmodule",
+        "db_input() { echo \"input $*\" >&2; return 30; }\ndb_go() { echo go >&2; }",
+    );
+    let (status, output) = run("sh", &script, &[])?;
+    assert_eq!(status, 0);
+    assert_eq!(output, "input high pkgsel/update-policy\ngo\n");
+    Ok(())
+}
+
 /// Runs the pre-pkgsel hook against Debian's real task list (fixture).
 fn run_pre_pkgsel(root: &Path, run_tasksel: bool) -> Result<(i32, String)> {
     let r = root.display().to_string();
