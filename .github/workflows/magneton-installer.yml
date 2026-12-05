@@ -6,7 +6,7 @@ on:
   # and the emulated test. Package contents (debian/, apps/, shellmate/, the
   # basesystem files) reach installed systems through APT and are tested by the
   # development checks and package workflows; DKMS trees are compile-tested by
-  # the kernel workflow.
+  # the kernel workflow. Kernel boot support still runs the full installation.
   # Releases rebuild and test the image from everything.
   pull_request:
     paths:
@@ -17,6 +17,10 @@ on:
       - 'crates/tillyos-cli/src/main.rs'
       - 'crates/tillyos-cli/src/test_image.rs'
       - 'debian/control'
+      # The kernel package's boot hooks and APT pinning decide whether the
+      # installed system boots (TESTING.md, installer CI scope).
+      - 'debian/tillyos-kernel-magneton.*'
+      - 'kernel/**'
       - 'docker/**'
       - 'systems/chromebook_corsola/installer/**'
       - '!systems/chromebook_corsola/installer/overlay/usr/share/tillyos/dkms/**'

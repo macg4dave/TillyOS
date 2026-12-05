@@ -191,7 +191,7 @@ does not rebuild the installer image.
 | [Development checks](../.github/workflows/magneton-checks.yml) | anything but documentation: Rust tests on x86-64 and ARM64, hook tests, Debian package build, install, upgrade and removal | 15 min |
 | [Kernel](../.github/workflows/magneton-kernel.yml) | the kernel package, its APT policy, the kernel or DVD lock, or a DKMS tree: APT policy test, then build the packages and compile every DKMS tree against the pinned kernel | 20 min |
 | [Application collections](../.github/workflows/apps.yml), [ShellMate](../.github/workflows/shellmate.yml) | their own package sources | 5 min |
-| [DVD installer candidate](../.github/workflows/magneton-installer.yml) | the installer itself: hooks, preseed, partitioning, installer and DVD locks, image builder, emulated test, build container | 2.5 h |
+| [DVD installer candidate](../.github/workflows/magneton-installer.yml) | the installer itself (hooks, preseed, partitioning, installer and DVD locks, image builder, emulated test, build container) and the kernel package's boot hooks and APT pinning | 2.5 h |
 
 On `main`, [core packages](../.github/workflows/core-packages.yml), the kernel,
 application and ShellMate workflows publish to the APT archive when their
