@@ -328,8 +328,9 @@ mod tests {
         let closed_pipes = Cmd::new("sh")
             .args(["-c", "exec 1>&- 2>&-; exec sleep 2"])
             .text_within(Duration::from_millis(200))
-            .unwrap_err()
-            .to_string();
+            .err()
+            .map(|e| e.to_string())
+            .unwrap_or_default();
         assert!(closed_pipes.contains("no answer within"), "{closed_pipes}");
         Ok(())
     }

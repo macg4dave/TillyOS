@@ -276,7 +276,9 @@ fn run(root: &Path, version: &str, dry_run: bool) -> Result<String> {
 
     // --- Publish ------------------------------------------------------------
     let kind = if beta { "beta pre-release" } else { "release" };
-    print!("Publish TillyOS {version} publicly on GitHub as a {kind} (tag {tag} at {commit})? [y/N] ");
+    print!(
+        "Publish TillyOS {version} publicly on GitHub as a {kind} (tag {tag} at {commit})? [y/N] "
+    );
     io::stdout().flush().at(Path::new("<stdout>"))?;
     let mut answer = String::new();
     io::stdin()

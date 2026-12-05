@@ -335,7 +335,7 @@ mod tests {
             let header_crc = crc32fast::hash(&backup[..92]);
             put32(backup, 16, header_crc);
             write(&path, image)?;
-            let error = read(&path).unwrap_err().to_string();
+            let error = read(&path).err().map(|e| e.to_string()).unwrap_or_default();
             assert!(error.contains("backup GPT header disagrees"), "{error}");
         }
         Ok(())
