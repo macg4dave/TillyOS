@@ -4,7 +4,7 @@ TillyOS is a volunteer project in beta. These are the best places to go:
 
 | You want to… | Go to |
 | --- | --- |
-| Install TillyOS | The [installation guide](../readme.md#1-check-your-chromebook) |
+| Install TillyOS | The [installation guide](../docs/INSTALL.md) |
 | Ask a question or share how your installation went | [GitHub Discussions](https://github.com/macg4dave/TillyOS/discussions) |
 | Report something that does not work | [Open an issue](https://github.com/macg4dave/TillyOS/issues/new/choose) (see [Reporting problems](../readme.md#reporting-problems)) |
 | Report a security problem | [Report it privately](https://github.com/macg4dave/TillyOS/security/advisories/new) (see the [security policy](SECURITY.md)) |
@@ -14,6 +14,6 @@ TillyOS is a volunteer project in beta. These are the best places to go:
 Please search existing issues and discussions before you post. Someone may
 already have the answer.
 
-Only the Magneton Chromebook (Lenovo IdeaPad Slim 3 Chromebook 14M868) is
+Only Chromebooks with the Magneton hardware codename are
 supported at the moment. Questions about other Chromebooks are welcome in
 Discussions, but we cannot promise that TillyOS will work on them.
