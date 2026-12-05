@@ -1,3 +1,8 @@
+# Where to build and test TillyOS
+
+- Use the Chromebook for hands-on hardware testing, debugging, log collection, and lightweight smoke checks. Use prebuilt ARM64 packages and installer images from the x86 development box or GitHub Actions when testing on the device.
+- Run full workspace builds and test suites, Debian package builds, installer image builds, and QEMU installer tests on the x86 development box or in GitHub Actions. Use a native ARM64 CI runner when a check requires native ARM64 execution.
+
 # TillyOS hardware packages
 
 `tillyos-basesystem` is the required ARM64 hardware-support package for TillyOS Chromebooks. The installer installs it automatically, including offline and without a software-selection prompt. It brings in the Magneton kernel and DKMS fixes, MediaTek firmware, Chromebook keyboard support, ALSA configuration, and the tested Mesa graphics stack.

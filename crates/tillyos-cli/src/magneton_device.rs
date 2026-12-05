@@ -43,6 +43,10 @@ pub(crate) fn run(args: &[&str]) -> Result<String> {
         .ok_or_else(|| Error::invalid("Invalid boot slot path"))?;
 
     match (*action, rest) {
+        ("preflight", []) => {
+            check_tools()?;
+            Ok(String::new())
+        }
         ("prepare", [archive, version]) => prepare(abi, slot, Path::new(archive), version),
         ("health", []) => {
             health(abi)?;
@@ -127,6 +131,25 @@ fn remove_file(path: &Path) -> Result<()> {
     }
 }
 
+fn check_tools() -> Result<()> {
+    for (program, package) in [
+        ("eglinfo", "mesa-utils"),
+        ("v4l2-ctl", "v4l-utils"),
+        ("wpctl", "wireplumber"),
+        ("pw-play", "pipewire-bin"),
+        ("pw-record", "pipewire-bin"),
+    ] {
+        ensure(
+            Cmd::new("sh")
+                .args(["-c", "command -v \"$1\"", "tillyos", program])
+                .run()
+                .is_ok(),
+            || format!("The Magneton test needs {program}. Install {package} on the test device."),
+        )?;
+    }
+    Ok(())
+}
+
 fn prepare(abi: &str, slot: &str, archive: &Path, version: &str) -> Result<String> {
     ensure(super::magneton::safe_token(version, b".+~-"), || {
         "Invalid package version".into()
@@ -161,24 +184,24 @@ fn prepare(abi: &str, slot: &str, archive: &Path, version: &str) -> Result<Strin
             .args(["-o", "APT::Update::Error-Mode=any", "update"])
             .stream()?;
         let dpkg = || Cmd::new("dpkg-query");
-        if dpkg()
+        let install = apt()
+            .args(["-y", "install"])
+            .arg(format!("tillyos-kernel-magneton={version}"));
+        let install = if dpkg()
             .args(["-W", "-f=${db:Status-Abbrev}", "tillyos-kernel-magneton"])
             .text()
             .is_ok_and(|status| status.starts_with("ii"))
         {
-            apt().args(["-y", "upgrade", "--with-new-pkgs"]).stream()?;
+            install
         } else {
-            apt()
-                .args(["-y", "install"])
-                .arg(format!("tillyos-kernel-magneton={version}"))
-                .args([
-                    "linux-base-arm64-",
-                    "linux-image-arm64-",
-                    "linux-modules-arm64-",
-                    "linux-headers-arm64-",
-                ])
-                .stream()?;
-        }
+            install.args([
+                "linux-base-arm64-",
+                "linux-image-arm64-",
+                "linux-modules-arm64-",
+                "linux-headers-arm64-",
+            ])
+        };
+        install.stream()?;
         ensure(
             dpkg()
                 .args(["-W", "-f=${Version}", "tillyos-kernel-magneton"])

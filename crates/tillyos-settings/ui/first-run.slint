@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { Navigation } from "state.slint";
+import { AppearanceState, ApplyState, KeyboardState, Navigation } from "state.slint";
 import { AdwButton } from "components/adw-button.slint";
 import { Pages, PageView } from "pages/pages.slint";
 
@@ -55,6 +55,8 @@ export component FirstRunView inherits VerticalLayout {
     // 0 is the welcome, 1 to the page count are the pages, then the end.
     property <int> step: 0;
     property <int> last-step: Navigation.pages.length + 1;
+    property <bool> applying: AppearanceState.apply-state == ApplyState.applying
+        || KeyboardState.apply-state == ApplyState.applying;
 
     Rectangle {
         height: Theme.header-bar-height;
@@ -72,6 +74,7 @@ export component FirstRunView inherits VerticalLayout {
                     text: @tr("Back");
                     // Hidden, not removed, so the title stays centred.
                     visible: root.step > 0;
+                    enabled: !root.applying;
                     clicked => {
                         root.step -= 1;
                     }
@@ -92,8 +95,10 @@ export component FirstRunView inherits VerticalLayout {
             VerticalLayout {
                 alignment: center;
                 AdwButton {
-                    text: root.step == root.last-step ? @tr("Done") : @tr("Next");
+                    text: root.applying ? @tr("Applying…")
+                        : root.step == root.last-step ? @tr("Done") : @tr("Next");
                     suggested: true;
+                    enabled: !root.applying;
                     clicked => {
                         if root.step == root.last-step {
                             Navigation.first-run-finished();
@@ -113,7 +118,7 @@ export component FirstRunView inherits VerticalLayout {
 
     if root.step == 0: MessageStep {
         heading: @tr("Welcome to TillyOS");
-        body: @tr("A few choices to make this computer yours. Each one takes effect at once, and you can change any of them later in TillyOS Settings.");
+        body: @tr("Choose your preferences. Changes take effect as you make them.");
     }
 
     if root.step > 0 && root.step < root.last-step: PageView {
@@ -122,6 +127,6 @@ export component FirstRunView inherits VerticalLayout {
 
     if root.step == root.last-step: MessageStep {
         heading: @tr("All Set");
-        body: @tr("TillyOS is ready. To change these settings later, open TillyOS Settings.");
+        body: @tr("You can change the appearance in your desktop settings and keyboard options in TillyOS Settings.");
     }
 }

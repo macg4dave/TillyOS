@@ -491,6 +491,7 @@ fn test(root: &Path, id: &str, host: &str, identity: &Path, binary: &Path) -> Re
                 "chmod 700 {remote}/tillyos && {remote}/tillyos magneton device-test --help"
             ))
             .run()?;
+        device.action("preflight", "")?;
         let file = log_file.insert(
             OpenOptions::new()
                 .write(true)

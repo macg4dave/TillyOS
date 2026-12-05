@@ -17,7 +17,11 @@ export component StyleCard inherits VerticalLayout {
     accessible-checkable: true;
     accessible-checked: root.selected;
     accessible-enabled: root.enabled;
-    accessible-action-default => { touch.clicked(); }
+    accessible-action-default => {
+        if root.enabled {
+            touch.clicked();
+        }
+    }
 
     preview := Rectangle {
         width: Theme.style-preview-width;

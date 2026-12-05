@@ -29,6 +29,11 @@ observations, not independently collected diagnostic results.
 The full ordered procedure is in
 [the installer test plan](docs/DEBIAN-INSTALLER.md#physical-test-plan).
 
+On 2026-12-05, the installed Magneton resumed from s2idle after about seven
+hours. Wi-Fi reconnected within three seconds. Speaker playback later failed
+at the MT8186 audio DSP and needs a controlled before-and-after playback test.
+See the [speaker follow-up](docs/MAGNETON-HARDWARE-FOLLOWUP.md).
+
 The [installed-system baseline](docs/MAGNETON-FIRST-BOOT.md) records the
 diagnostic candidate's native GNOME login, verified eMMC boot, Panfrost
 acceleration and IPv4. It also records the missing CPUFreq policies, the IPv6

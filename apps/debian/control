@@ -137,11 +137,47 @@ Recommends: git,
             sqlite3,
             python3-venv,
             podman,
-            distrobox
+            distrobox,
+            apt-utils,
+            cargo,
+            cgpt,
+            cpio,
+            curl,
+            debhelper,
+            depthcharge-tools,
+            devscripts,
+            docker-buildx,
+            docker-cli,
+            docker-compose,
+            docker.io,
+            dosfstools,
+            dpkg-dev,
+            e2fsprogs,
+            file,
+            gpg,
+            gpg-agent,
+            gsettings-desktop-schemas,
+            jq,
+            kmod,
+            libglib2.0-bin,
+            librsvg2-bin,
+            mtools,
+            netcat-openbsd,
+            openssl,
+            qemu-system-arm,
+            rust-clippy,
+            rustc,
+            rustfmt,
+            u-boot-tools,
+            vboot-kernel-utils,
+            xorriso,
+            xz-utils,
+            zstd
 Description: TillyOS development tools
- Git, Git LFS and GitHub CLI, compilers and build systems, debuggers,
- ShellCheck, Meld, SQLite, Python virtual environments, and Podman with
- Distrobox for other distributions' tools in containers, from Debian.
+ Rust and C toolchains, Git and GitHub CLI, Debian packaging and installer
+ image tools, Docker with Compose and Buildx, and ARM64 QEMU for testing
+ installer images. Also includes debuggers, build systems, ShellCheck,
+ Meld, SQLite, Python virtual environments, Podman and Distrobox.
 
 Package: tillyos-apps-extra
 Architecture: all

@@ -12,9 +12,15 @@ use tillyos::process::Cmd;
 
 const RATE: usize = 48_000;
 const FREQUENCY: f64 = 997.0;
+const ALSA_CARD: &str = "sof-mt8186_rt1019_rt5682s";
+// The Magneton HiFi UCM profile maps the speaker and internal mic to these PCMs.
+const SPEAKER_PCM: &str = "26";
+const INTERNAL_MIC_PCM: &str = "27";
 const SINK: &str = "@DEFAULT_AUDIO_SINK@";
 const SOURCE: &str = "@DEFAULT_AUDIO_SOURCE@";
 const FLAGS: &[&str] = &[
+    "--properties",
+    "{ node.dont-fallback = true node.dont-move = true node.dont-reconnect = true }",
     "--raw",
     "--format",
     "s16",
@@ -29,6 +35,38 @@ fn wpctl(runtime: &str, args: &[&str]) -> Result<String> {
         .env("XDG_RUNTIME_DIR", runtime)
         .args(args)
         .text_within(Duration::from_secs(5))
+}
+
+struct Endpoint {
+    id: String,
+    serial: String,
+}
+
+fn endpoint(runtime: &str, default: &str, pcm: &str, description: &str) -> Result<Endpoint> {
+    let inspect = wpctl(runtime, &["inspect", default])?;
+    let property = |name| {
+        inspect.lines().find_map(|line| {
+            let (key, value) = line.trim().trim_start_matches("* ").split_once(" = ")?;
+            (key == name).then_some(value.trim_matches('"'))
+        })
+    };
+    ensure(
+        property("alsa.card_name") == Some(ALSA_CARD) && property("alsa.device") == Some(pcm),
+        || format!("Select {description} for the loopback check"),
+    )?;
+    let id = inspect
+        .strip_prefix("id ")
+        .and_then(|line| line.split_once(','))
+        .map(|(id, _)| id)
+        .filter(|id| id.parse::<u32>().is_ok())
+        .ok_or_else(|| Error::invalid(format!("Cannot read the node ID for {description}")))?;
+    let serial = property("object.serial")
+        .filter(|serial| serial.parse::<u64>().is_ok_and(|serial| serial > 0))
+        .ok_or_else(|| Error::invalid(format!("Cannot read the node serial for {description}")))?;
+    Ok(Endpoint {
+        id: id.into(),
+        serial: serial.into(),
+    })
 }
 
 fn angle(index: usize) -> f64 {
@@ -94,18 +132,16 @@ pub(crate) fn run() -> Result<String> {
         Ok(runtime) if !runtime.is_empty() => runtime,
         _ => format!("/run/user/{}", Cmd::new("id").arg("-u").text()?.trim()),
     };
-    for (node, description) in [
-        (SINK, "Built-in Audio Speaker"),
-        (SOURCE, "Built-in Audio Internal Microphone"),
-    ] {
-        ensure(
-            wpctl(&runtime, &["inspect", node])?
-                .contains(&format!("node.description = \"{description}\"")),
-            || format!("Select {description} for the loopback check"),
-        )?;
-    }
+    let speaker = endpoint(&runtime, SINK, SPEAKER_PCM, "Built-in Audio Speaker")?;
+    let microphone = endpoint(
+        &runtime,
+        SOURCE,
+        INTERNAL_MIC_PCM,
+        "Built-in Audio Internal Microphone",
+    )?;
+    let sink = speaker.id.as_str();
 
-    let original = wpctl(&runtime, &["get-volume", SINK])?;
+    let original = wpctl(&runtime, &["get-volume", sink])?;
     let fields: Vec<_> = original.split_whitespace().collect();
     let volume = fields
         .get(1)
@@ -134,11 +170,12 @@ pub(crate) fn run() -> Result<String> {
         .at(&path)?;
     fs::remove_file(&path).at(&path)?;
     let recording = (|| {
-        wpctl(&runtime, &["set-volume", SINK, "100%"])?;
-        wpctl(&runtime, &["set-mute", SINK, "0"])?;
+        wpctl(&runtime, &["set-volume", sink, "100%"])?;
+        wpctl(&runtime, &["set-mute", sink, "0"])?;
         let mut recorder = Command::new("pw-record")
             .env("XDG_RUNTIME_DIR", &runtime)
             .args(FLAGS)
+            .args(["--target", &microphone.serial])
             .arg("-")
             .stdin(Stdio::null())
             .stdout(capture.try_clone().at(&path)?)
@@ -149,6 +186,7 @@ pub(crate) fn run() -> Result<String> {
             .args(["--kill-after=2s", "8s", "pw-play"])
             .env("XDG_RUNTIME_DIR", &runtime)
             .args(FLAGS)
+            .args(["--target", &speaker.serial])
             .args(["--volume", "0.4", "-"])
             .stdin(tone)
             .run();
@@ -157,8 +195,8 @@ pub(crate) fn run() -> Result<String> {
         playback.and(stopped)
     })();
 
-    let mute = wpctl(&runtime, &["set-mute", SINK, muted]);
-    let restore_volume = wpctl(&runtime, &["set-volume", SINK, volume]);
+    let mute = wpctl(&runtime, &["set-mute", sink, muted]);
+    let restore_volume = wpctl(&runtime, &["set-volume", sink, volume]);
     let failures = [recording, mute.map(drop), restore_volume.map(drop)]
         .into_iter()
         .filter_map(Result::err)

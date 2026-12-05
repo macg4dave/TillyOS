@@ -188,6 +188,12 @@ pub fn read(path: &Path) -> Result<Vec<Partition>> {
         u64_at(&backup, 24) == backup_lba && u64_at(&backup, 32) == 1,
         || "invalid backup GPT header location".into(),
     )?;
+    // Usable LBAs, disk GUID, entry count and entry size describe the same
+    // disk in both headers. Table and header locations differ by design.
+    ensure(
+        backup[40..72] == header[40..72] && backup[80..88] == header[80..88],
+        || "backup GPT header disagrees with the primary header".into(),
+    )?;
     let backup_table_lba = u64_at(&backup, 72);
     let backup_table_end = backup_table_lba.checked_add(table.len().div_ceil(512) as u64);
     ensure(
@@ -314,6 +320,24 @@ mod tests {
             .err()
             .ok_or_else(|| Error::invalid("wrong backup table checksum accepted"))?;
         assert!(error.to_string().contains("backup GPT table CRC mismatch"));
+        Ok(())
+    }
+
+    #[test]
+    fn rejects_backup_header_that_describes_a_different_disk() -> Result<()> {
+        let dir = TempDir::new("tillyos-gpt-")?;
+        let path = dir.path().join("disk.img");
+        for field in [40, 48, 56, 80, 84] {
+            let mut image = fixture(128);
+            let backup = &mut image[2047 * 512..];
+            backup[field] ^= 1;
+            put32(backup, 16, 0);
+            let header_crc = crc32fast::hash(&backup[..92]);
+            put32(backup, 16, header_crc);
+            write(&path, image)?;
+            let error = read(&path).unwrap_err().to_string();
+            assert!(error.contains("backup GPT header disagrees"), "{error}");
+        }
         Ok(())
     }
 

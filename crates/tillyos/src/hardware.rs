@@ -53,6 +53,22 @@ pub struct Report {
 struct Storage {
     sectors: Option<u64>,
     removable: Option<bool>,
+    emmc_life_time: Option<[u8; 2]>,
+    emmc_pre_eol_info: Option<u8>,
+}
+
+fn hex_byte(value: &str) -> Option<u8> {
+    let digits = value.strip_prefix("0x")?;
+    if digits.len() != 2 || !digits.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return None;
+    }
+    u8::from_str_radix(digits, 16).ok()
+}
+
+fn emmc_life_time(value: &str) -> Option<[u8; 2]> {
+    let mut bytes = value.split_whitespace();
+    let wear = [hex_byte(bytes.next()?)?, hex_byte(bytes.next()?)?];
+    bytes.next().is_none().then_some(wear)
 }
 #[derive(Debug, Serialize)]
 struct Sdio {
@@ -241,6 +257,12 @@ pub fn collect(root: &Path, session: &str) -> Result<Report> {
                 Storage {
                     sectors: numeric_optional(&device.join("size"))?,
                     removable: boolean_optional(&device.join("removable"))?,
+                    emmc_life_time: optional(&device.join("device/life_time"))?
+                        .as_deref()
+                        .and_then(emmc_life_time),
+                    emmc_pre_eol_info: optional(&device.join("device/pre_eol_info"))?
+                        .as_deref()
+                        .and_then(|value| hex_byte(value.trim())),
                 },
             );
         }
@@ -330,7 +352,7 @@ pub fn collect(root: &Path, session: &str) -> Result<Report> {
         }
     }
     Ok(Report {
-        report_version: 6,
+        report_version: 7,
         architecture: std::env::consts::ARCH,
         kernel,
         board,
@@ -601,6 +623,8 @@ mod tests {
         put(root, "dev/dri/renderD128", "")?;
         put(root, "sys/block/mmcblk0/size", "1000\n")?;
         put(root, "sys/block/mmcblk0/removable", "0\n")?;
+        put(root, "sys/block/mmcblk0/device/life_time", "0x01 0x02\n")?;
+        put(root, "sys/block/mmcblk0/device/pre_eol_info", "0x01\n")?;
         symlink(
             "../../../drivers/mt7921s",
             root.join("sys/bus/sdio/devices/mmc1:0001:1/driver"),
@@ -616,6 +640,8 @@ mod tests {
         assert_eq!(report.wireless_interfaces.len(), 1);
         assert_eq!(report.drm_render_node_count, 1);
         assert_eq!(report.storage["mmcblk0"].sectors, Some(1000));
+        assert_eq!(report.storage["mmcblk0"].emmc_life_time, Some([1, 2]));
+        assert_eq!(report.storage["mmcblk0"].emmc_pre_eol_info, Some(1));
         assert_eq!(report.dns_server_count, 1);
         assert_eq!(report.ipv6_address_count, 2);
         assert_eq!(report.ipv6_global_scope_address_count, 1);

@@ -19,7 +19,11 @@ export component AdwSwitch inherits Rectangle {
     accessible-checkable: true;
     accessible-checked: root.checked;
     accessible-enabled: root.enabled;
-    accessible-action-default => { touch.clicked(); }
+    accessible-action-default => {
+        if root.enabled {
+            touch.clicked();
+        }
+    }
 
     knob := Rectangle {
         width: 20px;

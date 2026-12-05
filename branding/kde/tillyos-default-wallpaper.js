@@ -12,8 +12,11 @@ for (const desktop of desktops()) {
     }
     desktop.currentConfigGroup = ["Wallpaper", "org.kde.image", "General"];
     const current = String(desktop.readConfig("Image", "") || "");
-    // Empty means Plasma's default (Breeze's "Next").
-    if (current !== "" && !/\/wallpapers\/Next\/?$/.test(current)) {
+    // Breeze names its default by package ID. Plasma can also save its
+    // installed location. Leave other packages and custom images alone.
+    const breezeDefault = current === "Next"
+        || /^(?:file:\/\/)?\/usr\/share\/wallpapers\/Next\/?$/.test(current);
+    if (current !== "" && !breezeDefault) {
         continue;
     }
     desktop.writeConfig("Image", image);

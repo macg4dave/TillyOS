@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::sync::mpsc;
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use crate::error::{Error, IoContext, Result};
 
@@ -146,6 +146,7 @@ impl Cmd {
     /// finished within `limit` (it is then killed). For questions to a
     /// service that can hang, such as a stalled Docker engine.
     pub fn text_within(self, limit: Duration) -> Result<String> {
+        let started = Instant::now();
         let mut command = self.command();
         command
             .stdin(Stdio::null())
@@ -168,18 +169,29 @@ impl Cmd {
             // The receiver is gone only after a timeout, when nobody waits.
             let _ = done.send((out, err));
         });
-        let (out, err) = match finished.recv_timeout(limit) {
-            Ok(streams) => streams,
-            Err(_) => {
-                // Already exited is the only way kill can fail here; wait reaps it.
-                let _ = child.kill();
-                let _ = child.wait();
-                return Err(self.failed(format!("no answer within {} s", limit.as_secs_f32())));
-            }
+        let timed_out = |child: &mut std::process::Child| {
+            let _ = child.kill();
+            let _ = child.wait();
+            self.failed(format!("no answer within {} s", limit.as_secs_f32()))
         };
-        let status = child
-            .wait()
-            .map_err(|e| self.failed(format!("wait failed: {e}")))?;
+        let (out, err) = match finished.recv_timeout(limit.saturating_sub(started.elapsed())) {
+            Ok(streams) => streams,
+            Err(_) => return Err(timed_out(&mut child)),
+        };
+        // EOF on the pipes can arrive before the process exits.
+        let status = loop {
+            if let Some(status) = child
+                .try_wait()
+                .map_err(|e| self.failed(format!("wait failed: {e}")))?
+            {
+                break status;
+            }
+            let remaining = limit.saturating_sub(started.elapsed());
+            if remaining.is_zero() {
+                return Err(timed_out(&mut child));
+            }
+            thread::sleep(remaining.min(Duration::from_millis(10)));
+        };
         let out = out.map_err(|e| self.failed(format!("reading stdout failed: {e}")))?;
         let err = err.map_err(|e| self.failed(format!("reading stderr failed: {e}")))?;
         if status.code() != Some(self.expected_exit) {
@@ -313,6 +325,12 @@ mod tests {
             .unwrap_or_default();
         assert!(hung.contains("no answer within"), "{hung}");
         assert!(started.elapsed() < Duration::from_secs(10));
+        let closed_pipes = Cmd::new("sh")
+            .args(["-c", "exec 1>&- 2>&-; exec sleep 2"])
+            .text_within(Duration::from_millis(200))
+            .unwrap_err()
+            .to_string();
+        assert!(closed_pipes.contains("no answer within"), "{closed_pipes}");
         Ok(())
     }
 

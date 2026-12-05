@@ -14,6 +14,10 @@ to ignored `build/cargo` and `build/target`.
 
 ## Native development on Debian 13 ARM64
 
+On TillyOS, select **TillyOS development tools** in the installer or install
+`tillyos-apps-dev` with APT. The collection includes the native toolchain,
+Debian packaging and installer-image tools, Docker Compose and ARM64 QEMU.
+
 Install the repository's Debian toolchain and build dependencies from the
 checkout root on a development box:
 

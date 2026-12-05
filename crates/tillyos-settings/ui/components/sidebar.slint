@@ -25,6 +25,16 @@ export component Sidebar inherits Rectangle {
             accessible-item-selected: index == root.current;
             accessible-action-default => { root.current = index; }
 
+            focus := FocusScope {
+                key-pressed(event) => {
+                    if event.text == " " || event.text == "\n" {
+                        root.current = index;
+                        return accept;
+                    }
+                    reject
+                }
+            }
+
             touch := TouchArea {
                 clicked => {
                     root.current = index;
@@ -47,6 +57,12 @@ export component Sidebar inherits Rectangle {
                     font-size: Theme.body-font-size;
                     vertical-alignment: center;
                 }
+            }
+
+            if focus.has-focus: Rectangle {
+                border-radius: Theme.sidebar-radius;
+                border-width: 2px;
+                border-color: Theme.accent.with-alpha(0.5);
             }
         }
     }
