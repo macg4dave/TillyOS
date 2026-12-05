@@ -130,3 +130,12 @@ Step-by-step procedures for this repository are kept as skills in [`.agents/skil
 | `run-checks` | run the right checks once a change is complete, without building images |
 | `hardware-report` | post redacted device test results on the right issue and update [HARDWARE.md](HARDWARE.md) |
 | `prepare-release` | prepare a release and start the Release workflow only after the owner confirms (explicit use only) |
+
+## Choosing CI for a change
+
+Use development and package build/install checks for routine APT-delivered
+updates. Full installer image and QEMU checks are required for installer or
+system-critical changes, including kernel and boot support. Follow
+[TESTING.md](TESTING.md#installer-ci-scope) and request the installer workflow
+explicitly when a critical integration falls outside its automatic paths.
+A routine package update does not require rebuilding the installer.

@@ -246,3 +246,16 @@ observations.
 - Verdict: ready for next tier / not ready (reason)
 - Next step:
 - AI tool and model:
+
+## Installer CI scope
+
+Full image construction and QEMU installation checks run for installer inputs,
+installer implementation, kernel support, and shared build infrastructure.
+Routine application, branding, settings and service policy updates delivered
+through APT use development and package build/install checks. Request a full
+installer run explicitly when such a change affects boot, storage, installation,
+or another system-critical integration. A package version bump alone does not
+require an installer image.
+
+The automatic paths are maintained in
+[magneton-installer.yml](.github/workflows/magneton-installer.yml).
