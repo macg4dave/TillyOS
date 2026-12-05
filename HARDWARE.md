@@ -21,17 +21,17 @@ and [hardware follow-up](https://github.com/macg4dave/TillyOS/blob/0e29cf15362be
 | Installer display and keyboard | Diagnostic image completed an interactive install on the internal display; graphical frontend only tested in QEMU | [#9](https://github.com/macg4dave/TillyOS/issues/9), [#19](https://github.com/macg4dave/TillyOS/issues/19) |
 | Installation-medium protection | Passed in emulation (run 46978570363); not run on hardware | [#10](https://github.com/macg4dave/TillyOS/issues/10) |
 | Graphics | Panfrost OpenGL / GLES 3.1 accelerated under GNOME Wayland; Vulkan falls back to llvmpipe; V4L2 codecs enumerated but unused | [#22](https://github.com/macg4dave/TillyOS/issues/22) |
-| Wi-Fi | Works over IPv4; IPv6 disabled on the owner's network profile; installer speed fix unmeasured | [#17](https://github.com/macg4dave/TillyOS/issues/17) |
+| Wi-Fi | Works over IPv4; IPv6 disabled on the owner's network profile; installer speed fix unmeasured | [#8](https://github.com/macg4dave/TillyOS/issues/8) |
 | Bluetooth | Adapter powered; pairing untested | [#18](https://github.com/macg4dave/TillyOS/issues/18) |
 | Keyboard and touchpad | Work; top-row mapping verified; touchpad data clean, feel reported poor | [#19](https://github.com/macg4dave/TillyOS/issues/19), [#28](https://github.com/macg4dave/TillyOS/issues/28) |
 | USB-C | EC detects Type-C; data, charging and external display untested | [#21](https://github.com/macg4dave/TillyOS/issues/21) |
-| Audio | Speaker works with the DKMS fixes and UCM profile; failed once after a long suspend; microphone defaults and headphones need a fresh-install test | [#13](https://github.com/macg4dave/TillyOS/issues/13), [#14](https://github.com/macg4dave/TillyOS/issues/14), [#15](https://github.com/macg4dave/TillyOS/issues/15), [#32](https://github.com/macg4dave/TillyOS/issues/32) |
+| Audio | Speaker works with the DKMS fixes and UCM profile; fails to reopen after some suspends; microphone defaults and headphones need a fresh-install test | [#13](https://github.com/macg4dave/TillyOS/issues/13), [#14](https://github.com/macg4dave/TillyOS/issues/14), [#15](https://github.com/macg4dave/TillyOS/issues/15), [#32](https://github.com/macg4dave/TillyOS/issues/32) |
 | Webcam | V4L2 capture and GNOME Camera recording work (with a per-app graphics workaround) | [#14](https://github.com/macg4dave/TillyOS/issues/14) |
-| CPU frequency and SVS | `mediatek-cpufreq` loaded at boot; CPU-only SVS DKMS build stable under load; battery saving unmeasured | [#20](https://github.com/macg4dave/TillyOS/issues/20), [#30](https://github.com/macg4dave/TillyOS/issues/30), [#31](https://github.com/macg4dave/TillyOS/issues/31) |
-| Suspend | s2idle with the EC sleep timer disabled resumes (seven hours on 2026-12-05); deep suspend resets the machine; lid close and drain untested | [#12](https://github.com/macg4dave/TillyOS/issues/12) |
+| CPU frequency and SVS | `mediatek-cpufreq` loaded at boot; CPU-only SVS DKMS build stable under load; battery saving unmeasured | [#8](https://github.com/macg4dave/TillyOS/issues/8), [#30](https://github.com/macg4dave/TillyOS/issues/30), [#31](https://github.com/macg4dave/TillyOS/issues/31) |
+| Suspend | s2idle with the EC sleep timer disabled resumes (seven hours on 2026-12-05); deep suspend resets the machine; lid close/open verified 2026-12-05; idle drain unmeasured | [#12](https://github.com/macg4dave/TillyOS/issues/12) (closed), [#30](https://github.com/macg4dave/TillyOS/issues/30) |
 | Developer Mode screen | Stock 30 s delay; shorter delay needs Ti50 write-protect removal (owner decision) | [#27](https://github.com/macg4dave/TillyOS/issues/27) |
 | Kernel update and rollback | Slot update passed in emulation; not run on the device | [#11](https://github.com/macg4dave/TillyOS/issues/11) |
-| Boot warnings | Firmware and driver warnings at boot with no known effect | [#33](https://github.com/macg4dave/TillyOS/issues/33) |
+| Boot warnings | Firmware and driver warnings at boot with no known effect; not tracked | [#33](https://github.com/macg4dave/TillyOS/issues/33) (closed) |
 
 ## Recording results
 

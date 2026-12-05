@@ -27,7 +27,8 @@ records how the repository is set up, so it can be checked or rebuilt.
   `test-report`, `needs-triage`, `beta-feedback`, `security`, and area labels
   `area: installer`, `area: audio`, `area: graphics`, `area: wifi-bluetooth`,
   `area: power-suspend`, `area: keyboard-touchpad`, `area: settings`,
-  `area: packaging`, `area: kernel`.
+  `area: packaging`, `area: kernel`. `hardware` also stands in for the type
+  label on a device test that has not found a defect yet.
 - Additional labels: `area: branding`, `upstream` (work that belongs in Debian,
   Linux or another upstream project).
 - Project: [TillyOS Roadmap](https://github.com/users/macg4dave/projects/2),
