@@ -81,7 +81,14 @@ need a network.
 
 ### Wireless validation
 
-The device-tree driver audit for the 7.3.4 kernel is tracked in [#25](https://github.com/macg4dave/TillyOS/issues/25); the 6.12 audit is in the [0.5.0 development version of this page](https://github.com/macg4dave/TillyOS/blob/0e29cf15362bee536fdcbe3d5310f75f66d33014/docs/DEBIAN-INSTALLER.md#hardware-coverage-audit-original-612-baseline).
+The three Magneton device trees in the 7.3.4 FIT share one installer initrd.
+It carries the MediaTek eMMC and SDIO host, USB, display and I²C HID drivers,
+the Chrome EC keyboard driver and the MT7921S Wi-Fi driver. The installed
+kernel supplies Panfrost, the MT8186 audio DSP and SDIO Bluetooth drivers.
+Driver coverage is checked against OF aliases for enabled nodes, built-in
+aliases and bus-specific aliases such as SDIO. The
+[7.3.4 driver audit](https://github.com/macg4dave/TillyOS/issues/25#issuecomment-7447510933)
+records the exact image and the comparison with the installed kernel.
 
 Current wireless gate: validation requires the SDIO-specific `mt7921s`,
 `mtk-sd` and `reset-gpio` modules, uses Debian kmod with `--show-depends`
