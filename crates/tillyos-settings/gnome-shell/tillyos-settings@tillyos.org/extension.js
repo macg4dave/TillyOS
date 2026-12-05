@@ -4,8 +4,8 @@
 // reads state with `tillyos-settings keyboard status` and changes it with
 // `pkexec tillyos-settings keyboard <setting> <value>` (no password for the
 // user at the machine, by the org.tillyos.settings.keyboard polkit action).
-// It watches the udev rule the Rust program writes, so changes made in
-// TillyOS Settings show here at once.
+// It watches the stamp the Rust program writes after each change, so changes
+// made in TillyOS Settings show here once they have applied.
 
 import GObject from 'gi://GObject';
 import Gio from 'gi://Gio';
@@ -18,7 +18,10 @@ import {Extension, gettext as _} from 'resource:///org/gnome/shell/extensions/ex
 import {QuickMenuToggle, SystemIndicator} from 'resource:///org/gnome/shell/ui/quickSettings.js';
 
 const PROGRAM = '/usr/bin/tillyos-settings';
-const RULE_FILE = '/etc/udev/rules.d/99-magneton-function-keys.rules';
+// Rewritten by the root command after each change, once the keyboard is
+// back. Not the udev rule: that is written before the keyboard is detached,
+// and a status read then finds no keyboard.
+const CHANGED_STAMP = '/run/tillyos-settings-keyboard';
 const DESKTOP_ID = 'org.tillyos.Settings.desktop';
 const ICON = 'input-keyboard-symbolic';
 const REFRESH_DELAY_MS = 300;
@@ -119,7 +122,7 @@ class KeyboardIndicator extends SystemIndicator {
         this._toggle.visible = false;
         this.quickSettingsItems.push(this._toggle);
 
-        this._monitor = Gio.File.new_for_path(RULE_FILE)
+        this._monitor = Gio.File.new_for_path(CHANGED_STAMP)
             .monitor_file(Gio.FileMonitorFlags.WATCH_MOVES, null);
         this._monitor.connect('changed', () => this._scheduleRefresh());
 

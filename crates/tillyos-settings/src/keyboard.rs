@@ -24,6 +24,13 @@ use tillyos::process::Cmd;
 /// on the installed system.
 const RULE_PATH: &str = "/etc/udev/rules.d/99-magneton-function-keys.rules";
 
+/// Rewritten after every change, once the keyboard is back (or the change
+/// failed). The GNOME Shell extension watches this, not the rule: while the
+/// keyboard is detached its status reads as unavailable, and a refresh
+/// triggered by the rule then hid the Keyboard tile and icon until the next
+/// change (seen after changing the top row in the first-run wizard).
+pub(crate) const CHANGED_STAMP: &str = "/run/tillyos-settings-keyboard";
+
 /// `KEY_LEFTMETA`, the Search key's keycode in ChromeOS keymaps.
 const KEY_LEFTMETA: u16 = 125;
 
@@ -216,6 +223,19 @@ impl ChromebookKeyboard {
     pub(crate) fn apply(&self, change: KeyboardChange) -> Result<()> {
         let settings = self.current_settings()?.with(change);
         fsutil::replace_file(Path::new(RULE_PATH), self.rule(settings))?;
+        let applied = self.reload_and_reattach();
+        // Tell watchers to read the state again, whatever the outcome.
+        let stamped = fsutil::replace_file(
+            Path::new(CHANGED_STAMP),
+            format!(
+                "{settings:?} {}\n",
+                if applied.is_ok() { "ok" } else { "failed" }
+            ),
+        );
+        applied.and(stamped)
+    }
+
+    fn reload_and_reattach(&self) -> Result<()> {
         // udevd rereads changed rules only every few seconds; without this a
         // second switch soon after the first applies the old rule.
         Cmd::new("udevadm").args(["control", "--reload"]).run()?;

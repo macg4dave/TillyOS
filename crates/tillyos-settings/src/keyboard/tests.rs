@@ -273,3 +273,15 @@ fn status_report_names_settings_like_the_root_commands() -> Result<()> {
     assert_eq!(status_report(None)?, "available=false\n");
     Ok(())
 }
+
+/// The extension refreshes on the stamp written after a change has applied.
+/// It watched the rule, written before the keyboard is detached, and read
+/// the keyboard as gone: the Keyboard tile and icon vanished after a change
+/// made in the wizard.
+#[test]
+fn extension_watches_the_stamp_written_after_a_change() {
+    let extension = include_str!("../../gnome-shell/tillyos-settings@tillyos.org/extension.js");
+    assert!(extension.contains(&format!("const CHANGED_STAMP = '{CHANGED_STAMP}';")));
+    assert!(extension.contains("Gio.File.new_for_path(CHANGED_STAMP)"));
+    assert!(!extension.contains(RULE_PATH));
+}
