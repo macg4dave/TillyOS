@@ -7625,12 +7625,12 @@
     },
     {
       "package": "libegl-mesa0",
-      "version": "25.0.7-2+deb13u1",
+      "version": "26.1.6-1~bpo13+1",
       "priority": "optional",
       "section": "libs",
-      "filename": "pool/main/m/mesa/libegl-mesa0_25.0.7-2+deb13u1_arm64.deb",
-      "size": 120960,
-      "sha256": "e344e0c87657d91ebfcb059bee3a3c87ba05871e2918079c3f9393665d4472af"
+      "filename": "pool/main/m/mesa/libegl-mesa0_26.1.6-1~bpo13+1_arm64.deb",
+      "size": 123348,
+      "sha256": "4b4e8d64e75e76df35fdeece1a64f7b5f3d191858cc320b60b7ad00c1eefa4b4"
     },
     {
       "package": "libegl1",
@@ -8381,12 +8381,12 @@
     },
     {
       "package": "libgbm1",
-      "version": "25.0.7-2+deb13u1",
+      "version": "26.1.6-1~bpo13+1",
       "priority": "optional",
       "section": "libs",
-      "filename": "pool/main/m/mesa/libgbm1_25.0.7-2+deb13u1_arm64.deb",
-      "size": 44144,
-      "sha256": "2beb8d20ca715a01b7b2352c1167c0d7097c9d8a486704a9a966f95d4077cdfc"
+      "filename": "pool/main/m/mesa/libgbm1_26.1.6-1~bpo13+1_arm64.deb",
+      "size": 53076,
+      "sha256": "28cdb6cde1389c0ecc7d5f2ccf835e713518a584e819bcd67a707cd36e9dba85"
     },
     {
       "package": "libgc1",
@@ -8723,12 +8723,12 @@
     },
     {
       "package": "libgl1-mesa-dri",
-      "version": "25.0.7-2+deb13u1",
+      "version": "26.1.6-1~bpo13+1",
       "priority": "optional",
       "section": "libs",
-      "filename": "pool/main/m/mesa/libgl1-mesa-dri_25.0.7-2+deb13u1_arm64.deb",
-      "size": 45852,
-      "sha256": "628245ff9d8e4f11edb66c0854915018402853e0eb588343d472111f6c4fb582"
+      "filename": "pool/main/m/mesa/libgl1-mesa-dri_26.1.6-1~bpo13+1_arm64.deb",
+      "size": 50424,
+      "sha256": "2c6a34f2f07c4953e69cc0032c862a9290f4ae4568cb02282edd154f8ff9e1fa"
     },
     {
       "package": "libgles2",
@@ -8822,12 +8822,12 @@
     },
     {
       "package": "libglx-mesa0",
-      "version": "25.0.7-2+deb13u1",
+      "version": "26.1.6-1~bpo13+1",
       "priority": "optional",
       "section": "libs",
-      "filename": "pool/main/m/mesa/libglx-mesa0_25.0.7-2+deb13u1_arm64.deb",
-      "size": 142320,
-      "sha256": "18c02afcdd88f547ba66d3ae9290f93ab155381bf8d96b0127f9028374acfc64"
+      "filename": "pool/main/m/mesa/libglx-mesa0_26.1.6-1~bpo13+1_arm64.deb",
+      "size": 117092,
+      "sha256": "89297daa7cfb80a83cae400075cf33e568ce9851bf6a1990af42fa5e7e7979b7"
     },
     {
       "package": "libglx0",
@@ -21440,12 +21440,12 @@
     },
     {
       "package": "mesa-libgallium",
-      "version": "25.0.7-2+deb13u1",
+      "version": "26.1.6-1~bpo13+1",
       "priority": "optional",
       "section": "libs",
-      "filename": "pool/main/m/mesa/mesa-libgallium_25.0.7-2+deb13u1_arm64.deb",
-      "size": 8032536,
-      "sha256": "a27576030704ff305adaef8bd143954b281680861d5bfe21aabd7d376a939149"
+      "filename": "pool/main/m/mesa/mesa-libgallium_26.1.6-1~bpo13+1_arm64.deb",
+      "size": 10874900,
+      "sha256": "942fe4957bc735bf53d61f9bc1180cc3bca8a7cd84abcfb6501b8391654c1a03"
     },
     {
       "package": "mesa-utils",
@@ -21467,30 +21467,30 @@
     },
     {
       "package": "mesa-va-drivers",
-      "version": "25.0.7-2+deb13u1",
+      "version": "26.1.6-1~bpo13+1",
       "priority": "optional",
       "section": "libs",
-      "filename": "pool/main/m/mesa/mesa-va-drivers_25.0.7-2+deb13u1_arm64.deb",
-      "size": 20104,
-      "sha256": "68aa8aab1c6f8405776ea59dabafdcf855e49591364b51ddd866b26e1774555b"
+      "filename": "pool/main/m/mesa/mesa-va-drivers_26.1.6-1~bpo13+1_arm64.deb",
+      "size": 21856,
+      "sha256": "d158d105ccbc90a9879194f0717c72a99885e9e991a374dd4029326e82f66dfc"
     },
     {
       "package": "mesa-vdpau-drivers",
-      "version": "25.0.7-2+deb13u1",
+      "version": "26.1.6-1~bpo13+1",
       "priority": "optional",
       "section": "libs",
-      "filename": "pool/main/m/mesa/mesa-vdpau-drivers_25.0.7-2+deb13u1_arm64.deb",
-      "size": 20220,
-      "sha256": "5e3d141eb07fd7f3a61292a753c16c5a62ed2dccabec5ca636b916fe316a736d"
+      "filename": "pool/main/m/mesa/mesa-vdpau-drivers_26.1.6-1~bpo13+1_arm64.deb",
+      "size": 21860,
+      "sha256": "6604a16766544caca0bf6aee89ef8eb0d712f3bac647adc14ab593ef12c6d530"
     },
     {
       "package": "mesa-vulkan-drivers",
-      "version": "25.0.7-2+deb13u1",
+      "version": "26.1.6-1~bpo13+1",
       "priority": "optional",
       "section": "libs",
-      "filename": "pool/main/m/mesa/mesa-vulkan-drivers_25.0.7-2+deb13u1_arm64.deb",
-      "size": 11373712,
-      "sha256": "b73e1b64f26d55c981339533f3eb64397fda4a8e86dd5593ed15e1c48711141d"
+      "filename": "pool/main/m/mesa/mesa-vulkan-drivers_26.1.6-1~bpo13+1_arm64.deb",
+      "size": 20072100,
+      "sha256": "84716b35d0511884a83eaeb7e6521ec9ec7c3719c0192196b5d6200d2a6f414d"
     },
     {
       "package": "meson",

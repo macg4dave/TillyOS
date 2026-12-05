@@ -9,6 +9,19 @@ Standards-Version: 4.7.0
 Rules-Requires-Root: no
 Homepage: https://github.com/macg4dave/TillyOS
 
+Package: tillyos-basesystem
+Architecture: arm64
+Depends: tillyos-kernel-magneton, tillyos-settings, firmware-mediatek, alsa-ucm-conf,
+ libegl-mesa0 (>= 26.1.6~), libgbm1 (>= 26.1.6~),
+ libgl1-mesa-dri (>= 26.1.6~), libglx-mesa0 (>= 26.1.6~),
+ mesa-libgallium (>= 26.1.6~), mesa-va-drivers (>= 26.1.6~),
+ mesa-vdpau-drivers (>= 26.1.6~), mesa-vulkan-drivers (>= 26.1.6~),
+ ${misc:Depends}
+Description: Default hardware support for TillyOS Chromebooks
+ Installs the Magneton kernel and audio fixes, MediaTek firmware, Chromebook
+ keyboard controls and the Mesa graphics stack. Prefers Debian backports
+ for the Mesa packages.
+
 Package: tillyos-tools
 Architecture: any
 Depends: ${shlibs:Depends}, ${misc:Depends}

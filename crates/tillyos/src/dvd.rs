@@ -28,7 +28,7 @@ use crate::repo::{DvdLock, KernelLock, PackageLock, PoolFile, Repo};
 
 /// The suite the medium installs (and names itself after).
 pub const SUITE: &str = "trixie";
-/// Suites the pins come from: the kernel and its headers come from backports.
+/// Suites the pins come from: the kernel and graphics stack use backports.
 const SUITES: [&str; 2] = ["trixie", "trixie-backports"];
 const COMPONENTS: [&str; 3] = ["main", "contrib", "non-free-firmware"];
 const UDEB_INDEX: &str = "main/debian-installer/binary-arm64/Packages.xz";
@@ -65,7 +65,7 @@ pub fn pin(repo: &Repo, fetch: &dyn Fetch) -> Result<DvdLock> {
     let mut wanted: BTreeSet<String> = BTreeSet::new();
     // Roots come from the stable suite and the vendors only: a package only
     // backports has (such as a newer openssh-common) must not be chosen, the
-    // kernel pin takes what it needs from backports.
+    // package preferences select backports for the kernel and graphics stack.
     let mut available = BTreeMap::new();
     for entry in fs::read_dir(apt.lists()).at(&apt.lists())? {
         let path = entry.at(&apt.lists())?.path();
@@ -365,7 +365,7 @@ impl Apt {
         Self::configure(root, &sources)
     }
 
-    /// An empty package database with TillyOS's kernel pin, as the target has.
+    /// An empty package database with the target's backports preferences.
     fn prepare(work: &Path, repo: &Repo) -> Result<PathBuf> {
         let root = work.join("apt");
         for dir in [
@@ -377,14 +377,16 @@ impl Apt {
             fs::create_dir_all(root.join(dir)).at(&root)?;
         }
         write(&root.join("state/status"), b"")?;
-        let pref = repo
-            .overlay()
-            .join("usr/share/tillyos/kernel-backports.pref");
-        fs::copy(
-            &pref,
-            root.join("etc/preferences.d/tillyos-kernel-backports"),
-        )
-        .at(&pref)?;
+        for name in ["kernel-backports", "mesa-backports"] {
+            let pref = repo
+                .overlay()
+                .join(format!("usr/share/tillyos/{name}.pref"));
+            fs::copy(
+                &pref,
+                root.join(format!("etc/preferences.d/tillyos-{name}.pref")),
+            )
+            .at(&pref)?;
+        }
         Ok(root)
     }
 

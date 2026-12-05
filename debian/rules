@@ -36,6 +36,9 @@ override_dh_auto_test-indep:
 	$(BRANDING) check
 
 override_dh_auto_install-arch:
+ifeq ($(DEB_HOST_ARCH),arm64)
+	install -D -m0644 systems/chromebook_corsola/installer/overlay/usr/share/tillyos/mesa-backports.pref debian/tillyos-basesystem/etc/apt/preferences.d/tillyos-mesa-backports.pref
+endif
 	install -D -m0755 $(RELEASE)/tillyos debian/tillyos-tools/usr/bin/tillyos
 	$(MAKE) -C crates/tillyos-settings install BINARY=$(RELEASE)/tillyos-settings DESTDIR=$(CURDIR)/debian/tillyos-settings
 

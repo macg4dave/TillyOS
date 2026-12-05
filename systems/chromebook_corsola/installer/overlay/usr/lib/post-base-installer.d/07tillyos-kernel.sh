@@ -8,6 +8,7 @@
 set -eu
 mkdir -p /target/etc/apt/sources.list.d /target/etc/apt/preferences.d
 cp /usr/share/tillyos/kernel-backports.pref /target/etc/apt/preferences.d/tillyos-kernel-backports
+cp /usr/share/tillyos/mesa-backports.pref /target/etc/apt/preferences.d/tillyos-installer-mesa.pref
 mirror=$(awk '$1 == "deb" { print $2; exit }' /target/etc/apt/sources.list)
 case "$mirror" in
     http://*|https://*) ;;

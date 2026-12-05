@@ -1,0 +1,4 @@
+# Prefer Debian backports for the Chromebook graphics stack.
+Package: mesa-libgallium libgl1-mesa-dri libegl-mesa0 libglx-mesa0 libgbm1 mesa-vulkan-drivers mesa-va-drivers mesa-vdpau-drivers
+Pin: release n=trixie-backports
+Pin-Priority: 550

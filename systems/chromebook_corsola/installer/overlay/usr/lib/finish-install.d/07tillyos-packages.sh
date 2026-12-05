@@ -1,6 +1,6 @@
 #!/bin/sh
-# Install every TillyOS package (branding, wallpapers, boot splash, Settings
-# and tools) into the target. finish-install runs after tasksel, so the
+# Install the TillyOS base system and the other TillyOS packages into the
+# target without prompting. finish-install runs after tasksel, so the
 # desktop is already there; apt-install takes the packages' Debian
 # dependencies from the DVD medium. There is no question: TillyOS
 # always ships its branding and apps. The installer build stages the
@@ -17,3 +17,5 @@ for deb in "$target_tmp"/*.deb; do
     set -- "$@" "${deb#/target}"
 done
 apt-install "$@"
+# tillyos-basesystem now owns the persistent Mesa preference.
+rm -f /target/etc/apt/preferences.d/tillyos-installer-mesa.pref
