@@ -51,8 +51,7 @@ known issues below before installing, and
   and battery drain during suspend are untested.
 - The speaker works, but playback failed once after a long suspend and is
   under investigation. The microphone and headphones are untested.
-- Wi-Fi has no IPv6 default route. Vulkan uses software rendering (OpenGL is
-  hardware-accelerated).
+- Vulkan uses software rendering (OpenGL is hardware-accelerated).
 - KDE Plasma's TillyOS theme and the offline desktop fixes need confirming on
   the device ([#5](https://github.com/macg4dave/TillyOS/issues/5)).
 - Developer Mode boot signing provides compatibility, not verified-boot

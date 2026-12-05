@@ -6,10 +6,10 @@ with a small Magneton overlay. Debian supplies the
 kernel, installer, partitioning, account creation, package selection and the
 installed system's boot/update tooling. TillyOS adds only what Magneton needs.
 
-**Status:** structural and emulated tests only.
-**Not yet verified on a physical Magneton.** Use the
-[physical test plan](#physical-test-plan) below; keep your current installation
-and recovery media until it passes.
+Physical installation of the released image is tracked in
+[#8](https://github.com/macg4dave/TillyOS/issues/8). Use the
+[physical test plan](#physical-test-plan) below, and keep your current
+installation and recovery media until it passes.
 
 ## What is in the image
 
