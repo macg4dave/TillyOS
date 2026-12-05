@@ -55,8 +55,8 @@ jobs:
           target: dev
           load: true
           tags: magneton-dev:trixie
-          cache-from: type=gha,scope=magneton-installer-dev-arm64
-          cache-to: type=gha,mode=min,ignore-error=true,scope=magneton-installer-dev-arm64
+          cache-from: type=gha,scope=magneton-installer-tools-arm64
+          cache-to: type=gha,mode=min,ignore-error=true,scope=magneton-installer-tools-arm64
       # Same Debian base plus QEMU; runs the emulated tests with the tillyos binary.
       - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8
         with:
@@ -66,6 +66,7 @@ jobs:
           load: true
           tags: magneton-vm:trixie
           cache-from: type=gha,scope=magneton-installer-vm-arm64
+          cache-to: type=gha,mode=min,ignore-error=true,scope=magneton-installer-vm-arm64
       - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8
         with:
           context: .
@@ -80,7 +81,6 @@ jobs:
         uses: actions/cache/restore@0400d5f644dc74513175e3cd8d07132dd4860809
         with:
           path: build/downloads
-          restore-keys: installer-inputs-
           key: installer-inputs-${{ hashFiles('systems/chromebook_corsola/installer.lock.json', 'systems/chromebook_corsola/installer/firmware.lock.json', 'systems/chromebook_corsola/installer/cursor.lock.json', 'systems/chromebook_corsola/installer/kernel.lock.json', 'systems/chromebook_corsola/installer/dvd-packages.lock.json') }}
       - uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809
         with:
