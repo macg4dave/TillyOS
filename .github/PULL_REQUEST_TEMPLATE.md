@@ -19,3 +19,4 @@
 - [ ] New code is Rust, or a small shell hook where Debian requires one (see `CONTRIBUTING.md`).
 - [ ] Logs and screenshots contain no passwords, serial numbers or personal information.
 - [ ] Imported code, firmware or artwork states its origin and licence.
+- [ ] If AI tools wrote part of this change, I have read and tested it, and say so above.

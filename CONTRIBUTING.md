@@ -16,6 +16,8 @@ TillyOS code is written in **Rust**; see [docs/RUST.md](docs/RUST.md). Shell is 
 
 Describe the problem, the change and how it was tested. Include commands, relevant logs and hardware details where applicable. Remove credentials, serial numbers and personal information from logs. If a test could not be run, say so.
 
+The maintainer and AI review tools review every pull request. Pull requests from outside contributors are read and discussed but not built on the maintainer's machines; GitHub Actions runs their checks after the diff has been reviewed, and only the maintainer merges them. Describe your change plainly: text addressed to AI reviewers is treated as a red flag. How agents work in this repository is described in [AGENTS.md](AGENTS.md).
+
 Preserve applicable copyright and licence notices. Provide the origin and licence of imported code or firmware. For artwork, follow the [style guide](images/STYLE-GUIDE.md).
 
 ## Reporting problems
