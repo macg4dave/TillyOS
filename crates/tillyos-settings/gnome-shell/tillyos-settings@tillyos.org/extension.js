@@ -111,6 +111,7 @@ class KeyboardIndicator extends SystemIndicator {
         super._init();
         this._busy = false;
         this._refreshId = 0;
+        this._refreshGeneration = 0;
 
         // Shown in the top bar only while a non-default setting is on,
         // as GNOME does for its own indicators.
@@ -167,6 +168,9 @@ class KeyboardIndicator extends SystemIndicator {
     }
 
     async _refresh() {
+        if (this._busy || !this._toggle)
+            return;
+        const generation = ++this._refreshGeneration;
         let status;
         try {
             status = parseStatus(await run([PROGRAM, 'keyboard', 'status']));
@@ -174,8 +178,8 @@ class KeyboardIndicator extends SystemIndicator {
             console.warn(`TillyOS Keyboard: ${error.message}`);
             status = {available: 'false'};
         }
-        // The indicator may have been destroyed while the command ran.
-        if (!this._toggle)
+        // A newer refresh or a keyboard re-attach can make this snapshot stale.
+        if (!this._toggle || this._busy || generation !== this._refreshGeneration)
             return;
         const available = status.available === 'true';
         this._toggle.visible = available;

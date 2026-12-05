@@ -19,10 +19,14 @@ export component ComboRow inherits Rectangle {
     accessible-label: root.title;
     accessible-value: root.options[root.current];
     accessible-enabled: root.enabled;
-    accessible-action-default => { popup.show(); }
+    accessible-action-default => {
+        if root.enabled {
+            popup.show();
+        }
+    }
 
     function choose(index: int) {
-        if index >= 0 && index < root.options.length && index != root.current {
+        if root.enabled && index >= 0 && index < root.options.length && index != root.current {
             root.selected(index);
         }
     }
@@ -134,8 +138,15 @@ export component ComboRow inherits Rectangle {
                     accessible-role: list-item;
                     accessible-label: option;
                     accessible-item-selected: index == root.current;
+                    accessible-enabled: root.enabled;
+                    accessible-action-default => {
+                        if root.enabled {
+                            item-touch.clicked();
+                        }
+                    }
 
                     item-touch := TouchArea {
+                        enabled: root.enabled;
                         clicked => {
                             root.choose(index);
                             popup.close();

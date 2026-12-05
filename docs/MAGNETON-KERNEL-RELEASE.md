@@ -60,7 +60,9 @@ fails.
 Run from the checkout on a Windows or Linux controller with GitHub CLI, curl,
 tar, SSH and SCP. The dedicated Magneton needs noninteractive `sudo` for the
 boot tests, `mesa-utils` and `v4l-utils` for the GPU and webcam checks, and
-an active PipeWire session for the SSH user's audio check.
+`wireplumber`, `pipewire-bin` and an active PipeWire session for the SSH
+user's audio check. The controller checks for the required device commands
+before installing the candidate.
 
 Build `tillyos` from this checkout for Linux ARM64 and pass that executable
 to the controller so it can upload the matching device and audio checks. Cross-compile it
@@ -73,8 +75,9 @@ docker run --rm -v "${PWD}:/workspace" -w /workspace -e CARGO_HOME=/workspace/bu
 cargo run --locked -p tillyos-cli -- magneton test 123456 dave@magneton-test /path/to/magneton_key build/target-cross/aarch64-unknown-linux-gnu/release/tillyos
 ```
 
-The controller verifies the package manifest, installs from a temporary signed
-APT source, checks the trial boot and exercises one-shot firmware fallback. It
+The controller verifies the package manifest, asks APT to install the exact
+candidate package version from a temporary signed source, checks the trial
+boot and exercises one-shot firmware fallback. It
 plays a short test tone through the internal speakers at 100% system volume
 while measuring the tone on the internal microphone, then restores the prior
 volume and mute setting. No recording is retained. Reports and the structured

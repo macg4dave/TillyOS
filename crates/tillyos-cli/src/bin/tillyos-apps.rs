@@ -52,19 +52,6 @@ fn names(value: &str) -> impl Iterator<Item = &str> {
         .filter(|item| !item.is_empty())
 }
 
-fn installed(package: &str) -> bool {
-    field(package, "db:Status-Abbrev").starts_with("ii ")
-}
-
-fn field(package: &str, field: &str) -> String {
-    Cmd::new("dpkg-query")
-        .arg("-W")
-        .arg(format!("-f=${{{field}}}"))
-        .arg(package)
-        .text()
-        .unwrap_or_default()
-}
-
 fn architecture() -> Result<String> {
     Ok(Cmd::new("dpkg")
         .arg("--print-architecture")
@@ -243,19 +230,37 @@ fn missing_sources(arch: &str) -> Result<Vec<String>> {
         .collect())
 }
 
+struct InstalledPackage<'a> {
+    recommends: &'a str,
+    suggests: &'a str,
+    enhances: &'a str,
+}
+
 fn status(share: &Path) -> Result<()> {
     let arch = architecture()?;
-    let collection_list = Cmd::new("dpkg-query")
-        .args(["-W", "-f=${db:Status-Abbrev} ${Package}\n", "tillyos-apps*"])
-        .text()
-        .unwrap_or_default();
-    let collections: Vec<_> = collection_list
+    let package_list = Cmd::new("dpkg-query")
+        .args([
+            "-W",
+            "-f=${db:Status-Abbrev}\t${Package}\t${Recommends}\t${Suggests}\t${Enhances}\n",
+        ])
+        .text()?;
+    let installed: BTreeMap<_, _> = package_list
         .lines()
         .filter_map(|line| {
-            let mut fields = line.split_whitespace();
-            (fields.next()? == "ii").then(|| fields.next()).flatten()
+            let mut fields = line.splitn(5, '\t');
+            matches!(fields.next()?, "ii " | "hi ").then_some(())?;
+            let name = fields.next()?;
+            let package = InstalledPackage {
+                recommends: fields.next()?,
+                suggests: fields.next()?,
+                enhances: fields.next()?,
+            };
+            Some((name, package))
         })
-        .filter(|name| *name != "tillyos-apps-common")
+        .collect();
+    let collections: Vec<_> = installed
+        .iter()
+        .filter(|&(&name, _)| name.starts_with("tillyos-apps") && name != "tillyos-apps-common")
         .collect();
     if collections.is_empty() {
         println!(
@@ -263,32 +268,50 @@ fn status(share: &Path) -> Result<()> {
         );
         return Ok(());
     }
-    let failed = missing_sources(&arch)?;
-    for collection in collections {
-        let recommends = field(collection, "Recommends");
-        let apps: Vec<_> = names(&recommends).collect();
+    let apps: BTreeSet<_> = collections
+        .iter()
+        .flat_map(|(_, package)| names(package.recommends))
+        .filter(|app| !installed.contains_key(app))
+        .collect();
+    let policy = if apps.is_empty() {
+        String::new()
+    } else {
+        Cmd::new("apt-cache")
+            .arg("policy")
+            .args(&apps)
+            .env("LC_ALL", "C")
+            .text()?
+    };
+    let mut candidates = BTreeMap::new();
+    let mut name = "";
+    for line in policy.lines() {
+        if let Some(package) = line.strip_suffix(':').filter(|_| !line.starts_with(' ')) {
+            name = package;
+        } else if let Some(candidate) = line.trim().strip_prefix("Candidate: ") {
+            candidates.insert(name, candidate);
+        }
+    }
+    let failed = if apps.iter().any(|app| {
+        candidates
+            .get(app)
+            .is_none_or(|candidate| *candidate == "(none)")
+    }) {
+        missing_sources(&arch)?
+    } else {
+        Vec::new()
+    };
+    for (&collection, package) in collections {
+        let apps: Vec<_> = names(package.recommends).collect();
         if apps.is_empty() {
             continue;
         }
         println!("{collection}:");
-        let policy = Cmd::new("apt-cache")
-            .arg("policy")
-            .args(&apps)
-            .env("LC_ALL", "C")
-            .text()
-            .unwrap_or_default();
-        let mut candidates = BTreeMap::new();
-        let mut name = "";
-        for line in policy.lines() {
-            if let Some(package) = line.strip_suffix(':').filter(|_| !line.starts_with(' ')) {
-                name = package;
-            } else if let Some(candidate) = line.trim().strip_prefix("Candidate: ") {
-                candidates.insert(name, candidate);
-            }
-        }
-        let suggests = field(collection, "Suggests");
         let mut vendors = BTreeMap::new();
-        for repo in names(&suggests).filter(|repo| repo.starts_with("tillyos-repo-")) {
+        for repo in names(package.suggests).filter(|repo| repo.starts_with("tillyos-repo-")) {
+            if let Some(vendor) = installed.get(repo) {
+                vendors.extend(names(vendor.enhances).map(|app| (app.to_owned(), repo)));
+                continue;
+            }
             let deb = Cmd::new("apt-cache")
                 .args(["show", "--no-all-versions", repo])
                 .text()
@@ -303,11 +326,11 @@ fn status(share: &Path) -> Result<()> {
         }
         for app in apps {
             let repo = vendors.get(app).copied();
-            let (state, hint) = if installed(app) {
+            let (state, hint) = if installed.contains_key(app) {
                 ("installed", String::new())
             } else if candidates.get(app).is_some_and(|value| *value != "(none)") {
                 ("available", format!("sudo apt install {app}"))
-            } else if let Some(repo) = repo.filter(|repo| !installed(repo)) {
+            } else if let Some(repo) = repo.filter(|repo| !installed.contains_key(repo)) {
                 (
                     "needs-repo",
                     format!("sudo apt install {repo} && sudo apt update"),

@@ -303,6 +303,35 @@ The pinned series is built with DKMS from `usr/share/tillyos/dkms/tillyos-it6505
   - WirePlumber triggers `UBSAN: shift-out-of-bounds` in
     `soc_mixer_reg_to_ctl` (`soc-ops.c:117`, shift 16777216) on one control
     read. The control is not yet identified.
+
+**Speaker failed after s2idle, 2026-12-05 (same kernel release).** On the
+installed Steelix SKU 393221 with the bridge and sound-card DKMS fixes
+registered, the kernel logged s2idle entry at 06:20 and resume at 13:27.
+From 13:29 through 13:58, the speaker PCM (device 26) repeatedly failed to
+prepare. The MT8186 SOF firmware rejected IPC `0x30010000` with `-22` while
+setting up `AFE1.OUT`; PipeWire reported `set_hw_params: Invalid argument`.
+The speaker and microphone nodes were still listed. ALSA reported the
+speaker PCM in `SETUP` with stereo S16_LE at 48 kHz while SOF debugfs still
+reported firmware boot complete. The boot loaded SOF firmware
+`2:0:0-475be` and topology ABI `3:22:1`. Neither of the two earlier retained
+boots logged suspend or the `AFE1.OUT` failure. IPC `0x30010000` requests
+creation of a DSP topology component. The next trace needs to show what
+happened to that component across suspend and resume.
+[Linux SOF IPC command definitions](https://github.com/torvalds/linux/blob/master/include/sound/sof/header.h)
+
+This is one observed resume. A playback test before and after an attended
+s2idle cycle on the same boot is still needed to determine whether suspend
+triggers the failure and whether playback activity at suspend matters.
+
+Restarting PipeWire and WirePlumber at 14:07 reproduced the DSP failure
+during card probing, leaving Dummy Output as the only sink. A one-second
+direct ALSA test with digital silence also failed. Unbinding the sound card
+and DSP separately then left the DSP unable to bind. The probe reported
+`of_reserved_mem_device_init failed` and `-EBUSY`. The upstream MT8186
+driver's removal path does not release the reserved memory assignment.
+The live ALSA card was unavailable after the rebind attempt. Use a fresh
+boot to recover the card before further suspend testing.
+[MT8186 SOF driver](https://github.com/torvalds/linux/blob/master/sound/soc/sof/mediatek/mt8186/mt8186.c)
   - Hostless_LPBK logs "atomic but Primary Codec is nonatomic" when capture
     starts.
   - The DKMS `BUILD_EXCLUSIVE_KERNEL` pins mean a Debian kernel update loses

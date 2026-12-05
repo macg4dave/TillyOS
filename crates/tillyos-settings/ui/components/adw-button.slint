@@ -19,7 +19,11 @@ export component AdwButton inherits Rectangle {
     accessible-role: button;
     accessible-label: root.text;
     accessible-enabled: root.enabled;
-    accessible-action-default => { touch.clicked(); }
+    accessible-action-default => {
+        if root.enabled {
+            touch.clicked();
+        }
+    }
 
     focus := FocusScope {
         enabled: root.enabled;

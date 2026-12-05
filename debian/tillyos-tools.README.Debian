@@ -1,13 +1,14 @@
 TillyOS development tools
 ========================
 
-Run `tillyos hardware report` as an ordinary user. It emits schema-v5 JSON.
+Run `tillyos hardware report` as an ordinary user. It emits schema-v7 JSON.
 Null values mean unavailable/not installed; an empty device array means none
 observed. It is an inventory, not a physical functionality test.
 
 The report includes SDIO vendor/device IDs and bound driver, RFKill state,
 wireless and power-management module presence, kernel/package versions, coarse
-network counts, CPUFreq policies, thermal and battery data, boot diagnostics flags
+network counts, CPUFreq policies, thermal and battery data, eMMC life-time and
+pre-end-of-life codes from sysfs when available, boot diagnostics flags
 and facts parsed from the coreboot memory console: per-boot reset cause, boot
 mode, GBB flags and firmware suspend wakes. The console text itself is not
 copied.

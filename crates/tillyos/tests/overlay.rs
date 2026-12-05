@@ -154,24 +154,37 @@ fn overlay_does_not_replace_usrmerge_symlinks() {
     }
 }
 
-/// Fake /dev, /sys and /proc under `root`: disk sda with `parts`, disk sdb with sdb1.
 #[test]
 fn packages_hook_installs_every_staged_tillyos_package() -> Result<()> {
     let original = overlay_file("usr/lib/finish-install.d/07tillyos-packages.sh")?;
     for (case, expected) in [("ok", 0), ("apt-fails", 9), ("none-staged", 1)] {
         let dir = TempDir::new("tillyos-packages-hook-")?;
         let root = dir.path();
-        mkdirs(root, &["target/tmp", "tillyos-packages", "bin"])?;
+        mkdirs(
+            root,
+            &[
+                "target/tmp",
+                "target/etc/apt/preferences.d",
+                "tillyos-packages",
+                "bin",
+            ],
+        )?;
+        let bootstrap_mesa = root.join("target/etc/apt/preferences.d/tillyos-installer-mesa.pref");
+        write(&bootstrap_mesa, "temporary Mesa preference")?;
         if case != "none-staged" {
-            for name in ["tillyos-branding_1_all.deb", "tillyos-settings_1_arm64.deb"] {
+            for name in [
+                "tillyos-basesystem_1_arm64.deb",
+                "tillyos-branding_1_all.deb",
+                "tillyos-settings_1_arm64.deb",
+            ] {
                 write(&root.join("tillyos-packages").join(name), name)?;
             }
         }
-        // apt-install gets both packages as target paths with their content.
+        // apt-install gets each package as a target path with its content.
         let apt = root.join("bin/apt-install");
         write(
             &apt,
-            "#!/bin/sh\ntest \"$#\" -eq 2 || exit 100\nfor deb; do\n  \
+            "#!/bin/sh\ntest \"$#\" -eq 3 || exit 100\nfor deb; do\n  \
              case \"$deb\" in /tmp/tillyos-packages.*/*.deb) ;; *) exit 101 ;; esac\n  \
              test \"$(cat \"$TEST_ROOT/target$deb\")\" = \"$(basename \"$deb\")\" || exit 102\n\
              done\nexit \"$TEST_APT_STATUS\"\n",
@@ -195,6 +208,7 @@ fn packages_hook_installs_every_staged_tillyos_package() -> Result<()> {
             ],
         )?;
         assert_eq!(code, expected, "{case}: {stderr}");
+        assert_eq!(bootstrap_mesa.exists(), case != "ok", "{case}");
         let leftovers = fs::read_dir(root.join("target/tmp"))
             .map_err(io(root))?
             .count();
@@ -892,12 +906,13 @@ fn target_hook_installs_pinned_local_firmware() -> Result<()> {
 #[test]
 fn target_kernel_hook_configures_backports_and_propagates_failures() -> Result<()> {
     let original = overlay_file("usr/lib/post-base-installer.d/07tillyos-kernel.sh")?;
-    // A base system from the DVD medium (file: or cdrom:) gets only the pin;
-    // its kernel comes from the medium and finish-install adds backports.
+    // The DVD path stages preferences without contacting the mirror.
+    // The kernel comes from the medium and finish-install adds backports.
     for (mirror, apt_status, expected) in [
         ("https://deb.debian.org/debian", 0, 0),
         ("http://mirror.example/debian", 9, 9),
         ("file:///cdrom/", 0, 0),
+        ("cdrom:[TillyOS]/", 0, 0),
         ("", 0, 0),
     ] {
         let dir = TempDir::new("tillyos-kernel-hook-")?;
@@ -911,10 +926,10 @@ fn target_kernel_hook_configures_backports_and_propagates_failures() -> Result<(
         )?;
         let r = root.display().to_string();
         let script = original.replace("/target", &format!("{r}/target")).replace(
-            "/usr/share/tillyos/kernel-backports.pref",
+            "/usr/share/tillyos/",
             &repo()
                 .overlay()
-                .join("usr/share/tillyos/kernel-backports.pref")
+                .join("usr/share/tillyos/")
                 .display()
                 .to_string(),
         );
@@ -932,6 +947,10 @@ fn target_kernel_hook_configures_backports_and_propagates_failures() -> Result<(
         assert_eq!(
             read_text(&root.join("target/etc/apt/preferences.d/tillyos-kernel-backports"))?,
             overlay_file("usr/share/tillyos/kernel-backports.pref")?
+        );
+        assert_eq!(
+            read_text(&root.join("target/etc/apt/preferences.d/tillyos-installer-mesa.pref"))?,
+            overlay_file("usr/share/tillyos/mesa-backports.pref")?
         );
         let sources = root.join("target/etc/apt/sources.list.d/tillyos-kernel-backports.sources");
         assert_eq!(sources.exists(), network, "{mirror}");
