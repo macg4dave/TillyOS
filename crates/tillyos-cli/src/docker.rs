@@ -249,7 +249,11 @@ pub(crate) mod tests {
             .stdin(std::process::Stdio::piped())
             .spawn()
             .at(&path)?;
-        let mut stdin = child.stdin.take().expect("piped stdin");
+        let mut stdin = child
+            .stdin
+            .take()
+            .ok_or_else(|| std::io::Error::other("no piped stdin"))
+            .at(&path)?;
         stdin
             .write_all(format!("#!/bin/sh\nset -eu\n{body}\n").as_bytes())
             .at(&path)?;
