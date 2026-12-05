@@ -179,7 +179,25 @@ Development CI tests package construction, unprivileged report execution and
 installation/removal in disposable containers on native ARM64 and x86-64.
 Package lifecycle tests do not install an OS or validate Magneton functionality.
 
-## Native ARM64 GitHub Actions
+## GitHub Actions: what runs when
+
+Each change runs the checks that can break because of it. Packages reach
+installed systems through APT, so a package change is tested as a package and
+does not rebuild the installer image.
+
+| Workflow | Pull requests that change | Takes |
+| --- | --- | --- |
+| [Validate](../.github/workflows/validate.yml) | anything (repository check, Markdown, SVG, shell) | 1 min |
+| [Development checks](../.github/workflows/magneton-checks.yml) | anything but documentation: Rust tests on x86-64 and ARM64, hook tests, Debian package build, install, upgrade and removal | 15 min |
+| [Kernel](../.github/workflows/magneton-kernel.yml) | the kernel package, its APT policy, the kernel or DVD lock, or a DKMS tree: APT policy test, then build the packages and compile every DKMS tree against the pinned kernel | 20 min |
+| [Application collections](../.github/workflows/apps.yml), [ShellMate](../.github/workflows/shellmate.yml) | their own package sources | 5 min |
+| [DVD installer candidate](../.github/workflows/magneton-installer.yml) | the installer itself: hooks, preseed, partitioning, installer and DVD locks, image builder, emulated test, build container | 2.5 h |
+
+On `main`, [core packages](../.github/workflows/core-packages.yml), the kernel,
+application and ShellMate workflows publish to the APT archive when their
+version is new, one publish at a time. The [Release](../.github/workflows/release.yml)
+workflow rebuilds and tests the image from everything. A new push to a pull
+request cancels its older runs; runs on `main` always finish.
 
 `.github/workflows/magneton-installer.yml` runs on the free `ubuntu-24.04-arm`
 runner: safe checks, ARM64 package build, image construction, generic smoke,
