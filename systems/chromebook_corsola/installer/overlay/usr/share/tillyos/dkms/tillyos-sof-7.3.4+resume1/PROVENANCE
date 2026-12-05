@@ -1,0 +1,67 @@
+SOF core suspend fix for the Magneton audio DSP
+==============================================
+
+Why: Magneton's DSP runs SOF firmware 2.0.0. With firmware older than 2.2,
+Linux 7.3.4 keeps the static pipelines in the DSP across system suspend and
+only resets the use_count of their widgets. A PCM that was set up before
+suspend (any stream PipeWire had open, such as a browser tab with a video)
+keeps setup_done, so after resume it takes no widget references, but its
+next hw_free still drops one. The speaker's host, buffer and DAI widgets are
+then freed inside a pipeline that stays complete, and every later open of
+the speaker PCM fails with IPC error -22 ("Failed to setup widget
+AFE1.OUT"). Chrome reports "Audio renderer error" and plays no video. Each
+further suspend flips between working and broken. Unchanged in Linux
+master as of 2026-12-05. See issue #13. Remove this directory once Debian's
+kernel carries an equivalent fix or the firmware reaches SOF 2.2.
+
+Base source (unmodified): the sound/soc/sof/ files that build snd-sof.ko
+with Debian's configuration (IPC3 and compress on, IPC4 and clients off),
+and their local headers, at v7.3.4.
+  https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git/tree/sound/soc/sof?h=v7.3.4
+  SPDX: GPL-2.0-only OR BSD-3-Clause (file headers)
+  Verified: an unpatched build's .text is byte-identical to Debian
+  7.3.4-1~bpo13+1 snd-sof.ko (gcc 14.2.0-19), and the patched module has
+  the same imports, exports and vermagic.
+
+Patch (TillyOS, generated with diff -u; applies without fuzz)
+  0001 Clear setup_done and the pipeline list of every stream when old
+       firmware keeps static pipelines across suspend, so streams set up
+       their widget lists again after resume.
+
+Physical evidence (2026-12-05, Magneton, kernel 7.3.4+deb13): without the
+patch, playback right before suspend broke the speaker after suspends 1
+and 3 and worked after 2. With it, four suspends with the speaker PCM
+running (trigger SUSPEND logged) all played afterwards, with no widget
+errors.
+
+SHA256
+  9b79dbf14b3a524484f7f8222b40a585975afc5aa150c767b6cbd87489135084  Kbuild
+  71e305dfb55038072696324394be84538390e044f31b6719266170ac21d189e2  dkms.conf
+  0ebedcffeae71b2c27a7c5ca0a54846968dc75f1c905d302e43e09d4f0cc8b82  patches/0001-reset-stream-setup-on-suspend-with-older-firmware.patch
+  6757961ae97bf88a7f8bdf9be36a02aad5f2688436e9234a414daf5db7e2a906  sound/soc/sof/compress.c
+  a1644b3e7b9bcb1a74691ffdbbe935d7987e3b437cd9cf198e79600df60978cd  sound/soc/sof/control.c
+  ce57308d1d828ee92c4c9b375599b99fddb6a15980912b0e9d58a51222f37c0d  sound/soc/sof/core.c
+  612b356e876406bea05bc0865cd2ea707399156b8e9c0ed630cfba89aaac1673  sound/soc/sof/debug.c
+  1df0fb7c1203e20ddec59da5cdeff7a44a128f3b1f826d404dec8fc5ca8a79c5  sound/soc/sof/fw-file-profile.c
+  01a370f0ba780b7a08b87923967394712fdb2ba4745dd20763c3255d78f247ba  sound/soc/sof/iomem-utils.c
+  6555e5fdb958fe6c9ec69d5ead5def32594f0dd88da30dc3287d3796f5392918  sound/soc/sof/ipc.c
+  4f38d94ebb0c50f8011eb818d8008323228678f7381165eac3e353bff80a4d0c  sound/soc/sof/ipc3-control.c
+  077382cc222783d132736b19ee777f4da0df2e8790c952ebe93d2e465b7aa954  sound/soc/sof/ipc3-dtrace.c
+  bcc95fa65e2822c574de68bc02a2f69733ec26eef1d95f405bab7b6896ebd9dd  sound/soc/sof/ipc3-loader.c
+  207a8afb8c02964806673017519cfe6a052939f0b1bfe28911322f40c28618c8  sound/soc/sof/ipc3-pcm.c
+  88ed9a3adeebfe29c57d109bf8d2a2246bd4a8d02b2bd78ff032302df5ef66be  sound/soc/sof/ipc3-priv.h
+  74bc0db9643460dada600ab7174ab5d0fb825d5f2eec9f19bb764ffab27f03ae  sound/soc/sof/ipc3-topology.c
+  c75ee43aab786f96c0d64737d64ce11f6e7d4f988e10f3503054e55404bf10d9  sound/soc/sof/ipc3.c
+  29179ca345821b6caf27062f7bdfe2de0a9ad09770b601b6c1219a9bed324ff4  sound/soc/sof/loader.c
+  951269ef4f35cebc31bb7603ddf6bf741b283d475aa8f27f8f9a411a3d614acb  sound/soc/sof/ops.c
+  ce19be86e7ed0d6a6568057f2bb155b5bc7daee5ebba7c10148278b4fdabc616  sound/soc/sof/ops.h
+  62e9158dedf8d600fcf1cb0626aaa0910256cefa08214684e2235aa1c6e41c44  sound/soc/sof/pcm.c
+  6c3e94bc0bafe20ba7f72b31ba29edbcfe9528850c861fea84f5e9204a8137e3  sound/soc/sof/pm.c
+  f4d3f9d24e913495f9524c5b1238ec187ba8c3322a7f0db236f5e0099d11a910  sound/soc/sof/sof-audio.c
+  2141b4f463015cbee3fd4b1d25da05c5bd8f3b2f54ae239c6e67513420ed807d  sound/soc/sof/sof-audio.h
+  301f38bd25cbaa971a15f0a8519a2251e2879e59f4bef1ee6bdb395706ba1626  sound/soc/sof/sof-of-dev.h
+  ab4410299e21065e34099db30892b8fb6b5d29d35ca74b9772519efea4ddb2aa  sound/soc/sof/sof-priv.h
+  7ccf04a50f91b70d577b42955e2d99054cb53ebd7dda2bd18972dc72d24f50ef  sound/soc/sof/sof-utils.h
+  955a30dc1798056dd9e44e442bdd036d51fa2d35e4061d534bd803bbe1543038  sound/soc/sof/stream-ipc.c
+  947ba29af4713b446c717e5b419f5b7285e01a421abb13d58dbf5fc98e7c113d  sound/soc/sof/topology.c
+  85234e49ca39f817fd0ff1f4989283b7a33af7c414a01b8e910ea01eccd94cc0  sound/soc/sof/trace.c

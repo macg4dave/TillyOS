@@ -546,7 +546,7 @@ mod tests {
         let repo = Repo::new(Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."));
         assert_eq!(
             dkms_modules(&repo.overlay())?,
-            ["ite-it6505", "mtk-svs", "snd-soc-mtk-common"]
+            ["ite-it6505", "mtk-svs", "snd-soc-mtk-common", "snd-sof"]
         );
         let dir = TempDir::new("tillyos-dkms-conf-")?;
         let tree = dir.path().join("usr/share/tillyos/dkms/x-1");

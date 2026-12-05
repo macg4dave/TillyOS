@@ -1,6 +1,7 @@
 # TillyOS changelog
 
 ## Unreleased
+- Fix speaker playback failing after suspend on Magneton, which stopped videos in Chrome with "Audio renderer error": a DKMS build of the SOF core sets up suspended streams again with the DSP's older firmware ([#13](https://github.com/macg4dave/TillyOS/issues/13)).
 
 ## 0.5.0 (beta, 2026-12-05)
 

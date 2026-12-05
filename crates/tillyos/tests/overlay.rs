@@ -1296,7 +1296,8 @@ fn audio_hook_registers_the_pinned_kernel_fixes_with_dkms() -> Result<()> {
         [
             "tillyos-it6505-7.3.4+v9",
             "tillyos-mtk-soundcard-7.3.4+7.3.6fix",
-            "tillyos-mtk-svs-7.3.4+cpu1"
+            "tillyos-mtk-svs-7.3.4+cpu1",
+            "tillyos-sof-7.3.4+resume1"
         ]
     );
     for tree in &trees {
