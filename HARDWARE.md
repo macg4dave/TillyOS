@@ -21,7 +21,7 @@ and [hardware follow-up](https://github.com/macg4dave/TillyOS/blob/0e29cf15362be
 | Installer display and keyboard | Diagnostic image completed an interactive install on the internal display; graphical frontend only tested in QEMU | [#9](https://github.com/macg4dave/TillyOS/issues/9), [#19](https://github.com/macg4dave/TillyOS/issues/19) |
 | Installation-medium protection | Passed in emulation (run 46978570363); not run on hardware | [#10](https://github.com/macg4dave/TillyOS/issues/10) |
 | Graphics | Panfrost OpenGL / GLES 3.1 accelerated under GNOME Wayland; Vulkan falls back to llvmpipe; V4L2 codecs enumerated but unused | [#22](https://github.com/macg4dave/TillyOS/issues/22) |
-| Wi-Fi | Works over IPv4; no IPv6 default route; installer speed fix unmeasured | [#16](https://github.com/macg4dave/TillyOS/issues/16), [#17](https://github.com/macg4dave/TillyOS/issues/17) |
+| Wi-Fi | Works over IPv4; IPv6 disabled on the owner's network profile; installer speed fix unmeasured | [#17](https://github.com/macg4dave/TillyOS/issues/17) |
 | Bluetooth | Adapter powered; pairing untested | [#18](https://github.com/macg4dave/TillyOS/issues/18) |
 | Keyboard and touchpad | Work; top-row mapping verified; touchpad data clean, feel reported poor | [#19](https://github.com/macg4dave/TillyOS/issues/19), [#28](https://github.com/macg4dave/TillyOS/issues/28) |
 | USB-C | EC detects Type-C; data, charging and external display untested | [#21](https://github.com/macg4dave/TillyOS/issues/21) |
