@@ -20,7 +20,7 @@ const GATE: &str = "magneton-hardware";
 pub(crate) const HELP: &str = "Usage:
   tillyos magneton test <run-id> <device> <identity-file> <linux-arm64-tillyos>
   tillyos magneton verdict <run-id> <pass | fail> [--deploy]
-  tillyos magneton audio-check";
+  tillyos magneton audio-check [--silent]";
 
 #[derive(Deserialize)]
 struct Run {
@@ -98,7 +98,13 @@ pub(crate) fn dispatch(args: &[&str], root: impl FnOnce() -> Result<PathBuf>) ->
         #[cfg(target_os = "linux")]
         ["device-test", rest @ ..] => crate::magneton_device::run(rest),
         ["audio-check", "--help" | "-h"] => {
-            Ok("Check internal speaker and microphone loopback on Linux.".into())
+            Ok("Check internal speaker and microphone loopback on Linux. Use --silent to check a fresh speaker stream with digital silence.".into())
+        }
+        ["audio-check", "--silent"] => {
+            #[cfg(target_os = "linux")]
+            return crate::magneton_audio::check_speaker();
+            #[cfg(not(target_os = "linux"))]
+            return Err(Error::invalid("The speaker check must run on the Linux test device"));
         }
         ["audio-check"] => {
             #[cfg(target_os = "linux")]

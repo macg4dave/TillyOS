@@ -1,5 +1,5 @@
 use std::f64::consts::TAU;
-use std::fs::{self, OpenOptions};
+use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
@@ -40,6 +40,7 @@ fn wpctl(runtime: &str, args: &[&str]) -> Result<String> {
 struct Endpoint {
     id: String,
     serial: String,
+    card: u32,
 }
 
 fn endpoint(runtime: &str, default: &str, pcm: &str, description: &str) -> Result<Endpoint> {
@@ -63,9 +64,13 @@ fn endpoint(runtime: &str, default: &str, pcm: &str, description: &str) -> Resul
     let serial = property("object.serial")
         .filter(|serial| serial.parse::<u64>().is_ok_and(|serial| serial > 0))
         .ok_or_else(|| Error::invalid(format!("Cannot read the node serial for {description}")))?;
+    let card = property("alsa.card")
+        .and_then(|card| card.parse().ok())
+        .ok_or_else(|| Error::invalid(format!("Cannot read the ALSA card for {description}")))?;
     Ok(Endpoint {
         id: id.into(),
         serial: serial.into(),
+        card,
     })
 }
 
@@ -127,11 +132,61 @@ fn finish_recording(recorder: &mut Child) -> Result<()> {
     Err(Error::invalid("Recorder did not stop after the tone test"))
 }
 
-pub(crate) fn run() -> Result<String> {
+fn runtime_directory() -> Result<String> {
     let runtime = match std::env::var("XDG_RUNTIME_DIR") {
         Ok(runtime) if !runtime.is_empty() => runtime,
         _ => format!("/run/user/{}", Cmd::new("id").arg("-u").text()?.trim()),
     };
+    Ok(runtime)
+}
+
+/// Exercise a fresh speaker open with digital silence and check the kernel PCM.
+pub(crate) fn check_speaker() -> Result<String> {
+    let runtime = runtime_directory()?;
+    let speaker = endpoint(&runtime, SINK, SPEAKER_PCM, "Built-in Audio Speaker")?;
+    let status = format!(
+        "/proc/asound/card{}/pcm{SPEAKER_PCM}p/sub0/status",
+        speaker.card
+    );
+    let status = Path::new(&status);
+    let running = || -> Result<bool> {
+        Ok(fs::read_to_string(status).at(status)?.lines().next() == Some("state: RUNNING"))
+    };
+    ensure(!running()?, || {
+        "Stop existing speaker playback before checking a fresh stream".into()
+    })?;
+
+    let zero = Path::new("/dev/zero");
+    let program = Path::new("pw-play");
+    let mut playback = Command::new(program)
+        .env("XDG_RUNTIME_DIR", runtime)
+        .args(FLAGS)
+        .args(["--target", &speaker.serial, "-"])
+        .stdin(File::open(zero).at(zero)?)
+        .spawn()
+        .at(program)?;
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let result = (|| {
+        while Instant::now() < deadline {
+            if let Some(status) = playback.try_wait().at(program)? {
+                return Err(Error::invalid(format!(
+                    "Silent speaker stream exited ({status})"
+                )));
+            }
+            if running()? {
+                return Ok("The speaker PCM entered RUNNING with a fresh PipeWire stream".into());
+            }
+            sleep(Duration::from_millis(50));
+        }
+        Err(Error::invalid("The speaker PCM did not enter RUNNING"))
+    })();
+    let _ = playback.kill();
+    playback.wait().at(program)?;
+    result
+}
+
+pub(crate) fn run() -> Result<String> {
+    let runtime = runtime_directory()?;
     let speaker = endpoint(&runtime, SINK, SPEAKER_PCM, "Built-in Audio Speaker")?;
     let microphone = endpoint(
         &runtime,
