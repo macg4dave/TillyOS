@@ -100,6 +100,7 @@ jobs:
           SHELLMATE_TAG: ${{ needs.resolve.outputs.tag }}
           SHELLMATE_COMMIT: ${{ needs.resolve.outputs.commit }}
           SHELLMATE_SHA256: ${{ needs.resolve.outputs.sha256 }}
+          SHELLMATE_VERSION: ${{ needs.resolve.outputs.version }}
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           image=$(awk '/^FROM/ { print $2; exit }' docker/Dockerfile)
@@ -116,7 +117,7 @@ jobs:
               shellcheck -s bash shellmate/debian/tillyos/session.bash shellmate/debian/tillyos/bash.bashrc
               CARGO_TARGET_DIR=/tmp/tillyos-target cargo run --locked --bin tillyos -- package shellmate build /out
               lintian --fail-on error,warning /out/*.deb'
-          deb=build/shellmate-package/shellmate_${{ needs.resolve.outputs.version }}_all.deb
+          deb=build/shellmate-package/shellmate_${SHELLMATE_VERSION}_all.deb
           [ -f "$deb" ] || { echo "::error::$deb was not built"; exit 1; }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
@@ -156,4 +157,5 @@ jobs:
     uses: ./.github/workflows/apt-publish.yml
     with:
       artifact: shellmate-package
-    secrets: inherit
+    secrets:
+      TILLYOS_APT_SIGNING_KEY: ${{ secrets.TILLYOS_APT_SIGNING_KEY }}

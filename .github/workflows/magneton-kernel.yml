@@ -168,4 +168,5 @@ jobs:
     uses: ./.github/workflows/apt-publish.yml
     with:
       artifact: magneton-kernel-tested
-    secrets: inherit
+    secrets:
+      TILLYOS_APT_SIGNING_KEY: ${{ secrets.TILLYOS_APT_SIGNING_KEY }}

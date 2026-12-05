@@ -130,4 +130,5 @@ jobs:
     uses: ./.github/workflows/apt-publish.yml
     with:
       artifact: tillyos-core-packages
-    secrets: inherit
+    secrets:
+      TILLYOS_APT_SIGNING_KEY: ${{ secrets.TILLYOS_APT_SIGNING_KEY }}

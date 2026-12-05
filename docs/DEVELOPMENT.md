@@ -188,6 +188,7 @@ does not rebuild the installer image.
 | Workflow | Pull requests that change | Takes |
 | --- | --- | --- |
 | [Validate](../.github/workflows/validate.yml) | anything (repository check, Markdown, SVG, shell) | 1 min |
+| [Security checks](../.github/workflows/security.yml) | anything, and weekly: workflow audit with zizmor (findings in the Security tab), RustSec advisories for `Cargo.lock` with cargo-deny, and dependency review of new dependencies | 2 min |
 | [Development checks](../.github/workflows/magneton-checks.yml) | anything but documentation: Rust tests on x86-64 and ARM64, hook tests, Debian package build, install, upgrade and removal | 15 min |
 | [Kernel](../.github/workflows/magneton-kernel.yml) | the kernel package, its APT policy, the kernel or DVD lock, or a DKMS tree: APT policy test, then build the packages and compile every DKMS tree against the pinned kernel | 20 min |
 | [Application collections](../.github/workflows/apps.yml), [ShellMate](../.github/workflows/shellmate.yml) | their own package sources | 5 min |
@@ -198,6 +199,8 @@ application and ShellMate workflows publish to the APT archive when their
 version is new, one publish at a time. The [Release](../.github/workflows/release.yml)
 workflow rebuilds and tests the image from everything. A new push to a pull
 request cancels its older runs; runs on `main` always finish.
+[OpenSSF Scorecard](../.github/workflows/scorecard.yml) scores the repository's
+security practices on `main` and weekly, and reports to the Security tab.
 
 `.github/workflows/magneton-installer.yml` runs on the free `ubuntu-24.04-arm`
 runner: safe checks, ARM64 package build, image construction, generic smoke,
