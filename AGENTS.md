@@ -15,7 +15,7 @@
 
 # Tracking work: GitHub issues and the TillyOS Roadmap project
 
-**Use GitHub, not docs, for anything issue-like.** Open work, bugs, findings, investigations, test plans for a specific change, test results and hardware evidence go in GitHub issues (and their comments) on the [TillyOS Roadmap project](https://github.com/macg4dave/TillyOS/projects). Questions and announcements go in [Discussions](https://github.com/macg4dave/TillyOS/discussions). Use `gh` for all of this.
+**Use GitHub, not docs, for anything issue-like.** Open work, bugs, findings, investigations, test plans for a specific change, test results and hardware evidence go in GitHub issues (and their comments) on the [TillyOS Roadmap project](https://github.com/users/macg4dave/projects/2). Questions and announcements go in [Discussions](https://github.com/macg4dave/TillyOS/discussions). Use `gh` for all of this.
 
 Repository docs only explain how TillyOS works and how to build, test, install and release it. They change when the code or process changes. [HARDWARE.md](HARDWARE.md) is the one status page: a one-line state per component with issue links.
 

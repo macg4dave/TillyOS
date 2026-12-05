@@ -30,7 +30,7 @@ records how the repository is set up, so it can be checked or rebuilt.
   `area: packaging`, `area: kernel`.
 - Additional labels: `area: branding`, `upstream` (work that belongs in Debian,
   Linux or another upstream project).
-- Project: [TillyOS Roadmap](https://github.com/macg4dave/TillyOS/projects),
+- Project: [TillyOS Roadmap](https://github.com/users/macg4dave/projects/2),
   linked to the repository. Its workflows add new issues automatically and move
   closed issues to *Done*. How AI agents use it is in [AGENTS.md](../AGENTS.md).
 - Milestones: one per planned image release (for example `0.5.x beta fixes`,

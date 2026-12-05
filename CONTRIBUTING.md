@@ -4,7 +4,7 @@ Contributions are welcome, particularly Chromebook hardware testing, installer f
 
 ## Getting started
 
-Pick something from the [TillyOS Roadmap project](https://github.com/macg4dave/TillyOS/projects) or the [open issues](https://github.com/macg4dave/TillyOS/issues) (`good first issue` and `help wanted` are good starting points), and comment on the issue before starting larger work. Read the [roadmap](ROADMAP.md), [hardware notes](HARDWARE.md) and [testing guide](TESTING.md). Use a separate branch and keep changes focused. Prefer upstream Debian solutions before introducing custom tools.
+Pick something from the [TillyOS Roadmap project](https://github.com/users/macg4dave/projects/2) or the [open issues](https://github.com/macg4dave/TillyOS/issues) (`good first issue` and `help wanted` are good starting points), and comment on the issue before starting larger work. Read the [roadmap](ROADMAP.md), [hardware notes](HARDWARE.md) and [testing guide](TESTING.md). Use a separate branch and keep changes focused. Prefer upstream Debian solutions before introducing custom tools.
 
 Installer construction is unprivileged and works on regular files; see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md). Inspect anything before running it, and use disposable environments or dedicated test hardware, not your everyday system.
 

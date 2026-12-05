@@ -10,7 +10,7 @@ project supplies the missing hardware and boot integration.
 
 Open work is tracked in GitHub, not in this file:
 
-- **[TillyOS Roadmap project](https://github.com/macg4dave/TillyOS/projects)**:
+- **[TillyOS Roadmap project](https://github.com/users/macg4dave/projects/2)**:
   every open issue on one board, by status.
 - **Milestones:** [0.5.x beta fixes](https://github.com/macg4dave/TillyOS/milestone/1)
   (needed for the beta and its next image) and
