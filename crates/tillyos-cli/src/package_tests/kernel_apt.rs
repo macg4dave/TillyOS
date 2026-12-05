@@ -158,5 +158,18 @@ pub(super) fn run() -> Result<()> {
                 .iter()
                 .all(|package| !package_plan(&plan, "Inst", package)),
         format!("Unexpected reviewed upgrade plan\n{plan}"),
+    )?;
+
+    let candidate = format!("{META}=2");
+    let plan = apt().args(["-s", "install", &candidate]).text()?;
+    assert(
+        [NEW, META]
+            .iter()
+            .all(|package| package_plan(&plan, "Inst", package))
+            && [OLD, UNREVIEWED, UPDATE]
+                .iter()
+                .all(|package| !package_plan(&plan, "Inst", package))
+            && !plan.lines().any(|line| line.starts_with("Remv ")),
+        format!("Unexpected exact-version candidate install plan\n{plan}"),
     )
 }

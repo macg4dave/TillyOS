@@ -242,7 +242,7 @@ pub(crate) fn download(root: &Path, args: &[&str]) -> Result<String> {
             stage.path(),
             true,
         )?;
-        publish(stage.path(), &destination)?;
+        publish(stage.path(), &destination, None)?;
         return Ok(format!(
             "Downloaded reports to {}. Full checksums require the complete artifact.",
             destination.display()
@@ -262,8 +262,9 @@ pub(crate) fn download(root: &Path, args: &[&str]) -> Result<String> {
     }
     let archive = zip::ZipArchive::new(File::open(&partial).at(&partial)?).map_err(zip_error)?;
     extract(archive, stage.path(), false)?;
-    publish(stage.path(), &destination)?;
-    replace_file(&metadata, tillyos::repo::to_json(&artifact)?)?;
+    let receipt = tillyos::repo::to_json(&artifact)?;
+    publish(stage.path(), &destination, Some(&metadata))?;
+    replace_file(&metadata, receipt)?;
     fs::remove_file(&partial).at(&partial)?;
     Ok(format!(
         "Verified candidate extracted to {}",
@@ -388,15 +389,25 @@ fn fetch_archive(
     chunk_size: u64,
     fetch: impl Fn(u64, u64) -> Result<Vec<u8>> + Sync,
 ) -> Result<()> {
+    ensure(size > 0, || "Artifact archive is empty".into())?;
     let mut file = OpenOptions::new()
         .create(true)
         .append(true)
         .open(path)
         .at(path)?;
     let mut position = file.metadata().at(path)?.len();
-    ensure(position <= size && size > 0, || {
-        "Invalid partial archive size".into()
-    })?;
+    if position > size {
+        drop(file);
+        let rejected = path.with_extension("rejected");
+        fs::rename(path, &rejected).at(&rejected)?;
+        eprintln!("Oversized partial ZIP retained at {}", rejected.display());
+        file = OpenOptions::new()
+            .create_new(true)
+            .append(true)
+            .open(path)
+            .at(path)?;
+        position = 0;
+    }
     while position < size {
         thread::scope(|scope| -> Result<()> {
             let fetch = &fetch;
@@ -566,7 +577,7 @@ fn extract<R: Read + Seek>(
     }
 }
 
-fn publish(stage: &Path, destination: &Path) -> Result<()> {
+fn publish(stage: &Path, destination: &Path, receipt: Option<&Path>) -> Result<()> {
     let files = walk(stage)?;
     for path in &files {
         let target = destination.join(path);
@@ -576,6 +587,17 @@ fn publish(stage: &Path, destination: &Path) -> Result<()> {
                 !kind.is_symlink() && kind.is_dir() == stage.join(path).is_dir(),
                 || format!("Cannot replace {}", target.display()),
             )?;
+        }
+    }
+    // Invalidate the old receipt before replacing any of its files. A
+    // partial publication must not pair a new image with an old artifact ID.
+    if let Some(receipt) = receipt {
+        ensure(!path_occupied(&stage.join("artifact.json"))?, || {
+            "Candidate ZIP contains the reserved artifact.json receipt".into()
+        })?;
+        match fs::remove_file(receipt) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            result => result.at(receipt)?,
         }
     }
     for path in files {
@@ -615,6 +637,8 @@ mod tests {
         let name = "candidate.img.zst";
         let original = existing.path().join(name);
         fs::write(&original, b"original").at(&original)?;
+        let metadata = existing.path().join("artifact.json");
+        fs::write(&metadata, b"previous artifact receipt").at(&metadata)?;
         let wrong = format!("{}  {name}\n", "0".repeat(64));
         assert!(
             extract(
@@ -625,6 +649,10 @@ mod tests {
             .is_err()
         );
         assert_eq!(fs::read(&original).at(&original)?, b"original");
+        assert_eq!(
+            fs::read(&metadata).at(&metadata)?,
+            b"previous artifact receipt"
+        );
         let correct_stage = TempDir::new("stage-")?;
         let valid = format!("{}  ./{name}\n", sha256_bytes(b"new"));
         extract(
@@ -632,8 +660,9 @@ mod tests {
             correct_stage.path(),
             false,
         )?;
-        publish(correct_stage.path(), existing.path())?;
+        publish(correct_stage.path(), existing.path(), Some(&metadata))?;
         assert_eq!(fs::read(&original).at(&original)?, b"new");
+        assert!(!path_occupied(&metadata)?);
         Ok(())
     }
 
@@ -723,6 +752,21 @@ mod tests {
             Ok(b"rest".to_vec())
         })?;
         assert!(fs::read(&partial).at(&partial)?.ends_with(b"rest"));
+        Ok(())
+    }
+
+    #[test]
+    fn download_restarts_after_an_oversized_partial_archive() -> Result<()> {
+        let stage = TempDir::new("range-stage-")?;
+        let partial = stage.path().join("candidate.zip.partial");
+        fs::write(&partial, b"oversized").at(&partial)?;
+        fetch_archive(4, &partial, 4, |start, end| {
+            assert_eq!((start, end), (0, 3));
+            Ok(b"new!".to_vec())
+        })?;
+        assert_eq!(fs::read(&partial).at(&partial)?, b"new!");
+        let rejected = partial.with_extension("rejected");
+        assert_eq!(fs::read(&rejected).at(&rejected)?, b"oversized");
         Ok(())
     }
 

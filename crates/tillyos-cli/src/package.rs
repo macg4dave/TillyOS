@@ -396,6 +396,8 @@ pub(crate) fn archive(
                 "--show-error",
                 "--proto",
                 "=https",
+                "--max-time",
+                "60",
                 "-H",
                 "Cache-Control: no-cache",
                 "--output",

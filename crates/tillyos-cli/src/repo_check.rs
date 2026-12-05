@@ -86,6 +86,27 @@ pub(crate) fn run(root: &Path) -> Result<String> {
                     failures.push(format!("Offline DVD package lock is missing {name}"));
                 }
             }
+            let policy = repo.overlay().join("usr/share/tillyos/mesa-backports.pref");
+            let mesa = fs::read_to_string(&policy).at(&policy)?;
+            let mut pinned = mesa
+                .lines()
+                .filter_map(|line| line.strip_prefix("Package:"))
+                .flat_map(str::split_ascii_whitespace)
+                .peekable();
+            if pinned.peek().is_none() {
+                failures.push("Mesa backports preference names no packages".into());
+            }
+            for name in pinned {
+                if !lock
+                    .packages
+                    .iter()
+                    .any(|entry| entry.package == name && entry.version.contains("~bpo13+"))
+                {
+                    failures.push(format!(
+                        "Offline DVD package lock is missing backports {name}"
+                    ));
+                }
+            }
         }
         Err(error) => failures.push(error.to_string()),
     }

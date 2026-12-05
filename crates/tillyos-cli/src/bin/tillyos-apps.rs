@@ -409,8 +409,7 @@ fn flatpak_status(share: &Path) -> Result<()> {
     }
     let have = Cmd::new("flatpak")
         .args(["list", "--app", "--columns=application"])
-        .text()
-        .unwrap_or_default();
+        .text()?;
     for id in ids {
         if have.lines().any(|item| item == id) {
             println!("  {:<12} {id}", "installed");
@@ -428,6 +427,13 @@ fn flatpak_install(share: &Path, options: &[&str]) -> Result<()> {
             .all(|option| matches!(*option, "--user" | "--dry-run")),
         || "Unknown flatpak option".into(),
     )?;
+    let ids = flatpak_ids(share)?;
+    if ids.is_empty() {
+        println!(
+            "No installed collection has Flathub applications (they are in tillyos-apps-extra)."
+        );
+        return Ok(());
+    }
     let mut scope = if options.contains(&"--user") {
         "--user"
     } else {
@@ -438,18 +444,10 @@ fn flatpak_install(share: &Path, options: &[&str]) -> Result<()> {
         .arg("--default-arch")
         .text()
         .map_err(|_| Error::invalid("Flatpak is not installed: sudo apt install flatpak"))?;
-    let ids = flatpak_ids(share)?;
-    if ids.is_empty() {
-        println!(
-            "No installed collection has Flathub applications (they are in tillyos-apps-extra)."
-        );
-        return Ok(());
-    }
     let mut temporary = None;
     let remotes = Cmd::new("flatpak")
         .args(["remotes", scope, "--columns=name"])
-        .text()
-        .unwrap_or_default();
+        .text()?;
     if !remotes.lines().any(|remote| remote == "flathub") {
         if dry {
             temporary = Some(TempDir::new("tillyos-flatpak-")?);

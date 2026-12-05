@@ -151,11 +151,10 @@ pub(super) fn run(packages: &Path) -> Result<()> {
     let before = fingerprints()?;
     apt().args(["install", "-y", "-qq", "shellmate"]).stream()?;
     assert(installed("shellmate"), "ShellMate was not installed")?;
-    for tool in ["curl", "iproute2", "procps", "unzip", "xz-utils"] {
-        assert(
-            installed(tool) || installed("wget"),
-            format!("Missing recommended tool {tool}"),
-        )?;
+    for tool in [
+        "bzip2", "curl", "iproute2", "procps", "unzip", "wget", "xz-utils",
+    ] {
+        assert(installed(tool), format!("Missing recommended tool {tool}"))?;
     }
     let intact_diversion = || -> Result<bool> {
         Ok(Path::new(BASHRC).is_symlink() && sha256_file(Path::new(DIST))? == original)

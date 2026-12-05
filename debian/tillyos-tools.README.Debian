@@ -15,6 +15,11 @@ copied.
 It excludes MAC addresses, SSIDs, IP/DNS addresses, serial numbers, raw logs,
 passwords and filesystem identifiers. Review before sharing.
 
+`suspend.selected_mem_mode` is the mode currently selected in
+`/sys/power/mem_sleep`. On Magneton, the installed systemd sleep policy
+selects s2idle when it starts a suspend. After a cold boot the report can
+therefore show the kernel's initial choice until the first suspend.
+
 No service or maintainer script is installed. The command never unblocks a
 radio, loads a driver, brings up an interface, changes storage or firmware,
 or enables speakers. Missing hardware on QEMU is not a Magneton failure.

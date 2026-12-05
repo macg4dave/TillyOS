@@ -149,11 +149,9 @@ pub(crate) fn check_speaker() -> Result<String> {
         speaker.card
     );
     let status = Path::new(&status);
-    let running = || -> Result<bool> {
-        Ok(fs::read_to_string(status).at(status)?.lines().next() == Some("state: RUNNING"))
-    };
-    ensure(!running()?, || {
-        "Stop existing speaker playback before checking a fresh stream".into()
+    let read_status = || fs::read_to_string(status).at(status);
+    ensure(read_status()?.trim() == "closed", || {
+        "The speaker PCM is already open. Stop playback and wait for it to close.".into()
     })?;
 
     let zero = Path::new("/dev/zero");
@@ -173,7 +171,7 @@ pub(crate) fn check_speaker() -> Result<String> {
                     "Silent speaker stream exited ({status})"
                 )));
             }
-            if running()? {
+            if read_status()?.lines().next() == Some("state: RUNNING") {
                 return Ok("The speaker PCM entered RUNNING with a fresh PipeWire stream".into());
             }
             sleep(Duration::from_millis(50));

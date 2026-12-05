@@ -112,8 +112,14 @@ fn kde_and_sddm() -> Result<()> {
         )?;
     }
     // Every packaged wallpaper is offered, and only SVG ones are packaged here.
+    let mut offered: Vec<_> = ids
+        .iter()
+        .skip(1)
+        .map(|id| Path::new("/usr/share/wallpapers").join(id))
+        .collect();
+    offered.sort();
     assert(
-        packages.len() + 1 == ids.len(),
+        offered == packages,
         format!("Plasma wallpapers {packages:?} differ from the script's {list}"),
     )
 }
