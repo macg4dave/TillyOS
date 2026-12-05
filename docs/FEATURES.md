@@ -1,19 +1,18 @@
-# Explore TillyOS features
+# Features
 
 [Home](../readme.md) · [Downloads](DOWNLOAD.md) · [What's new](WHATS-NEW.md) · [Compatibility](DEVICES.md) · [Features](FEATURES.md) · [FAQ](FAQ.md)
 
+## Desktop environments
 
-## Your desktop, your choice
-
-Choose GNOME, Xfce or KDE Plasma through Debian Installer. Use the normal desktop settings and Debian software repositories. TillyOS does not replace Debian's package manager or desktop environment.
+Choose GNOME, Xfce or KDE Plasma during installation. Standard Debian settings and repositories are unchanged.
 
 ## TillyOS Settings
 
-Chromebook-specific controls bring keyboard and startup options together. Configure the top row as media or function keys, use the Search key as Caps Lock, and choose a light or dark desktop style. Firmware-dependent startup options remain subject to device limitations. See [hardware status](../HARDWARE.md).
+Configure the top row as media or function keys, use the Search key as Caps Lock, and choose a light or dark desktop style. Startup options depend on the firmware. See [hardware status](../HARDWARE.md).
 
 ## Application collections
 
-Pick the software you need during installation or install collections later.
+Available during installation or through APT.
 
 | Collection | Examples |
 | --- | --- |
@@ -24,26 +23,26 @@ Pick the software you need during installation or install collections later.
 | Development | Rust, Git, Docker tooling, Debian packaging tools |
 | Extra | Optional vendor repositories and Flathub applications, subject to ARM64 availability |
 
-[Explore the application collections](APPS.md)
+[Application collections](APPS.md)
 
 ## ShellMate
 
-A collection of helpers for interactive Bash, included as a Debian package. Get system and network information, extract archives and navigate directories more conveniently. It can be disabled or removed.
+Bash helpers for system and network information, archive extraction and navigation. Included by default; can be disabled or removed.
 
 [Using ShellMate](SHELLMATE.md) · [ShellMate project](https://github.com/macg4dave/ShellMate)
 
-## Artwork and personalisation
+## Wallpapers
 
 | Light | Dark |
 | --- | --- |
 | ![TillyOS light wallpaper](../images/wallpapers/tillyos-light.svg) | ![TillyOS dark wallpaper](../images/wallpapers/tillyos-dark.svg) |
 
-Choose from TillyOS abstract artwork and optional Ruby and Dusty wallpapers. Your own desktop preferences take precedence over packaged defaults.
+Abstract and Ruby and Dusty wallpapers. Your desktop preferences override the defaults.
 
 [Branding and wallpapers](BRANDING.md)
 
 ## Hardware integration and updates
 
-Device-specific firmware, kernel fixes, audio profiles and keyboard integration are packaged so improvements can reach installed systems through APT. The standard Debian update mechanisms remain in place. The installer supports offline setup and uses the existing Chromebook firmware.
+Firmware, kernel fixes, audio and keyboard configuration receive updates through APT. Installation works offline and uses the existing Chromebook firmware.
 
 [Compatible devices](DEVICES.md) · [Current hardware test results](../HARDWARE.md) · [Installation guide](INSTALL.md)

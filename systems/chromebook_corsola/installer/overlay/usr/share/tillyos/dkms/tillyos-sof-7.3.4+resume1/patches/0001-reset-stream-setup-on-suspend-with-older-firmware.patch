@@ -1,0 +1,42 @@
+Subject: ASoC: SOF: ipc3-topology: set up suspended streams again with old firmware
+
+With SOF firmware older than 2.2, suspend keeps the static pipelines in
+the DSP and only resets the use_count of their widgets. A stream that
+was set up before suspend keeps setup_done, so after resume its prepare
+skips sof_widget_list_setup() and takes no references, while its next
+hw_free still drops one. The DAI and host widgets are freed in a
+pipeline that stays complete, and every later open of the PCM fails with
+IPC error -22 ("Failed to setup widget AFE1.OUT" on MT8186 with SOF
+2.0). Each further suspend flips between working and broken.
+
+Clear setup_done and the pipeline list of every stream in that case, so
+streams set up their widget lists again after resume.
+---
+--- a/sound/soc/sof/ipc3-topology.c
++++ b/sound/soc/sof/ipc3-topology.c
+@@ -2519,6 +2519,25 @@
+ 		return ret;
+ 
+ 	/*
++	 * Older firmware keeps the static pipelines across suspend, and only the use_count of
++	 * their widgets was reset above. Streams that were set up before suspend must take
++	 * their references again when they are prepared after resume. Otherwise their next
++	 * hw_free drops the reference that the resume took for the static pipeline, the
++	 * widgets get freed in a pipeline that stays complete, and the next stream open fails.
++	 */
++	if (!verify && !dyn_widgets &&
++	    SOF_FW_VER(v->major, v->minor, v->micro) < SOF_FW_VER(2, 2, 0)) {
++		struct snd_sof_pcm *spcm;
++		int dir;
++
++		list_for_each_entry(spcm, &sdev->pcm_list, list)
++			for_each_pcm_streams(dir) {
++				spcm->setup_done[dir] = false;
++				spcm->stream[dir].pipeline_list.count = 0;
++			}
++	}
++
++	/*
+ 	 * Tear down all pipelines associated with PCMs that did not get suspended
+ 	 * and unset the prepare flag so that they can be set up again during resume.
+ 	 * Skip this step for older firmware unless topology has any

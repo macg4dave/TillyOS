@@ -238,10 +238,32 @@ pub(crate) mod tests {
     /// An executable POSIX sh script standing in for a host tool.
     #[cfg(unix)]
     pub(crate) fn script(dir: &Path, name: &str, body: &str) -> Result<std::path::PathBuf> {
-        use std::os::unix::fs::PermissionsExt;
+        use std::io::Write;
         let path = dir.join(name);
-        fs::write(&path, format!("#!/bin/sh\nset -eu\n{body}\n")).at(&path)?;
-        fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).at(&path)?;
+        // Write the script from a child process. A file this process holds open for
+        // writing is inherited by any child another test thread forks meanwhile, and
+        // running the script then fails with "Text file busy" (ETXTBSY).
+        let mut child = std::process::Command::new("sh")
+            .args(["-c", "cat >\"$1\" && chmod 755 \"$1\"", "sh"])
+            .arg(&path)
+            .stdin(std::process::Stdio::piped())
+            .spawn()
+            .at(&path)?;
+        let mut stdin = child
+            .stdin
+            .take()
+            .ok_or_else(|| std::io::Error::other("no piped stdin"))
+            .at(&path)?;
+        stdin
+            .write_all(format!("#!/bin/sh\nset -eu\n{body}\n").as_bytes())
+            .at(&path)?;
+        drop(stdin);
+        let status = child.wait().at(&path)?;
+        assert!(
+            status.success(),
+            "writing {} failed: {status}",
+            path.display()
+        );
         Ok(path)
     }
 

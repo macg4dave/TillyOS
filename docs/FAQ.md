@@ -1,19 +1,18 @@
-# Frequently asked questions
+# FAQ
 
 [Home](../readme.md) · [Downloads](DOWNLOAD.md) · [What's new](WHATS-NEW.md) · [Compatibility](DEVICES.md) · [Features](FEATURES.md) · [FAQ](FAQ.md)
-
 
 <details>
 <summary>Can I install TillyOS on any Chromebook?</summary>
 
-No. Magneton is the current beta target. Check your hardware ID in the [compatibility guide](DEVICES.md).
+Only Magneton at present. Check your hardware ID in the [compatibility guide](DEVICES.md).
 
 </details>
 
 <details>
 <summary>Is TillyOS Debian?</summary>
 
-Yes. It installs Debian 13 with Chromebook-specific hardware support, tools and artwork. Standard Debian packages and updates remain available.
+Yes. Debian 13 with additional Chromebook hardware support, tools and artwork.
 
 </details>
 
@@ -34,21 +33,21 @@ Yes, enabling Developer Mode erases local ChromeOS data, and installing on inter
 <details>
 <summary>Do I need internet access?</summary>
 
-Not for standard installation. The image contains the needed packages. Connect afterwards for updates.
+No. Connect after installation for updates.
 
 </details>
 
 <details>
 <summary>Which desktop can I choose?</summary>
 
-GNOME, Xfce or KDE Plasma. You can choose during installation.
+GNOME, Xfce or KDE Plasma.
 
 </details>
 
 <details>
 <summary>Can I run normal Linux applications?</summary>
 
-Yes, if they are available for ARM64 and compatible with the hardware. Not every x86 application has an ARM64 build. See [application collections](APPS.md).
+Yes, if available for ARM64 and compatible with the hardware. See [application collections](APPS.md).
 
 </details>
 
@@ -76,6 +75,6 @@ Use [Discussions](https://github.com/macg4dave/TillyOS/discussions) for question
 <details>
 <summary>Why is there no installer in the release assets?</summary>
 
-Only use a published release with the complete installer assets and checksums. A source archive cannot be used as an installation image. See [downloads](DOWNLOAD.md).
+The installer may not have been published yet. Source archives are not installers. See [downloads](DOWNLOAD.md).
 
 </details>

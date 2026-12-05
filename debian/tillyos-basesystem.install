@@ -2,3 +2,4 @@ systems/chromebook_corsola/installer/overlay/usr/share/tillyos/ucm2/MediaTek/mt8
 systems/chromebook_corsola/installer/overlay/usr/share/tillyos/ucm2/PROVENANCE usr/share/doc/tillyos-basesystem/
 systems/chromebook_corsola/installer/overlay/usr/share/tillyos/ucm2/LICENSE usr/share/doc/tillyos-basesystem/
 systems/chromebook_corsola/basesystem/usr /
+debian/smartmontools.service.d/tillyos-emmc.conf usr/lib/systemd/system/smartmontools.service.d/

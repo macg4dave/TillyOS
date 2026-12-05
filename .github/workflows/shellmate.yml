@@ -21,6 +21,10 @@ on:
     paths: [shellmate/**, crates/tillyos-cli/src/package_tests/**, crates/tillyos-cli/src/package.rs, crates/tillyos-cli/src/shellmate.rs, .github/workflows/shellmate.yml, .github/workflows/apt-publish.yml]
 permissions:
   contents: read
+concurrency:
+  # A new push to a pull request replaces its older run; runs on main always finish.
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   resolve:
     runs-on: ubuntu-24.04-arm

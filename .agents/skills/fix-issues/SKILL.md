@@ -20,5 +20,5 @@ Arguments: an issue number, `triage` (only triage `needs-triage` reports), or no
 6. Run the checks once at the end. Never build an installer image without asking.
 7. Commit with a message that references the issue, push, `gh pr create` from the template (`Fixes #N` or `Refs #N`).
 8. Run the owner pull request process from AGENTS.md: review the diff (`/code-review` in Claude Code, `/review` in Codex), fix, green CI, `gh pr merge N --squash --delete-branch`.
-9. Comment on the issue: what changed, PR link, device verification steps if hardware.
+9. Comment on the issue: what changed, PR link, device verification steps if hardware. Close it only once the PR is merged and *Done when* has been observed; a hardware issue stays open for the owner, and an issue proved by a CI run stays open until that run passes.
 10. Report to the owner: issue, PR, merged or not, what still needs the device. Then offer the next issue.

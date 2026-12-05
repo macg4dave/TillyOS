@@ -238,10 +238,27 @@ physical boot slot separately from the passive report. Record only redacted
 observations.
 
 ## Report template
-- Commit / image SHA256:
+- Advances (the issue's *Done when* item, and whether it is now met):
+- Date:
+- Commit / image SHA256 (for an existing installation: its installation date and `tillyos-*` package versions):
+- Kernel:
 - Environment / hardware:
 - Tier and exact commands:
 - Observed results (pass/fail/skip/not run/blocked):
 - Remaining risk / recovery:
 - Verdict: ready for next tier / not ready (reason)
+- Next step:
 - AI tool and model:
+
+## Installer CI scope
+
+Full image construction and QEMU installation checks run for installer inputs,
+installer implementation, kernel support, and shared build infrastructure.
+Routine application, branding, settings and service policy updates delivered
+through APT use development and package build/install checks. Request a full
+installer run explicitly when such a change affects boot, storage, installation,
+or another system-critical integration. A package version bump alone does not
+require an installer image.
+
+The automatic paths are maintained in
+[magneton-installer.yml](.github/workflows/magneton-installer.yml).
