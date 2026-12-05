@@ -47,6 +47,7 @@ Description: TillyOS Settings for Chromebook hardware
  USB drive by default, and whether USB drives may start at all.
  A GNOME Shell extension, on by default, adds a Keyboard tile to the system
  menu and a top-bar icon; each user can turn it off in the app.
+ A Plasma widget adds the same keyboard controls to the KDE system tray.
  .
  The window runs as the user. Privileged actions use fixed commands through
  pkexec. Keyboard changes from the active session require no password.

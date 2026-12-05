@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <title>TillyOS Settings</title>
+  <defs>
+    <linearGradient id="tile" x2="0%" y2="100%">
+      <stop stop-color="#a276ca"/>
+      <stop offset="1" stop-color="#70439d"/>
+    </linearGradient>
+  </defs>
+  <rect x="12" y="15" width="104" height="106" rx="27" fill="#482766"/>
+  <rect x="12" y="9" width="104" height="106" rx="27" fill="url(#tile)" stroke="#573079" stroke-width="2"/>
+  <path d="M33 39h62M33 62h62M33 85h62" fill="none" stroke="#e5d4f4" stroke-width="5" stroke-linecap="round"/>
+  <g fill="#fff" stroke="#673c90" stroke-width="2">
+    <rect x="45" y="29" width="15" height="20" rx="6"/>
+    <rect x="69" y="52" width="15" height="20" rx="6"/>
+    <rect x="51" y="75" width="15" height="20" rx="6"/>
+  </g>
+</svg>

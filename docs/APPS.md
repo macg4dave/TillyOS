@@ -100,7 +100,15 @@ archive to GitHub Pages through the shared
 [publish workflow](../.github/workflows/apt-publish.yml):
 `https://macg4dave.github.io/TillyOS`, suite `trixie`, component `main`.
 The [ShellMate workflow](../.github/workflows/shellmate.yml) publishes
-`shellmate` to the same archive ([ShellMate](SHELLMATE.md)).
+`shellmate` to the same archive ([ShellMate](SHELLMATE.md)). The
+[core packages workflow](../.github/workflows/core-packages.yml) publishes
+the packages built from `debian/` (`tillyos-basesystem`, `-settings`,
+`-tools`, `-branding`, `-wallpapers`, `-plymouth-theme`, `-archive`), so
+existing installations get fixes to them with `apt upgrade`. It runs on every
+push to `main` but builds only a `debian/changelog` version the archive does
+not have yet: to ship a change, add a changelog entry. `tillyos-kernel-magneton`
+is published only by the [kernel workflow](../.github/workflows/magneton-kernel.yml),
+after a hardware verdict.
 `tillyos package archive` refuses to republish changed
 content under an already published version, so every change reaches users as
 an ordinary APT upgrade. Each publish replaces only its own packages and keeps

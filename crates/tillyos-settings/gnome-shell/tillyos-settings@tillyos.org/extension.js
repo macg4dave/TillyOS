@@ -112,8 +112,6 @@ class KeyboardIndicator extends SystemIndicator {
         this._busy = false;
         this._refreshId = 0;
 
-        // Shown in the top bar only while a non-default setting is on,
-        // as GNOME does for its own indicators.
         this._icon = this._addIndicator();
         this._icon.iconName = ICON;
         this._icon.visible = false;
@@ -181,8 +179,7 @@ class KeyboardIndicator extends SystemIndicator {
         this._toggle.visible = available;
         if (available)
             this._toggle.update(status);
-        this._icon.visible = available &&
-            (status['top-row'] === 'function' || status['search-key'] === 'caps-lock');
+        this._icon.visible = available;
     }
 
     destroy() {

@@ -53,7 +53,7 @@ export component KeyboardPage inherits PageClamp {
         BoxedList {
             SwitchRow {
                 title: @tr("Keyboard Menu");
-                subtitle: @tr("Adds a Keyboard tile to the system menu for quick changes, and an icon to the top bar while function keys or Caps Lock are on.");
+                subtitle: @tr("Shows a keyboard icon in the top bar and adds a Keyboard tile to the system menu for quick changes.");
                 enabled: KeyboardState.apply-state != ApplyState.applying;
                 checked <=> KeyboardState.top-bar-enabled;
                 toggled(checked) => {

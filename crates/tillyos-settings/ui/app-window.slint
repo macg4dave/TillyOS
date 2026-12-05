@@ -11,7 +11,7 @@ export { KeyboardState, AppearanceState, FirmwareState, Navigation, ApplyState, 
 // Both show the same pages (pages/pages.slint).
 export component AppWindow inherits Window {
     title: Navigation.first-run ? @tr("Welcome to TillyOS") : @tr("TillyOS Settings");
-    icon: @image-url("../../../images/logos/tillyos-dark.svg");
+    icon: @image-url("../data/org.tillyos.Settings.svg");
     background: Theme.window-background;
     preferred-width: 900px;
     preferred-height: 600px;

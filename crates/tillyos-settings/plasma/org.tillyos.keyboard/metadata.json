@@ -1,0 +1,14 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Id": "org.tillyos.keyboard",
+        "Name": "TillyOS Keyboard",
+        "Description": "Change the Chromebook's top row and Search key",
+        "Icon": "input-keyboard-symbolic",
+        "Category": "Utilities",
+        "EnabledByDefault": true
+    },
+    "X-Plasma-API-Minimum-Version": "6.0",
+    "X-Plasma-NotificationArea": "true",
+    "X-Plasma-NotificationAreaCategory": "Hardware"
+}

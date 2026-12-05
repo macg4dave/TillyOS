@@ -1,0 +1,133 @@
+name: TillyOS core packages
+# Publishes the packages built from debian/ (tillyos-basesystem, -settings,
+# -tools, -branding, -wallpapers, -plymouth-theme, -archive) to the TillyOS
+# APT archive, so existing installations get them with apt upgrade. Only a
+# debian/changelog version not yet in the archive is built and published:
+# the archive refuses a published version with different contents, and the
+# installer image built from the same version must carry the same packages.
+# tillyos-kernel-magneton is left to magneton-kernel.yml, which publishes it
+# only after a hardware verdict. Debian's own packages are never published.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: core-packages
+  cancel-in-progress: false
+jobs:
+  resolve:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.published.outputs.version }}
+      build: ${{ steps.published.outputs.build }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Is this version already published?
+        id: published
+        run: |
+          version=$(sed -n '1s/^[^(]*(\([^)]*\)).*/\1/p' debian/changelog)
+          [ -n "$version" ] || { echo "::error::no version in debian/changelog"; exit 1; }
+          echo "version=$version" >>"$GITHUB_OUTPUT"
+          index=https://macg4dave.github.io/TillyOS/dists/trixie/main/binary-arm64/Packages
+          status=$(curl -sS -o Packages -w '%{http_code}' -H 'Cache-Control: no-cache' "$index?$(date +%s)")
+          case $status in
+            200) ;;
+            404) : >Packages ;;
+            *) echo "::error::$index: HTTP $status"; exit 1 ;;
+          esac
+          if awk -v v="$version" '$1 == "Package:" { p = $2 } $1 == "Version:" && p == "tillyos-settings" && $2 == v { found = 1 } END { exit !found }' Packages; then
+            echo "::notice::TillyOS core packages $version are already published. Add a debian/changelog entry to publish changes."
+            echo "build=false" >>"$GITHUB_OUTPUT"
+          else
+            echo "build=true" >>"$GITHUB_OUTPUT"
+          fi
+  build:
+    needs: resolve
+    if: needs.resolve.outputs.build == 'true'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      # The same build as the installer image's packages.
+      - name: Build the packages
+        run: |
+          docker compose build packages
+          docker compose run --rm -T --user "$(id -u):$(id -g)" packages \
+            cargo run --locked --target-dir build/target-package-driver --bin tillyos -- package build core
+      - name: Lintian report
+        run: |
+          image=$(awk '/^FROM/ { print $2; exit }' docker/Dockerfile)
+          docker run --rm --security-opt no-new-privileges -v "$PWD/build/packages:/packages:ro" "$image" sh -ec '
+              apt-get update -qq
+              DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends lintian >/dev/null
+              lintian --fail-on none $(ls /packages/*.deb | grep -v -- -dbgsym_)'
+      - name: Select the packages to publish
+        env:
+          VERSION: ${{ needs.resolve.outputs.version }}
+        run: |
+          mkdir -p build/publish
+          for deb in build/packages/*_"$VERSION"_*.deb; do
+            case ${deb##*/} in
+              *-dbgsym_*|tillyos-kernel-magneton_*) ;;
+              *) cp "$deb" build/publish/ ;;
+            esac
+          done
+          ls -l build/publish
+          for name in tillyos-basesystem tillyos-settings tillyos-tools tillyos-branding \
+              tillyos-wallpapers tillyos-plymouth-theme tillyos-archive; do
+            ls build/publish/"${name}"_"$VERSION"_*.deb >/dev/null
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: tillyos-core-packages
+          path: build/publish/*.deb
+          if-no-files-found: error
+          retention-days: 7
+  # Native ARM64, in disposable containers.
+  test:
+    needs: build
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: tillyos-core-packages
+          path: build/packages
+      - name: Install, report and remove tools
+        run: |
+          image=$(awk '/^FROM/ { print $2; exit }' docker/Dockerfile)
+          docker run --rm --security-opt no-new-privileges -v "$PWD/build/packages:/packages:ro" "$image" sh -ec '
+              dpkg -i /packages/tillyos-tools_*_arm64.deb
+              tillyos hardware report >/tmp/hardware.json
+              dpkg --purge tillyos-tools
+              test ! -e /usr/bin/tillyos'
+      - name: Install, upgrade and remove the desktop packages
+        run: |
+          image=$(awk '/^FROM/ { print $2; exit }' docker/Dockerfile)
+          cargo build --locked --bin tillyos --target-dir build/package-test-driver
+          docker run --rm --security-opt no-new-privileges \
+            -v "$PWD/build/packages:/packages:ro" \
+            -v "$PWD/build/package-test-driver/debug/tillyos:/usr/local/bin/tillyos:ro" \
+            "$image" tillyos package test branding /packages
+  # Only tested packages are published, and only from main.
+  publish:
+    needs: test
+    if: github.ref == 'refs/heads/main' && github.repository == 'macg4dave/TillyOS'
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/apt-publish.yml
+    with:
+      artifact: tillyos-core-packages
+    secrets: inherit

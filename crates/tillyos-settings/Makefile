@@ -8,9 +8,11 @@
 PREFIX ?= /usr
 DESTDIR ?=
 BINARY ?= ../../target/release/tillyos-settings
-ICON = ../../images/logos/tillyos-dark.svg
+ICON = data/org.tillyos.Settings.svg
 EXTENSION = tillyos-settings@tillyos.org
 EXTENSIONS = $(DESTDIR)$(PREFIX)/share/gnome-shell/extensions
+PLASMOID = org.tillyos.keyboard
+PLASMOIDS = $(DESTDIR)$(PREFIX)/share/plasma/plasmoids
 AUTOSTART = $(DESTDIR)/etc/xdg/autostart/org.tillyos.FirstRun.desktop
 SCHEMA_CHECK = ../../build/tillyos-settings-schema-check
 
@@ -24,6 +26,8 @@ install:
 	install -D -m0644 data/org.tillyos.FirstRun.desktop $(AUTOSTART)
 	install -D -m0644 $(ICON) $(DESTDIR)$(PREFIX)/share/icons/hicolor/scalable/apps/org.tillyos.Settings.svg
 	install -D -m0644 -t $(EXTENSIONS)/$(EXTENSION) gnome-shell/$(EXTENSION)/metadata.json gnome-shell/$(EXTENSION)/extension.js
+	install -D -m0644 plasma/$(PLASMOID)/metadata.json $(PLASMOIDS)/$(PLASMOID)/metadata.json
+	install -D -m0644 plasma/$(PLASMOID)/contents/ui/main.qml $(PLASMOIDS)/$(PLASMOID)/contents/ui/main.qml
 	install -D -m0644 data/20_tillyos-settings.gschema.override $(DESTDIR)$(PREFIX)/share/glib-2.0/schemas/20_tillyos-settings.gschema.override
 	# Debian compiles schemas from a dpkg trigger; a direct install must do it.
 	if [ -z "$(DESTDIR)" ]; then glib-compile-schemas $(PREFIX)/share/glib-2.0/schemas; fi
@@ -36,6 +40,7 @@ uninstall:
 	  $(AUTOSTART) \
 	  $(DESTDIR)$(PREFIX)/share/icons/hicolor/scalable/apps/org.tillyos.Settings.svg
 	rm -rf $(EXTENSIONS)/$(EXTENSION)
+	rm -rf $(PLASMOIDS)/$(PLASMOID)
 	rm -f $(DESTDIR)$(PREFIX)/share/glib-2.0/schemas/20_tillyos-settings.gschema.override
 	if [ -z "$(DESTDIR)" ]; then glib-compile-schemas $(PREFIX)/share/glib-2.0/schemas; fi
 
