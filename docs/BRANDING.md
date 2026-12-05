@@ -144,9 +144,10 @@ To add a wallpaper, put it under `themes/{light,dark}/background/` and add a
 line to [branding/wallpapers.list](../branding/wallpapers.list). `make test`
 fails if a wallpaper file is not listed.
 
-## Artwork still needed
+## Open work
 
-| Asset | Size and format | Purpose |
-| --- | --- | --- |
-| Illustrated wallpapers at full resolution | PNG at least 1920×1080 (3840×2160 preferred) | Current scenes are 1672×941 and are upscaled on Magneton's 1920×1080 panel |
-| Optional Plymouth password field and bullet images | PNG, about 300×40 and 12×12 | Only if text prompts look poor on hardware |
+Artwork and branding work is tracked in issues labelled
+[`area: branding`](https://github.com/macg4dave/TillyOS/issues?q=is%3Aissue+is%3Aopen+label%3A%22area%3A+branding%22),
+for example full-resolution illustrated wallpapers
+([#35](https://github.com/macg4dave/TillyOS/issues/35)) and the on-device
+branding and Plymouth checks ([#23](https://github.com/macg4dave/TillyOS/issues/23)).

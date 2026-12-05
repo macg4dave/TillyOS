@@ -217,11 +217,14 @@ failed boot, display, keyboard, Wi-Fi and storage on the real machine are Tier 3
 ## Tier 3: real device
 
 Use removable media first; keep the existing working installation and recovery
-media. Record results in HARDWARE.md with the image SHA256. The exact test list
-is in [DEBIAN-INSTALLER.md](docs/DEBIAN-INSTALLER.md#physical-test-plan).
+media. Post results on the GitHub issue the test belongs to, with the image
+SHA256, and update the component's line in [HARDWARE.md](HARDWARE.md) if its
+state changed. The exact test list is in
+[DEBIAN-INSTALLER.md](docs/DEBIAN-INSTALLER.md#physical-test-plan).
 Internal installation and firmware changes require explicit approval.
+Close an issue only once its result is posted there.
 
-Use the [installed-system baseline](docs/MAGNETON-FIRST-BOOT.md) for the
+Use the [hardware status](HARDWARE.md) and its linked issues for the
 post-install checks and owner-attended tests. Capture the passive hardware
 report before and after any approved power or kernel change. Keep the native
 update and cold-boot results separate from the emulated slot-write result.

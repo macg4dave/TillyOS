@@ -209,8 +209,8 @@ TillyOS builds on Debian 13 ARM64 and the Chromebook's original Depthcharge firm
 | --- | --- |
 | [Installer](docs/DEBIAN-INSTALLER.md) | Image construction, boot process, physical test plan |
 | [Development](docs/DEVELOPMENT.md) · [Rust](docs/RUST.md) | Local builds, Docker and project tools |
-| [Hardware](HARDWARE.md) · [Testing](TESTING.md) | Device evidence and validation |
-| [Hardware follow-up](docs/MAGNETON-HARDWARE-FOLLOWUP.md) | Driver fixes and remaining issues |
+| [Hardware](HARDWARE.md) · [Testing](TESTING.md) | Hardware status and validation |
+| [Issues](https://github.com/macg4dave/TillyOS/issues) · [Roadmap board](https://github.com/macg4dave/TillyOS/projects) | Open work, bugs and test results |
 | [Applications](docs/APPS.md) · [ShellMate](docs/SHELLMATE.md) | Optional software and shell integration |
 | [Branding](docs/BRANDING.md) · [Style guide](images/STYLE-GUIDE.md) | Artwork, themes and design |
 | [Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md) | Planned work and changes |
