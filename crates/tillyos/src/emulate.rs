@@ -361,7 +361,12 @@ fn check_installer_run(syslog: &str, installer_status: &str, target_status: &str
     // network-console gives the installer SSH (preseed.cfg), for diagnosing
     // an installation on the Chromebook.
     let udebs = installed_packages(installer_status);
-    for udeb in ["apt-setup-udeb", "apt-cdrom-setup", "pkgsel", "network-console"] {
+    for udeb in [
+        "apt-setup-udeb",
+        "apt-cdrom-setup",
+        "pkgsel",
+        "network-console",
+    ] {
         ensure(udebs.contains_key(udeb), || {
             format!("the installer never loaded or configured {udeb}")
         })?;
@@ -369,10 +374,12 @@ fn check_installer_run(syslog: &str, installer_status: &str, target_status: &str
     ensure(syslog.contains("pkgsel: starting tasksel"), || {
         "the Software selection never ran".into()
     })?;
+    // Debian's hook runners (pkgsel, finish-install, base-installer) only log
+    // a failed hook and carry on, so a TillyOS hook can fail unnoticed.
     for line in syslog.lines() {
         ensure(
-            !line.contains("10tillyos-apps.sh returned error code"),
-            || format!("the software-selection hook failed: {line}"),
+            !(line.contains("tillyos") && line.contains(" returned error code ")),
+            || format!("a TillyOS installer hook failed: {line}"),
         )?;
     }
     let packages = installed_packages(target_status);
@@ -785,6 +792,16 @@ mod tests {
             "{SYSLOG}Dec  4 20:42:00 pkgsel: warning: /usr/lib/pre-pkgsel.d/10tillyos-apps.sh returned error code 1\n"
         );
         assert!(check_installer_run(&failed_hook, UDEBS, &target_status()).is_err());
+        // The Magneton installation of 2026-12-05: the kernel policy hook
+        // failed and the installation carried on.
+        let failed_finish = format!(
+            "{SYSLOG}Dec  5 00:51:25 finish-install: warning: /usr/lib/finish-install.d/08tillyos-kernel-policy.sh returned error code 1\n"
+        );
+        let error = check_installer_run(&failed_finish, UDEBS, &target_status())
+            .err()
+            .map(|e| e.to_string())
+            .unwrap_or_default();
+        assert!(error.contains("08tillyos-kernel-policy.sh"), "{error}");
     }
 
     /// The medium must be found by the TillyOS hook, as on the Chromebook,

@@ -21,3 +21,12 @@ printf '%s\n' \
     'Types: deb' 'URIs: https://security.debian.org/debian-security/' 'Suites: trixie-security' \
     'Components: main non-free-firmware' "Signed-By: $keyring" >"$sources"
 logger -t tillyos "Added Debian trixie, updates and security sources for the installed system"
+# Debian's 10apt-cdrom-setup then refreshes these sources. Leave the software
+# centres' AppStream data and icons (over 30 MB with every desktop) to the
+# installed system's first update: on Magneton's Wi-Fi they took most of the
+# ten minutes finish-install spent. 98tillyos-appstream.sh removes this.
+mkdir -p /target/etc/apt/apt.conf.d
+for target in DEP-11 DEP-11-icons-small DEP-11-icons DEP-11-icons-large \
+    DEP-11-icons-hidpi DEP-11-icons-large-hidpi; do
+    printf 'Acquire::IndexTargets::deb::%s::DefaultEnabled "false";\n' "$target"
+done >/target/etc/apt/apt.conf.d/99tillyos-installer-no-appstream

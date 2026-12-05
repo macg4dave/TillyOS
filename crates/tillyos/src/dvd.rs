@@ -59,6 +59,7 @@ const EXCLUDED: [&str; 1] = ["firmware-mediatek"];
 pub fn pin(repo: &Repo, fetch: &dyn Fetch) -> Result<DvdLock> {
     let work = TempDir::new("tillyos-pin-dvd-")?;
     let apt = Apt::new(work.path(), repo)?;
+    note("updating Debian's package lists");
     apt.run("apt-get", &["update", "-q"])?;
 
     let mut wanted: BTreeSet<String> = BTreeSet::new();
@@ -109,8 +110,9 @@ pub fn pin(repo: &Repo, fetch: &dyn Fetch) -> Result<DvdLock> {
     let mut args: Vec<String> = vec!["install".into(), "-s".into(), "-q".into()];
     args.extend(wanted);
     args.extend(local_args.iter().cloned());
-    let mut chosen: BTreeSet<(String, String)> =
-        installs(&apt.text_owned("apt-get", &args)?).into_iter().collect();
+    let mut chosen: BTreeSet<(String, String)> = installs(&apt.text_owned("apt-get", &args)?)
+        .into_iter()
+        .collect();
     ensure(!chosen.is_empty(), || "APT selected no packages".into())?;
     // The installer takes packages only from the medium, and tasksel installs
     // with recommendations, all the way down (kde-standard's plasma-nm,
@@ -118,6 +120,10 @@ pub fn pin(repo: &Repo, fetch: &dyn Fetch) -> Result<DvdLock> {
     // as an online installation would, with TillyOS, so the medium carries
     // the same desktop Debian's archive installs. Each desktop is resolved
     // on its own: the three together could conflict.
+    note(format!(
+        "resolved {} base and TillyOS packages",
+        chosen.len()
+    ));
     for desktop in DESKTOP_TASKS {
         let mut args: Vec<String> = ["install", "-s", "-q", "-o", "APT::Install-Recommends=true"]
             .map(str::to_owned)
@@ -125,8 +131,11 @@ pub fn pin(repo: &Repo, fetch: &dyn Fetch) -> Result<DvdLock> {
         args.extend(DESKTOP_COMPANIONS.iter().map(|name| (*name).to_owned()));
         args.push(desktop.to_owned());
         args.extend(local_args.iter().cloned());
+        note(format!("resolving {desktop} with recommendations"));
         let simulated = apt.text_owned("apt-get", &args).map_err(|error| {
-            Error::invalid(format!("APT cannot install {desktop} with recommendations: {error}"))
+            Error::invalid(format!(
+                "APT cannot install {desktop} with recommendations: {error}"
+            ))
         })?;
         chosen.extend(installs(&simulated));
     }
@@ -464,14 +473,21 @@ pub fn stage(
     repo: &Repo,
     lock: &DvdLock,
     extra: &Extra,
-    fetch: &dyn Fetch,
+    fetch: &(dyn Fetch + Sync),
     work: &Path,
 ) -> Result<PathBuf> {
     let cache = repo.downloads().join("dvd-pool");
+    prefetch(&cache, lock, fetch)?;
     // Build the tree next to the cache so pool files are hard links.
     let tree_dir = TempDir::new_in(&repo.downloads(), ".dvd-tree-")?;
     let tree = tree_dir.path();
     let mut overrides: BTreeMap<&str, String> = BTreeMap::new();
+    note(format!(
+        "verifying {} pinned packages and {} installer components ({}) into the DVD tree",
+        lock.packages.len(),
+        lock.udebs.len(),
+        megabytes(pool_bytes(lock))
+    ));
     for (kind, files) in [("deb", &lock.packages), ("udeb", &lock.udebs)] {
         for file in files.iter() {
             let cached = fetch::cached(
@@ -503,6 +519,10 @@ pub fn stage(
         .filter(|path| path.starts_with("pool/non-free-firmware/") && !path.contains(".."))
         .ok_or_else(|| Error::invalid("firmware URL is not a Debian pool path"))?;
     place(extra.firmware_deb, &tree.join(firmware_path))?;
+    note(format!(
+        "adding the kernel, firmware and {} TillyOS packages",
+        extra.local.len()
+    ));
     let mut local_names = Vec::new();
     for deb in extra.local {
         let package = Cmd::new("dpkg-deb")
@@ -538,6 +558,7 @@ pub fn stage(
         let index = dists.join(component).join("binary-arm64");
         fs::create_dir_all(&index).at(&index)?;
         let packages = if pool.is_dir() {
+            note(format!("indexing {component}"));
             let override_file = work.join(format!("override.{component}"));
             write(
                 &override_file,
@@ -557,6 +578,7 @@ pub fn stage(
         };
         write_index(&index, &packages)?;
     }
+    note("indexing the installer components");
     let override_udeb = work.join("override.udeb");
     write(
         &override_udeb,
@@ -593,6 +615,7 @@ pub fn stage(
     // A complete single medium: apt-setup does not ask for more discs.
     write(&disk.join("cd_type"), "full_cd/single\n")?;
 
+    note("writing the ISO 9660 package partition (xorriso)");
     let iso = work.join("dvd.iso");
     Cmd::new("xorriso")
         .args([
@@ -613,6 +636,89 @@ pub fn stage(
     Ok(iso)
 }
 
+/// A progress line within the DVD step of the image build.
+fn note(message: impl std::fmt::Display) {
+    eprintln!("tillyos:          {message}");
+}
+
+fn megabytes(bytes: u64) -> String {
+    format!("{:.0} MB", bytes as f64 / 1e6)
+}
+
+/// Simultaneous downloads when the pool cache is filled: a re-pin can add a
+/// thousand files, and one at a time they wait on the network, not the CPU.
+const DOWNLOADS: usize = 8;
+
+/// Download every pinned file missing from `cache`, `DOWNLOADS` at a time,
+/// each verified against its pin as `fetch::cached` always does (it stages
+/// each file apart and links it in, so parallel callers never collide).
+/// Every download is tried; the first error is returned.
+fn prefetch(cache: &Path, lock: &DvdLock, fetch: &(dyn Fetch + Sync)) -> Result<()> {
+    let mut missing = Vec::new();
+    for file in lock.packages.iter().chain(&lock.udebs) {
+        if !crate::fsutil::path_occupied(&cache.join(file.file_name()?))? {
+            missing.push(file);
+        }
+    }
+    if missing.is_empty() {
+        return Ok(());
+    }
+    let total = missing.len();
+    let total_bytes: u64 = missing.iter().map(|file| file.size).sum();
+    note(format!(
+        "downloading {total} pinned files ({}), {DOWNLOADS} at a time",
+        megabytes(total_bytes)
+    ));
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let done = std::sync::atomic::AtomicUsize::new(0);
+    let done_bytes = std::sync::atomic::AtomicU64::new(0);
+    // About every 5 %, and at the end.
+    let every = (total / 20).max(1);
+    let first_error = std::sync::Mutex::new(None);
+    std::thread::scope(|scope| {
+        for _ in 0..DOWNLOADS.min(missing.len()) {
+            scope.spawn(|| {
+                loop {
+                    let index = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    let Some(file) = missing.get(index) else {
+                        break;
+                    };
+                    let result = file.file_name().and_then(|name| {
+                        fetch::cached(
+                            cache,
+                            name,
+                            &format!("{}{}", source_url(lock, file)?, file.filename),
+                            &file.sha256,
+                            Some(file.size),
+                            fetch,
+                        )
+                    });
+                    if let Err(error) = result {
+                        note(format!("download failed: {error}"));
+                        let mut slot = first_error.lock().unwrap_or_else(|e| e.into_inner());
+                        slot.get_or_insert(error);
+                    }
+                    let bytes = done_bytes
+                        .fetch_add(file.size, std::sync::atomic::Ordering::Relaxed)
+                        + file.size;
+                    let count = done.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+                    if count % every == 0 || count == total {
+                        note(format!(
+                            "downloaded {count}/{total} files ({} of {})",
+                            megabytes(bytes),
+                            megabytes(total_bytes)
+                        ));
+                    }
+                }
+            });
+        }
+    });
+    match first_error.into_inner().unwrap_or_else(|e| e.into_inner()) {
+        Some(error) => Err(error),
+        None => Ok(()),
+    }
+}
+
 /// The desktop tasks the Software selection offers (see the pre-pkgsel hook).
 pub const DESKTOP_TASKS: [&str; 3] = [
     "task-gnome-desktop",
@@ -631,11 +737,20 @@ const DESKTOP_COMPANIONS: [&str; 4] = [
 
 /// Recommendations Debian's trixie archive does not offer for arm64, so an
 /// online installation skips them too. Each needs a reason.
-const ARCHIVE_LACKS: [&str; 0] = [];
+const ARCHIVE_LACKS: [&str; 2] = [
+    // gvfs-backends (GNOME) recommends it, but trixie has no wsdd package at
+    // all (only wsdd2, which provides nothing named wsdd).
+    "wsdd",
+    // plasma-discover (KDE) recommends it; trixie has no such package.
+    "software-properties-qt",
+];
 
 /// `package: recommendation` for every recommendation of an `installed`
 /// package that nothing in `index` (by name or Provides) can satisfy.
-fn missing_recommendations(index: &BTreeMap<String, pin::Stanza>, installed: &[String]) -> Vec<String> {
+fn missing_recommendations(
+    index: &BTreeMap<String, pin::Stanza>,
+    installed: &[String],
+) -> Vec<String> {
     let names = |field: &str| -> Vec<String> {
         field
             .split([',', '|'])
@@ -653,7 +768,11 @@ fn missing_recommendations(index: &BTreeMap<String, pin::Stanza>, installed: &[S
         let Some(stanza) = index.get(package) else {
             continue;
         };
-        for relation in stanza.get("Recommends").map_or("", String::as_str).split(',') {
+        for relation in stanza
+            .get("Recommends")
+            .map_or("", String::as_str)
+            .split(',')
+        {
             let choices = names(relation);
             if choices.is_empty()
                 || choices
@@ -676,6 +795,7 @@ fn missing_recommendations(index: &BTreeMap<String, pin::Stanza>, installed: &[S
 /// of an installation on the Chromebook.
 fn check_offline_installs(repo: &Repo, tree: &Path, local: &[String], work: &Path) -> Result<()> {
     fs::create_dir_all(work).at(work)?;
+    note("checking offline installation with APT and only the medium");
     let apt = Apt::medium(work, repo, tree)?;
     apt.run("apt-get", &["update", "-q"])?;
     let index = read_text(&tree.join(format!("dists/{SUITE}/main/binary-arm64/Packages")))?;
@@ -699,6 +819,9 @@ fn check_offline_installs(repo: &Repo, tree: &Path, local: &[String], work: &Pat
         .chain(local.iter().cloned())
         .collect();
     for desktop in DESKTOP_TASKS {
+        note(format!(
+            "checking {desktop} installs offline, recommendations included"
+        ));
         let mut args: Vec<String> = ["install", "-s", "-q", "-o", "APT::Install-Recommends=true"]
             .map(str::to_owned)
             .to_vec();
@@ -739,6 +862,7 @@ fn check_offline_installs(repo: &Repo, tree: &Path, local: &[String], work: &Pat
         if recommends.is_empty() {
             continue;
         }
+        note(format!("checking the recommendations of {name}"));
         apt.text_owned(
             "apt-get",
             &["satisfy", "-s", "-q", recommends].map(str::to_owned),
@@ -907,6 +1031,78 @@ mod tests {
              Package: sddm-theme-breeze\nProvides: sddm-theme\n",
         );
         assert!(missing_recommendations(&complete, &["sddm".to_owned()]).is_empty());
+    }
+
+    #[test]
+    fn prefetch_downloads_missing_files_in_parallel_and_reports_a_bad_one() -> Result<()> {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        struct Counting {
+            calls: AtomicUsize,
+            running: AtomicUsize,
+            most: AtomicUsize,
+        }
+        impl Fetch for Counting {
+            fn fetch(&self, url: &str, destination: &Path) -> Result<()> {
+                self.calls.fetch_add(1, Ordering::SeqCst);
+                let now = self.running.fetch_add(1, Ordering::SeqCst) + 1;
+                self.most.fetch_max(now, Ordering::SeqCst);
+                std::thread::sleep(std::time::Duration::from_millis(50));
+                self.running.fetch_sub(1, Ordering::SeqCst);
+                crate::fsutil::write(destination, url.rsplit('/').next().unwrap_or_default())
+            }
+        }
+        let dir = TempDir::new("tillyos-prefetch-")?;
+        let sha = |content: &str| -> Result<String> {
+            let file = dir.path().join("sha");
+            crate::fsutil::write(&file, content)?;
+            sha256_file(&file)
+        };
+        let pool = |name: &str, sha256: String| PoolFile {
+            package: name.into(),
+            version: "1".into(),
+            priority: "optional".into(),
+            section: "misc".into(),
+            filename: format!("pool/main/p/{name}.deb"),
+            size: format!("{name}.deb").len() as u64,
+            sha256,
+            base_url: None,
+        };
+        let mut packages = Vec::new();
+        for index in 0..12 {
+            let name = format!("p{index:02}");
+            packages.push(pool(&name, sha(&format!("{name}.deb"))?));
+        }
+        let mut lock = DvdLock {
+            base_url: "https://deb.debian.org/debian/".into(),
+            inrelease_sha256: BTreeMap::new(),
+            packages,
+            udebs: Vec::new(),
+        };
+        let cache = dir.path().join("cache");
+        // One file is cached already: it is not downloaded again.
+        fs::create_dir_all(&cache).at(&cache)?;
+        crate::fsutil::write(&cache.join("p00.deb"), "p00.deb")?;
+        let fetch = Counting {
+            calls: AtomicUsize::new(0),
+            running: AtomicUsize::new(0),
+            most: AtomicUsize::new(0),
+        };
+        prefetch(&cache, &lock, &fetch)?;
+        assert_eq!(fetch.calls.load(Ordering::SeqCst), 11);
+        assert!(
+            fetch.most.load(Ordering::SeqCst) > 1,
+            "downloads ran one at a time"
+        );
+        for file in &lock.packages {
+            assert!(cache.join(file.file_name()?).is_file());
+        }
+        // A file that fails its pin fails the call, the others still arrive.
+        lock.packages.push(pool("zbad", "0".repeat(64)));
+        lock.packages.push(pool("zgood", sha("zgood.deb")?));
+        assert!(prefetch(&cache, &lock, &fetch).is_err());
+        assert!(!cache.join("zbad.deb").exists());
+        assert!(cache.join("zgood.deb").is_file());
+        Ok(())
     }
 
     #[test]

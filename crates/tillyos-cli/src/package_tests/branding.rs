@@ -466,7 +466,13 @@ pub(super) fn run(packages: &Path) -> Result<()> {
     ] {
         equal(&alternative(name)?, expected, name)?;
     }
-    for path in [PLASMA, THEME, "/usr/share/tillyos", PLASMA_UPDATE, SDDM_THEME_USER] {
+    for path in [
+        PLASMA,
+        THEME,
+        "/usr/share/tillyos",
+        PLASMA_UPDATE,
+        SDDM_THEME_USER,
+    ] {
         assert(
             !path_occupied(Path::new(path))?,
             format!("{path} remains after branding removal"),

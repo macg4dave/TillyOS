@@ -131,7 +131,11 @@ fn installer_ssh_is_on_by_default_without_stopping_the_installation() -> Result<
     assert_eq!(answer("network-console/start").as_deref(), Some("note"));
     // Its udeb and dependencies come from the medium.
     let lock = repo().dvd_packages_lock()?;
-    for udeb in ["network-console", "openssh-server-udeb", "openssh-client-udeb"] {
+    for udeb in [
+        "network-console",
+        "openssh-server-udeb",
+        "openssh-client-udeb",
+    ] {
         assert!(
             lock.udebs.iter().any(|pin| pin.package == udeb),
             "{udeb} is not on the DVD"
@@ -698,6 +702,70 @@ sleep() {
             assert!(log.is_empty());
         } else if !bound && !recovers {
             assert!(log.contains("built-in keyboard did not register"));
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn cpufreq_startup_loads_mt8186_scaling_and_never_fails() -> Result<()> {
+    let hook = overlay_file("usr/lib/debian-installer-startup.d/S35tillyos-cpufreq")?;
+    for (board, loads) in [
+        ("linux,dummy-virt", true),
+        ("mediatek,mt8186", true),
+        ("mediatek,mt8186", false),
+    ] {
+        let dir = TempDir::new("tillyos-cpufreq-")?;
+        let root = dir.path();
+        mkdirs(
+            root,
+            &["dev", "proc/device-tree", "sys/devices/system/cpu/cpufreq"],
+        )?;
+        write(
+            &root.join("proc/device-tree/compatible"),
+            format!("google,steelix\0{board}\0"),
+        )?;
+        let script = localise(&hook, root)?;
+        let log = root.join("log");
+        write(&log, b"")?;
+        let mocks = r#"set -eu
+logger() { printf '%s\n' "$*" >>"$LOG"; }
+modprobe() {
+    printf '%s\n' "$1" >>"$LOG.modules"
+    [ "$LOADS" = true ] || return 1
+    policy="$CPUFREQ/policy0"
+    mkdir -p "$policy"
+    echo mtk-cpufreq >"$policy/scaling_driver"
+}
+"#;
+        let env = [
+            ("LOG", log.display().to_string()),
+            ("LOADS", loads.to_string()),
+            (
+                "CPUFREQ",
+                root.join("sys/devices/system/cpu/cpufreq")
+                    .display()
+                    .to_string(),
+            ),
+        ];
+        // Sourced, as debian-installer-startup does for non-executable hooks.
+        let (code, stderr) = run_with_installer_grep(&format!("{mocks}\n{script}\n"), &env)?;
+        assert_eq!(code, 0, "{stderr}");
+        let log = read_text(&log)?;
+        let modules = fs::read_to_string(root.join("log.modules")).unwrap_or_default();
+        if board == "linux,dummy-virt" {
+            assert!(modules.is_empty() && log.is_empty(), "{log}");
+        } else {
+            assert_eq!(modules, "mtk-cci-devfreq\nmediatek-cpufreq\n");
+            assert_eq!(
+                log.contains("CPU frequency scaling: mtk-cpufreq"),
+                loads,
+                "{log}"
+            );
+            assert_eq!(
+                log.matches("Cannot load").count(),
+                if loads { 0 } else { 2 }
+            );
         }
     }
     Ok(())
@@ -1400,6 +1468,22 @@ fn mock_bin(root: &Path, name: &str, body: &str) -> Result<()> {
     fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).map_err(io(&path))
 }
 
+/// `in-target` as Debian's debian-installer-utils has it: the command's
+/// stdout goes to the syslog (here `root/in-target-syslog`), not to the
+/// caller, unless the first argument is `--pass-stdout`. `body` sees the
+/// command's arguments without that flag.
+fn mock_in_target(root: &Path, body: &str) -> Result<()> {
+    mock_bin(
+        root,
+        "in-target",
+        &format!(
+            "run() {{\n{body}\n}}\n\
+             if [ \"$1\" = --pass-stdout ]; then shift; run \"$@\"; exit; fi\n\
+             run \"$@\" >>\"$TEST_ROOT/in-target-syslog\""
+        ),
+    )
+}
+
 /// PATH with the mocks of `root/bin` first, and TEST_ROOT.
 fn path_env(root: &Path) -> Vec<(&'static str, String)> {
     let r = root.display().to_string();
@@ -1753,6 +1837,31 @@ fn xfce_panel_hooks_extend_debians_real_default_panel() -> Result<()> {
     Ok(())
 }
 
+/// `$(in-target ...)` without `--pass-stdout` is always empty: in-target
+/// logs the command's output. On Magneton (2026-12-05) this left LibreOffice
+/// uninstalled and the kernel policy unapplied, and the tests passed because
+/// their mocks printed to stdout.
+#[test]
+fn hooks_capture_in_target_output_only_with_pass_stdout() -> Result<()> {
+    let overlay = repo().overlay();
+    let mut offenders = Vec::new();
+    for file in tillyos::fsutil::walk(&overlay)? {
+        let path = overlay.join(&file);
+        let Ok(text) = fs::read_to_string(&path) else {
+            continue;
+        };
+        for (number, line) in text.lines().enumerate() {
+            for (index, _) in line.match_indices("$(in-target") {
+                if !line[index..].starts_with("$(in-target --pass-stdout ") {
+                    offenders.push(format!("{}:{}: {line}", file.display(), number + 1));
+                }
+            }
+        }
+    }
+    assert!(offenders.is_empty(), "{offenders:#?}");
+    Ok(())
+}
+
 #[test]
 fn office_hook_installs_the_office_collection_after_tasksel() -> Result<()> {
     let original = overlay_file("usr/lib/finish-install.d/05tillyos-office.sh")?;
@@ -1764,10 +1873,9 @@ fn office_hook_installs_the_office_collection_after_tasksel() -> Result<()> {
         mkdirs(root, &["target/etc/apt/preferences.d"])?;
         write(&pin, "Package: libreoffice*\n")?;
         // in-target: dpkg-query answers from the environment; apt-get is recorded.
-        mock_bin(
+        mock_in_target(
             root,
-            "in-target",
-            "case \"$*\" in\n  *db:Status-Status*) [ -n \"$TEST_STATUS\" ] || exit 1; printf %s \"$TEST_STATUS\" ;;\n  \
+            "case \"$*\" in\n  *db:Status-Status*) [ -n \"$TEST_STATUS\" ] || return 1; printf %s \"$TEST_STATUS\" ;;\n  \
              *'${Recommends}'*) printf %s \"$TEST_RECOMMENDS\" ;;\nesac",
         )?;
         mock_bin(root, "log-output", "shift 2; exec \"$@\"")?;
@@ -1800,9 +1908,8 @@ fn kernel_policy_hook_hands_the_kernel_to_the_tillyos_metapackage() -> Result<()
         let pref = root.join("target/etc/apt/preferences.d/tillyos-kernel-backports");
         mkdirs(root, &["target/etc/apt/preferences.d"])?;
         write(&pref, "Package: linux-*\n")?;
-        mock_bin(
+        mock_in_target(
             root,
-            "in-target",
             "case \"$1\" in dpkg-query) printf %s \"$TEST_STATUS\" ;; esac",
         )?;
         mock_bin(root, "log-output", "shift 2; exec \"$@\"")?;
@@ -1951,6 +2058,24 @@ fn installed_system_gets_debian_sources_once_and_never_fails() -> Result<()> {
                     ],
                     "{case}"
                 );
+                // The installer's APT update skips AppStream data and icons;
+                // 98tillyos-appstream.sh hands them back to the installed system.
+                let conf = root.join("target/etc/apt/apt.conf.d/99tillyos-installer-no-appstream");
+                let text = read_text(&conf)?;
+                for target in ["DEP-11", "DEP-11-icons", "DEP-11-icons-large"] {
+                    assert!(
+                        text.lines().any(|line| line
+                            == format!(
+                                "Acquire::IndexTargets::deb::{target}::DefaultEnabled \"false\";"
+                            )),
+                        "{text}"
+                    );
+                }
+                let remove = overlay_file("usr/lib/finish-install.d/98tillyos-appstream.sh")?
+                    .replace("/target", &format!("{r}/target"));
+                let (code, stderr) = run("sh", &remove, &path_env(root))?;
+                assert_eq!(code, 0, "{stderr}");
+                assert!(!conf.exists());
             }
         }
     }

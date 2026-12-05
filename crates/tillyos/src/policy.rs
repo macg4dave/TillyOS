@@ -216,7 +216,17 @@ pub const KERNEL_MODULES_PACKAGE: &str = "linux-modules";
 ///   no network card (Magneton diagnostic log, 2026-12-02). Debian builds it
 ///   as a module (`CONFIG_RESET_GPIO=m`) but no udeb in trixie-backports
 ///   7.3.4 or unstable 7.3.6 contains it.
-pub const EXTRA_INSTALLER_MODULES: [&str; 1] = ["kernel/drivers/reset/reset-gpio.ko.xz"];
+/// - `mediatek-cpufreq` and `mtk-cci-devfreq`: MT8186 CPU and CCI frequency
+///   scaling, loaded by debian-installer-startup.d/S35tillyos-cpufreq.
+///   Without them the installer ran at the firmware's boot clock, with SDIO
+///   Wi-Fi at about 80 KB/s (Magneton, 2026-12-05). Neither has module
+///   dependencies; the PMIC regulators they use are already in the
+///   installer.
+pub const EXTRA_INSTALLER_MODULES: [&str; 3] = [
+    "kernel/drivers/reset/reset-gpio.ko.xz",
+    "kernel/drivers/cpufreq/mediatek-cpufreq.ko.xz",
+    "kernel/drivers/devfreq/mtk-cci-devfreq.ko.xz",
+];
 
 /// The signed command line without the `kern_guid=%U` that mkdepthcharge
 /// prepends itself.

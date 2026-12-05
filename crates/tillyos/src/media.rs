@@ -73,7 +73,7 @@ pub fn build(
     repo: &Repo,
     destination: &Path,
     variant: Variant,
-    fetch: &dyn Fetch,
+    fetch: &(dyn Fetch + Sync),
 ) -> Result<validate::Summary> {
     ensure(!fsutil::path_occupied(destination)?, || {
         format!(
