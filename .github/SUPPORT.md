@@ -4,6 +4,9 @@ TillyOS is a volunteer project in beta. These are the best places to go:
 
 | You want to… | Go to |
 | --- | --- |
+| Check compatibility | [Device guides](../docs/DEVICES.md) |
+| Download TillyOS | [Download options](../docs/DOWNLOAD.md) |
+| Find quick answers | [FAQ](../docs/FAQ.md) |
 | Install TillyOS | The [installation guide](../docs/INSTALL.md) |
 | Ask a question or share how your installation went | [GitHub Discussions](https://github.com/macg4dave/TillyOS/discussions) |
 | Report something that does not work | [Open an issue](https://github.com/macg4dave/TillyOS/issues/new/choose) (see [Reporting problems](../readme.md#reporting-problems)) |

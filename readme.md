@@ -6,12 +6,14 @@
 <p align="center">Install a full Linux desktop on supported Chromebook hardware, with the original firmware and familiar Debian tools.</p>
 
 <p align="center">
-  <a href="https://github.com/macg4dave/TillyOS/releases"><img alt="View releases" src="https://img.shields.io/badge/View%20releases-8054AD?style=for-the-badge"></a>
+  <a href="docs/DOWNLOAD.md"><img alt="Download options" src="https://img.shields.io/badge/Download%20options-8054AD?style=for-the-badge"></a>
   <a href="docs/INSTALL.md"><img alt="Installation guide" src="https://img.shields.io/badge/Installation%20guide-211A29?style=for-the-badge"></a>
 </p>
 <p align="center">
-  <a href="#1-check-your-chromebook">Compatibility</a> ·
-  <a href="#what-you-get">Features</a> ·
+  <a href="docs/WHATS-NEW.md">What’s new</a> ·
+  <a href="docs/DEVICES.md">Compatibility</a> ·
+  <a href="docs/FEATURES.md">Features</a> ·
+  <a href="#frequently-asked-questions">FAQ</a> ·
   <a href="#need-help">Support</a> ·
   <a href="#developers-and-contributors">Developers</a>
 </p>
@@ -27,6 +29,12 @@
 
 > [!IMPORTANT]
 > TillyOS 0.5.0 is intended for live hardware testing, not as a stable replacement for your everyday operating system. Earlier test images have booted on Magneton; the exact beta image still needs full physical installation testing. Check [release availability](https://github.com/macg4dave/TillyOS/releases), [known issues](CHANGELOG.md#known-issues-in-050) and [hardware status](HARDWARE.md) before installing.
+
+## What's new
+
+**0.5.0 beta:** standard Debian Installer, offline desktop installation, Magneton hardware integration, TillyOS Settings and application collections.
+
+[Explore release highlights →](docs/WHATS-NEW.md) · [Download options](docs/DOWNLOAD.md)
 
 ## What you get
 
@@ -65,6 +73,8 @@ The installation image includes the desktop choices and their dependencies. Conn
 </tr>
 </table>
 
+[Explore all TillyOS features →](docs/FEATURES.md)
+
 ## Make it yours
 
 <table>
@@ -91,20 +101,59 @@ TillyOS includes its own artwork and desktop integration, Chromebook settings an
 
 Open Chrome in ChromeOS, enter `chrome://system` in the address bar, then search for `HWID`. Check that the hardware ID begins with MAGNETON. [More about identifying your Chromebook](https://docs.chrultrabook.com/docs/getting-started/prerequisites.html).
 
-[See what works and what still needs testing →](HARDWARE.md)
+[Magneton device guide](docs/devices/MAGNETON.md) · [All compatible devices](docs/DEVICES.md) · [Current hardware status](HARDWARE.md)
 
 ## Get started
 
 | Step | What you need to do |
 | --- | --- |
 | 1. Prepare | Back up your files, create ChromeOS recovery media and check compatibility. |
-| 2. Download | Open the [releases page](https://github.com/macg4dave/TillyOS/releases), read the notes and check that installer assets are available. |
+| 2. Download | Visit [download options](docs/DOWNLOAD.md), read the notes and check that installer assets are available. |
 | 3. Install | Follow the [step-by-step installation guide](docs/INSTALL.md) to enable Developer Mode, write a USB drive and start the installer. |
 
 > [!WARNING]
 > Enabling Developer Mode deletes local ChromeOS data. Installing TillyOS on the internal drive replaces ChromeOS and erases its contents. Beta installer SSH access uses a published password; install offline or on a trusted network. Read the full guide before proceeding.
 
 **[Read the installation guide →](docs/INSTALL.md)**
+
+## Frequently asked questions
+
+<details>
+<summary>Can I install TillyOS on any Chromebook?</summary>
+
+No. Magneton is the current beta target. Check your hardware ID in the [compatibility guide](docs/DEVICES.md).
+
+</details>
+
+<details>
+<summary>Is TillyOS Debian?</summary>
+
+Yes. It installs Debian 13 with Chromebook-specific hardware support, tools and artwork. Standard Debian packages and updates remain available.
+
+</details>
+
+<details>
+<summary>Do I need to flash custom firmware?</summary>
+
+No. Magneton uses its original Depthcharge firmware in Developer Mode. Developer Mode reduces normal verified-boot protections.
+
+</details>
+
+<details>
+<summary>Will I lose ChromeOS or my files?</summary>
+
+Yes, enabling Developer Mode erases local ChromeOS data, and installing on internal storage replaces ChromeOS. Back up and prepare recovery media before starting.
+
+</details>
+
+<details>
+<summary>Do I need internet access?</summary>
+
+Not for standard installation. The image contains the needed packages. Connect afterwards for updates.
+
+</details>
+
+[See all frequently asked questions →](docs/FAQ.md)
 
 ## Need help?
 

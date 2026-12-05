@@ -1,13 +1,13 @@
 # Install TillyOS
 
-[Home](../readme.md) · [Downloads](https://github.com/macg4dave/TillyOS/releases) · [Hardware status](../HARDWARE.md) · [Get help](../.github/SUPPORT.md)
+[Home](../readme.md) · [Downloads](DOWNLOAD.md) · [Compatibility](DEVICES.md) · [FAQ](FAQ.md) · [Hardware status](../HARDWARE.md) · [Get help](../.github/SUPPORT.md)
 
 This guide is for Magneton Chromebooks. Read the release notes for the exact image you intend to install.
 
 ## This is a beta release
 
 > [!WARNING]
-> **TillyOS 0.5.0 is a beta, live-testing release.** This is the first public release. It is for people who want to help test TillyOS on real hardware and report what they find.
+> **TillyOS 0.5.0 is a beta, live-testing release.** This is the first beta milestone. It is for people who want to help test TillyOS on real hardware and report what they find.
 
 Before you install the beta:
 

@@ -100,8 +100,7 @@ the script again.
 - Post an announcement in the Discussions **Announcements** category that
   links to the release, and, for a beta, pin a feedback issue that lists what
   to test.
-- Update the version numbers in the readme's download steps if the asset
-  names changed.
+- Update the user-facing [release highlights](WHATS-NEW.md), the readme's short release summary, and the [download](DOWNLOAD.md) and [installation](INSTALL.md) pages when release channels, image names or requirements change. Keep release-specific limitations in the changelog and hardware results in HARDWARE.md.
 
 ## Triage
 
