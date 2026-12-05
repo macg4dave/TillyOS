@@ -1,25 +1,31 @@
 name: TillyOS DVD installer candidate
 on:
   workflow_dispatch:
+  # Pull requests that change the installer itself: its hooks, preseed and
+  # partitioning, the pinned installer, DVD and kernel inputs, the image builder
+  # and the emulated test. Package contents (debian/, apps/, shellmate/, the
+  # basesystem files) reach installed systems through APT and are tested by the
+  # development checks and package workflows; DKMS trees are compile-tested by
+  # the kernel workflow. Kernel boot support still runs the full installation.
+  # Releases rebuild and test the image from everything.
   pull_request:
     paths:
       - '.github/workflows/magneton-installer.yml'
-      - 'crates/tillyos/**'
+      - 'crates/tillyos/src/**'
+      - '!crates/tillyos/src/hardware.rs'
+      - '!crates/tillyos/src/firmware_log.rs'
       - 'crates/tillyos-cli/src/main.rs'
-      - 'crates/tillyos-cli/src/installer.rs'
-      - 'crates/tillyos-cli/src/test.rs'
-      - 'debian/tillyos-kernel-magneton.*'
+      - 'crates/tillyos-cli/src/test_image.rs'
       - 'debian/control'
-      - 'debian/rules'
+      # The kernel package's boot hooks and APT pinning decide whether the
+      # installed system boots (TESTING.md, installer CI scope).
+      - 'debian/tillyos-kernel-magneton.*'
+      - 'kernel/**'
       - 'docker/**'
-      - 'kernel/00*'
-      - 'kernel/20-tillyos-magneton-keyboard.conf'
-      - 'kernel/magneton-keyboard-ready.sh'
       - 'systems/chromebook_corsola/installer/**'
+      - '!systems/chromebook_corsola/installer/overlay/usr/share/tillyos/dkms/**'
       - 'systems/chromebook_corsola/installer.lock.json'
       - 'tools/build-packages.txt'
-      - 'Cargo.lock'
-      - 'Cargo.toml'
       - 'compose.yaml'
       - 'Makefile'
   # Build when explicitly requested by changing the request file.
@@ -28,6 +34,10 @@ on:
     paths: [.github/installer-build-request]
 permissions:
   contents: read
+concurrency:
+  # A new push to a pull request replaces its older run; runs on main always finish.
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   installer:
     if: github.repository == 'macg4dave/TillyOS' && github.event.repository.private == false

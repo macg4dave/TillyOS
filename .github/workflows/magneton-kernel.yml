@@ -15,19 +15,27 @@ on:
       - 'systems/chromebook_corsola/installer/dvd-packages.lock.json'
       - 'systems/chromebook_corsola/installer/overlay/usr/share/tillyos/dkms/**'
       - '.github/workflows/magneton-kernel.yml'
+  # Pull requests that change the kernel package, its APT policy or a DKMS fix:
+  # check the policy and compile every DKMS tree against the pinned kernel.
   pull_request:
     paths:
       - 'kernel/**'
-      - 'debian/**'
+      - 'debian/tillyos-kernel-magneton.*'
+      - 'debian/control'
+      - 'crates/tillyos-cli/src/kernel_release.rs'
+      - 'crates/tillyos-cli/src/package.rs'
       - 'crates/tillyos-cli/src/package_tests/**'
-      - 'systems/chromebook_corsola/installer/**'
+      - 'systems/chromebook_corsola/installer/kernel.lock.json'
+      - 'systems/chromebook_corsola/installer/dvd-packages.lock.json'
+      - 'systems/chromebook_corsola/installer/overlay/usr/share/tillyos/dkms/**'
       - '.github/workflows/magneton-kernel.yml'
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
+  # A new push to a pull request replaces its older run; runs on main always finish.
   group: magneton-kernel-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   detect:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && github.repository == 'macg4dave/TillyOS'
@@ -55,7 +63,9 @@ jobs:
             /src/build/package-test-driver/debug/tillyos package test kernel-apt
   candidate:
     needs: [detect, apt-policy]
-    if: needs.detect.outputs.build == 'true'
+    # On main: a new kernel release to publish. On pull requests: only the build
+    # and DKMS compile test; signing, artifacts and promotion stay on main.
+    if: always() && needs.apt-policy.result == 'success' && (github.event_name == 'pull_request' || needs.detect.outputs.build == 'true')
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 90
     outputs:
@@ -75,6 +85,7 @@ jobs:
           docker run --rm -v "$PWD:/src:ro" -w /src debian:trixie-slim \
             /src/build/package-test-driver/debug/tillyos package kernel-check-dkms /src/build/kernel-release "$abi"
       - name: Create the signed test APT repository
+        if: github.event_name != 'pull_request'
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq --no-install-recommends apt-utils gpg gpg-agent xz-utils
@@ -86,6 +97,7 @@ jobs:
           cargo run --locked --target-dir build/package-test-driver --bin tillyos -- package archive build/kernel-release build/kernel-test-apt "$key"
           cp build/kernel-release/SHA256SUMS build/kernel-test-apt/
       - name: Record candidate identity and verify the approval gate exists
+        if: github.event_name != 'pull_request'
         id: manifest
         run: |
           curl -fsS "https://api.github.com/repos/$GITHUB_REPOSITORY/environments/magneton-hardware" |
@@ -93,12 +105,14 @@ jobs:
           sha256sum build/kernel-release/SHA256SUMS | awk '{ print "sha256=" $1 }' >>"$GITHUB_OUTPUT"
           sha256sum build/kernel-release/SHA256SUMS >>"$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: github.event_name != 'pull_request'
         with:
           name: magneton-kernel-candidate
           path: build/kernel-release/
           if-no-files-found: error
           retention-days: 30
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: github.event_name != 'pull_request'
         with:
           name: magneton-test-apt
           path: build/kernel-test-apt/
@@ -107,6 +121,7 @@ jobs:
           retention-days: 7
   promote:
     needs: candidate
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     permissions:
       contents: read
