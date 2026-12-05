@@ -17,7 +17,7 @@ collection. Selecting a Debian desktop task alone skips LibreOffice.
 | `tillyos-apps-media` | VLC, GIMP, Inkscape, Audacity, Shotcut |
 | `tillyos-apps-office` | LibreOffice Writer, Calc and Impress, Document Scanner, Xournal++, KeePassXC |
 | `tillyos-apps-tools` | curl, wget, htop, vim, jq, tmux, ripgrep, fzf and other CLI tools; GParted, Disks, Disk Usage, Backups; Flatpak, Flatseal |
-| `tillyos-apps-dev` | Git, Git LFS, GitHub CLI, build-essential, gdb, CMake, Meson, ShellCheck, Meld, SQLite, Podman, Distrobox |
+| `tillyos-apps-dev` | Rust, Cargo, Clippy, rustfmt, build-essential, Git, GitHub CLI, Debian packaging and installer image tools, Docker Compose and Buildx, ARM64 QEMU, and general development tools |
 | `tillyos-apps-extra` | Google Chrome and VS Code (vendor repositories), Flathub apps |
 | `tillyos-repo-google-chrome`, `tillyos-repo-vscode` | the vendor's APT repository, opt-in |
 

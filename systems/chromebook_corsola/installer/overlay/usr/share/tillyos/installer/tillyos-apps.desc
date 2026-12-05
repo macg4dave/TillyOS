@@ -34,7 +34,7 @@ Task: tillyos-apps-dev
 Section: user
 Test-new-install: mark show
 Description: TillyOS development tools
- Git, compilers, build tools, debugging and containers.
+ Rust, Git, Debian packaging, installer image tools, Docker and ARM64 QEMU.
 Key:
  tillyos-apps-dev
 
