@@ -38,15 +38,30 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
+      - name: Check the version and changelogs
+        id: check
+        run: cargo run --locked --quiet --bin tillyos -- release check "$VERSION" >>"$GITHUB_OUTPUT"
       - name: The tag and release must not exist yet
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           if git ls-remote --exit-code --tags origin "refs/tags/v$VERSION" >/dev/null; then
-            echo "::error::Tag v$VERSION already exists"; exit 1
+            echo "::error::Tag v$VERSION already exists"
+            exit 1
+          else
+            status=$?
+            if [ "$status" -ne 2 ]; then
+              echo "::error::Could not check the remote tag (git exit $status)"
+              exit "$status"
+            fi
           fi
-          if gh release view "v$VERSION" >/dev/null 2>&1; then
-            echo "::error::Release v$VERSION already exists"; exit 1
+          if lookup=$(gh release view "v$VERSION" 2>&1); then
+            echo "::error::Release v$VERSION already exists"
+            exit 1
+          elif [[ "$lookup" != 'release not found' ]]; then
+            printf '%s\n' "$lookup" >&2
+            echo "::error::Could not check the GitHub release"
+            exit 1
           fi
       - name: Free disk space for the image
         run: |
@@ -60,7 +75,7 @@ jobs:
           target: dev
           load: true
           tags: magneton-dev:trixie
-          cache-from: type=gha,scope=magneton-installer-tools-arm64
+          cache-from: type=gha,scope=magneton-installer-dev-arm64
       - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8
         with:
           context: .
@@ -68,7 +83,7 @@ jobs:
           target: vm
           load: true
           tags: magneton-vm:trixie
-          cache-from: type=gha,scope=magneton-installer-tools-arm64
+          cache-from: type=gha,scope=magneton-installer-vm-arm64
       - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8
         with:
           context: .
@@ -78,10 +93,12 @@ jobs:
           tags: tillyos-package:trixie
           cache-from: type=gha,scope=magneton-installer-package-arm64
       # Same pinned downloads and Cargo cache as the installer candidate workflow.
-      - uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809
+      - name: Restore pinned installer downloads
+        id: installer-inputs
+        uses: actions/cache/restore@0400d5f644dc74513175e3cd8d07132dd4860809
         with:
-          path: |
-            build/downloads
+          path: build/downloads
+          restore-keys: installer-inputs-
           key: installer-inputs-${{ hashFiles('systems/chromebook_corsola/installer.lock.json', 'systems/chromebook_corsola/installer/firmware.lock.json', 'systems/chromebook_corsola/installer/cursor.lock.json', 'systems/chromebook_corsola/installer/kernel.lock.json', 'systems/chromebook_corsola/installer/dvd-packages.lock.json') }}
       - uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809
         with:
@@ -91,16 +108,12 @@ jobs:
             build/target
             build/target-package-arm64
           key: installer-cargo-v2-${{ runner.arch }}-${{ hashFiles('Cargo.lock') }}
-      - name: Check the version and changelogs
-        id: check
-        run: |
-          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/workspace" magneton-dev:trixie \
-            cargo run --locked --quiet --release --bin tillyos -- release check "$VERSION" | tee -a "$GITHUB_OUTPUT"
-      - name: Safe checks and Debian packages
+      - name: Run repository checks and regression tests
+        run: docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/workspace" magneton-dev:trixie make test
+      - name: Build Debian packages for the image
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
-          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/workspace" magneton-dev:trixie make test
           docker compose run --rm -T --user "$(id -u):$(id -g)" -e GITHUB_TOKEN packages
       - name: Build and validate the installer image
         env:
@@ -109,6 +122,13 @@ jobs:
           docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/workspace" magneton-dev:trixie \
             make installer-build "DEBUGVOL=$DEBUGVOL" INSTALLER_FLAGS= OUTPUT=build/images/release
           df -h .
+      # Preserve verified downloads even if a later VM test fails.
+      - name: Cache verified installer downloads
+        if: steps.installer-inputs.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0400d5f644dc74513175e3cd8d07132dd4860809
+        with:
+          path: build/downloads
+          key: ${{ steps.installer-inputs.outputs.cache-primary-key }}
       - name: Generic ARM64 d-i userspace smoke and USB log readback
         if: steps.check.outputs.BETA == 'true'
         run: |
@@ -128,7 +148,7 @@ jobs:
             magneton-vm:trixie build/target/release/tillyos test kernel-update /runner/install
       - name: Remove disposable VM disks
         run: |
-          find "$RUNNER_TEMP" -name '*.img' -delete
+          find "$RUNNER_TEMP/install" -type f -name '*.img' -delete
           df -h .
       - name: Collect emulated installation logs (password lines removed)
         if: always()

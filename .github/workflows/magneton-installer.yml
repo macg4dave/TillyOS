@@ -55,8 +55,8 @@ jobs:
           target: dev
           load: true
           tags: magneton-dev:trixie
-          cache-from: type=gha,scope=magneton-installer-tools-arm64
-          cache-to: type=gha,mode=min,scope=magneton-installer-tools-arm64
+          cache-from: type=gha,scope=magneton-installer-dev-arm64
+          cache-to: type=gha,mode=min,ignore-error=true,scope=magneton-installer-dev-arm64
       # Same Debian base plus QEMU; runs the emulated tests with the tillyos binary.
       - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8
         with:
@@ -65,7 +65,7 @@ jobs:
           target: vm
           load: true
           tags: magneton-vm:trixie
-          cache-from: type=gha,scope=magneton-installer-tools-arm64
+          cache-from: type=gha,scope=magneton-installer-vm-arm64
       - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8
         with:
           context: .
@@ -74,11 +74,13 @@ jobs:
           load: true
           tags: tillyos-package:trixie
           cache-from: type=gha,scope=magneton-installer-package-arm64
-          cache-to: type=gha,mode=min,scope=magneton-installer-package-arm64
-      - uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809
+          cache-to: type=gha,mode=min,ignore-error=true,scope=magneton-installer-package-arm64
+      - name: Restore pinned installer downloads
+        id: installer-inputs
+        uses: actions/cache/restore@0400d5f644dc74513175e3cd8d07132dd4860809
         with:
-          path: |
-            build/downloads
+          path: build/downloads
+          restore-keys: installer-inputs-
           key: installer-inputs-${{ hashFiles('systems/chromebook_corsola/installer.lock.json', 'systems/chromebook_corsola/installer/firmware.lock.json', 'systems/chromebook_corsola/installer/cursor.lock.json', 'systems/chromebook_corsola/installer/kernel.lock.json', 'systems/chromebook_corsola/installer/dvd-packages.lock.json') }}
       - uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809
         with:
@@ -92,16 +94,24 @@ jobs:
           key: installer-cargo-v2-${{ runner.arch }}-${{ hashFiles('Cargo.lock') }}
       # The DVD image carries every TillyOS package: core, app collections and
       # ShellMate (its build asks the GitHub API for the latest release).
-      - name: Safe checks and Debian packages
+      - name: Run repository checks and regression tests
+        run: docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/workspace" magneton-dev:trixie make test
+      - name: Build Debian packages for the image
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
-          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/workspace" magneton-dev:trixie make test
           docker compose run --rm -T --user "$(id -u):$(id -g)" -e GITHUB_TOKEN packages
       - name: File-only image construction
         run: |
           docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/workspace" magneton-dev:trixie make installer-build OUTPUT=build/images/tillyos-installer
           docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/workspace" magneton-dev:trixie make installer-build INSTALLER_FLAGS=--text OUTPUT=build/images/tillyos-installer-text
+      # Preserve verified downloads even if a later VM test fails.
+      - name: Cache verified installer downloads
+        if: steps.installer-inputs.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0400d5f644dc74513175e3cd8d07132dd4860809
+        with:
+          path: build/downloads
+          key: ${{ steps.installer-inputs.outputs.cache-primary-key }}
       - name: Generic ARM64 d-i userspace smoke and USB log readback
         run: |
           docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/workspace" -v "$RUNNER_TEMP:/runner" \
