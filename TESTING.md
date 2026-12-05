@@ -235,10 +235,14 @@ physical boot slot separately from the passive report. Record only redacted
 observations.
 
 ## Report template
-- Commit / image SHA256:
+- Advances (the issue's *Done when* item, and whether it is now met):
+- Date:
+- Commit / image SHA256 (for an existing installation: its installation date and `tillyos-*` package versions):
+- Kernel:
 - Environment / hardware:
 - Tier and exact commands:
 - Observed results (pass/fail/skip/not run/blocked):
 - Remaining risk / recovery:
 - Verdict: ready for next tier / not ready (reason)
+- Next step:
 - AI tool and model:

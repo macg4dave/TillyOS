@@ -38,12 +38,12 @@ the current state of each component.
 | --- | --- | --- |
 | 1 | Remove unrelated boards, the Velvet-based image builder and Velvet kernel/tools/repositories | Done |
 | 2 | Prototype the official Debian Installer with Debian's ChromeOS components; compare live-build and Calamares | Done: Debian Installer chosen ([reuse decision](docs/DEBIAN-INSTALLER.md#reuse-decision-and-sources)) |
-| 3 | Standard Debian installation and personal account: no default credentials or autologin | Done; sudo policy check in [#29](https://github.com/macg4dave/TillyOS/issues/29) |
+| 3 | Standard Debian installation and personal account: no default credentials or autologin | Done; sudo policy check in [#8](https://github.com/macg4dave/TillyOS/issues/8) |
 | 4 | Integrate the required kernel, DTBs, firmware and Depthcharge boot, with only necessary overrides | Done: pinned 7.3.4 kernel, DKMS fixes, signed FIT |
 | 5 | Build bootable installation media locally and in native ARM64 Actions, with pinned inputs, manifests and SHA256 | Done: released as 0.5.0 |
 | 6 | Validate on disposable virtual disks: guided install, failure paths, medium unchanged | Done in emulation (native ARM64 run 46978570363) |
 | 7 | Test the installer on a physical Magneton | Open: [#8](https://github.com/macg4dave/TillyOS/issues/8), [#9](https://github.com/macg4dave/TillyOS/issues/9), [#10](https://github.com/macg4dave/TillyOS/issues/10), [#19](https://github.com/macg4dave/TillyOS/issues/19) |
-| 8 | Resolve hardware and OS integration | Open: suspend [#12](https://github.com/macg4dave/TillyOS/issues/12), audio [#13](https://github.com/macg4dave/TillyOS/issues/13) [#14](https://github.com/macg4dave/TillyOS/issues/14) [#15](https://github.com/macg4dave/TillyOS/issues/15), network [#17](https://github.com/macg4dave/TillyOS/issues/17) [#18](https://github.com/macg4dave/TillyOS/issues/18), display [#21](https://github.com/macg4dave/TillyOS/issues/21) [#22](https://github.com/macg4dave/TillyOS/issues/22), power [#20](https://github.com/macg4dave/TillyOS/issues/20) [#30](https://github.com/macg4dave/TillyOS/issues/30) |
+| 8 | Resolve hardware and OS integration | Open: suspend [#12](https://github.com/macg4dave/TillyOS/issues/12), audio [#13](https://github.com/macg4dave/TillyOS/issues/13) [#14](https://github.com/macg4dave/TillyOS/issues/14) [#15](https://github.com/macg4dave/TillyOS/issues/15), network [#18](https://github.com/macg4dave/TillyOS/issues/18), display [#21](https://github.com/macg4dave/TillyOS/issues/21) [#22](https://github.com/macg4dave/TillyOS/issues/22), power [#8](https://github.com/macg4dave/TillyOS/issues/8) [#30](https://github.com/macg4dave/TillyOS/issues/30) |
 | 9 | Reliable kernel updates and recovery on the device | Open: [#11](https://github.com/macg4dave/TillyOS/issues/11) |
 | 10 | Maintainable installation images and releases | Done: `tillyos release`, see [RELEASING.md](docs/RELEASING.md) |
 
