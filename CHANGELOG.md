@@ -1,6 +1,7 @@
 # TillyOS changelog
 
 ## Unreleased
+- Stop reporting a failed SMART monitoring service on Magneton when no SMART-capable drive is attached ([#36](https://github.com/macg4dave/TillyOS/issues/36)).
 
 ## 0.5.0 (beta, 2026-12-05)
 
