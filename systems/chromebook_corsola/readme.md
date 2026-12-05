@@ -29,13 +29,15 @@ for other Corsola devices.
   the kernel-only APT preference file.
   The keyboard rule maps the built-in top row to F1–F10 for text console
   access, and the keyboard hook copies that rule into the target.
-  The CPUFreq hook installs `usr/share/tillyos/modules-load.d/magneton-cpufreq.conf`
-  as `/etc/modules-load.d/tillyos-magneton-cpufreq.conf` in the target.
   The `/tmp` hook masks `tmp.mount` in the target so `/tmp` stays on disk.
   `usr/lib/tillyos/medium.sh` identifies the booted medium for the hooks; on
   diagnostic media `S12tillyos-log` starts `diagnostic-log.sh`, which writes
   logs to the medium's `TILLYOSLOG` partition until finish-install's
   `99tillyos-log.sh` stops it before the reboot.
+- `basesystem/`: the Magneton hardware policy `tillyos-basesystem` installs, laid
+  out at its installed paths: the `mediatek-cpufreq` module load, s2idle with the
+  EC sleep-timeout unit, the internal microphone WirePlumber script and the
+  Xorg display selection.
 - `magneton-compatibles.txt`: root DT compatibles that identify Magneton, shared
   by the Rust tool and the shell diagnostics.
 

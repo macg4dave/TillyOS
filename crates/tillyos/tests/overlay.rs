@@ -1079,89 +1079,109 @@ fn keyboard_hook_copies_the_installer_rule_and_rejects_a_missing_source() -> Res
 }
 
 #[test]
-fn cpufreq_hook_installs_the_module_load_policy_and_rejects_a_missing_source() -> Result<()> {
-    let policy = "usr/share/tillyos/modules-load.d/magneton-cpufreq.conf";
-    let installed = "target/etc/modules-load.d/tillyos-magneton-cpufreq.conf";
-    let original = overlay_file("usr/lib/post-base-installer.d/10tillyos-cpufreq.sh")?;
-    let expected = overlay_file(policy)?;
-    assert_eq!(
-        expected
-            .lines()
-            .filter(|line| !line.starts_with('#') && !line.trim().is_empty())
-            .collect::<Vec<_>>(),
-        ["mediatek-cpufreq"]
-    );
-    let dir = TempDir::new("tillyos-cpufreq-hook-")?;
-    let root = dir.path();
-    let source = root.join("installer").join(policy);
-    mkdirs(root, &["installer/usr/share/tillyos/modules-load.d"])?;
-    write(&source, &expected)?;
-    let script = original
-        .replace("/target", &format!("{}/target", root.display()))
-        .replace(
-            "/usr/share/tillyos/",
-            &format!("{}/installer/usr/share/tillyos/", root.display()),
-        );
-    for _ in 0..2 {
-        let (status, stderr) = run("sh", &script, &[])?;
-        assert_eq!(status, 0, "{stderr}");
-        assert_eq!(read_text(&root.join(installed))?, expected);
-    }
-    fs::remove_file(&source).map_err(io(&source))?;
-    let (status, stderr) = run("sh", &script, &[])?;
-    assert_ne!(status, 0, "hook accepted a missing policy file");
-    assert!(stderr.contains("magneton-cpufreq.conf"), "{stderr}");
-    Ok(())
-}
-
-#[test]
-fn sleep_hook_selects_s2idle_and_requires_the_ec_timeout_unit() -> Result<()> {
-    let unit = "tillyos-cros-ec-sleep-timeout.service";
-    let conf = overlay_file("usr/share/tillyos/sleep/magneton-sleep.conf")?;
-    let service = overlay_file(&format!("usr/share/tillyos/sleep/{unit}"))?;
+fn basesystem_loads_cpufreq_and_suspends_to_idle() -> Result<()> {
+    let base = repo().basesystem();
     let settings = |text: &str| -> Vec<String> {
         text.lines()
             .filter(|line| !line.starts_with('#') && !line.trim().is_empty())
             .map(str::to_owned)
             .collect()
     };
-    assert_eq!(settings(&conf), ["[Sleep]", "MemorySleepMode=s2idle"]);
+    let modules = read_text(&base.join("usr/lib/modules-load.d/tillyos-magneton-cpufreq.conf"))?;
+    assert_eq!(settings(&modules), ["mediatek-cpufreq"]);
+    let sleep = read_text(&base.join("usr/lib/systemd/sleep.conf.d/tillyos-magneton.conf"))?;
+    assert_eq!(settings(&sleep), ["[Sleep]", "MemorySleepMode=s2idle"]);
+    let unit = "tillyos-cros-ec-sleep-timeout.service";
+    let service = read_text(&base.join("usr/lib/systemd/system").join(unit))?;
     // 65535 is EC_HOST_SLEEP_TIMEOUT_INFINITE; the unit must run before the
-    // suspend it protects.
+    // suspend it protects, and suspend must require it.
     assert!(service.contains("Before=systemd-suspend.service"));
     assert!(service.contains(
         "ExecStart=/bin/sh -c 'echo 65535 > /sys/kernel/debug/cros_ec/suspend_timeout_ms'"
     ));
-    let original = overlay_file("usr/lib/post-base-installer.d/12tillyos-sleep.sh")?;
-    let dir = TempDir::new("tillyos-sleep-hook-")?;
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let links = read_text(&root.join("debian/tillyos-basesystem.links"))?;
+    let link = format!(
+        "usr/lib/systemd/system/{unit} usr/lib/systemd/system/systemd-suspend.service.requires/{unit}"
+    );
+    assert!(links.lines().any(|line| line == link), "{links}");
+    let install = read_text(&root.join("debian/tillyos-basesystem.install"))?;
+    assert!(
+        install
+            .lines()
+            .any(|line| line == "systems/chromebook_corsola/basesystem/usr /"),
+        "{install}"
+    );
+    Ok(())
+}
+
+#[test]
+fn basesystem_postinst_removes_only_unmodified_installer_copies() -> Result<()> {
+    let root_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let postinst = read_text(&root_dir.join("debian/tillyos-basesystem.postinst"))?;
+    let dir = TempDir::new("tillyos-basesystem-postinst-")?;
     let root = dir.path();
-    let share = root.join("installer/usr/share/tillyos/sleep");
-    mkdirs(root, &["installer/usr/share/tillyos/sleep"])?;
-    write(&share.join("magneton-sleep.conf"), &conf)?;
-    write(&share.join(unit), &service)?;
-    let script = original
-        .replace("/target", &format!("{}/target", root.display()))
-        .replace(
-            "/usr/share/tillyos/",
-            &format!("{}/installer/usr/share/tillyos/", root.display()),
-        );
-    let system = root.join("target/etc/systemd/system");
-    let link = system.join("systemd-suspend.service.requires").join(unit);
-    // A fresh target and a rerun.
-    for _ in 0..2 {
-        let (status, stderr) = run("sh", &script, &[])?;
-        assert_eq!(status, 0, "{stderr}");
-        let installed = root.join("target/etc/systemd/sleep.conf.d/tillyos-magneton.conf");
-        assert_eq!(read_text(&installed)?, conf);
-        assert_eq!(read_text(&system.join(unit))?, service);
-        let target = fs::read_link(&link).map_err(io(&link))?;
-        assert_eq!(target, Path::new("/etc/systemd/system").join(unit));
+    let r = root.display().to_string();
+    let script = postinst
+        .replace(" /etc/", &format!(" {r}/etc/"))
+        .replace("=/etc/", &format!("={r}/etc/"))
+        .replace(" /usr/local/", &format!(" {r}/usr/local/"))
+        .replace("/run/systemd/system", &format!("{r}/run/systemd/system"));
+    assert!(!script.contains(" /etc/") && !script.contains(" /usr/local/"));
+    let base = repo().basesystem();
+    // Copies the installer wrote that this package ships unchanged.
+    let unchanged = [
+        (
+            "etc/modules-load.d/tillyos-magneton-cpufreq.conf",
+            "usr/lib/modules-load.d/tillyos-magneton-cpufreq.conf",
+        ),
+        (
+            "etc/wireplumber/wireplumber.conf.d/90-tillyos-magneton-mic.conf",
+            "usr/share/wireplumber/wireplumber.conf.d/90-tillyos-magneton-mic.conf",
+        ),
+        (
+            "usr/local/share/wireplumber/scripts/tillyos-magneton-mic.lua",
+            "usr/share/wireplumber/scripts/tillyos-magneton-mic.lua",
+        ),
+    ];
+    mkdirs(
+        root,
+        &[
+            "etc/modules-load.d",
+            "etc/wireplumber/wireplumber.conf.d",
+            "usr/local/share/wireplumber/scripts",
+            "etc/X11/xorg.conf.d",
+        ],
+    )?;
+    for (old, packaged) in unchanged {
+        let path = root.join(old);
+        write(&path, read_text(&base.join(packaged))?)?;
     }
-    let missing = share.join(unit);
-    fs::remove_file(&missing).map_err(io(&missing))?;
-    let (status, stderr) = run("sh", &script, &[])?;
-    assert_ne!(status, 0, "hook accepted a missing unit");
-    assert!(stderr.contains(unit), "{stderr}");
+    // A locally changed copy stays.
+    let changed = root.join("etc/X11/xorg.conf.d/10-tillyos-magneton-display.conf");
+    write(&changed, "# local\n")?;
+    // The installer's requires link, now dangling (its /etc unit is gone).
+    let requires = root.join("etc/systemd/system/systemd-suspend.service.requires");
+    fs::create_dir_all(&requires).map_err(io(&requires))?;
+    let link = requires.join("tillyos-cros-ec-sleep-timeout.service");
+    symlink(
+        root.join("etc/systemd/system/tillyos-cros-ec-sleep-timeout.service"),
+        &link,
+    )
+    .map_err(io(&link))?;
+
+    // A fresh configure and a rerun (upgrade).
+    for _ in 0..2 {
+        let (status, stderr) = run("sh", &format!("set -- configure\n{script}"), &[])?;
+        assert_eq!(status, 0, "{stderr}");
+        assert!(stderr.contains("keeping locally changed"), "{stderr}");
+        for (old, _) in unchanged {
+            assert!(!root.join(old).exists(), "{old} was kept");
+        }
+        assert_eq!(read_text(&changed)?, "# local\n");
+        assert!(fs::symlink_metadata(&link).is_err(), "dangling link kept");
+        assert!(!requires.exists() && !root.join("usr/local/share/wireplumber").exists());
+    }
     Ok(())
 }
 
@@ -1235,9 +1255,7 @@ fn audio_hook_installs_the_reviewed_ucm_profile_and_conf_link() -> Result<()> {
     assert!(disable.contains("MTKAIF_DMIC Switch' off"));
     let desktop = share.join("desktop");
     let installed_files = [
-        "etc/X11/xorg.conf.d/10-tillyos-magneton-display.conf",
-        "etc/wireplumber/wireplumber.conf.d/90-tillyos-magneton-mic.conf",
-        "usr/local/share/wireplumber/scripts/tillyos-magneton-mic.lua",
+        "etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfce4-desktop.xml",
         "usr/local/share/applications/org.gnome.Snapshot.desktop",
     ];
     for file in installed_files {
@@ -1246,6 +1264,15 @@ fn audio_hook_installs_the_reviewed_ucm_profile_and_conf_link() -> Result<()> {
             read_text(&desktop.join(file))?,
             "{file}"
         );
+    }
+    // tillyos-basesystem ships the display and microphone policy; the hook
+    // must not leave copies that would hide the packaged files.
+    for file in [
+        "etc/X11/xorg.conf.d/10-tillyos-magneton-display.conf",
+        "etc/wireplumber/wireplumber.conf.d/90-tillyos-magneton-mic.conf",
+        "usr/local/share/wireplumber/scripts/tillyos-magneton-mic.lua",
+    ] {
+        assert!(!dir.path().join("target").join(file).exists(), "{file}");
     }
     Ok(())
 }

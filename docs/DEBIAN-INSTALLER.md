@@ -25,12 +25,13 @@ and recovery media until it passes.
 | ChromeOS partitioning | Debian `partman-cros` (from the medium) | Overlay offers a `tillyos` recipe: two 512 MB kernel slots, an ext4 root and swap of up to 8 GiB (at least 1 GB on small disks) |
 | Target boot and kernel updates | Debian `depthcharge-tools-installer` / `depthcharge-tools` | Signed with the public ChromeOS developer keys, as Debian does |
 | Audio UCM | TillyOS overlay | Installs the MT8186 SOF profile from alsa-ucm-conf PR #814 with the Magneton digital mic receiver setting |
-| Internal mic gain | WirePlumber | Uses the ChromeOS Magneton calibration of +19 dB for the internal mic when the user has no saved input level |
+| Internal mic gain | `tillyos-basesystem` WirePlumber script | Uses the ChromeOS Magneton calibration of +19 dB for the internal mic when the user has no saved input level |
 | GNOME Camera | Camera desktop launcher | Uses software VP8 playback and avoids DMA-BUF graphics offload in Camera on Magneton. The launcher appears when Debian installs GNOME Camera |
 | Sound card kernel fixes | Debian `dkms` + pinned upstream sources | Registers the IT6505 audio series (v9, unmerged) and the 7.3.6 stable `snd-soc-mtk-common` fixes before the kernel is installed, so DKMS builds them for 7.3.4 before the first boot image. Other kernels build nothing and have no sound card |
 | CPU SVS | Debian `dkms` + v7.3.4 `mtk-svs` with two TillyOS patches | Gives the MT8186 CPU and CCI banks the DT thermal zones ChromeOS uses and leaves the GPU bank out, because its readings on Magneton were invalid. SVS then trims CPU voltages per chip. Other kernels build nothing and keep stock SVS, which fails to probe |
 | Built-in keyboard | TillyOS udev rule | The ten keys after Esc send F1–F10 in physical order in d-i and in the installed system |
-| CPU frequency scaling | TillyOS `modules-load.d` policy | Loads Debian's `mediatek-cpufreq` at boot in the installed system; udev cannot autoload it. Gives both CPU clusters `schedutil` policies, CCI devfreq and CPU thermal cooling. Not in the installer, whose udebs lack the module |
+| CPU frequency scaling | `tillyos-basesystem` `modules-load.d` policy | Loads Debian's `mediatek-cpufreq` at boot in the installed system; udev cannot autoload it. Gives both CPU clusters `schedutil` policies, CCI devfreq and CPU thermal cooling. The installer loads it itself at startup (`S35tillyos-cpufreq`) |
+| Suspend to idle | `tillyos-basesystem` sleep policy and `tillyos-cros-ec-sleep-timeout.service` | Selects s2idle, because deep suspend ends in an EC power-off on Magneton, and turns off the EC sleep-hang timer before each suspend so the EC does not reset the AP |
 | `/tmp` on disk | TillyOS hook (`systemctl mask` link) | Masks Debian 13's tmpfs `tmp.mount` in the target, so `/tmp` lives on the root filesystem instead of taking RAM. Undo with `systemctl unmask tmp.mount` and a reboot |
 | Medium protection | TillyOS overlay (two partman hooks) | Installation medium is made read-only and hidden from partitioning |
 

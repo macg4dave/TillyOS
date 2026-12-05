@@ -1,0 +1,51 @@
+#!/bin/sh
+# Installations made before tillyos-basesystem shipped the Magneton policy
+# files got copies from installer hooks, in /etc and /usr/local, where they
+# would hide the packaged files forever. Remove each copy only if it is still
+# exactly what the installer wrote (every release shipped one version), so
+# local changes are kept.
+set -e
+
+remove_unmodified() {
+    path=$1
+    sha256=$2
+    [ -f "$path" ] && [ ! -L "$path" ] || return 0
+    if [ "$(sha256sum "$path" | cut -d' ' -f1)" = "$sha256" ]; then
+        rm -f "$path"
+    else
+        echo "tillyos-basesystem: keeping locally changed $path; it overrides the packaged file." >&2
+    fi
+}
+
+if [ "$1" = configure ]; then
+    remove_unmodified /etc/modules-load.d/tillyos-magneton-cpufreq.conf \
+        77fdfb19240c153705c3e6d92b2ffe3c0bc61b70808509ea8e2d5a2c821d93ed
+    remove_unmodified /etc/systemd/sleep.conf.d/tillyos-magneton.conf \
+        fbc3be61c292bb7bc6e0fdde1a3ee47dc6702993ab94d07251d0ee908ee5ffbb
+    remove_unmodified /etc/systemd/system/tillyos-cros-ec-sleep-timeout.service \
+        53607fdc9f3fd134445c69df964efce0b2d78061c366131b55c84bc578a9f3e1
+    remove_unmodified /etc/wireplumber/wireplumber.conf.d/90-tillyos-magneton-mic.conf \
+        b5a283ae19d030a0f0ced4c13b50aaffbe0fe3f201133089fd8f72c74a88c8ec
+    remove_unmodified /usr/local/share/wireplumber/scripts/tillyos-magneton-mic.lua \
+        aad4209fdd7f4c3e6db7a35d8f1be4b94ef4f2bf6497c000fb396a214ebf0ac2
+    remove_unmodified /etc/X11/xorg.conf.d/10-tillyos-magneton-display.conf \
+        12e66d45d26b3a15aa8753380d8e9eb3aca32f7c52380d61a3f657bc06b4943f
+
+    # The installer's link required the /etc copy of the unit. The package
+    # links the packaged unit; drop the old link once its target is gone.
+    link=/etc/systemd/system/systemd-suspend.service.requires/tillyos-cros-ec-sleep-timeout.service
+    if [ -L "$link" ] && [ ! -e "$link" ]; then
+        rm -f "$link"
+    fi
+    for dir in /etc/systemd/system/systemd-suspend.service.requires \
+        /usr/local/share/wireplumber/scripts /usr/local/share/wireplumber; do
+        rmdir --ignore-fail-on-non-empty "$dir" 2>/dev/null || true
+    done
+    if [ -d /run/systemd/system ]; then
+        systemctl daemon-reload || true
+    fi
+fi
+
+#DEBHELPER#
+
+exit 0
