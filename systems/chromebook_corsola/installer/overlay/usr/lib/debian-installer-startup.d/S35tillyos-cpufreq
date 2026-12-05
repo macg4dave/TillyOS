@@ -1,0 +1,17 @@
+# Sourced by debian-installer-startup. MT8186 CPU frequency scaling: its
+# drivers bind to nodes that raise no uevent, so nothing loads them (the
+# installed system loads them through modules-load.d). Without them the
+# installer ran every CPU at the firmware's boot clock: SDIO Wi-Fi reached
+# about 80 KB/s and installing packages was slow (Magneton, 2026-12-05).
+# Never blocks or fails startup.
+(
+    tr '\000' '\n' 2>/dev/null </proc/device-tree/compatible |
+        grep -q '^mediatek,mt8186$' || exit 0
+    for module in mtk-cci-devfreq mediatek-cpufreq; do
+        modprobe "$module" 2>/dev/null ||
+            logger -t tillyos "Cannot load $module; the CPUs keep their boot clock."
+    done
+    if [ -d /sys/devices/system/cpu/cpufreq/policy0 ]; then
+        logger -t tillyos "CPU frequency scaling: $(cat /sys/devices/system/cpu/cpufreq/policy*/scaling_driver 2>/dev/null | head -n1)"
+    fi
+) || :
