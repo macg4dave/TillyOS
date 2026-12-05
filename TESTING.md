@@ -189,6 +189,11 @@ of each previous package outside the update.
   so it could not see "Configure the package manager" failing on Magneton.)
   The medium copy must be byte-identical afterwards. The target inherits the
   same installed-system parameters as on hardware.
+  The test initrd writes installer step names and package setup milestones
+  to the serial console. On failure, check `result.txt` for the QEMU exit
+  status, `console.log` for the last milestone, and `installer-syslog.log`
+  if the target already contains a copy. CI reports the QEMU installation,
+  target inspection and kernel update as separate steps.
   Only the standard variant is accepted, before any test files are created:
   diagnostic media deliberately write to TILLYOSLOG. Test their
   logger separately with a USB-storage boot and FAT readback.

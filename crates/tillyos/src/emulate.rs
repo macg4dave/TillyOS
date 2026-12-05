@@ -26,6 +26,8 @@ const GUEST_DOMAIN: &str = "test.invalid";
 const INSTALL_TIMEOUT: &str = "7200";
 const UPDATE_TIMEOUT: &str = "2400";
 const TARGET_BYTES: u64 = 24 * 1024 * 1024 * 1024;
+const PROGRESS_PREFIX: &str = "TILLYOS-PROGRESS ";
+const PROGRESS_HOOK: &str = "usr/lib/debian-installer-startup.d/S13tillyos-test-progress";
 const COLLECTION_TASKS: [&str; 6] = [
     "tillyos-apps-internet",
     "tillyos-apps-media",
@@ -190,18 +192,40 @@ pub fn install(media: &Path, test_dir: &Path) -> Result<()> {
     ensure(sha256_file(&medium)? == before, || {
         "installation medium copy changed during installation".into()
     })?;
+    if result.is_err() {
+        if let Err(error) = save_installer_syslog(test_dir) {
+            eprintln!("Could not recover installer syslog from the target: {error}");
+        }
+    }
+    let log = fs::read(&console).at(&console);
+    if let Ok(log) = &log {
+        let progress = installer_progress(log);
+        if !progress.is_empty() {
+            eprintln!("Last installer progress markers:\n{}", progress.join("\n"));
+        }
+    }
     result.map_err(|e| {
         Error::invalid(format!(
-            "installation did not complete ({e}); the installer may be waiting on a \
-             question the medium does not answer: inspect {}",
+            "QEMU installation did not complete ({e}); inspect {}",
             console.display()
         ))
     })?;
-    let log = fs::read(&console).at(&console)?;
-    ensure(contains(&log, b"Power down"), || {
+    ensure(contains(&log?, b"Power down"), || {
         format!("no power-off in {}", console.display())
     })?;
     check_installed(test_dir)
+}
+
+fn installer_progress(log: &[u8]) -> Vec<String> {
+    let log = String::from_utf8_lossy(log);
+    let recent: Vec<_> = log
+        .lines()
+        .rev()
+        .filter_map(|line| line.strip_prefix(PROGRESS_PREFIX))
+        .take(12)
+        .map(str::to_owned)
+        .collect();
+    recent.into_iter().rev().collect()
 }
 
 fn immutable_installer_cmdline(signed: &str) -> Result<&'static str> {
@@ -306,39 +330,57 @@ fn answers_archive(initrd_cpio: &[u8], answers: &str) -> Result<Vec<u8>> {
     }
     data.extend_from_slice(b"# tillyos test install: personal and disk answers only\n");
     data.extend_from_slice(answers.as_bytes());
-    newc::write(&[newc::Record {
-        name: "preseed.cfg".into(),
-        fields: [1, 0o100644, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0],
-        data,
-    }])
+    newc::write(&[
+        newc::Record {
+            name: "preseed.cfg".into(),
+            fields: [1, 0o100644, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0],
+            data,
+        },
+        newc::Record {
+            name: PROGRESS_HOOK.into(),
+            fields: [2, 0o100644, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0],
+            data: include_bytes!("emulate-progress.sh").to_vec(),
+        },
+    ])
 }
 
-/// Read the installed target's root file system in place (no copy, no mount).
-fn check_installed(test_dir: &Path) -> Result<()> {
+/// Read an installed target file in place, including after a guest timeout.
+fn read_target_file(test_dir: &Path, path: &str) -> Result<String> {
     let image = test_dir.join("target.img");
     let parts = gpt::read(&image)?;
     let root = format!("target.img?offset={}", guided_root(&parts)?.first * 512);
-    let read = |path: &str| -> Result<String> {
-        let data = Cmd::new("debugfs")
-            .cwd(test_dir)
-            .arg("-R")
-            .arg(format!("cat {path}"))
-            .arg(&root)
-            .output()?;
-        ensure(!data.is_empty(), || {
-            format!("missing or empty target file {path}")
-        })?;
-        Ok(String::from_utf8_lossy(&data).into_owned())
-    };
-    let syslog = read("/var/log/installer/syslog")?;
+    let data = Cmd::new("debugfs")
+        .cwd(test_dir)
+        .arg("-R")
+        .arg(format!("cat {path}"))
+        .arg(&root)
+        .output()?;
+    ensure(!data.is_empty(), || {
+        format!("missing or empty target file {path}")
+    })?;
+    Ok(String::from_utf8_lossy(&data).into_owned())
+}
+
+fn save_installer_syslog(test_dir: &Path) -> Result<String> {
+    let syslog = read_target_file(test_dir, "/var/log/installer/syslog")?;
     let saved = test_dir.join("installer-syslog.log");
     write(&saved, &syslog)?;
+    Ok(syslog)
+}
+
+fn check_installed(test_dir: &Path) -> Result<()> {
+    let syslog = save_installer_syslog(test_dir)?;
     check_installer_run(
         &syslog,
-        &read("/var/log/installer/status")?,
-        &read("/var/lib/dpkg/status")?,
+        &read_target_file(test_dir, "/var/log/installer/status")?,
+        &read_target_file(test_dir, "/var/lib/dpkg/status")?,
     )
-    .map_err(|e| Error::invalid(format!("{e}; inspect {}", saved.display())))
+    .map_err(|e| {
+        Error::invalid(format!(
+            "{e}; inspect {}",
+            test_dir.join("installer-syslog.log").display()
+        ))
+    })
 }
 
 /// What the installer's own logs must show after a powered-off installation.
@@ -695,7 +737,12 @@ mod tests {
         let archive = answers_archive(&initrd, "d-i passwd/username string vmtest\n")?;
         let mut both = initrd.clone();
         both.extend(&archive);
-        let preseed = String::from_utf8(newc::parse(&both)?["preseed.cfg"].data.clone())
+        let entries = newc::parse(&both)?;
+        assert_eq!(
+            entries[PROGRESS_HOOK].data,
+            include_bytes!("emulate-progress.sh")
+        );
+        let preseed = String::from_utf8(entries["preseed.cfg"].data.clone())
             .map_err(|_| Error::invalid("not UTF-8"))?;
         assert!(
             preseed.starts_with("d-i apt-setup/use_mirror boolean false\n")
@@ -706,6 +753,19 @@ mod tests {
         without.extend(newc::entry("TRAILER!!!", b"", 0));
         assert!(answers_archive(&without, "").is_err());
         Ok(())
+    }
+
+    #[test]
+    fn timeout_diagnostics_show_the_latest_progress_markers() {
+        let mut console = String::from("early boot output\n");
+        for step in 0..15 {
+            console.push_str(&format!("TILLYOS-PROGRESS selected step-{step}\r\n"));
+        }
+        console.push_str("unrelated output\n");
+        let recent = installer_progress(console.as_bytes());
+        assert_eq!(recent.len(), 12);
+        assert_eq!(recent.first().map(String::as_str), Some("selected step-3"));
+        assert_eq!(recent.last().map(String::as_str), Some("selected step-14"));
     }
 
     const UDEBS: &str = "Package: apt-setup-udeb\nStatus: install ok installed\nVersion: 1:0.198\n\n\
