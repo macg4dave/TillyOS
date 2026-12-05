@@ -24,7 +24,9 @@ Usage:
   tillyos release <X.Y.Z> [--dry-run]
       Build the installer image from a clean clone of HEAD and publish it as
       GitHub release vX.Y.Z (asks first). --dry-run builds and prepares the
-      files in build/release/vX.Y.Z only. See docs/RELEASING.md.";
+      files in build/release/vX.Y.Z only. A 0.Y.Z version is a beta: the
+      image keeps the TILLYOSLOG diagnostic log volume and is published as a
+      GitHub pre-release. See docs/RELEASING.md.";
 
 /// GitHub refuses release files of 2 GiB or more.
 const GITHUB_LIMIT: u64 = 2 << 30;
@@ -43,6 +45,7 @@ fn run(root: &Path, version: &str, dry_run: bool) -> Result<String> {
     let progress = Progress::new();
     let docker = Docker::new();
     let version = parse_version(version)?;
+    let beta = is_beta(version);
     let tag = format!("v{version}");
     let git = || Cmd::new("git").cwd(root);
 
@@ -176,6 +179,12 @@ fn run(root: &Path, version: &str, dry_run: bool) -> Result<String> {
         ],
     )?;
 
+    // A beta keeps the TILLYOSLOG volume, so testers can send installer logs.
+    let debugvol = if beta {
+        "DEBUGVOL=--debugvol"
+    } else {
+        "DEBUGVOL="
+    };
     progress.step("Building and validating the installer image (about 30 minutes)");
     docker.run_watched(
         &progress,
@@ -196,7 +205,7 @@ fn run(root: &Path, version: &str, dry_run: bool) -> Result<String> {
             "magneton-dev:trixie",
             "make",
             "installer-build",
-            "DEBUGVOL=",
+            debugvol,
             "INSTALLER_FLAGS=",
             &format!("OUTPUT=build/images/{built_name}"),
         ],
@@ -247,6 +256,7 @@ fn run(root: &Path, version: &str, dry_run: bool) -> Result<String> {
             &changes,
             !parts.is_empty(),
             raw_sha,
+            beta,
         ),
     )?;
 
@@ -265,7 +275,8 @@ fn run(root: &Path, version: &str, dry_run: bool) -> Result<String> {
     println!("{listing}");
 
     // --- Publish ------------------------------------------------------------
-    print!("Publish TillyOS {version} publicly on GitHub (tag {tag} at {commit})? [y/N] ");
+    let kind = if beta { "beta pre-release" } else { "release" };
+    print!("Publish TillyOS {version} publicly on GitHub as a {kind} (tag {tag} at {commit})? [y/N] ");
     io::stdout().flush().at(Path::new("<stdout>"))?;
     let mut answer = String::new();
     io::stdin()
@@ -293,9 +304,16 @@ fn run(root: &Path, version: &str, dry_run: bool) -> Result<String> {
         .args(["push", "origin", &format!("refs/tags/{tag}")])
         .stream()?;
     // gh uploads every file before it publishes the release.
+    // A beta is a pre-release and never becomes the "latest" release.
+    let channel: &[&str] = if beta {
+        &["--prerelease", "--latest=false"]
+    } else {
+        &["--latest"]
+    };
     Cmd::new("gh")
-        .args(["release", "create", &tag, "--verify-tag", "--latest"])
-        .args(["--title", &format!("TillyOS {version}"), "--notes-file"])
+        .args(["release", "create", &tag, "--verify-tag"])
+        .args(channel)
+        .args(["--title", &title(version), "--notes-file"])
         .arg(&notes_path)
         .args(&files)
         .cwd(root)
@@ -318,6 +336,19 @@ fn parse_version(version: &str) -> Result<&str> {
         || format!("the version must be X.Y.Z (got '{version}')\n{HELP}"),
     )?;
     Ok(version)
+}
+
+/// 0.Y.Z versions are betas (live-testing releases).
+fn is_beta(version: &str) -> bool {
+    version.starts_with("0.")
+}
+
+fn title(version: &str) -> String {
+    if is_beta(version) {
+        format!("TillyOS {version} (beta)")
+    } else {
+        format!("TillyOS {version}")
+    }
 }
 
 /// The version in the first line of a Debian changelog: `name (1.0.0) …`.
@@ -393,6 +424,8 @@ fn sorted_files(dir: &Path) -> Result<Vec<PathBuf>> {
     Ok(files)
 }
 
+const REPO: &str = "https://github.com/macg4dave/TillyOS";
+
 fn notes(
     version: &str,
     commit: &str,
@@ -400,18 +433,41 @@ fn notes(
     changes: &str,
     split: bool,
     raw_sha: &str,
+    beta: bool,
 ) -> String {
     let tag = format!("v{version}");
     let download = if split {
         format!(
-            "Download every `{name}.zst.partNN` file and join them:\n\n\
-             ```sh\ncat {name}.zst.part* > {name}.zst\n```"
+            "Download every `{name}.zst.partNN` file and `SHA256SUMS`, then join the parts.\n\n\
+             Linux or macOS:\n\n\
+             ```sh\ncat {name}.zst.part* > {name}.zst\n```\n\n\
+             Windows (Command Prompt, in the download folder):\n\n\
+             ```bat\ncopy /b {name}.zst.part00+{name}.zst.part01 {name}.zst\n```\n\n\
+             List every part, in order, if there are more than two."
         )
     } else {
-        format!("Download `{name}.zst`.")
+        format!("Download `{name}.zst` and `SHA256SUMS`.")
+    };
+    let banner = if beta {
+        format!(
+            "> [!WARNING]\n\
+             > **This is a beta, live-testing release.** It is for testers with a backup and\n\
+             > ChromeOS recovery media. Installing it erases ChromeOS on the internal drive.\n\
+             > Expect bugs, and please [report them]({REPO}/blob/{tag}/readme.md#reporting-problems).\n\n"
+        )
+    } else {
+        String::new()
+    };
+    let logs = if beta {
+        "\n\nThe USB stick also has a small `TILLYOSLOG` drive. The installer writes its \
+         logs there as it runs. If an installation fails, plug the stick into another \
+         computer and attach the newest `boot-N` folder to your report. If Windows offers \
+         to format the stick's other partitions, choose **Cancel**."
+    } else {
+        ""
     };
     format!(
-        "TillyOS {version}: Debian 13 for Magneton Chromebooks (MediaTek MT8186, ARM64).
+        "{banner}TillyOS {version}: Debian 13 for Magneton Chromebooks (MediaTek MT8186, ARM64).
 
 ## Changes
 
@@ -419,18 +475,32 @@ fn notes(
 
 ## Install
 
-{download} Check it and decompress it:
+{download}
+
+Check the download and decompress it. On Linux:
 
 ```sh
 sha256sum --check --ignore-missing SHA256SUMS
 zstd -d {name}.zst
 ```
 
-Write `{name}` to a USB stick or SD card of at least 4 GB (it erases the
-stick), then follow the [installation guide](https://github.com/macg4dave/TillyOS/blob/{tag}/readme.md).
+On Windows, decompress it with [7-Zip](https://www.7-zip.org/) and compare
+`Get-FileHash {name}` in PowerShell with the `{name}` line of `SHA256SUMS`.
+
+Write `{name}` to a USB stick or SD card of at least 8 GB (this erases the
+stick), then follow the [installation guide]({REPO}/blob/{tag}/readme.md).
 The image carries everything a default installation needs, so no network is
 required; with one, the installer also uses Debian's mirror and security
-updates.
+updates.{logs}
+
+## Report a problem
+
+- [Report a bug]({REPO}/issues/new/choose): installer, boot or hardware problems.
+- [Questions and test results]({REPO}/discussions)
+- Security problems: [report privately]({REPO}/security/advisories/new), not in a public issue.
+
+Include the release (`{version}`), what you did, what happened and any logs.
+Remove passwords, Wi-Fi details and personal information first.
 
 ## Build
 
@@ -524,11 +594,27 @@ mod tests {
 
     #[test]
     fn notes_explain_how_to_get_a_split_or_whole_image() {
-        let whole = notes("1.0.0", "abc", "img", "- change", false, "f00");
-        assert!(whole.contains("Download `img.zst`."));
+        let whole = notes("1.0.0", "abc", "img", "- change", false, "f00", false);
+        assert!(whole.contains("Download `img.zst` and `SHA256SUMS`."));
         assert!(whole.contains("blob/v1.0.0/readme.md"));
         assert!(whole.contains("- change") && whole.contains("`f00`"));
-        let parts = notes("1.0.0", "abc", "img", "- change", true, "f00");
+        assert!(whole.contains("/issues/new/choose"));
+        assert!(!whole.contains("beta") && !whole.contains("TILLYOSLOG"));
+        let parts = notes("1.0.0", "abc", "img", "- change", true, "f00", false);
         assert!(parts.contains("cat img.zst.part* > img.zst"));
+        assert!(parts.contains("copy /b img.zst.part00+img.zst.part01 img.zst"));
+    }
+
+    #[test]
+    fn zero_versions_are_betas_with_logs_and_a_warning() {
+        assert!(is_beta("0.5.0") && is_beta("0.10.2"));
+        assert!(!is_beta("1.0.0") && !is_beta("10.0.0"));
+        assert_eq!(title("0.5.0"), "TillyOS 0.5.0 (beta)");
+        assert_eq!(title("1.0.0"), "TillyOS 1.0.0");
+        let beta = notes("0.5.0", "abc", "img", "- change", false, "f00", true);
+        assert!(beta.starts_with("> [!WARNING]"));
+        assert!(beta.contains("live-testing release"));
+        assert!(beta.contains("blob/v0.5.0/readme.md#reporting-problems"));
+        assert!(beta.contains("`TILLYOSLOG`"));
     }
 }

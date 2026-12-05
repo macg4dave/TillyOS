@@ -1,0 +1,14 @@
+# Keep the pinned GitHub Actions up to date. Cargo dependencies are not
+# included: the workspace must build with Debian 13's Rust 1.85 and Slint is
+# pinned to 1.13 (see docs/RUST.md), so they are updated by hand.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      github-actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: "ci"

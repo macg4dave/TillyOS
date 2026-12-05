@@ -1,0 +1,124 @@
+name: Bug report
+description: Something does not work, from starting the installer to using the installed system.
+title: "[Bug] "
+labels: [bug, needs-triage]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for testing TillyOS! Please [search existing issues](https://github.com/macg4dave/TillyOS/issues?q=is%3Aissue) first, and add to one that matches.
+
+        **Security problem?** Do not use this form. [Report it privately](https://github.com/macg4dave/TillyOS/security/advisories/new).
+  - type: input
+    id: version
+    attributes:
+      label: TillyOS release
+      description: The release you installed from, or the commit if you built it yourself.
+      placeholder: "0.5.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: device
+    attributes:
+      label: Chromebook
+      options:
+        - Lenovo IdeaPad Slim 3 Chromebook 14M868 (Magneton)
+        - Other Chromebook (not supported yet; name it below)
+    validations:
+      required: true
+  - type: dropdown
+    id: stage
+    attributes:
+      label: When did it happen?
+      options:
+        - Downloading, checking or writing the image
+        - Starting the installer (Ctrl+U, blank screen, no boot)
+        - During installation
+        - First boot after installation
+        - Using the installed system
+        - After a software or kernel update
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: What is affected?
+      multiple: true
+      options:
+        - Installer
+        - Display or graphics
+        - Keyboard or touchpad
+        - Wi-Fi or Bluetooth
+        - Audio (speaker, headphones, microphone)
+        - Suspend, battery or power
+        - USB-C or external display
+        - Webcam
+        - Desktop (GNOME, Xfce or KDE Plasma)
+        - TillyOS Settings
+        - Software updates or packages
+        - Documentation
+        - Other
+    validations:
+      required: true
+  - type: dropdown
+    id: desktop
+    attributes:
+      label: Desktop
+      options:
+        - GNOME
+        - Xfce
+        - KDE Plasma
+        - None, or did not get that far
+        - Not sure
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Include any error messages exactly as shown. A photo of the screen is fine.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect to happen?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. …
+        2. …
+        3. …
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: |
+        Drag files here to attach them. See [Logs that help](https://github.com/macg4dave/TillyOS/blob/main/readme.md#logs-that-help):
+        - **Installer problem:** the newest `boot-N` folder from the USB stick's `TILLYOSLOG` drive, zipped.
+        - **Installed system:** `tillyos hardware report > tillyos-report.json`, and `journalctl -b > journal.txt`.
+  - type: dropdown
+    id: recovery
+    attributes:
+      label: Can the Chromebook still start?
+      options:
+        - Yes, TillyOS still starts
+        - It starts ChromeOS or the installer, but not TillyOS
+        - No, it does not start anything
+        - Not applicable
+  - type: textarea
+    id: other
+    attributes:
+      label: Anything else?
+      description: Other hardware connected, things you already tried, how often it happens.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I searched existing issues and this has not been reported.
+          required: true
+        - label: I removed passwords, Wi-Fi details and personal information from what I posted.
+          required: true

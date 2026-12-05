@@ -1,0 +1,41 @@
+name: Feature request
+description: Suggest an improvement or new feature for TillyOS.
+title: "[Feature] "
+labels: [enhancement, needs-triage]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        TillyOS aims to stay a standard Debian system with Chromebook hardware support. Ideas that make Chromebooks work better with Debian are the best fit.
+        Not sure yet? Start a [discussion in Ideas](https://github.com/macg4dave/TillyOS/discussions/categories/ideas) first.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem would this solve?
+      placeholder: "When I …, I can't …"
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What would you like to happen?
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives you have considered
+      description: Including whether Debian already offers a way to do this.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Hardware support
+        - Installer
+        - TillyOS Settings
+        - Desktop and appearance
+        - Applications
+        - Documentation
+        - Project and development tooling
+        - Other

@@ -1,1 +1,11 @@
-blank_issues_enabled: true
+blank_issues_enabled: false
+contact_links:
+  - name: Question or help installing
+    url: https://github.com/macg4dave/TillyOS/discussions/categories/q-a
+    about: Ask in Discussions. Use issues for bugs and test reports.
+  - name: Security problem
+    url: https://github.com/macg4dave/TillyOS/security/advisories/new
+    about: Report security problems privately, never in a public issue.
+  - name: Installation guide
+    url: https://github.com/macg4dave/TillyOS#1-check-your-chromebook
+    about: Step-by-step installation and troubleshooting.

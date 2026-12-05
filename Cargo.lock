@@ -4506,7 +4506,7 @@ dependencies = [
 
 [[package]]
 name = "tillyos"
-version = "0.1.0"
+version = "0.5.0"
 dependencies = [
  "crc32fast",
  "serde",
@@ -4516,7 +4516,7 @@ dependencies = [
 
 [[package]]
 name = "tillyos-cli"
-version = "0.1.0"
+version = "0.5.0"
 dependencies = [
  "percent-encoding",
  "pulldown-cmark",
@@ -4529,7 +4529,7 @@ dependencies = [
 
 [[package]]
 name = "tillyos-settings"
-version = "0.1.0"
+version = "0.5.0"
 dependencies = [
  "rustix 1.1.6",
  "slint",

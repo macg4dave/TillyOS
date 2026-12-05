@@ -1,6 +1,74 @@
 # TillyOS changelog
 
 ## Unreleased
+
+## 0.5.0 (beta, 2026-12-05)
+
+The first public TillyOS release: a **beta for live testing** on real hardware.
+It installs Debian 13 (trixie) on the Lenovo IdeaPad Slim 3 Chromebook 14M868
+(codename Magneton, MediaTek MT8186, ARM64). Please read the
+known issues below before installing, and
+[report what you find](https://github.com/macg4dave/TillyOS/blob/v0.5.0/readme.md#reporting-problems).
+
+### What's in it
+
+- **Standard Debian Installer** (graphical, with Debian's text interface as a
+  fallback), signed for the Chromebook's own firmware. Start it with Ctrl+U in
+  Developer Mode. The Chromebook firmware is not replaced or modified.
+- **Offline installation:** the USB image carries GNOME (default), Xfce,
+  KDE Plasma, the SSH server and the TillyOS application collections. A network
+  connection is optional and adds Debian's security updates.
+- **Magneton hardware support by default** (`tillyos-basesystem`): Debian's
+  7.3.4 backports kernel with Magneton DKMS fixes (USB-C display bridge, audio, CPU
+  voltage scaling), MediaTek firmware, CPU frequency scaling, the MT8186 audio
+  profile, keyboard top-row mapping and suspend to idle.
+- **Guided `tillyos` partitioning** with swap, and A/B kernel slots: a kernel
+  update is tried once from the other slot before it is kept (verified in
+  emulation).
+- **TillyOS Settings** with a first-run wizard: top row as media keys or function keys,
+  Search key as Caps Lock, light or dark style and the Chromebook startup
+  settings.
+- TillyOS artwork, wallpapers and boot splash; [ShellMate](https://github.com/macg4dave/TillyOS/blob/v0.5.0/docs/SHELLMATE.md);
+  and `tillyos hardware report`, a privacy-safe hardware summary for bug reports.
+- **Updates** come from Debian and from the signed TillyOS APT archive, through
+  the normal `apt upgrade` or software updater.
+- **Beta diagnostics:** the USB image has a small `TILLYOSLOG` drive where the
+  installer writes its logs, so a failed installation can be reported.
+
+### Known issues in 0.5.0
+
+- This exact image has not yet completed a full installation on a Magneton.
+  Earlier test images installed and booted from the internal drive, with
+  graphics, keyboard, touchpad and Wi-Fi working.
+- The graphical installer has been tested only in a virtual machine. If the
+  screen stays blank, the installer should switch to its text interface.
+- **SSH into the installer is on** while the installer runs (user `installer`,
+  password `tillyos`). Anyone on the same network could log in to the
+  installer. Install offline or on a network you trust. The installed system
+  is not affected.
+- Suspend uses suspend-to-idle; deep suspend resets the Chromebook. Lid close
+  and battery drain during suspend are untested.
+- The speaker works, but playback failed once after a long suspend and is
+  under investigation. The microphone and headphones are untested.
+- Wi-Fi has no IPv6 default route. Vulkan uses software rendering (OpenGL is
+  hardware-accelerated).
+- KDE Plasma's TillyOS theme and the offline desktop fixes need confirming on
+  the device ([#5](https://github.com/macg4dave/TillyOS/issues/5)).
+- Developer Mode boot signing provides compatibility, not verified-boot
+  security.
+
+### Project
+
+- First public release. GitHub Issues now has issue forms for bugs, hardware
+  test reports and feature requests, and Discussions is open for questions.
+  Security problems can be reported privately. A security policy, code of
+  conduct, support guide and pull request template are added.
+- `tillyos release` treats any 0.Y.Z version as a beta. A beta keeps the
+  `TILLYOSLOG` diagnostic volume and is published as a GitHub pre-release
+  with a testing notice.
+
+## Development history up to 0.5.0
+
 - Updates for existing installations: a new workflow (`core-packages.yml`) publishes the TillyOS packages built from `debian/` to the signed TillyOS APT archive every installation already uses, so fixes reach installed systems through `apt upgrade`. It builds, lints (report only) and tests a `debian/changelog` version the archive does not have yet, then publishes it from `main`; the archive refuses changed contents under a published version. The kernel package stays with the hardware-gated kernel workflow, and Debian's own packages are never published.
 - TillyOS Settings: changing the top row or Search key in the first-run wizard or the settings window no longer hides GNOME's Keyboard tile and top-bar icon. The extension refreshed when the udev rule changed, which happens before the keyboard is detached and re-attached. It then read the keyboard as missing, hid both, and nothing refreshed them again. The root command now rewrites `/run/tillyos-settings-keyboard` once the change has applied or failed, and the extension watches that instead.
 - Installer: MT8186 CPU frequency scaling. The installer had no CPUFreq policies, because nothing loads `mediatek-cpufreq` (its node raises no uevent; the installed system already loads it through `modules-load.d`), and every CPU stayed at the firmware's boot clock. On Magneton, Wi-Fi ran at about 80 KB/s with a strong signal on a network where other devices are fast, and installing every desktop took over half an hour. The initrd now carries `mediatek-cpufreq` and `mtk-cci-devfreq` from the pinned kernel, and `debian-installer-startup.d/S35tillyos-cpufreq` loads them on MT8186 and logs the scaling driver. Not yet measured on the device (issue #6).

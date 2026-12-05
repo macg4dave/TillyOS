@@ -25,6 +25,14 @@ in [HARDWARE.md](HARDWARE.md).
 | 9 | Reliable kernel updates and recovery | Debian package lifecycle, initramfs hooks, known-good slot, failed-update rollback and recovery tested in VM and on device |
 | 10 | Maintainable installation images | Repeatable local/native CI builds, published test status, manifests/hashes and recovery instructions; release only when authorised |
 
+## Releases
+
+| Release | Status | Goal |
+| --- | --- | --- |
+| 0.5.0 | Beta (live testing), 2026-12-05 | First public image. Collect hardware test reports and installer logs from testers. |
+| 0.5.x | Planned | Fixes from beta feedback, through APT updates, and new images when the installer needs them. |
+| 1.0.0 | Planned | Stages 7–9 passed on a fresh installation. First stable release, without the `TILLYOSLOG` volume. |
+
 ## Current milestone: first Debian Installer image for physical testing
 
 Deliver `tillyos-magneton-debian13-dvd-installer-arm64.img` (+ `.zst`, SHA256SUMS,

@@ -20,4 +20,8 @@ Preserve applicable copyright and licence notices. Provide the origin and licenc
 
 ## Reporting problems
 
-Use the hardware or installer issue template once GitHub Issues is enabled. Include the model, board codename, image version, expected behaviour, actual behaviour and reproduction steps. For security-sensitive issues, do not post secrets or exploit details publicly.
+[Open an issue](https://github.com/macg4dave/TillyOS/issues/new/choose) with the bug report, hardware test report or feature request form. The readme's [Reporting problems](readme.md#reporting-problems) section explains which logs help. Ask questions in [Discussions](https://github.com/macg4dave/TillyOS/discussions). Report security problems privately, as the [security policy](.github/SECURITY.md) describes.
+
+## Code of conduct
+
+Everyone taking part in TillyOS is expected to follow the [code of conduct](.github/CODE_OF_CONDUCT.md).

@@ -1,0 +1,101 @@
+name: Hardware test report
+description: Tell us what worked and what did not on your Chromebook, even if everything worked.
+title: "[Test report] "
+labels: [test-report, hardware, needs-triage]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Reports of what **works** help as much as bug reports: they tell us what is ready for 1.0.
+        For a specific problem, please also open a [bug report](https://github.com/macg4dave/TillyOS/issues/new?template=bug-report.yml).
+  - type: input
+    id: version
+    attributes:
+      label: TillyOS release
+      placeholder: "0.5.0"
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Chromebook model and board
+      description: The model name, and the first word of the hardware ID from `chrome://system` (HWID).
+      placeholder: "Lenovo IdeaPad Slim 3 Chromebook 14M868, MAGNETON"
+    validations:
+      required: true
+  - type: dropdown
+    id: desktop
+    attributes:
+      label: Desktop
+      options:
+        - GNOME
+        - Xfce
+        - KDE Plasma
+        - None, or did not get that far
+    validations:
+      required: true
+  - type: dropdown
+    id: medium
+    attributes:
+      label: Installed from
+      options:
+        - USB stick
+        - USB SSD
+        - microSD card
+  - type: dropdown
+    id: network
+    attributes:
+      label: Network during installation
+      options:
+        - Wi-Fi
+        - USB Ethernet
+        - None (offline installation)
+  - type: textarea
+    id: results
+    attributes:
+      label: Results
+      description: Replace each `?` with ✅ works, ❌ problem or ➖ not tested. Add notes where useful.
+      value: |
+        | Component | Result | Notes |
+        | --- | --- | --- |
+        | Installer starts (Ctrl+U) | ? | |
+        | Graphical installer (not text mode) | ? | |
+        | Installation completes | ? | |
+        | Boots from internal storage | ? | |
+        | Login and desktop | ? | |
+        | Display brightness | ? | |
+        | Keyboard and top-row keys | ? | |
+        | Touchpad | ? | |
+        | Wi-Fi | ? | |
+        | Bluetooth | ? | |
+        | Speaker | ? | |
+        | Headphones | ? | |
+        | Microphone | ? | |
+        | Webcam | ? | |
+        | Suspend and resume (lid close) | ? | |
+        | Battery reporting and charging | ? | |
+        | USB-C data and charging | ? | |
+        | External display | ? | |
+        | Software updates (`sudo apt update && sudo apt upgrade`) | ? | |
+        | TillyOS Settings and first-run wizard | ? | |
+    validations:
+      required: true
+  - type: textarea
+    id: report
+    attributes:
+      label: Hardware report
+      description: |
+        Optional but very helpful. On the installed system, run `tillyos hardware report > tillyos-report.json` and drag the file here.
+        The report is designed to leave out serial numbers and personal data, but please check it first.
+  - type: textarea
+    id: notes
+    attributes:
+      label: Other notes
+      description: Performance, battery life, anything that surprised you.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I removed passwords, Wi-Fi details and personal information from what I posted.
+          required: true
