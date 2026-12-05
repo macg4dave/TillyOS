@@ -108,23 +108,35 @@ jobs:
             magneton-vm:trixie build/target/release/tillyos test smoke build/images/tillyos-installer /runner/smoke
           mkdir -p build/images/tillyos-installer/reports/smoke
           cp "$RUNNER_TEMP/smoke/result.json" "$RUNNER_TEMP/smoke/console.log" build/images/tillyos-installer/reports/smoke/
-      # Throwaway regular-file disks only; random credentials stay in the runner.
-      - name: Emulated full d-i installation, target inspection and kernel update
+      - name: QEMU offline Debian installation
         run: |
-          vm() { docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/workspace" -v "$RUNNER_TEMP:/runner" magneton-vm:trixie build/target/release/tillyos "$@"; }
-          vm test install build/images/tillyos-installer /runner/install
-          vm installer inspect-target /runner/install build/images/tillyos-installer/reports/target
-          vm test kernel-update /runner/install
-          cp "$RUNNER_TEMP/install/update/result.txt" build/images/tillyos-installer/reports/target/update-result.txt
+          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/workspace" -v "$RUNNER_TEMP:/runner" \
+            magneton-vm:trixie build/target/release/tillyos test install build/images/tillyos-installer /runner/install
+      - name: Inspect the installed target
+        run: |
+          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/workspace" -v "$RUNNER_TEMP:/runner" \
+            magneton-vm:trixie build/target/release/tillyos installer inspect-target /runner/install build/images/tillyos-installer/reports/target
+      - name: QEMU installed kernel update
+        run: |
+          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/workspace" -v "$RUNNER_TEMP:/runner" \
+            magneton-vm:trixie build/target/release/tillyos test kernel-update /runner/install
+      - name: Save the kernel update result
+        run: cp "$RUNNER_TEMP/install/update/result.txt" build/images/tillyos-installer/reports/target/update-result.txt
       - name: Collect emulated installation logs (password lines removed)
         if: always()
         run: |
           mkdir -p install-logs
-          for log in console.log syslog.log update/console.log; do
+          for log in console.log result.txt update/console.log update/result.txt; do
             if [ -f "$RUNNER_TEMP/install/$log" ]; then
               grep -aiv 'passw' "$RUNNER_TEMP/install/$log" >"install-logs/${log//\//-}" || true
             fi
           done
+          # Only publish package IDs and fixed status words from the guest syslog.
+          if [ -f "$RUNNER_TEMP/install/installer-syslog.log" ]; then
+            awk -F "'" '/main-menu\[[0-9]+\].*Menu item / && $2 ~ /^[a-z0-9][a-z0-9+.-]*$/ {
+              print ($3 ~ /failed/ ? "failed" : "selected"), $2
+            }' "$RUNNER_TEMP/install/installer-syslog.log" > install-logs/installer-steps.log
+          fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
