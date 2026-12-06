@@ -109,7 +109,7 @@ jobs:
             -v "$PWD:/src:ro" -v "$PWD/build/shellmate-package:/out" "$image" sh -ec '
               apt-get update -qq
               DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
-                build-essential ca-certificates cargo rustc curl debhelper dpkg-dev jq lintian shellcheck >/dev/null
+                build-essential ca-certificates cargo-web rustc-web curl debhelper dpkg-dev jq lintian shellcheck >/dev/null
               cd /src
               shellcheck shellmate/debian/shellmate.preinst \
                 shellmate/debian/shellmate.postrm \

@@ -1,6 +1,7 @@
 # TillyOS changelog
 
 ## Unreleased
+- Build TillyOS with Debian 13's Rust 1.96 (`rustc-web`) and move every Rust dependency to its latest release, including Slint 1.19 for TillyOS Settings. This fixes the RustSec advisories in `zip` and `quick-xml`. `tillyos-apps-dev` now installs `rustc-web` and `cargo-web`, which replace Debian's `rustc` and `cargo` ([#54](https://github.com/macg4dave/TillyOS/issues/54)).
 - `tillyos-basesystem` now ships the Magneton CPU frequency module load, suspend-to-idle policy with its EC sleep-timeout unit, internal microphone WirePlumber script and Xorg display selection, so package updates maintain them. The installer no longer copies them into `/etc` and `/usr/local`, and upgrading removes unmodified copies left by 0.5.0 installations ([#45](https://github.com/macg4dave/TillyOS/issues/45)).
 - Fix speaker playback failing after suspend on Magneton, which stopped videos in Chrome with "Audio renderer error": a DKMS build of the SOF core sets up suspended streams again with the DSP's older firmware ([#13](https://github.com/macg4dave/TillyOS/issues/13)).
 - Stop reporting a failed SMART monitoring service on Magneton when no SMART-capable drive is attached ([#36](https://github.com/macg4dave/TillyOS/issues/36)).

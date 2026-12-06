@@ -9,8 +9,8 @@ TillyOS code is written in Rust ([RUST.md](RUST.md)): the Cargo workspace in
 `crates/` provides the `tillyos` command (installer acquire, build, validate and
 target inspection). Remaining Python and shell tools move to Rust when they next
 need a functional change. The development container provides Debian trixie's
-`rustc`, `cargo`, `clippy` and `rustfmt`; Cargo downloads and build output go
-to ignored `build/cargo` and `build/target`.
+Rust 1.96 (`rustc-web`, `cargo-web`, `rust-web-clippy` and `rustfmt-web`);
+Cargo downloads and build output go to ignored `build/cargo` and `build/target`.
 
 ## Native development on Debian 13 ARM64
 
@@ -72,7 +72,7 @@ Stage a new executable script with `git add --chmod=+x` on Windows.
 On an x86-64 host, `packages` builds x86-64 packages; the `cross-packages`
 service builds the ARM64 packages the installer needs. It runs natively on
 the engine's architecture and cross-compiles with Debian's
-`crossbuild-essential-arm64` and `libstd-rust-dev:arm64`
+`crossbuild-essential-arm64` and `libstd-rust-web-dev:arm64`
 (`dpkg-buildpackage --host-arch=arm64`), not under emulation:
 
 ```
