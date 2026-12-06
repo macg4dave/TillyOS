@@ -1,5 +1,5 @@
 # Sourced by debian-installer-startup after S10syslog. Diagnostic media only:
 # start the log writer in the background; never block or fail startup.
 if grep -qw 'tillyos.log' /proc/cmdline; then
-    /usr/lib/tillyos/diagnostic-log.sh </dev/null >/dev/null 2>&1 &
+    /usr/lib/tillyos/diagnostic-volume.sh </dev/null >/dev/null 2>&1 &
 fi

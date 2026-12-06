@@ -19,7 +19,8 @@ use crate::initrd;
 use crate::kernel;
 use crate::pin;
 use crate::policy::{
-    DVD_MAX_BYTES, IMAGE_NAME, LOG_LABEL, SOURCE_DATE_EPOCH, Variant, mkdepthcharge_cmdline,
+    DVD_MAX_BYTES, IMAGE_NAME, LOG_LABEL, LOG_WRITER, SOURCE_DATE_EPOCH, Variant,
+    mkdepthcharge_cmdline,
 };
 use crate::process::Cmd;
 use crate::repo::{InstallerLock, KernelLock, PackageLock, Repo, to_json};
@@ -133,6 +134,9 @@ pub fn build(
     stage_banner(repo, &overlay)?;
     stage_cursors(&cursor_package, &overlay, w)?;
     let tillyos_packages = crate::packages::stage(repo, &overlay)?;
+    if variant.has_log_volume() {
+        stage_log_writer(&local_packages, &overlay, w)?;
+    }
     progress.step("Assembling the initrd (backports kernel modules, xz)");
     let kernel = initrd::assemble(
         ramdisk,
@@ -390,6 +394,31 @@ fn stage_cursors(package: &Path, overlay: &Path, work: &Path) -> Result<()> {
     Ok(())
 }
 
+fn stage_log_writer(packages: &[PathBuf], overlay: &Path, work: &Path) -> Result<()> {
+    let package = packages
+        .iter()
+        .find(|path| {
+            path.file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| {
+                    name.starts_with("tillyos-tools_") && name.ends_with("_arm64.deb")
+                })
+        })
+        .ok_or_else(|| Error::invalid("diagnostic media need an ARM64 tillyos-tools package"))?;
+    let extracted = work.join("diagnostic-tools");
+    Cmd::new("dpkg-deb")
+        .arg("-x")
+        .arg(package)
+        .arg(&extracted)
+        .run()?;
+    let writer = extracted.join(LOG_WRITER);
+    ensure(writer.is_file(), || {
+        "tillyos-tools has no diagnostic writer; rebuild the ARM64 packages".into()
+    })?;
+    fs::copy(&writer, overlay.join(LOG_WRITER)).at(&writer)?;
+    Ok(())
+}
+
 /// Append `overlay` to an existing newc archive reproducibly.
 pub fn append_cpio(overlay: &Path, archive: &Path) -> Result<()> {
     let paths = fsutil::walk(overlay)?;
@@ -397,6 +426,7 @@ pub fn append_cpio(overlay: &Path, archive: &Path) -> Result<()> {
         let path = overlay.join(relative);
         let mode = if fs::metadata(&path).at(&path)?.is_dir()
             || relative.extension().is_some_and(|e| e == "sh")
+            || relative == Path::new(LOG_WRITER)
         {
             0o755
         } else {

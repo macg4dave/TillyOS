@@ -455,7 +455,8 @@ fn diagnostic_log_writer_copies_state_to_the_medium_partition_and_stops() -> Res
         "Name: apt-setup/use_mirror\nValue: false\n\n\
          Name: passwd/user-password\nValue: secret\n\n\
          Name: netcfg/wireless_wpa\nValue: wifisecret\n\n\
-         Name: pkgsel/run_tasksel\nValue: true\n",
+         Name: pkgsel/run_tasksel\nValue: true\n\
+         Name: passwd/root-password\nValue: another-secret\n",
     )?;
     mkdirs(root, &["sys/module/mtk_sd"])?;
     write(&root.join("proc/uptime"), "12.0 30.0\n")?;
@@ -470,15 +471,28 @@ fn diagnostic_log_writer_copies_state_to_the_medium_partition_and_stops() -> Res
         &root.join("proc/456/status"),
         "Name:\tsh\nState:\tS (sleeping)\n",
     )?;
-    let script = localise(&overlay_file("usr/lib/tillyos/diagnostic-log.sh")?, root)?;
+    let script = localise(&overlay_file("usr/lib/tillyos/diagnostic-volume.sh")?, root)?.replace(
+        "/usr/lib/tillyos/tillyos-diagnostic-log",
+        "diagnostic_snapshot",
+    );
     write(&root.join("writer.sh"), script)?;
+    mock_bin(root, "dmesg", "echo 'fake kernel log'")?;
+    mock_bin(root, "ps", "echo 'PID USER STAT COMMAND'")?;
+    mock_bin(root, "sync", ":")?;
     let r = root.display().to_string();
     let mut env = mock_env(root, "valid", format!("{r}/dev/sda1"));
+    env.push(("TEST_ROOT", r.clone()));
+    env.push((
+        "DIAGNOSTIC_BIN",
+        env!("CARGO_BIN_EXE_tillyos-diagnostic-log").to_owned(),
+    ));
     env.push(("WRITER", format!("{r}/writer.sh")));
     env.push(("DONE", format!("{r}/run/tillyos-log/boot-1/uptime.txt")));
     // Start the writer, wait for its first snapshot, then stop it as the guard does.
     let harness = format!(
-        "{MOCKS}unset -f kill\n(source \"$WRITER\") & writer=$!\n\
+        "{MOCKS}unset -f kill\nexport PATH=\"$TEST_ROOT/bin:$PATH\"\n\
+         diagnostic_snapshot() {{ \"$DIAGNOSTIC_BIN\" \"$1\" \"$TEST_ROOT\"; }}\n\
+         (source \"$WRITER\") & writer=$!\n\
          for _ in $(seq 1 50); do [ -s \"$DONE\" ] && break; sleep 0.2; done\n\
          kill -TERM \"$writer\"; wait \"$writer\"\n"
     );
@@ -592,7 +606,7 @@ fn log_writer_never_writes_after_the_medium_is_protected() -> Result<()> {
         &format!("{GUID} tillyos.log"),
     )?;
     write(&root.join("run/tillyos-install-medium"), "/dev/sda\n")?;
-    let script = localise(&overlay_file("usr/lib/tillyos/diagnostic-log.sh")?, root)?;
+    let script = localise(&overlay_file("usr/lib/tillyos/diagnostic-volume.sh")?, root)?;
     write(&root.join("writer.sh"), script)?;
     let r = root.display().to_string();
     let mut env = mock_env(root, "valid", format!("{r}/dev/sda1"));
@@ -624,7 +638,7 @@ fn log_writer_starts_only_with_the_diagnostic_parameter() -> Result<()> {
                 &root.join("proc/cmdline").display().to_string(),
             )
             .replace(
-                "/usr/lib/tillyos/diagnostic-log.sh",
+                "/usr/lib/tillyos/diagnostic-volume.sh",
                 &fake.display().to_string(),
             );
         // Sourced, as debian-installer-startup does for non-executable hooks.
