@@ -56,7 +56,13 @@ pub struct Curl;
 fn curl_command(url: &str, destination: &Path) -> Cmd {
     Cmd::new("curl")
         .arg("--disable")
-        .args(["--fail", "--silent", "--show-error", "--location"])
+        .args([
+            "--globoff",
+            "--fail",
+            "--silent",
+            "--show-error",
+            "--location",
+        ])
         .args(["--proto", "=https", "--proto-redir", "=https"])
         // A DVD build makes thousands of downloads; one DNS or connection
         // hiccup must not fail it. Every pinned file is hash-checked anyway.
@@ -115,10 +121,37 @@ mod tests {
     }
 
     #[test]
-    fn non_https_is_refused_before_any_network_use() {
-        let target = std::env::temp_dir().join("tillyos-never-written");
-        assert!(Curl.fetch("http://example.invalid/x", &target).is_err());
-        assert!(Curl.fetch("ftp://example.invalid/x", &target).is_err());
+    fn curl_treats_the_url_as_a_single_literal() -> Result<()> {
+        let dir = TempDir::new("tillyos-curl-literal-")?;
+        let target = dir.path().join("download");
+        // This invalid host fails locally, after curl's glob parser.
+        let error = Curl
+            .fetch("https://{", &target)
+            .err()
+            .ok_or_else(|| Error::invalid("invalid host was accepted"))?;
+        assert!(
+            matches!(&error, Error::Command { detail, .. } if detail.contains("curl: (3)") && !detail.contains("unmatched brace")),
+            "{error}"
+        );
         assert!(!target.exists());
+        Ok(())
+    }
+
+    #[test]
+    fn non_https_is_refused_before_any_network_use() -> Result<()> {
+        let dir = TempDir::new("tillyos-curl-scheme-")?;
+        let target = dir.path().join("download");
+        for url in ["http://example.invalid/x", "ftp://example.invalid/x"] {
+            let error = Curl
+                .fetch(url, &target)
+                .err()
+                .ok_or_else(|| Error::invalid("non-HTTPS download was accepted"))?;
+            assert!(
+                error.to_string().contains("refusing non-HTTPS download"),
+                "{error}"
+            );
+        }
+        assert!(!target.exists());
+        Ok(())
     }
 }
