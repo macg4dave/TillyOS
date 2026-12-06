@@ -5,16 +5,16 @@ members = ["crates/tillyos", "crates/tillyos-cli", "crates/tillyos-settings"]
 [workspace.package]
 version = "0.5.0"
 edition = "2024"
-rust-version = "1.85"
+rust-version = "1.96"
 license = "GPL-3.0-only"
 repository = "https://github.com/macg4dave/TillyOS"
 
 [workspace.dependencies]
 # Each dependency is justified in docs/RUST.md.
-crc32fast = "1.4"
+crc32fast = "1.5"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
-sha2 = "0.10"
+sha2 = "0.11"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

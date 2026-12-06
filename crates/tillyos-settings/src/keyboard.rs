@@ -303,14 +303,14 @@ fn parse_physmap(text: &str) -> Result<Vec<u16>> {
 /// The driver's scancode is `row << row_shift | column`, with `row_shift` the
 /// bits needed for the column count (`get_count_order`).
 fn parse_keymap(bytes: &[u8], columns: u32) -> Result<Vec<Key>> {
-    if bytes.len() % 4 != 0 || columns == 0 {
+    let (cells, remainder) = bytes.as_chunks::<4>();
+    if !remainder.is_empty() || columns == 0 {
         return Err(Error::invalid("malformed linux,keymap"));
     }
     let row_shift = u32::BITS - columns.saturating_sub(1).leading_zeros();
-    bytes
-        .chunks_exact(4)
-        .map(|cell| {
-            let [row, column, high, low] = [cell[0], cell[1], cell[2], cell[3]];
+    cells
+        .iter()
+        .map(|&[row, column, high, low]| {
             let scancode = (u32::from(row) << row_shift) | u32::from(column);
             let scancode = u16::try_from(scancode)
                 .map_err(|_| Error::invalid("keymap scancode out of range"))?;
