@@ -639,19 +639,32 @@ pub fn kernel_update(test_dir: &Path) -> Result<()> {
 
 fn check_update(log: &[u8], before: &[Slot], after: &[Slot], expect_zram: bool) -> Result<()> {
     let text = String::from_utf8_lossy(log);
+    // systemd prefixes the guest's /proc/swaps rows on the console:
+    // "[   92.076558] sh[505]: /dev/zram0 partition 1999356 0 100".
     let priority = |device: &str| {
         text.lines().find_map(|line| {
-            let mut columns = line.split_whitespace();
-            if columns.next()? != device {
+            let mut columns = line.split_whitespace().skip_while(|word| *word != device);
+            columns.next()?;
+            if columns.next()? != "partition" {
                 return None;
             }
-            columns.nth(3)?.parse::<i32>().ok()
+            columns.nth(2)?.parse::<i32>().ok()
         })
     };
+    let (ram, disk) = (priority("/dev/zram0"), priority("/dev/vda4"));
     ensure(
-        !expect_zram
-            || matches!((priority("/dev/zram0"), priority("/dev/vda4")), (Some(ram), Some(disk)) if ram > disk),
-        || "compressed RAM swap is missing or does not take priority over disk swap".into(),
+        !expect_zram || matches!((ram, disk), (Some(ram), Some(disk)) if ram > disk),
+        || {
+            let rows: Vec<&str> = text
+                .lines()
+                .filter(|line| line.contains("/dev/zram0") || line.contains("/dev/vda4"))
+                .collect();
+            format!(
+                "compressed RAM swap is missing or does not take priority over disk swap \
+                 (priorities read: /dev/zram0 {ram:?}, /dev/vda4 {disk:?}); console lines:\n{}\n",
+                rows.join("\n")
+            )
+        },
     )?;
     ensure(contains(log, b"TILLYOS_BLESS_ENABLED"), || {
         "depthcharge-tools.service (boot success marking) is not enabled".into()
@@ -1028,13 +1041,31 @@ mod tests {
 
     #[test]
     fn update_requires_bless_one_shot_try_and_successful_fallback() {
-        let log = b"/dev/zram0 partition 1048576 0 100\n/dev/vda4 partition 8388608 0 -2\n\
-            TILLYOS_BLESS_ENABLED\nTILLYOS_BLESS_STATUS=0\nTILLYOS_UPDATE_STATUS=0\n";
+        // Console lines from installer candidate run 47664236514.
+        let log = b"[   25.647867] Adding 1999356k swap on /dev/zram0.  Priority:100 extents:1\r\n\
+            [   92.045068] sh[501]: + cat /proc/swaps\r\n\
+            [   92.074611] sh[505]: Filename\t\t\t\tType\t\tSize\t\tUsed\t\tPriority\r\n\
+            [   92.076558] sh[505]: /dev/zram0                              partition\t1999356\t\t0\t\t100\r\n\
+            [   92.078149] sh[505]: /dev/vda4                               partition\t8388604\t\t0\t\t-1\r\n\
+            [   92.210347] sh[501]: TILLYOS_BLESS_ENABLED\r\n\
+            [   95.783037] sh[501]: TILLYOS_BLESS_STATUS=0\r\n\
+            [  293.954642] sh[501]: TILLYOS_UPDATE_STATUS=0\r\n";
         let before = [slot(false, 1, 1, "a"), slot(false, 0, 0, "b")];
         let good = [slot(true, 1, 1, "a"), slot(false, 2, 1, "c")];
         assert!(check_update(log, &before, &good, true).is_ok());
-        let wrong_priority = String::from_utf8_lossy(log).replace("0 100", "0 -3");
-        assert!(check_update(wrong_priority.as_bytes(), &before, &good, true).is_err());
+        let wrong_priority = String::from_utf8_lossy(log).replace("\t100", "\t-3");
+        let error = check_update(wrong_priority.as_bytes(), &before, &good, true)
+            .err()
+            .map(|e| e.to_string())
+            .unwrap_or_default();
+        assert!(
+            error.contains("/dev/zram0 Some(-3), /dev/vda4 Some(-1)"),
+            "{error}"
+        );
+        assert!(error.contains("sh[505]: /dev/zram0"), "{error}");
+        let no_zram =
+            String::from_utf8_lossy(log).replace("sh[505]: /dev/zram0", "sh[505]: /dev/other");
+        assert!(check_update(no_zram.as_bytes(), &before, &good, true).is_err());
         assert!(check_update(wrong_priority.as_bytes(), &before, &good, false).is_ok());
         // The b5cb20a emulation result: bless never ran, slot 1 not successful.
         let unblessed = [slot(false, 1, 1, "a"), slot(false, 2, 1, "c")];
