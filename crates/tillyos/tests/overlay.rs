@@ -1116,6 +1116,110 @@ fn basesystem_loads_cpufreq_and_suspends_to_idle() -> Result<()> {
 }
 
 #[test]
+fn basesystem_stops_damon_stat_and_limits_frequency_changes() -> Result<()> {
+    let base = repo().basesystem();
+    let settings = |text: &str| -> Vec<String> {
+        text.lines()
+            .filter(|line| !line.starts_with('#') && !line.trim().is_empty())
+            .map(str::to_owned)
+            .collect()
+    };
+    let damon = read_text(&base.join("usr/lib/tmpfiles.d/tillyos-magneton-damon.conf"))?;
+    // `w` writes only if the parameter exists, so other kernels are unaffected.
+    assert_eq!(
+        settings(&damon),
+        ["w /sys/module/damon_stat/parameters/enabled - - - - N"]
+    );
+    let unit = read_text(&base.join("usr/lib/systemd/system/tillyos-magneton-schedutil.service"))?;
+    // The policies exist only once mediatek-cpufreq is loaded; `$$` keeps
+    // systemd from expanding the shell variable; [Install] lets
+    // dh_installsystemd enable it and lets users disable it.
+    assert!(
+        unit.contains("After=systemd-modules-load.service"),
+        "{unit}"
+    );
+    assert!(unit.contains("WantedBy=multi-user.target"), "{unit}");
+    let Some(exec) = unit
+        .lines()
+        .find_map(|line| line.strip_prefix("ExecStart=/bin/sh -c '"))
+        .and_then(|line| line.strip_suffix('\''))
+    else {
+        panic!("ExecStart does not run a shell command: {unit}");
+    };
+    let dir = TempDir::new("tillyos-schedutil-")?;
+    let root = dir.path();
+    let cpufreq = root.join("sys/devices/system/cpu/cpufreq");
+    for policy in ["policy0", "policy6"] {
+        mkdirs(&cpufreq, &[format!("{policy}/schedutil").as_str()])?;
+        write(
+            &cpufreq.join(policy).join("schedutil/rate_limit_us"),
+            "1000\n",
+        )?;
+    }
+    // A policy with another governor has no schedutil directory.
+    mkdirs(&cpufreq, &["policy9"])?;
+    let script = exec
+        .replace("$$", "$")
+        .replace("/sys/", &format!("{}/sys/", root.display()));
+    let (status, stderr) = run("sh", &script, &[])?;
+    assert_eq!(status, 0, "{stderr}");
+    for policy in ["policy0", "policy6"] {
+        let limit = read_text(&cpufreq.join(policy).join("schedutil/rate_limit_us"))?;
+        assert_eq!(limit.trim(), "5000");
+    }
+    // Without any policy (cpufreq not loaded) the unit still succeeds.
+    fs::remove_dir_all(&cpufreq).map_err(io(&cpufreq))?;
+    let (status, stderr) = run("sh", &script, &[])?;
+    assert_eq!(status, 0, "{stderr}");
+    Ok(())
+}
+
+#[test]
+fn basesystem_postinst_disables_modemmanager_once() -> Result<()> {
+    let root_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let postinst = read_text(&root_dir.join("debian/tillyos-basesystem.postinst"))?;
+    let dir = TempDir::new("tillyos-basesystem-modemmanager-")?;
+    let root = dir.path();
+    let r = root.display().to_string();
+    let script = postinst
+        .replace(" /etc/", &format!(" {r}/etc/"))
+        .replace("=/etc/", &format!("={r}/etc/"))
+        .replace(" /usr/local/", &format!(" {r}/usr/local/"))
+        .replace("=/usr/lib/systemd/", &format!("={r}/usr/lib/systemd/"))
+        .replace("/run/systemd/system", &format!("{r}/run/systemd/system"));
+    mock_bin(root, "systemctl", "")?;
+    let env = path_env(root);
+    let unit = root.join("usr/lib/systemd/system/ModemManager.service");
+    let configure = |args: &str| -> Result<Vec<String>> {
+        let _ = fs::remove_file(root.join("calls"));
+        let (status, stderr) = run("sh", &format!("set -- {args}\n{script}"), &env)?;
+        assert_eq!(status, 0, "{stderr}");
+        Ok(calls(root)
+            .into_iter()
+            .filter(|call| call.contains("ModemManager"))
+            .collect())
+    };
+
+    // Not installed: nothing to disable.
+    assert!(configure("configure")?.is_empty());
+    mkdirs(root, &["usr/lib/systemd/system"])?;
+    write(&unit, "[Unit]\n")?;
+    let disable = "systemctl disable ModemManager.service";
+    // Installation (in the installer's target: systemd is not running).
+    assert_eq!(configure("configure")?, [disable]);
+    // Upgrade from 0.5.0 on a running system also stops it.
+    mkdirs(root, &["run/systemd/system"])?;
+    assert_eq!(
+        configure("configure 0.5.0")?,
+        [disable, "systemctl stop ModemManager.service"]
+    );
+    // Later upgrades keep the user's choice.
+    assert!(configure("configure 0.5.1")?.is_empty());
+    assert!(configure("configure 0.6.0")?.is_empty());
+    Ok(())
+}
+
+#[test]
 fn basesystem_postinst_removes_only_unmodified_installer_copies() -> Result<()> {
     let root_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let postinst = read_text(&root_dir.join("debian/tillyos-basesystem.postinst"))?;
@@ -1126,8 +1230,10 @@ fn basesystem_postinst_removes_only_unmodified_installer_copies() -> Result<()> 
         .replace(" /etc/", &format!(" {r}/etc/"))
         .replace("=/etc/", &format!("={r}/etc/"))
         .replace(" /usr/local/", &format!(" {r}/usr/local/"))
+        .replace("=/usr/lib/systemd/", &format!("={r}/usr/lib/systemd/"))
         .replace("/run/systemd/system", &format!("{r}/run/systemd/system"));
     assert!(!script.contains(" /etc/") && !script.contains(" /usr/local/"));
+    assert!(!script.contains("=/usr/lib/systemd/"));
     let base = repo().basesystem();
     // Copies the installer wrote that this package ships unchanged.
     let unchanged = [

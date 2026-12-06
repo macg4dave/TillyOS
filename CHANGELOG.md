@@ -1,6 +1,7 @@
 # TillyOS changelog
 
 ## Unreleased
+- Use less CPU in the background on Magneton: `tillyos-basesystem` stops Debian's DAMON_STAT memory statistics (about 8% of a CPU core), limits schedutil CPU frequency changes to one every 5 ms per cluster (from about 330 a second, which cost about 13% of a core), and disables ModemManager once, since the Chromebook has no mobile-broadband modem. Re-enabling ModemManager for a USB modem is kept.
 - Enable Microsoft's signed Visual Studio Code APT repository when `tillyos-apps-dev` is installed.
 - `tillyos-basesystem` now ships the Magneton CPU frequency module load, suspend-to-idle policy with its EC sleep-timeout unit, internal microphone WirePlumber script and Xorg display selection, so package updates maintain them. The installer no longer copies them into `/etc` and `/usr/local`, and upgrading removes unmodified copies left by 0.5.0 installations ([#45](https://github.com/macg4dave/TillyOS/issues/45)).
 - Fix speaker playback failing after suspend on Magneton, which stopped videos in Chrome with "Audio renderer error": a DKMS build of the SOF core sets up suspended streams again with the DSP's older firmware ([#13](https://github.com/macg4dave/TillyOS/issues/13)).
