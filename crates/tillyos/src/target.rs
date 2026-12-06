@@ -128,6 +128,9 @@ pub fn inspect(repo: &Repo, test_dir: &Path, reports: &Path) -> Result<()> {
     let target_params: Vec<_> = target_cmdline.split_whitespace().collect();
 
     let packages = installed_packages(&read("/var/lib/dpkg/status")?);
+    ensure(packages.contains_key("systemd-zram-generator"), || {
+        "target is missing the generator for compressed RAM swap".into()
+    })?;
     ensure(packages.contains_key("alsa-ucm-conf"), || {
         "target is missing the shared ALSA UCM configuration package".into()
     })?;

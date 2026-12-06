@@ -32,6 +32,7 @@ installation and recovery media until it passes.
 | Built-in keyboard | TillyOS udev rule | The ten keys after Esc send F1–F10 in physical order in d-i and in the installed system |
 | CPU frequency scaling | `tillyos-basesystem` `modules-load.d` policy | Loads Debian's `mediatek-cpufreq` at boot in the installed system; udev cannot autoload it. Gives both CPU clusters `schedutil` policies, CCI devfreq and CPU thermal cooling. The installer loads it itself at startup (`S35tillyos-cpufreq`) |
 | Suspend to idle | `tillyos-basesystem` sleep policy and `tillyos-cros-ec-sleep-timeout.service` | Selects s2idle, because deep suspend ends in an EC power-off on Magneton, and turns off the EC sleep-hang timer before each suspend so the EC does not reset the AP |
+| Compressed RAM swap | `tillyos-basesystem` and Debian's `systemd-zram-generator` | Uses Zstandard compression, with a zram device sized to half of RAM up to 4 GiB. The disk swap partition is available at a lower priority. Local settings go in `/etc/systemd/zram-generator.conf` |
 | `/tmp` on disk | TillyOS hook (`systemctl mask` link) | Masks Debian 13's tmpfs `tmp.mount` in the target, so `/tmp` lives on the root filesystem instead of taking RAM. Undo with `systemctl unmask tmp.mount` and a reboot |
 | Medium protection | TillyOS overlay (two partman hooks) | Installation medium is made read-only and hidden from partitioning |
 
