@@ -27379,6 +27379,15 @@
       "sha256": "5c00488c8cdbcebf2f39705d4e3554c532a87edf661f22101b181510e15e6b57"
     },
     {
+      "package": "systemd-zram-generator",
+      "version": "1.2.1-2",
+      "priority": "optional",
+      "section": "rust",
+      "filename": "pool/main/r/rust-zram-generator/systemd-zram-generator_1.2.1-2_arm64.deb",
+      "size": 293484,
+      "sha256": "a826910e306b510265fb354eccb2ec09fc4f06cc1814a32def9d4f0e9f379d57"
+    },
+    {
       "package": "systemsettings",
       "version": "4:6.3.4-2",
       "priority": "optional",

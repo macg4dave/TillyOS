@@ -559,9 +559,13 @@ pub fn kernel_update(test_dir: &Path) -> Result<()> {
         .ok_or_else(|| Error::invalid("cannot read the target root UUID"))?;
     let current = parts[0].partuuid();
     let before = slots(&image)?;
+    let expect_zram = parts.last().is_some_and(|part| part.is_linux_swap())
+        && debugfs("cat /usr/lib/systemd/zram-generator.conf.d/50-tillyos-magneton.conf".into())?
+            .lines()
+            .any(|line| line.trim() == "[zram0]");
 
     let script = format!(
-        "/bin/sh -c 'set -x; systemctl is-enabled depthcharge-tools.service && echo TILLYOS_BLESS_ENABLED; \
+        "/bin/sh -c 'set -x; cat /proc/swaps; systemctl is-enabled depthcharge-tools.service && echo TILLYOS_BLESS_ENABLED; \
          depthchargectl bless; echo TILLYOS_BLESS_STATUS=$?; depthchargectl list; \
          update-initramfs -u -k {release}; echo TILLYOS_UPDATE_STATUS=$?; depthchargectl list'"
     );
@@ -593,10 +597,25 @@ pub fn kernel_update(test_dir: &Path) -> Result<()> {
     let log = fs::read(&console).at(&console)?;
     let fail = |what: &str| Error::invalid(format!("{what}; inspect {}", console.display()));
     result.map_err(|e| fail(&format!("emulated boot failed: {e}")))?;
-    check_update(&log, &before, &after).map_err(|e| fail(&e.to_string()))
+    check_update(&log, &before, &after, expect_zram).map_err(|e| fail(&e.to_string()))
 }
 
-fn check_update(log: &[u8], before: &[Slot], after: &[Slot]) -> Result<()> {
+fn check_update(log: &[u8], before: &[Slot], after: &[Slot], expect_zram: bool) -> Result<()> {
+    let text = String::from_utf8_lossy(log);
+    let priority = |device: &str| {
+        text.lines().find_map(|line| {
+            let mut columns = line.split_whitespace();
+            if columns.next()? != device {
+                return None;
+            }
+            columns.nth(3)?.parse::<i32>().ok()
+        })
+    };
+    ensure(
+        !expect_zram
+            || matches!((priority("/dev/zram0"), priority("/dev/vda4")), (Some(ram), Some(disk)) if ram > disk),
+        || "compressed RAM swap is missing or does not take priority over disk swap".into(),
+    )?;
     ensure(contains(log, b"TILLYOS_BLESS_ENABLED"), || {
         "depthcharge-tools.service (boot success marking) is not enabled".into()
     })?;
@@ -920,17 +939,21 @@ mod tests {
 
     #[test]
     fn update_requires_bless_one_shot_try_and_successful_fallback() {
-        let log = b"TILLYOS_BLESS_ENABLED\nTILLYOS_BLESS_STATUS=0\nTILLYOS_UPDATE_STATUS=0\n";
+        let log = b"/dev/zram0 partition 1048576 0 100\n/dev/vda4 partition 8388608 0 -2\n\
+            TILLYOS_BLESS_ENABLED\nTILLYOS_BLESS_STATUS=0\nTILLYOS_UPDATE_STATUS=0\n";
         let before = [slot(false, 1, 1, "a"), slot(false, 0, 0, "b")];
         let good = [slot(true, 1, 1, "a"), slot(false, 2, 1, "c")];
-        assert!(check_update(log, &before, &good).is_ok());
+        assert!(check_update(log, &before, &good, true).is_ok());
+        let wrong_priority = String::from_utf8_lossy(log).replace("0 100", "0 -3");
+        assert!(check_update(wrong_priority.as_bytes(), &before, &good, true).is_err());
+        assert!(check_update(wrong_priority.as_bytes(), &before, &good, false).is_ok());
         // The b5cb20a emulation result: bless never ran, slot 1 not successful.
         let unblessed = [slot(false, 1, 1, "a"), slot(false, 2, 1, "c")];
-        assert!(check_update(log, &before, &unblessed).is_err());
-        assert!(check_update(b"TILLYOS_UPDATE_STATUS=0", &before, &good).is_err());
+        assert!(check_update(log, &before, &unblessed, true).is_err());
+        assert!(check_update(b"TILLYOS_UPDATE_STATUS=0", &before, &good, true).is_err());
         let overwritten = [slot(true, 1, 1, "x"), slot(false, 2, 1, "c")];
-        assert!(check_update(log, &before, &overwritten).is_err());
+        assert!(check_update(log, &before, &overwritten, true).is_err());
         let not_preferred = [slot(true, 3, 1, "a"), slot(false, 2, 1, "c")];
-        assert!(check_update(log, &before, &not_preferred).is_err());
+        assert!(check_update(log, &before, &not_preferred, true).is_err());
     }
 }

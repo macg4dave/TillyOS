@@ -223,8 +223,9 @@ of each previous package outside the update.
   `depthcharge-tools.service` is enabled and runs `depthchargectl bless` as that
   service does after a completed boot, runs Debian's `update-initramfs`, then
   checks offline that slot 2 is a one-shot try with higher priority while slot 1
-  is unchanged and marked successful. The test accepts guided targets with
-  trailing swap and targets from the earlier guided recipe without swap.
+  is unchanged and marked successful. On a target with zram and a trailing
+  swap partition, it checks that both are active and zram has higher priority.
+  The test also accepts targets from the earlier guided recipe without swap.
 
 None of these emulate Depthcharge or Magneton devices. Firmware fallback after a
 failed boot, display, keyboard, Wi-Fi and storage on the real machine are Tier 3.
