@@ -4546,6 +4546,15 @@
       "sha256": "7938505f63cc4c51fd67e654da97c7f014c9c98a77ebc808954beb605f1e115f"
     },
     {
+      "package": "installation-report",
+      "version": "2.97",
+      "priority": "optional",
+      "section": "misc",
+      "filename": "pool/main/i/installation-report/installation-report_2.97_all.deb",
+      "size": 8732,
+      "sha256": "acba1f21b4f05153a3d957fec07e60d5255b8282b7317cc8250550b6d3a42f5d"
+    },
+    {
       "package": "intltool-debian",
       "version": "0.35.0+20060710.6",
       "priority": "optional",
@@ -25066,6 +25075,15 @@
       "sha256": "b48975ae9c1c6fcc06301a3febeee390a817b21604576228807f7f37af458473"
     },
     {
+      "package": "python3-distro-info",
+      "version": "1.13",
+      "priority": "optional",
+      "section": "python",
+      "filename": "pool/main/d/distro-info/python3-distro-info_1.13_all.deb",
+      "size": 7736,
+      "sha256": "11848888a90676314dd977fd2788e2d1f11f5e471d879313b8158a28488dc062"
+    },
+    {
       "package": "python3-fasteners",
       "version": "0.18-2",
       "priority": "optional",
@@ -27791,6 +27809,15 @@
       "filename": "pool/main/u/unar/unar_1.10.8+ds1-9_arm64.deb",
       "size": 1256760,
       "sha256": "5f41f94b725501b678346fbef60055b06197f00339268b58da9da83e4ad84b96"
+    },
+    {
+      "package": "unattended-upgrades",
+      "version": "2.12",
+      "priority": "optional",
+      "section": "admin",
+      "filename": "pool/main/u/unattended-upgrades/unattended-upgrades_2.12_all.deb",
+      "size": 66912,
+      "sha256": "a5e37d196598d2f2a7cb8c3ded760b77283d0ecf110d2f90d77d4821e3512eb6"
     },
     {
       "package": "unixodbc-common",
