@@ -429,6 +429,37 @@ fn medium_guard_protects_only_the_identified_medium() -> Result<()> {
 }
 
 #[test]
+fn diagnostic_log_writer_overwrites_generated_files_in_place() -> Result<()> {
+    use std::os::unix::fs::MetadataExt;
+    // The smoke test and a pulled USB stick cut power at any moment, so a pass
+    // must not allocate and free FAT clusters for files rewritten every 3
+    // seconds (#34): they keep their directory entry and shrink in place.
+    let dir = TempDir::new("tillyos-logsnapshot-")?;
+    let root = dir.path();
+    let boot = root.join("volume/boot-1");
+    mkdirs(root, &["volume/boot-1", "proc", "sys/module/mtk_sd"])?;
+    let snapshot = || -> Result<()> {
+        let status = Command::new(env!("CARGO_BIN_EXE_tillyos-diagnostic-log"))
+            .arg(&boot)
+            .arg(root)
+            .status()
+            .map_err(io(&boot))?;
+        assert!(status.success(), "{status}");
+        Ok(())
+    };
+    write(&root.join("proc/uptime"), "12345.67 30000.00\n")?;
+    snapshot()?;
+    let uptime = boot.join("uptime.txt");
+    let inode = fs::metadata(&uptime).map_err(io(&uptime))?.ino();
+    write(&root.join("proc/uptime"), "9.5 3.0\n")?;
+    snapshot()?;
+    assert_eq!(read_text(&uptime)?, "9.5 3.0\n");
+    assert_eq!(fs::metadata(&uptime).map_err(io(&uptime))?.ino(), inode);
+    assert_eq!(read_text(&boot.join("modules.txt"))?, "mtk_sd\n");
+    Ok(())
+}
+
+#[test]
 fn diagnostic_log_writer_copies_state_to_the_medium_partition_and_stops() -> Result<()> {
     let dir = TempDir::new("tillyos-logwriter-")?;
     let root = dir.path();
