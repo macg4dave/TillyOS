@@ -83,18 +83,6 @@ pub fn inspect(repo: &Repo, test_dir: &Path, reports: &Path) -> Result<()> {
             "etc/udev/rules.d/99-magneton-function-keys.rules",
         ),
         (
-            "/etc/modules-load.d/tillyos-magneton-cpufreq.conf",
-            "usr/share/tillyos/modules-load.d/magneton-cpufreq.conf",
-        ),
-        (
-            "/etc/systemd/sleep.conf.d/tillyos-magneton.conf",
-            "usr/share/tillyos/sleep/magneton-sleep.conf",
-        ),
-        (
-            "/etc/systemd/system/tillyos-cros-ec-sleep-timeout.service",
-            "usr/share/tillyos/sleep/tillyos-cros-ec-sleep-timeout.service",
-        ),
-        (
             "/etc/apt/preferences.d/tillyos-mesa-backports.pref",
             "usr/share/tillyos/mesa-backports.pref",
         ),
@@ -105,14 +93,6 @@ pub fn inspect(repo: &Repo, test_dir: &Path, reports: &Path) -> Result<()> {
         (
             "/usr/share/alsa/ucm2/MediaTek/mt8186-sof/mt6366-rt1019-rt5682s/sof-mt8186-mt6366-rt1019-rt5682s.conf",
             "usr/share/tillyos/ucm2/MediaTek/mt8186-sof/mt6366-rt1019-rt5682s/sof-mt8186-mt6366-rt1019-rt5682s.conf",
-        ),
-        (
-            "/etc/wireplumber/wireplumber.conf.d/90-tillyos-magneton-mic.conf",
-            "usr/share/tillyos/desktop/etc/wireplumber/wireplumber.conf.d/90-tillyos-magneton-mic.conf",
-        ),
-        (
-            "/usr/local/share/wireplumber/scripts/tillyos-magneton-mic.lua",
-            "usr/share/tillyos/desktop/usr/local/share/wireplumber/scripts/tillyos-magneton-mic.lua",
         ),
         (
             "/usr/local/share/applications/org.gnome.Snapshot.desktop",
@@ -127,6 +107,18 @@ pub fn inspect(repo: &Repo, test_dir: &Path, reports: &Path) -> Result<()> {
             read(target)? == fsutil::read_text(&overlay.join(source))?,
             || format!("target {target} differs from the TillyOS policy file"),
         )?;
+    }
+    // tillyos-basesystem's hardware policy files, at their installed paths.
+    let basesystem = repo.basesystem();
+    for relative in fsutil::walk(&basesystem)? {
+        let source = basesystem.join(&relative);
+        if !fs::symlink_metadata(&source).at(&source)?.is_file() {
+            continue;
+        }
+        let target = format!("/{}", relative.display());
+        ensure(read(&target)? == fsutil::read_text(&source)?, || {
+            format!("target {target} differs from the tillyos-basesystem file")
+        })?;
     }
     ensure(
         target_cmdline

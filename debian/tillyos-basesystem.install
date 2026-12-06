@@ -1,4 +1,5 @@
 systems/chromebook_corsola/installer/overlay/usr/share/tillyos/ucm2/MediaTek/mt8186-sof/mt6366-rt1019-rt5682s/*.conf usr/share/alsa/ucm2/MediaTek/mt8186-sof/mt6366-rt1019-rt5682s/
 systems/chromebook_corsola/installer/overlay/usr/share/tillyos/ucm2/PROVENANCE usr/share/doc/tillyos-basesystem/
 systems/chromebook_corsola/installer/overlay/usr/share/tillyos/ucm2/LICENSE usr/share/doc/tillyos-basesystem/
+systems/chromebook_corsola/basesystem/usr /
 debian/smartmontools.service.d/tillyos-emmc.conf usr/lib/systemd/system/smartmontools.service.d/

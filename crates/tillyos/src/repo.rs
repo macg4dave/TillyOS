@@ -44,6 +44,11 @@ impl Repo {
         self.policy().join("overlay")
     }
 
+    /// Files `tillyos-basesystem` installs, laid out as installed.
+    pub fn basesystem(&self) -> PathBuf {
+        self.root.join("systems/chromebook_corsola/basesystem")
+    }
+
     /// Ignored directory `make packages` builds the TillyOS `.deb` files into.
     pub fn packages(&self) -> PathBuf {
         self.root.join("build/packages")

@@ -25,10 +25,11 @@ CI runs the same test target.
   under sh/bash with mocked commands: boot-medium guard (four cases, uppercase
   `kern_guid`), protected-medium exclusion through Debian's partman API, target
   firmware hook, keyboard rule hook (byte-identical copy, rerun, missing source),
-  CPUFreq module-load hook (single-module policy, byte-identical copy, rerun,
-  missing source), `/tmp` mask hook (fresh target, rerun, existing unit), the
+  `/tmp` mask hook (fresh target, rerun, existing unit), the
   recipe's swap entry, target swap (GPT type, UUID in fstab) and `tmp.mount`
-  mask parsing,
+  mask parsing, the `tillyos-basesystem` CPUFreq, s2idle and EC sleep-timeout
+  policy and its postinst (removes only unmodified 0.5.0 installer copies and
+  the dangling requires link),
   UCM profile hook (byte-identical files, `conf.d` link, rerun), DKMS registration
   (tree names match `dkms.conf`, byte-identical `/usr/src` trees, rerun, apt and
   `dkms add` failures, missing trees), DKMS module names and listing checks,
@@ -199,7 +200,9 @@ of each previous package outside the update.
   logger separately with a USB-storage boot and FAT readback.
 - `tillyos installer inspect-target <test dir> <reports>`: inspects the target
   without mounting: only the requested account, locked root, matching password
-  hash, Debian kernel, MT8186 UCM profile, per-route WirePlumber mic calibration,
+  hash, Debian kernel, MT8186 UCM profile, every `tillyos-basesystem` policy
+  file at its packaged path (CPUFreq, s2idle, EC sleep timeout, WirePlumber mic
+  calibration, Xorg display),
   GNOME Camera launcher, `dkms` and matching headers, all
   overlay-declared DKMS modules in `updates/dkms`, Steelix override, top-row udev rule,
   pinned firmware, depthcharge-tools update hooks, fstab root UUID and a signed

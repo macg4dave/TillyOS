@@ -1,4 +1,4 @@
-# Installed in /etc/systemd/system and required by systemd-suspend.service.
+# Shipped by tillyos-basesystem; systemd-suspend.service requires it.
 #
 # In s2idle Linux sends the EC an S0ix sleep event. The MT8186 EC has no
 # S0ix state and never sees the AP's S3 signal, so its sleep-hang timer
