@@ -182,7 +182,10 @@ pub fn install(media: &Path, test_dir: &Path) -> Result<()> {
         .arg(drive_options("if=virtio", &target))
         // A network that DHCP configures but that reaches nothing: every
         // package must come from the DVD medium.
-        .args(["-netdev", "user,id=net,restrict=on"])
+        .arg("-netdev")
+        .arg(install_netdev(
+            std::env::var("TILLYOS_VM_SSH_PORT").ok().as_deref(),
+        )?)
         .args(["-device", "virtio-net-pci,netdev=net,romfile="])
         .stdout_to(&console);
     write(
@@ -214,6 +217,21 @@ pub fn install(media: &Path, test_dir: &Path) -> Result<()> {
         format!("no power-off in {}", console.display())
     })?;
     check_installed(test_dir)
+}
+
+/// The install network. `TILLYOS_VM_SSH_PORT` (local runs only, unset in CI)
+/// forwards that port to the guest's SSH, to watch the installation through
+/// the installer's network-console; the guest still reaches nothing outside.
+fn install_netdev(ssh_port: Option<&str>) -> Result<String> {
+    let mut netdev = String::from("user,id=net,restrict=on");
+    if let Some(port) = ssh_port {
+        let port: u16 =
+            port.parse().ok().filter(|port| *port > 0).ok_or_else(|| {
+                Error::invalid(format!("TILLYOS_VM_SSH_PORT is not a port: {port}"))
+            })?;
+        netdev.push_str(&format!(",hostfwd=tcp:0.0.0.0:{port}-:22"));
+    }
+    Ok(netdev)
 }
 
 fn installer_progress(log: &[u8]) -> Vec<String> {
@@ -811,6 +829,19 @@ mod tests {
         assert!(error.contains("apt-setup-udeb"), "{error}");
         let without_cdrom_setup = UDEBS.replace("Package: apt-cdrom-setup", "Package: other");
         assert!(check_installer_run(SYSLOG, &without_cdrom_setup, &target_status()).is_err());
+    }
+
+    #[test]
+    fn the_install_network_is_restricted_and_forwards_ssh_only_on_request() -> Result<()> {
+        assert_eq!(install_netdev(None)?, "user,id=net,restrict=on");
+        assert_eq!(
+            install_netdev(Some("2222"))?,
+            "user,id=net,restrict=on,hostfwd=tcp:0.0.0.0:2222-:22"
+        );
+        for bad in ["", "0", "65536", "22,hostfwd=tcp::1-:1"] {
+            assert!(install_netdev(Some(bad)).is_err(), "{bad}");
+        }
+        Ok(())
     }
 
     #[test]
