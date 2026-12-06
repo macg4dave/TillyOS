@@ -124,6 +124,13 @@ docker build --target tools-package -f docker/Dockerfile -t tillyos-package:trix
 docker build --target cross-package -f docker/Dockerfile -t tillyos-cross-package:trixie .
 ```
 
+In Git Bash on Windows, run `export MSYS_NO_PATHCONV=1` before the `docker`
+commands in these docs. Otherwise Git Bash rewrites `-v "$PWD:/workspace"` as a
+Windows path list, and Docker mounts the wrong directory and creates an empty
+`TillyOS;C` folder beside the checkout. Container paths such as `/vm/smoke-1`
+are rewritten too. PowerShell and the `tillyos` tool's own Docker commands are
+not affected.
+
 Pinned Debian inputs are cached under ignored `build/downloads/` (the official d-i
 image as `debian-installer-<version>-<raw SHA256 prefix>/`, firmware, kernel and
 DVD packages beside it), apart from the images in `build/images/`, and are
