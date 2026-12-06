@@ -245,14 +245,16 @@ fn install_netdev(ssh_port: Option<&str>) -> Result<String> {
     Ok(netdev)
 }
 
+/// The last progress markers. d-i draws its text screen with cursor movements
+/// instead of newlines, so a marker usually follows screen output on its line.
 fn installer_progress(log: &[u8]) -> Vec<String> {
     let log = String::from_utf8_lossy(log);
     let recent: Vec<_> = log
         .lines()
         .rev()
-        .filter_map(|line| line.strip_prefix(PROGRESS_PREFIX))
+        .filter_map(|line| line.rsplit_once(PROGRESS_PREFIX))
         .take(12)
-        .map(str::to_owned)
+        .map(|(_, marker)| marker.to_owned())
         .collect();
     recent.into_iter().rev().collect()
 }
@@ -633,10 +635,30 @@ pub fn kernel_update(test_dir: &Path) -> Result<()> {
     )?;
     let log = fs::read(&console).at(&console)?;
     let fail = |what: &str| Error::invalid(format!("{what}; inspect {}", console.display()));
-    result.map_err(|e| fail(&format!("emulated boot failed: {e}")))?;
+    result.map_err(|e| {
+        fail(&format!(
+            "emulated boot failed: {e}; last console lines:\n{}\n",
+            console_tail(&log)
+        ))
+    })?;
     check_update(&log, &before, &after, expect_zram).map_err(|e| fail(&e.to_string()))
 }
 
+/// The end of a guest console for an error message, without password lines
+/// (as in the logs CI uploads).
+fn console_tail(log: &[u8]) -> String {
+    let text = String::from_utf8_lossy(log);
+    let mut lines: Vec<&str> = text
+        .lines()
+        .rev()
+        .filter(|line| !line.trim().is_empty() && !line.to_lowercase().contains("passw"))
+        .take(30)
+        .collect();
+    lines.reverse();
+    lines.join("\n")
+}
+
+/// Reports every problem at once, like `check_installer_run`.
 fn check_update(log: &[u8], before: &[Slot], after: &[Slot], expect_zram: bool) -> Result<()> {
     let text = String::from_utf8_lossy(log);
     // systemd prefixes the guest's /proc/swaps rows on the console:
@@ -652,43 +674,72 @@ fn check_update(log: &[u8], before: &[Slot], after: &[Slot], expect_zram: bool) 
         })
     };
     let (ram, disk) = (priority("/dev/zram0"), priority("/dev/vda4"));
-    ensure(
-        !expect_zram || matches!((ram, disk), (Some(ram), Some(disk)) if ram > disk),
-        || {
-            let rows: Vec<&str> = text
-                .lines()
-                .filter(|line| line.contains("/dev/zram0") || line.contains("/dev/vda4"))
-                .collect();
-            format!(
-                "compressed RAM swap is missing or does not take priority over disk swap \
-                 (priorities read: /dev/zram0 {ram:?}, /dev/vda4 {disk:?}); console lines:\n{}\n",
-                rows.join("\n")
-            )
-        },
-    )?;
-    ensure(contains(log, b"TILLYOS_BLESS_ENABLED"), || {
-        "depthcharge-tools.service (boot success marking) is not enabled".into()
-    })?;
-    ensure(contains(log, b"TILLYOS_BLESS_STATUS=0"), || {
-        "depthchargectl bless failed".into()
-    })?;
-    ensure(contains(log, b"TILLYOS_UPDATE_STATUS=0"), || {
-        "update-initramfs or the depthcharge-tools hook failed".into()
-    })?;
-    ensure(after[0].sha256 == before[0].sha256, || {
-        "booted slot 1 was overwritten".into()
-    })?;
-    ensure(after[1].sha256 != before[1].sha256, || {
-        "update did not write slot 2".into()
-    })?;
-    ensure(!after[1].successful && after[1].tries == 1, || {
-        "updated slot is not a one-shot unverified try".into()
-    })?;
-    ensure(after[1].priority > after[0].priority, || {
-        "updated slot is not preferred over the fallback".into()
-    })?;
-    ensure(after[0].successful, || {
-        "fallback slot 1 is not marked successful".into()
+    // The kernel prints its command line, which holds the whole test script,
+    // so a marker counts only as the output of the script's echo.
+    let printed = |marker: &str| {
+        text.lines().any(|line| {
+            let line = line.trim_end();
+            line == marker
+                || line
+                    .strip_suffix(marker)
+                    .is_some_and(|prefix| prefix.ends_with("]: "))
+        })
+    };
+    let mut problems = Vec::new();
+    if expect_zram && !matches!((ram, disk), (Some(ram), Some(disk)) if ram > disk) {
+        let rows: Vec<&str> = text
+            .lines()
+            .filter(|line| line.contains("/dev/zram0") || line.contains("/dev/vda4"))
+            .collect();
+        problems.push(format!(
+            "compressed RAM swap is missing or does not take priority over disk swap \
+             (priorities read: /dev/zram0 {ram:?}, /dev/vda4 {disk:?}); console lines:\n{}",
+            rows.join("\n")
+        ));
+    }
+    for (passed, problem) in [
+        (
+            printed("TILLYOS_BLESS_ENABLED"),
+            "depthcharge-tools.service (boot success marking) is not enabled",
+        ),
+        (
+            printed("TILLYOS_BLESS_STATUS=0"),
+            "depthchargectl bless failed",
+        ),
+        (
+            printed("TILLYOS_UPDATE_STATUS=0"),
+            "update-initramfs or the depthcharge-tools hook failed",
+        ),
+        (
+            after[0].sha256 == before[0].sha256,
+            "booted slot 1 was overwritten",
+        ),
+        (
+            after[1].sha256 != before[1].sha256,
+            "update did not write slot 2",
+        ),
+        (
+            !after[1].successful && after[1].tries == 1,
+            "updated slot is not a one-shot unverified try",
+        ),
+        (
+            after[1].priority > after[0].priority,
+            "updated slot is not preferred over the fallback",
+        ),
+        (
+            after[0].successful,
+            "fallback slot 1 is not marked successful",
+        ),
+    ] {
+        if !passed {
+            problems.push(problem.into());
+        }
+    }
+    ensure(problems.is_empty(), || {
+        format!(
+            "{}\nslots before: {before:?}\nslots after: {after:?}\n",
+            problems.join("\n")
+        )
     })
 }
 
@@ -1042,7 +1093,8 @@ mod tests {
     #[test]
     fn update_requires_bless_one_shot_try_and_successful_fallback() {
         // Console lines from installer candidate run 47664236514.
-        let log = b"[   25.647867] Adding 1999356k swap on /dev/zram0.  Priority:100 extents:1\r\n\
+        let log = b"[    0.000000] Kernel command line: systemd.run=\"/bin/sh -c 'set -x; systemctl is-enabled depthcharge-tools.service && echo TILLYOS_BLESS_ENABLED; depthchargectl bless'\"\r\n\
+            [   25.647867] Adding 1999356k swap on /dev/zram0.  Priority:100 extents:1\r\n\
             [   92.045068] sh[501]: + cat /proc/swaps\r\n\
             [   92.074611] sh[505]: Filename\t\t\t\tType\t\tSize\t\tUsed\t\tPriority\r\n\
             [   92.076558] sh[505]: /dev/zram0                              partition\t1999356\t\t0\t\t100\r\n\
@@ -1067,6 +1119,23 @@ mod tests {
             String::from_utf8_lossy(log).replace("sh[505]: /dev/zram0", "sh[505]: /dev/other");
         assert!(check_update(no_zram.as_bytes(), &before, &good, true).is_err());
         assert!(check_update(wrong_priority.as_bytes(), &before, &good, false).is_ok());
+        // The service is disabled: only the kernel command line names the marker.
+        let disabled = String::from_utf8_lossy(log).replace("sh[501]: TILLYOS_BLESS_ENABLED", "");
+        assert!(disabled.contains("echo TILLYOS_BLESS_ENABLED"));
+        let error = check_update(disabled.as_bytes(), &before, &good, true)
+            .err()
+            .map(|e| e.to_string())
+            .unwrap_or_default();
+        assert!(error.contains("is not enabled"), "{error}");
+        // Every problem is reported, not only the first.
+        let error = check_update(disabled.as_bytes(), &before, &before, true)
+            .err()
+            .map(|e| e.to_string())
+            .unwrap_or_default();
+        assert!(
+            error.contains("is not enabled") && error.contains("did not write slot 2"),
+            "{error}"
+        );
         // The b5cb20a emulation result: bless never ran, slot 1 not successful.
         let unblessed = [slot(false, 1, 1, "a"), slot(false, 2, 1, "c")];
         assert!(check_update(log, &before, &unblessed, true).is_err());
@@ -1075,5 +1144,33 @@ mod tests {
         assert!(check_update(log, &before, &overwritten, true).is_err());
         let not_preferred = [slot(true, 3, 1, "a"), slot(false, 2, 1, "c")];
         assert!(check_update(log, &before, &not_preferred, true).is_err());
+    }
+
+    /// Lines shaped like installer candidate run 47664236514's console.
+    #[test]
+    fn progress_markers_are_found_after_screen_output() {
+        let log = b"TILLYOS-PROGRESS installer startup\r\n\
+            \x1b[1;24r\x1b[4l\x1b[24;1H   TILLYOS-PROGRESS selected localechooser\r\n\
+            Installed plymouth (arm64)  \x1b[44C\x1b[13;5HTILLYOS-PROGRESS configured 1500 target packages\r\n";
+        assert_eq!(
+            installer_progress(log),
+            [
+                "installer startup",
+                "selected localechooser",
+                "configured 1500 target packages"
+            ]
+        );
+    }
+
+    #[test]
+    fn console_tail_keeps_the_end_without_password_lines() {
+        let mut log = String::new();
+        for line in 0..40 {
+            log.push_str(&format!("line {line}\r\n\r\n"));
+        }
+        log.push_str("Password: example\r\nKernel panic\r\n");
+        let tail = console_tail(log.as_bytes());
+        assert!(tail.starts_with("line 11\n"), "{tail}");
+        assert!(tail.ends_with("line 39\nKernel panic"), "{tail}");
     }
 }

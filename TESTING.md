@@ -228,6 +228,8 @@ of each previous package outside the update.
   is unchanged and marked successful. On a target with zram and a trailing
   swap partition, it checks that both are active and zram has higher priority.
   The test also accepts targets from the earlier guided recipe without swap.
+  A failure lists every problem with the slot states before and after. If the
+  emulated boot itself fails, the error includes the last console lines.
 
 None of these emulate Depthcharge or Magneton devices. Firmware fallback after a
 failed boot, display, keyboard, Wi-Fi and storage on the real machine are Tier 3.
