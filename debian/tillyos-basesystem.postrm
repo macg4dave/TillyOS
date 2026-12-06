@@ -1,0 +1,19 @@
+#!/bin/sh
+set -e
+
+#DEBHELPER#
+
+launcher=/usr/bin/gnome-control-center
+case "$1" in
+    remove|disappear|abort-install) ;;
+    abort-upgrade)
+        # A previous TillyOS version may still own the wrapper.
+        [ ! -e "$launcher" ] || exit 0
+        ;;
+    *) exit 0 ;;
+esac
+
+if [ "$(dpkg-divert --listpackage "$launcher")" = tillyos-basesystem ]; then
+    dpkg-divert --package tillyos-basesystem --remove --rename \
+        --divert "$launcher.distrib" "$launcher"
+fi
