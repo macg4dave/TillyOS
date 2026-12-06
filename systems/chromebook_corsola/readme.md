@@ -35,8 +35,8 @@ for other Corsola devices.
   logs to the medium's `TILLYOSLOG` partition until finish-install's
   `99tillyos-log.sh` stops it before the reboot.
 - `basesystem/`: the Magneton hardware policy `tillyos-basesystem` installs, laid
-  out at its installed paths: the `mediatek-cpufreq` module load, s2idle with the
-  EC sleep-timeout unit, the internal microphone WirePlumber script and the
+  out at its installed paths: the `mediatek-cpufreq` module load, the schedutil
+  rate limit, DAMON_STAT off, s2idle with the EC sleep-timeout unit, the internal microphone WirePlumber script and the
   Xorg display selection.
 - `magneton-compatibles.txt`: root DT compatibles that identify Magneton, shared
   by the Rust tool and the shell diagnostics.

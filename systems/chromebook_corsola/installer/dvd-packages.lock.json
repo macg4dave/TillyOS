@@ -1,9 +1,9 @@
 {
   "base_url": "https://deb.debian.org/debian/",
   "inrelease_sha256": {
-    "google-chrome": "565456c13b5befb5792ed852fcca2a5fced9b29e8eb91f16422f54e4879091ac",
+    "google-chrome": "fb460809ff2c18675c1b69636adcd83542a58c40c71972df3c3af7c58896c358",
     "trixie": "bfacad4ca61899ce20d4a0d439f29339f66541561b67506364efb88e27dee870",
-    "trixie-backports": "be04fd6ab205fb09956bf647e1d390f37dd2b92c0ffb41e8c54f0b799017b938",
+    "trixie-backports": "ee6b0b9e0fb086774be1dfb0abd7ff35f30287feab54f8d8114ab7c69d518a88",
     "vscode": "f7e2866134fa4cbc201a4ef703fdb0f9c189003d7ec981e758b0862d9088c237"
   },
   "packages": [
@@ -737,13 +737,13 @@
       "sha256": "c10585ac22c7f617a73d394eea29ba71d0356f350ae973b19043d1b017f80f54"
     },
     {
-      "package": "cargo",
-      "version": "1.85.1+dfsg1-1+deb13u1",
+      "package": "cargo-web",
+      "version": "1.96.0+dfsg1-1~deb13u1+b1",
       "priority": "optional",
-      "section": "rust",
-      "filename": "pool/main/r/rustc/cargo_1.85.1+dfsg1-1+deb13u1_arm64.deb",
-      "size": 5599756,
-      "sha256": "4d30794490c7db799216f35e09fcf84cc05a198efd0c013f498bc4674dac6c4a"
+      "section": "devel",
+      "filename": "pool/main/r/rustc-web/cargo-web_1.96.0+dfsg1-1~deb13u1+b1_arm64.deb",
+      "size": 6596504,
+      "sha256": "5b5a3438bd86423fd43777c144f0c4f3793090dc472542ccb60602f05d209022"
     },
     {
       "package": "catatonit",
@@ -771,24 +771,6 @@
       "filename": "pool/main/v/vboot-utils/cgpt_0~R106-15054.B+dfsg-0.1_arm64.deb",
       "size": 27164,
       "sha256": "8ea619a466bc8de0d60c4d9bba21e36e4760252793cf3d35493e026bbdfefc14"
-    },
-    {
-      "package": "clang-19",
-      "version": "1:19.1.7-3+b1",
-      "priority": "optional",
-      "section": "devel",
-      "filename": "pool/main/l/llvm-toolchain-19/clang-19_19.1.7-3+b1_arm64.deb",
-      "size": 112840,
-      "sha256": "4cb5d48c887e0c1071a058ae8eb30540db77379be50388fcd6b3f9ad1016d54c"
-    },
-    {
-      "package": "clang-tools-19",
-      "version": "1:19.1.7-3+b1",
-      "priority": "optional",
-      "section": "devel",
-      "filename": "pool/main/l/llvm-toolchain-19/clang-tools-19_19.1.7-3+b1_arm64.deb",
-      "size": 8104640,
-      "sha256": "9d5673effd96d33248203facead5aab1e7e1c6f93bb2e52bde69a0d7aa3225c1"
     },
     {
       "package": "clinfo",
@@ -4564,6 +4546,15 @@
       "sha256": "7938505f63cc4c51fd67e654da97c7f014c9c98a77ebc808954beb605f1e115f"
     },
     {
+      "package": "installation-report",
+      "version": "2.97",
+      "priority": "optional",
+      "section": "misc",
+      "filename": "pool/main/i/installation-report/installation-report_2.97_all.deb",
+      "size": 8732,
+      "sha256": "acba1f21b4f05153a3d957fec07e60d5255b8282b7317cc8250550b6d3a42f5d"
+    },
+    {
       "package": "intltool-debian",
       "version": "0.35.0+20060710.6",
       "priority": "optional",
@@ -7129,40 +7120,13 @@
       "sha256": "f8a6ce78b0d4b1db40b16e0330fb1dfcd54a15c4a1f6798afd631e99f30fe707"
     },
     {
-      "package": "libclang-common-19-dev",
-      "version": "1:19.1.7-3+b1",
-      "priority": "optional",
-      "section": "libdevel",
-      "filename": "pool/main/l/llvm-toolchain-19/libclang-common-19-dev_19.1.7-3+b1_arm64.deb",
-      "size": 740064,
-      "sha256": "fc0f2c5ffd2b2d7cd0119ed4fb1050c5757d0ed20a4f5c0964d8d737c73b0843"
-    },
-    {
-      "package": "libclang-cpp19",
-      "version": "1:19.1.7-3+b1",
+      "package": "libclang-cpp22",
+      "version": "1:22.1.8-1~deb13u5",
       "priority": "optional",
       "section": "libs",
-      "filename": "pool/main/l/llvm-toolchain-19/libclang-cpp19_19.1.7-3+b1_arm64.deb",
-      "size": 11983120,
-      "sha256": "9c0465b890bc962467043fa47dd0fc4dbb278422c3fdf7f7f0e1c3e6e8a13620"
-    },
-    {
-      "package": "libclang-rt-19-dev",
-      "version": "1:19.1.7-3+b1",
-      "priority": "optional",
-      "section": "libdevel",
-      "filename": "pool/main/l/llvm-toolchain-19/libclang-rt-19-dev_19.1.7-3+b1_arm64.deb",
-      "size": 2023796,
-      "sha256": "fbf03af1959c43c92d990fe48a6bee9ac9f946b96641e84e693ede5ef9698f77"
-    },
-    {
-      "package": "libclang1-19",
-      "version": "1:19.1.7-3+b1",
-      "priority": "optional",
-      "section": "libs",
-      "filename": "pool/main/l/llvm-toolchain-19/libclang1-19_19.1.7-3+b1_arm64.deb",
-      "size": 6865736,
-      "sha256": "e0719cbb2bd6bb3b91f471d1fa41b364eae0604774db56a7b3dd8d24738a5f20"
+      "filename": "pool/main/l/llvm-toolchain-22/libclang-cpp22_22.1.8-1~deb13u5_arm64.deb",
+      "size": 12113448,
+      "sha256": "0a469a48aff10da94e20ca178b0270f456440c4dbfc85fa2b49b4d99f64de3c4"
     },
     {
       "package": "libclass-data-inheritable-perl",
@@ -14959,6 +14923,15 @@
       "sha256": "8a48e1a49f7fcc3be74e697767d72902f4b03041401d1529bcfad1849df39148"
     },
     {
+      "package": "libllvm22",
+      "version": "1:22.1.8-1~deb13u5",
+      "priority": "optional",
+      "section": "libs",
+      "filename": "pool/main/l/llvm-toolchain-22/libllvm22_22.1.8-1~deb13u5_arm64.deb",
+      "size": 26583576,
+      "sha256": "72d9f9f9a9fa15bb705b4e2a06306fc57b1bd7dead7c1228ee54e5ab0d074992"
+    },
+    {
       "package": "liblmdb0",
       "version": "0.9.31-1+b2",
       "priority": "optional",
@@ -16424,15 +16397,6 @@
       "filename": "pool/main/libo/liboauth/liboauth0_1.0.3-5+b2_arm64.deb",
       "size": 19644,
       "sha256": "b5b8d4bc73e21c7305484434e866b4f65796ca6fda5491a61555d333f2823d37"
-    },
-    {
-      "package": "libobjc-14-dev",
-      "version": "14.2.0-19",
-      "priority": "optional",
-      "section": "libdevel",
-      "filename": "pool/main/g/gcc-14/libobjc-14-dev_14.2.0-19_arm64.deb",
-      "size": 166276,
-      "sha256": "b248dc482ad75e0dbe64e70a468ce61b2c167fe63420185290dd441b28cd1357"
     },
     {
       "package": "libobjc4",
@@ -20161,22 +20125,22 @@
       "sha256": "a449744afd90d57ffc7caa864ed9c68845b641e130174e13ed6d1ec01b5a14f4"
     },
     {
-      "package": "libstd-rust-1.85",
-      "version": "1.85.1+dfsg1-1+deb13u1",
+      "package": "libstd-rust-web-1.96",
+      "version": "1.96.0+dfsg1-1~deb13u1+b1",
       "priority": "optional",
       "section": "libs",
-      "filename": "pool/main/r/rustc/libstd-rust-1.85_1.85.1+dfsg1-1+deb13u1_arm64.deb",
-      "size": 16981260,
-      "sha256": "e3edb07a8e8f6e428f07bf366f1006f00223d204a5ff9938675ff192e9dde3a7"
+      "filename": "pool/main/r/rustc-web/libstd-rust-web-1.96_1.96.0+dfsg1-1~deb13u1+b1_arm64.deb",
+      "size": 18967728,
+      "sha256": "2a868c98376f61b7e253226f9ffdc738ac099c5ed61313928af90b097d398855"
     },
     {
-      "package": "libstd-rust-dev",
-      "version": "1.85.1+dfsg1-1+deb13u1",
+      "package": "libstd-rust-web-dev",
+      "version": "1.96.0+dfsg1-1~deb13u1+b1",
       "priority": "optional",
-      "section": "rust",
-      "filename": "pool/main/r/rustc/libstd-rust-dev_1.85.1+dfsg1-1+deb13u1_arm64.deb",
-      "size": 37696188,
-      "sha256": "176facb3ae2ee70d8f7e3a7c2f6c2b0fca16211ae2edadad9e6ce133dedd2ad1"
+      "section": "libdevel",
+      "filename": "pool/main/r/rustc-web/libstd-rust-web-dev_1.96.0+dfsg1-1~deb13u1+b1_arm64.deb",
+      "size": 34207108,
+      "sha256": "732ee16043f6917b1e4aaef020449752b68a78853a3b4bd3389a9523142729b9"
     },
     {
       "package": "libstdc++-14-dev",
@@ -23194,58 +23158,49 @@
       "sha256": "96659c0ea7c1bdd9fdfc2e3bff70b62f4922854db36215e17445962229b18b19"
     },
     {
-      "package": "lld-19",
-      "version": "1:19.1.7-3+b1",
+      "package": "llvm-22",
+      "version": "1:22.1.8-1~deb13u5",
       "priority": "optional",
       "section": "devel",
-      "filename": "pool/main/l/llvm-toolchain-19/lld-19_19.1.7-3+b1_arm64.deb",
-      "size": 1238784,
-      "sha256": "e7d180df5b58c9da4571ad0105ae22277df5a33d68f72a417f85ca75d849934a"
+      "filename": "pool/main/l/llvm-toolchain-22/llvm-22_22.1.8-1~deb13u5_arm64.deb",
+      "size": 17339296,
+      "sha256": "d76661855686493d9ab38e79a590e56c6d279229a5b56d01c0cf1aa4037b72b7"
     },
     {
-      "package": "llvm-19",
-      "version": "1:19.1.7-3+b1",
+      "package": "llvm-22-dev",
+      "version": "1:22.1.8-1~deb13u5",
       "priority": "optional",
       "section": "devel",
-      "filename": "pool/main/l/llvm-toolchain-19/llvm-19_19.1.7-3+b1_arm64.deb",
-      "size": 14698652,
-      "sha256": "3af41d4e45199392df4eed685579c0b0f5587e925bab0d6752fe88efbd97ad9c"
+      "filename": "pool/main/l/llvm-toolchain-22/llvm-22-dev_22.1.8-1~deb13u5_arm64.deb",
+      "size": 47177312,
+      "sha256": "d1b5659a9d1fc77a35becd0e17096614a8dd7e1390b9f7622f5e8a8128ea6cc0"
     },
     {
-      "package": "llvm-19-dev",
-      "version": "1:19.1.7-3+b1",
+      "package": "llvm-22-linker-tools",
+      "version": "1:22.1.8-1~deb13u5",
       "priority": "optional",
       "section": "devel",
-      "filename": "pool/main/l/llvm-toolchain-19/llvm-19-dev_19.1.7-3+b1_arm64.deb",
-      "size": 40119872,
-      "sha256": "67605868e29398a5b92b418b2ec67fb0b2065ea463ebc2a271af690bbd70bc4a"
+      "filename": "pool/main/l/llvm-toolchain-22/llvm-22-linker-tools_22.1.8-1~deb13u5_arm64.deb",
+      "size": 1086032,
+      "sha256": "555ab463626782b624375cb31c297f2e9abaa701b5dc5eaa785a3a7fd4b0a267"
     },
     {
-      "package": "llvm-19-linker-tools",
-      "version": "1:19.1.7-3+b1",
+      "package": "llvm-22-runtime",
+      "version": "1:22.1.8-1~deb13u5",
       "priority": "optional",
       "section": "devel",
-      "filename": "pool/main/l/llvm-toolchain-19/llvm-19-linker-tools_19.1.7-3+b1_arm64.deb",
-      "size": 1099620,
-      "sha256": "2538a8ea604718a02cae7ffab7ee2d537fab2e5eed256584a0bd475bddc3da39"
+      "filename": "pool/main/l/llvm-toolchain-22/llvm-22-runtime_22.1.8-1~deb13u5_arm64.deb",
+      "size": 553288,
+      "sha256": "460399b5e74391676608b7350f82ec25106987342b433ff6b8b4e80395e2fe7d"
     },
     {
-      "package": "llvm-19-runtime",
-      "version": "1:19.1.7-3+b1",
+      "package": "llvm-22-tools",
+      "version": "1:22.1.8-1~deb13u5",
       "priority": "optional",
       "section": "devel",
-      "filename": "pool/main/l/llvm-toolchain-19/llvm-19-runtime_19.1.7-3+b1_arm64.deb",
-      "size": 504048,
-      "sha256": "59bc2a621de565aaee50707ca2c68b4def034613cae83a35e20d2a95bc3c966d"
-    },
-    {
-      "package": "llvm-19-tools",
-      "version": "1:19.1.7-3+b1",
-      "priority": "optional",
-      "section": "devel",
-      "filename": "pool/main/l/llvm-toolchain-19/llvm-19-tools_19.1.7-3+b1_arm64.deb",
-      "size": 487244,
-      "sha256": "b10e1410f570c362f9f7c91750c8a4a3822ef13c621becdb815778d2a6e3e248"
+      "filename": "pool/main/l/llvm-toolchain-22/llvm-22-tools_22.1.8-1~deb13u5_arm64.deb",
+      "size": 474664,
+      "sha256": "1e35736f6e74624c270385bf7d719ae4b503ab82df682dd4d9a81ef834242b72"
     },
     {
       "package": "lm-sensors",
@@ -25120,6 +25075,15 @@
       "sha256": "b48975ae9c1c6fcc06301a3febeee390a817b21604576228807f7f37af458473"
     },
     {
+      "package": "python3-distro-info",
+      "version": "1.13",
+      "priority": "optional",
+      "section": "python",
+      "filename": "pool/main/d/distro-info/python3-distro-info_1.13_all.deb",
+      "size": 7736,
+      "sha256": "11848888a90676314dd977fd2788e2d1f11f5e471d879313b8158a28488dc062"
+    },
+    {
       "package": "python3-fasteners",
       "version": "0.18-2",
       "priority": "optional",
@@ -26884,40 +26848,40 @@
       "sha256": "8a5866d3036a1645a1cff2bfe7dcf5b62e8d2c30ec31a115d4ccd2486645a54e"
     },
     {
-      "package": "rust-clippy",
-      "version": "1.85.1+dfsg1-1+deb13u1",
+      "package": "rust-web-clippy",
+      "version": "1.96.0+dfsg1-1~deb13u1+b1",
       "priority": "optional",
       "section": "devel",
-      "filename": "pool/main/r/rustc/rust-clippy_1.85.1+dfsg1-1+deb13u1_arm64.deb",
-      "size": 2914432,
-      "sha256": "30dd59e52bf0bcbe66744561511b3e87b32f9f239849de1c5afff255db81b7b2"
+      "filename": "pool/main/r/rustc-web/rust-web-clippy_1.96.0+dfsg1-1~deb13u1+b1_arm64.deb",
+      "size": 3322508,
+      "sha256": "b383ae34f651de90c5b1e52ded4e03332ba2d6dba40c621cd314814d5357e6cc"
     },
     {
-      "package": "rust-llvm",
-      "version": "1.85.1+dfsg1-1+deb13u1",
+      "package": "rust-web-llvm",
+      "version": "1.96.0+dfsg1-1~deb13u1+b1",
       "priority": "optional",
       "section": "devel",
-      "filename": "pool/main/r/rustc/rust-llvm_1.85.1+dfsg1-1+deb13u1_arm64.deb",
-      "size": 1547772,
-      "sha256": "4f5e052ab2cd74b60a8be617edee2bc2e94784d7c426514cfaca5d289fe2d4c3"
+      "filename": "pool/main/r/rustc-web/rust-web-llvm_1.96.0+dfsg1-1~deb13u1+b1_arm64.deb",
+      "size": 1639836,
+      "sha256": "8be6851709a41427cc1053b127e836941afa8c61efb3f981374e75c0b2193514"
     },
     {
-      "package": "rustc",
-      "version": "1.85.1+dfsg1-1+deb13u1",
-      "priority": "optional",
-      "section": "rust",
-      "filename": "pool/main/r/rustc/rustc_1.85.1+dfsg1-1+deb13u1_arm64.deb",
-      "size": 3441312,
-      "sha256": "0c718093e5fc52ab45d1f76ae87906e4640983c6b226951beb4b961d2414bd40"
-    },
-    {
-      "package": "rustfmt",
-      "version": "1.85.1+dfsg1-1+deb13u1",
+      "package": "rustc-web",
+      "version": "1.96.0+dfsg1-1~deb13u1+b1",
       "priority": "optional",
       "section": "devel",
-      "filename": "pool/main/r/rustc/rustfmt_1.85.1+dfsg1-1+deb13u1_arm64.deb",
-      "size": 1908632,
-      "sha256": "18a89256265ba8ba2de5165101787aecdc71019ae78a2757007aeed0db5689cb"
+      "filename": "pool/main/r/rustc-web/rustc-web_1.96.0+dfsg1-1~deb13u1+b1_arm64.deb",
+      "size": 4040664,
+      "sha256": "a22445afea07fc281ca53dd46d27f1ebb0f129afc99dbf6222d09d0172aee145"
+    },
+    {
+      "package": "rustfmt-web",
+      "version": "1.96.0+dfsg1-1~deb13u1+b1",
+      "priority": "optional",
+      "section": "devel",
+      "filename": "pool/main/r/rustc-web/rustfmt-web_1.96.0+dfsg1-1~deb13u1+b1_arm64.deb",
+      "size": 1856724,
+      "sha256": "146024f82ab2633de1d24eb3e047fc0ca158e95214d1810dc645999e0d41bc67"
     },
     {
       "package": "rygel",
@@ -27845,6 +27809,15 @@
       "filename": "pool/main/u/unar/unar_1.10.8+ds1-9_arm64.deb",
       "size": 1256760,
       "sha256": "5f41f94b725501b678346fbef60055b06197f00339268b58da9da83e4ad84b96"
+    },
+    {
+      "package": "unattended-upgrades",
+      "version": "2.12",
+      "priority": "optional",
+      "section": "admin",
+      "filename": "pool/main/u/unattended-upgrades/unattended-upgrades_2.12_all.deb",
+      "size": 66912,
+      "sha256": "a5e37d196598d2f2a7cb8c3ded760b77283d0ecf110d2f90d77d4821e3512eb6"
     },
     {
       "package": "unixodbc-common",

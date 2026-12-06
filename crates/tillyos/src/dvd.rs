@@ -704,7 +704,7 @@ fn prefetch(cache: &Path, lock: &DvdLock, fetch: &(dyn Fetch + Sync)) -> Result<
                         .fetch_add(file.size, std::sync::atomic::Ordering::Relaxed)
                         + file.size;
                     let count = done.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
-                    if count % every == 0 || count == total {
+                    if count.is_multiple_of(every) || count == total {
                         note(format!(
                             "downloaded {count}/{total} files ({} of {})",
                             megabytes(bytes),
