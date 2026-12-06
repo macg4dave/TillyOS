@@ -158,7 +158,7 @@ Rows below are what remains.
 | Component | Lines | Language | Classification | Future Rust home |
 | --- | --- | --- | --- | --- |
 | d-i overlay hooks (`01tillyos-media.sh`, `31tillyos-media-hide.sh`, `05tillyos-firmware.sh`, `06tillyos-depthcharge.sh`, `08tillyos-audio.sh`, `S12tillyos-log`) and their shared `usr/lib/tillyos/medium.sh` | ~110 | POSIX sh | **Keep**: Debian Installer integration format | Stay shell; keep them minimal |
-| `usr/lib/tillyos/diagnostic-log.sh` (diagnostic media only) | ~70 | POSIX sh | Kept in shell: runs inside d-i, which has only its own userland; a Rust binary there needs an ARM64 build of the workspace in the installer, not yet available | Rust (static ARM64 binary in the overlay) once the workspace cross-builds or CI supplies it ([#34](https://github.com/macg4dave/TillyOS/issues/34)) |
+| `usr/lib/tillyos/diagnostic-volume.sh` (diagnostic media only) | ~45 | POSIX sh | Mounts the log volume and supervises snapshots | The installer copies the static ARM64 snapshot writer from `tillyos-tools` into the initrd |
 | `Makefile`, `docker/Dockerfile` | — | Shell/Make | Keep as entry points | Keep them minimal |
 
 The d-i installer environment has no Python. The overlay hooks therefore stay

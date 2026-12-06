@@ -94,8 +94,9 @@ pub const DIAGNOSTIC_CMDLINE: &str =
 pub const TEXT_CMDLINE: &str = "kern_guid=%U console=tty0 DEBIAN_FRONTEND=newt --- quiet";
 
 /// FAT volume label of the diagnostic log partition (read by Windows and by
-/// the overlay's diagnostic-log.sh).
+/// the diagnostic volume hook).
 pub const LOG_LABEL: &str = "TILLYOSLOG";
+pub const LOG_WRITER: &str = "usr/lib/tillyos/tillyos-diagnostic-log";
 
 /// Which signed command line the media carries.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

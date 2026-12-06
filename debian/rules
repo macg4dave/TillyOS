@@ -21,6 +21,11 @@ endif
 
 override_dh_auto_build-arch:
 	cargo build --release --locked --offline $(CARGO_TARGET) --bin tillyos --bin tillyos-settings
+ifeq ($(DEB_HOST_ARCH),arm64)
+	rustc --edition=2024 $(CARGO_TARGET) -C linker=$(DEB_HOST_GNU_TYPE)-gcc \
+		-C opt-level=s -C panic=abort -C target-feature=+crt-static \
+		crates/tillyos/src/bin/tillyos-diagnostic-log.rs -o $(RELEASE)/tillyos-diagnostic-log
+endif
 
 override_dh_auto_build-indep:
 	$(BRANDING) all
@@ -38,6 +43,7 @@ override_dh_auto_test-indep:
 override_dh_auto_install-arch:
 ifeq ($(DEB_HOST_ARCH),arm64)
 	install -D -m0644 systems/chromebook_corsola/installer/overlay/usr/share/tillyos/mesa-backports.pref debian/tillyos-basesystem/etc/apt/preferences.d/tillyos-mesa-backports.pref
+	install -D -m0755 $(RELEASE)/tillyos-diagnostic-log debian/tillyos-tools/usr/lib/tillyos/tillyos-diagnostic-log
 endif
 	install -D -m0755 $(RELEASE)/tillyos debian/tillyos-tools/usr/bin/tillyos
 	$(MAKE) -C crates/tillyos-settings install BINARY=$(RELEASE)/tillyos-settings DESTDIR=$(CURDIR)/debian/tillyos-settings

@@ -274,11 +274,12 @@ the log partition still receives them.
   `TILLYOSLOG`, which Windows mounts like a USB stick partition.
 
 `tillyos.log` makes [S12tillyos-log](../systems/chromebook_corsola/installer/overlay/usr/lib/debian-installer-startup.d/S12tillyos-log)
-start [diagnostic-log.sh](../systems/chromebook_corsola/installer/overlay/usr/lib/tillyos/diagnostic-log.sh)
+start [diagnostic-volume.sh](../systems/chromebook_corsola/installer/overlay/usr/lib/tillyos/diagnostic-volume.sh)
 in the background. It waits for `TILLYOSLOG` on the same disk as the booted
 medium (identified by `kern_guid`, with the helper shared with the medium guard;
-another disk's `TILLYOSLOG` is ignored), then every 3 seconds writes a new
-`boot-N` folder with `syslog.txt` (installer and kernel messages), `dmesg.txt`,
+another disk's `TILLYOSLOG` is ignored) and creates a `boot-N` folder.
+The static ARM64 Rust writer refreshes that folder every 3 seconds with
+`syslog.txt` (installer and kernel messages), `dmesg.txt`,
 `modules.txt`, `ps.txt`, `blocked.txt` (kernel stacks of processes stuck in
 uninterruptible sleep), `uptime.txt`, `partman.txt`, and from the target
 `apt-term.txt`, `apt-history.txt` and `apt-sources.txt`, syncing after each

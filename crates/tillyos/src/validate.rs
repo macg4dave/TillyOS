@@ -94,6 +94,15 @@ pub fn validate(repo: &Repo, image: &Path, reports: &Path) -> Result<Summary> {
     check_usrmerge(&entries)?;
     check_frontends(&entries)?;
     check_overlay(&repo.overlay(), &entries)?;
+    let writer = entries.get(crate::policy::LOG_WRITER);
+    ensure(
+        if variant.has_log_volume() {
+            writer.is_some_and(|entry| entry.is_regular_file() && entry.mode & 0o111 != 0)
+        } else {
+            writer.is_none()
+        },
+        || "diagnostic writer does not match the installer logging policy".into(),
+    )?;
     let (package_names, package_version) = crate::packages::expected(repo)?;
     crate::packages::check_staged(
         &package_names,
