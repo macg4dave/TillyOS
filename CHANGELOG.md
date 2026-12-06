@@ -1,6 +1,7 @@
 # TillyOS changelog
 
 ## Unreleased
+- Use less CPU in the background on Magneton: `tillyos-basesystem` stops Debian's DAMON_STAT memory statistics (about 8% of a CPU core), limits schedutil CPU frequency changes to one every 5 ms per cluster (from about 330 a second, which cost about 13% of a core), and disables ModemManager once, since the Chromebook has no mobile-broadband modem. Re-enabling ModemManager for a USB modem is kept.
 - Fix the installation stopping at "Add Microsoft apt repository for Visual Studio Code?" when the extra collection is selected. VS Code now adds Microsoft's repository without asking, so it updates from it by default; a preseeded answer did not stop the question. This question was why the emulated installation test timed out ([#42](https://github.com/macg4dave/TillyOS/issues/42)).
 - Build TillyOS with Debian 13's Rust 1.96 (`rustc-web`) and move every Rust dependency to its latest release, including Slint 1.19 for TillyOS Settings. This fixes the RustSec advisories in `zip` and `quick-xml`. `tillyos-apps-dev` now installs `rustc-web` and `cargo-web`, which replace Debian's `rustc` and `cargo` ([#54](https://github.com/macg4dave/TillyOS/issues/54)).
 - Enable Microsoft's signed Visual Studio Code APT repository when `tillyos-apps-dev` is installed.
