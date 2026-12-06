@@ -106,6 +106,7 @@ create a crate or binary per operation.
 | `serde`, `serde_json` | Typed lock files and JSON reports |
 | `sha2` | SHA-256 for pins, checksums and reports |
 | `crc32fast` | GPT header/table and FIT `crc32` hash verification |
+| `i-slint-common` | Not called: enables Slint's `fontconfig-dlopen`, so TillyOS Settings loads fontconfig at run time and builds without `libfontconfig-dev` |
 | `rustix` | Linux file locking across firmware reads, writes and read-back in TillyOS Settings |
 | `zip` | Read GitHub Actions ZIP artifacts and verify entry CRCs on Windows and Linux |
 | `pulldown-cmark`, `percent-encoding` | Parse Markdown links and decode URL paths in repository checks |
@@ -117,9 +118,16 @@ creation use established Debian tools.
 
 ## Build, CI and packaging
 
-- Toolchain: Debian trixie's `rustc` 1.85, `cargo`, `rust-clippy` and `rustfmt`
-  in the development container (`tools/build-packages.txt`). Use a newer pinned
-  toolchain only with a recorded reason.
+- Toolchain: Debian trixie's Rust 1.96 from `rustc-web`, `cargo-web`,
+  `rust-web-clippy` and `rustfmt-web` in the development container
+  (`tools/build-packages.txt`). Debian 13 keeps these packages current with
+  security support so that newer Rust code builds on stable. Its plain `rustc`
+  (1.85) is too old for current Slint and `zip`. `rust-version` in the workspace
+  matches the `rustc-web` version: raise both together when Debian updates
+  `rustc-web`, then run `cargo update` to take the newest compatible releases.
+- Dependencies stay on their latest stable releases that build with that
+  `rust-version`. The [Security checks](../.github/workflows/security.yml)
+  workflow fails on RustSec advisories in `Cargo.lock`, also weekly.
 - CI: `make test` (including `make rust-check`) runs in that container on x86-64
   and the native `ubuntu-24.04-arm` runner, caching `build/cargo/{registry,git}`
   and `build/target` keyed on `Cargo.lock`.

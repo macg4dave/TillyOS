@@ -24,7 +24,7 @@ pub const DVD_VOLUME_ID: &str = "TILLYOS_13_ARM64";
 /// recommendations (other languages, server software), except for the
 /// desktops: each offered desktop goes on the medium with every
 /// recommendation an online installation installs (dvd::pin).
-pub const DVD_PACKAGES: [&str; 39] = [
+pub const DVD_PACKAGES: [&str; 41] = [
     "task-desktop",
     "task-gnome-desktop",
     "task-xfce-desktop",
@@ -56,6 +56,8 @@ pub const DVD_PACKAGES: [&str; 39] = [
     "e2fsprogs",
     "tasksel",
     "popularity-contest",
+    "unattended-upgrades",
+    "installation-report",
     "network-manager",
     "wpasupplicant",
     "iw",
