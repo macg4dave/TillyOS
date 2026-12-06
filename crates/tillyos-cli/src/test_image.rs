@@ -37,6 +37,45 @@ Usage:
 /// The raw installer image every build produces.
 pub(crate) const IMAGE: &str = "tillyos-magneton-debian13-dvd-installer-arm64.img";
 
+/// Docker volumes for what the build writes most: Cargo's home, the Cargo
+/// target directories and the Debian download cache with the DVD tree. On
+/// Docker Desktop every file operation on a bind-mounted host directory
+/// crosses into the host, which left Cargo waiting on the file system with
+/// most cores idle. Volumes live in the engine's own file system and persist
+/// between runs, so builds stay incremental. Sources, packages and images
+/// stay in the checkout.
+const VOLUMES: [&str; 6] = [
+    "tillyos-cargo",
+    "tillyos-target-package-driver",
+    "tillyos-target-package-cross",
+    "tillyos-target-package-native",
+    "tillyos-target-dev",
+    "tillyos-downloads",
+];
+
+/// Run as root with every volume under /volumes and build/downloads at
+/// /seed: hand the volumes to the images' `developer` user (uid 1000), seed
+/// an empty download cache once from the checkout, and drop DVD trees left
+/// by interrupted builds (one test build runs at a time).
+const PREPARE_VOLUMES: &str = r#"set -eu
+cd /volumes
+for volume in *; do chown 1000:1000 "$volume"; done
+if [ -z "$(ls -A tillyos-downloads)" ] && [ -n "$(ls -A /seed)" ]; then
+    echo "Seeding the tillyos-downloads volume from build/downloads (first run only)"
+    cp -a /seed/. tillyos-downloads/
+    chown -R 1000:1000 tillyos-downloads
+fi
+rm -rf tillyos-downloads/.dvd-tree-*
+"#;
+
+/// `-v volume:<base>/<dir>` for each pair.
+fn volume_args(base: &str, volumes: &[(&str, &str)]) -> Vec<String> {
+    volumes
+        .iter()
+        .flat_map(|(volume, dir)| ["-v".to_owned(), format!("{volume}:{base}/{dir}")])
+        .collect()
+}
+
 pub(crate) fn dispatch(
     args: &[&str],
     root: impl FnOnce() -> Result<std::path::PathBuf>,
@@ -68,39 +107,64 @@ pub(crate) fn run(root: &Path, docker: &Docker) -> Result<String> {
     docker.build(root, "cross-package", "tillyos-cross-package:trixie")?;
     docker.build(root, "dev", "magneton-dev:trixie")?;
 
+    progress.step("Build volumes");
+    let downloads = format!(
+        "{}:ro",
+        docker::mount(&root.join("build/downloads"), "/seed")?
+    );
+    let mut prepare = vec!["--rm", "--user", "0:0", "-v", downloads.as_str()];
+    let mounts: Vec<String> = VOLUMES
+        .iter()
+        .map(|volume| format!("{volume}:/volumes/{volume}"))
+        .collect();
+    for mount in &mounts {
+        prepare.extend(["-v", mount.as_str()]);
+    }
+    prepare.extend(["magneton-dev:trixie", "sh", "-c", PREPARE_VOLUMES]);
+    docker.run_watched(&progress, "tillyos-test-volumes", &prepare)?;
+
     progress.step("Packages (incremental, cross-built for ARM64)");
     let source = docker::mount(root, "/tmp/source")?;
-    docker.run_watched(
-        &progress,
-        "tillyos-test-packages",
+    let package_volumes = volume_args(
+        "/tmp/source/build",
         &[
-            "--rm",
-            "--init",
-            "--security-opt",
-            "no-new-privileges:true",
-            "--cap-drop",
-            "ALL",
-            "-v",
-            &source,
-            "-w",
-            "/tmp/source",
-            "-e",
-            "CARGO_HOME=/tmp/source/build/cargo",
-            "-e",
-            "PACKAGE_ARCH=arm64",
-            "tillyos-cross-package:trixie",
-            "cargo",
-            "run",
-            "--locked",
-            "--target-dir",
-            "/tmp/source/build/target-package-driver",
-            "--bin",
-            "tillyos",
-            "--",
-            "package",
-            "build",
+            ("tillyos-cargo", "cargo"),
+            ("tillyos-target-package-driver", "target-package-driver"),
+            ("tillyos-target-package-cross", "target-package-amd64-arm64"),
+            ("tillyos-target-package-native", "target-package-arm64"),
         ],
-    )?;
+    );
+    let mut package_args = vec![
+        "--rm",
+        "--init",
+        "--security-opt",
+        "no-new-privileges:true",
+        "--cap-drop",
+        "ALL",
+        "-v",
+        &source,
+    ];
+    package_args.extend(package_volumes.iter().map(String::as_str));
+    package_args.extend([
+        "-w",
+        "/tmp/source",
+        "-e",
+        "CARGO_HOME=/tmp/source/build/cargo",
+        "-e",
+        "PACKAGE_ARCH=arm64",
+        "tillyos-cross-package:trixie",
+        "cargo",
+        "run",
+        "--locked",
+        "--target-dir",
+        "/tmp/source/build/target-package-driver",
+        "--bin",
+        "tillyos",
+        "--",
+        "package",
+        "build",
+    ]);
+    docker.run_watched(&progress, "tillyos-test-packages", &package_args)?;
 
     let images_dir = root.join("build/images");
     // Work directories left by interrupted builds. One test build runs at a
@@ -119,23 +183,26 @@ pub(crate) fn run(root: &Path, docker: &Docker) -> Result<String> {
     progress.step("Installer image (incremental)");
     let workspace = docker::mount(root, "/workspace")?;
     let output = format!("OUTPUT={}", docker::inside(root, &candidate)?);
-    docker.run_watched(
-        &progress,
-        "tillyos-test-image",
+    let image_volumes = volume_args(
+        "/workspace/build",
         &[
-            "--rm",
-            "--init",
-            "-v",
-            &workspace,
-            "-w",
-            "/workspace",
-            "magneton-dev:trixie",
-            "make",
-            "installer-build",
-            &output,
-            "TILLYOS=cargo run --locked --release --bin tillyos --",
+            ("tillyos-cargo", "cargo"),
+            ("tillyos-target-dev", "target"),
+            ("tillyos-downloads", "downloads"),
         ],
-    )?;
+    );
+    let mut image_args = vec!["--rm", "--init", "-v", &workspace];
+    image_args.extend(image_volumes.iter().map(String::as_str));
+    image_args.extend([
+        "-w",
+        "/workspace",
+        "magneton-dev:trixie",
+        "make",
+        "installer-build",
+        &output,
+        "TILLYOS=cargo run --locked --release --bin tillyos --",
+    ]);
+    docker.run_watched(&progress, "tillyos-test-image", &image_args)?;
 
     ensure(candidate.join(IMAGE).is_file(), || {
         format!("the build produced no {IMAGE}")
@@ -216,7 +283,7 @@ case "$1" in
     stats) exit 1 ;;
     run)
         case "$3" in
-            tillyos-test-packages) exit 0 ;;
+            tillyos-test-volumes | tillyos-test-packages) exit 0 ;;
             tillyos-test-image)
                 for arg do
                     case "$arg" in OUTPUT=*) output='{root}'/${{arg#OUTPUT=}} ;; esac
@@ -306,11 +373,106 @@ exit 2"#
                 && !image_run.contains("--platform"),
             "{image_run}"
         );
+        // Cargo and the download cache write to volumes, prepared first.
+        let run = |name: &str| -> (usize, String) {
+            calls
+                .lines()
+                .enumerate()
+                .find(|(_, line)| line.starts_with(&format!("run --name {name} ")))
+                .map(|(at, line)| (at, line.to_owned()))
+                .unwrap_or_default()
+        };
+        let (volumes_at, volumes) = run("tillyos-test-volumes");
+        let (packages_at, packages) = run("tillyos-test-packages");
+        assert!(volumes_at < packages_at, "{calls}");
+        assert!(
+            volumes.contains("--user 0:0") && volumes.contains(":/seed:ro"),
+            "{volumes}"
+        );
+        for volume in VOLUMES {
+            assert!(
+                volumes.contains(&format!("{volume}:/volumes/{volume}")),
+                "{volumes}"
+            );
+        }
+        for mount in [
+            "tillyos-cargo:/tmp/source/build/cargo",
+            "tillyos-target-package-driver:/tmp/source/build/target-package-driver",
+            "tillyos-target-package-cross:/tmp/source/build/target-package-amd64-arm64",
+        ] {
+            assert!(packages.contains(mount), "{packages}");
+        }
+        for mount in [
+            "tillyos-cargo:/workspace/build/cargo",
+            "tillyos-target-dev:/workspace/build/target",
+            "tillyos-downloads:/workspace/build/downloads",
+        ] {
+            assert!(image_run.contains(mount), "{image_run}");
+        }
         // Nothing is built or run under ARM64 emulation.
         assert!(
             !calls.contains("--platform") && !calls.contains("arm64:trixie"),
             "{calls}"
         );
+        Ok(())
+    }
+
+    #[test]
+    fn volume_preparation_seeds_the_download_cache_once_and_drops_dvd_trees() -> Result<()> {
+        let dir = TempDir::new("tillyos-test-volumes-")?;
+        let root = dir.path();
+        let bin = root.join("bin");
+        fs::create_dir_all(&bin).at(&bin)?;
+        script(&bin, "chown", "exit 0")?;
+        let seed = root.join("seed");
+        for file in ["dvd-pool/a.deb", ".dvd-tree-old/x"] {
+            let path = seed.join(file);
+            fs::create_dir_all(path.parent().unwrap_or(&seed)).at(&seed)?;
+            fsutil::write(
+                &path, "seed
+",
+            )?;
+        }
+        let volumes = root.join("volumes");
+        for volume in VOLUMES {
+            fs::create_dir_all(volumes.join(volume)).at(&volumes)?;
+        }
+        let script_text = PREPARE_VOLUMES
+            .replace("/volumes", &volumes.display().to_string())
+            .replace("/seed", &seed.display().to_string());
+        let path = format!(
+            "{}:{}",
+            bin.display(),
+            std::env::var("PATH").unwrap_or_default()
+        );
+        let downloads = volumes.join("tillyos-downloads");
+        // First run seeds; a later run keeps the volume's own files.
+        Cmd::new("sh")
+            .args(["-c", &script_text])
+            .env("PATH", &path)
+            .run()?;
+        assert_eq!(
+            fsutil::read_text(&downloads.join("dvd-pool/a.deb"))?,
+            "seed
+"
+        );
+        assert!(!downloads.join(".dvd-tree-old").exists());
+        fsutil::write(
+            &downloads.join("dvd-pool/a.deb"),
+            "volume
+",
+        )?;
+        fs::create_dir_all(downloads.join(".dvd-tree-interrupted")).at(&downloads)?;
+        Cmd::new("sh")
+            .args(["-c", &script_text])
+            .env("PATH", &path)
+            .run()?;
+        assert_eq!(
+            fsutil::read_text(&downloads.join("dvd-pool/a.deb"))?,
+            "volume
+"
+        );
+        assert!(!downloads.join(".dvd-tree-interrupted").exists());
         Ok(())
     }
 

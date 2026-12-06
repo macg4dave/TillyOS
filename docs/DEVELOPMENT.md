@@ -92,8 +92,14 @@ For an image to try on the Chromebook, run `make test-image` on the host
 `cargo run --locked --release --bin tillyos -- dev test-image`. It builds
 the packages with `cross-packages` and then the installer image in the
 native `dev` container, with no ARM64 emulation, from the working tree as it
-is, uncommitted edits included. Every Cargo target directory is kept, so a
-rebuild compiles only what changed. The image goes
+is, uncommitted edits included. Cargo's home, the Cargo target directories
+and the Debian download cache (with the DVD tree built from it) live in Docker
+volumes (`tillyos-cargo`, `tillyos-target-*`, `tillyos-downloads`), not in the
+checkout: on Docker Desktop every file operation on a bind-mounted Windows or
+macOS directory crosses into the host, which left Cargo waiting on the file
+system with most cores idle. The volumes persist, so a rebuild compiles only
+what changed; the first run seeds `tillyos-downloads` from `build/downloads`.
+`docker volume rm` them to start cold. The image goes
 to `build/images/tillyos-test` with the TILLYOSLOG log partition;
 `build/images` holds only images, and Debian downloads stay in
 `build/downloads`. Only the newest image is kept: the old one is deleted once the new one is built and
