@@ -4400,6 +4400,7 @@ dependencies = [
 name = "tillyos-settings"
 version = "0.5.0"
 dependencies = [
+ "i-slint-common",
  "rustix 1.1.6",
  "slint",
  "slint-build",

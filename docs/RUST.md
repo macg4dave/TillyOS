@@ -106,6 +106,7 @@ create a crate or binary per operation.
 | `serde`, `serde_json` | Typed lock files and JSON reports |
 | `sha2` | SHA-256 for pins, checksums and reports |
 | `crc32fast` | GPT header/table and FIT `crc32` hash verification |
+| `i-slint-common` | Not called: enables Slint's `fontconfig-dlopen`, so TillyOS Settings loads fontconfig at run time and builds without `libfontconfig-dev` |
 | `rustix` | Linux file locking across firmware reads, writes and read-back in TillyOS Settings |
 | `zip` | Read GitHub Actions ZIP artifacts and verify entry CRCs on Windows and Linux |
 | `pulldown-cmark`, `percent-encoding` | Parse Markdown links and decode URL paths in repository checks |
