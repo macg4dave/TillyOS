@@ -8,7 +8,7 @@
 - Build TillyOS with Debian 13's Rust 1.96 (`rustc-web`) and move every Rust dependency to its latest release, including Slint 1.19 for TillyOS Settings. This fixes the RustSec advisories in `zip` and `quick-xml`. `tillyos-apps-dev` now installs `rustc-web` and `cargo-web`, which replace Debian's `rustc` and `cargo` ([#54](https://github.com/macg4dave/TillyOS/issues/54)).
 - Ship the Ruby and Dusty Beanbag wallpaper at 1920×1080 ([#35](https://github.com/macg4dave/TillyOS/issues/35)).
 - Use compressed RAM swap before the eMMC swap partition on Magneton ([#44](https://github.com/macg4dave/TillyOS/issues/44)).
-- Write diagnostic installer snapshots with a static Rust tool ([#34](https://github.com/macg4dave/TillyOS/issues/34)).
+- Write diagnostic installer snapshots with a static Rust tool. Files rewritten on every pass (uptime, dmesg, ps, modules) are overwritten in place, so cutting power or stopping the emulator keeps the TILLYOSLOG volume readable ([#34](https://github.com/macg4dave/TillyOS/issues/34)).
 - Enable Microsoft's signed Visual Studio Code APT repository when `tillyos-apps-dev` is installed.
 - `tillyos-basesystem` now ships the Magneton CPU frequency module load, suspend-to-idle policy with its EC sleep-timeout unit, internal microphone WirePlumber script and Xorg display selection, so package updates maintain them. The installer no longer copies them into `/etc` and `/usr/local`, and upgrading removes unmodified copies left by 0.5.0 installations ([#45](https://github.com/macg4dave/TillyOS/issues/45)).
 - Offer automatic Debian security updates during installation, including when installing from the DVD without a network connection ([#47](https://github.com/macg4dave/TillyOS/issues/47)).

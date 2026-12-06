@@ -1,7 +1,7 @@
 //! Write one snapshot to the diagnostic installer volume.
 
 use std::fs;
-use std::io;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
@@ -29,6 +29,8 @@ fn main() -> ExitCode {
     ExitCode::SUCCESS
 }
 
+/// Copy a log beside its destination and rename it, so a cut during the copy
+/// keeps the previous copy instead of a partial one.
 fn replace(path: &Path, write: impl FnOnce(&Path) -> io::Result<()>) {
     let mut name = path.as_os_str().to_os_string();
     name.push(".new");
@@ -41,10 +43,25 @@ fn replace(path: &Path, write: impl FnOnce(&Path) -> io::Result<()>) {
     }
 }
 
+/// Overwrite a generated file in place, as the shell writer did. A file that
+/// stays within its clusters changes no FAT entries, only its data and size,
+/// so cutting power or killing QEMU during a pass is unlikely to leave a
+/// half-updated cluster chain. Replacing these files through a rename every
+/// 3 seconds allocated and freed clusters on each pass (#34). A cut during
+/// the write loses at most that pass of the file.
 fn save(path: &Path, bytes: &[u8]) {
-    if !fs::read(path).is_ok_and(|previous| previous == bytes) {
-        replace(path, |temporary| fs::write(temporary, bytes));
+    if fs::read(path).is_ok_and(|previous| previous == bytes) {
+        return;
     }
+    let _ = fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(path)
+        .and_then(|mut file| {
+            file.write_all(bytes)?;
+            file.set_len(bytes.len() as u64)
+        });
 }
 
 fn copy_changed(source: &Path, destination: &Path) {
