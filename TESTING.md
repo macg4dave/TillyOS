@@ -181,9 +181,11 @@ of each previous package outside the update.
   The guest has a DHCP network that reaches nothing. Powering off is not
   enough: from the target's `/var/log/installer` (saved as
   `installer-syslog.log`) the test requires that `dvd-medium.sh` mounted the
-  medium, that no main-menu step failed, that `apt-setup-udeb`,
-  `apt-cdrom-setup` and `pkgsel` were loaded, that tasksel ran, and that the
-  chosen tasks, including all six TillyOS collections, are installed.
+  medium, that no main-menu step failed, that `apt-setup-udeb`, `pkgsel` and
+  `network-console` were loaded, that apt-setup wrote an entry for the medium
+  into the target's `sources.list` (the sign that `apt-cdrom-setup` ran), that
+  tasksel ran, and that the chosen tasks, including all six TillyOS
+  collections, are installed. A failure lists every problem found.
   Debian continues after an optional pre-pkgsel hook fails, so the test
   also rejects that warning for the TillyOS software-selection hook.
   (The earlier version used `auto=true

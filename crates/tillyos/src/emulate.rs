@@ -400,25 +400,44 @@ fn save_installer_syslog(test_dir: &Path) -> Result<String> {
 
 fn check_installed(test_dir: &Path) -> Result<()> {
     let syslog = save_installer_syslog(test_dir)?;
-    check_installer_run(
-        &syslog,
-        &read_target_file(test_dir, "/var/log/installer/status")?,
-        &read_target_file(test_dir, "/var/lib/dpkg/status")?,
-    )
+    // An empty or missing sources.list is reported by the check itself.
+    let sources = read_target_file(test_dir, "/etc/apt/sources.list").unwrap_or_default();
+    check_installer_run(&InstallerRun {
+        syslog: &syslog,
+        installer_status: &read_target_file(test_dir, "/var/log/installer/status")?,
+        target_status: &read_target_file(test_dir, "/var/lib/dpkg/status")?,
+        sources_list: &sources,
+    })
     .map_err(|e| {
         Error::invalid(format!(
-            "{e}; inspect {}",
+            "{e}\ninspect {}",
             test_dir.join("installer-syslog.log").display()
         ))
     })
 }
 
+/// The installer's own records of a powered-off installation, read from the
+/// target disk.
+struct InstallerRun<'a> {
+    syslog: &'a str,
+    /// `/var/log/installer/status`: the installer's udebs.
+    installer_status: &'a str,
+    /// The installed system's dpkg status.
+    target_status: &'a str,
+    /// The installed system's `/etc/apt/sources.list`, written by apt-setup.
+    sources_list: &'a str,
+}
+
 /// What the installer's own logs must show after a powered-off installation.
-fn check_installer_run(syslog: &str, installer_status: &str, target_status: &str) -> Result<()> {
-    ensure(syslog.contains("tillyos: DVD packages: "), || {
-        "dvd-medium.sh did not mount the medium, as it does on the Chromebook".into()
-    })?;
-    let failed: Vec<&str> = syslog
+/// Reports every problem at once: one emulated installation takes hours.
+fn check_installer_run(run: &InstallerRun) -> Result<()> {
+    let mut problems = Vec::new();
+    if !run.syslog.contains("tillyos: DVD packages: ") {
+        problems
+            .push("dvd-medium.sh did not mount the medium, as it does on the Chromebook".into());
+    }
+    let failed: Vec<&str> = run
+        .syslog
         .lines()
         .filter(|line| {
             line.contains("main-menu[")
@@ -427,36 +446,43 @@ fn check_installer_run(syslog: &str, installer_status: &str, target_status: &str
                         && line.contains("' failed with error code")))
         })
         .collect();
-    ensure(failed.is_empty(), || {
-        format!("installer steps failed:\n{}", failed.join("\n"))
-    })?;
-    // apt-cdrom-setup is optional priority: only cdrom-detect, or the TillyOS
-    // hook in its place, asks anna for it. Without it apt-setup has no source.
+    if !failed.is_empty() {
+        problems.push(format!("installer steps failed:\n{}", failed.join("\n")));
+    }
     // network-console gives the installer SSH (preseed.cfg), for diagnosing
     // an installation on the Chromebook.
-    let udebs = installed_packages(installer_status);
-    for udeb in [
-        "apt-setup-udeb",
-        "apt-cdrom-setup",
-        "pkgsel",
-        "network-console",
-    ] {
-        ensure(udebs.contains_key(udeb), || {
-            format!("the installer never loaded or configured {udeb}")
-        })?;
+    let udebs = installed_packages(run.installer_status);
+    for udeb in ["apt-setup-udeb", "pkgsel", "network-console"] {
+        if !udebs.contains_key(udeb) {
+            problems.push(format!("the installer never loaded or configured {udeb}"));
+        }
     }
-    ensure(syslog.contains("pkgsel: starting tasksel"), || {
-        "the Software selection never ran".into()
-    })?;
+    // apt-cdrom-setup is optional priority: only cdrom-detect, or the TillyOS
+    // hook in its place, asks anna for it. Its 40cdrom generator gives
+    // apt-setup the medium (commented out again at the end on a disk that is
+    // not a real CD); without it apt-setup has no source. The entry is the
+    // evidence: the installer's udeb status did not list apt-cdrom-setup in
+    // CI runs whose console showed anna configuring it (#42).
+    let medium_source = run.sources_list.lines().any(|line| {
+        line.trim_start_matches(['#', ' '])
+            .starts_with("deb cdrom:")
+    });
+    if !medium_source {
+        problems.push(
+            "apt-setup gave the installed system no entry for the medium (apt-cdrom-setup)".into(),
+        );
+    }
+    if !run.syslog.contains("pkgsel: starting tasksel") {
+        problems.push("the Software selection never ran".into());
+    }
     // Debian's hook runners (pkgsel, finish-install, base-installer) only log
     // a failed hook and carry on, so a TillyOS hook can fail unnoticed.
-    for line in syslog.lines() {
-        ensure(
-            !(line.contains("tillyos") && line.contains(" returned error code ")),
-            || format!("a TillyOS installer hook failed: {line}"),
-        )?;
+    for line in run.syslog.lines() {
+        if line.contains("tillyos") && line.contains(" returned error code ") {
+            problems.push(format!("a TillyOS installer hook failed: {line}"));
+        }
     }
-    let packages = installed_packages(target_status);
+    let packages = installed_packages(run.target_status);
     for package in [
         "tasksel",
         "task-desktop",
@@ -467,11 +493,13 @@ fn check_installer_run(syslog: &str, installer_status: &str, target_status: &str
     .chain(COLLECTION_TASKS)
     .chain(["code", "tillyos-repo-vscode"])
     {
-        ensure(packages.contains_key(package), || {
-            format!("{package} from the Software selection was not installed")
-        })?;
+        if !packages.contains_key(package) {
+            problems.push(format!(
+                "{package} from the Software selection was not installed"
+            ));
+        }
     }
-    Ok(())
+    ensure(problems.is_empty(), || problems.join("\n"))
 }
 
 fn status_text(result: &Result<()>) -> String {
@@ -819,12 +847,23 @@ mod tests {
     }
 
     const UDEBS: &str = "Package: apt-setup-udeb\nStatus: install ok installed\nVersion: 1:0.198\n\n\
-        Package: apt-cdrom-setup\nStatus: install ok installed\nVersion: 1:0.198\n\n\
         Package: pkgsel\nStatus: install ok installed\nVersion: 0.85\n\n\
         Package: network-console\nStatus: install ok installed\nVersion: 1.100\n";
     const SYSLOG: &str = "Dec  4 20:40:00 tillyos: DVD packages: /dev/vda2 mounted at /cdrom (TillyOS)\n\
         Dec  4 20:41:00 main-menu[946]: INFO: Menu item 'apt-setup-udeb' selected\n\
         Dec  4 20:42:00 pkgsel: starting tasksel\n";
+    /// apt-setup's entry for the medium after finish-install disabled it.
+    const SOURCES: &str = "#deb cdrom:[Debian GNU/Linux 13 _Trixie_]/ trixie main non-free-firmware\n\n\
+        deb cdrom:[Debian GNU/Linux 13 _Trixie_]/ trixie main non-free-firmware\n";
+
+    fn run<'a>(syslog: &'a str, udebs: &'a str, target: &'a str) -> InstallerRun<'a> {
+        InstallerRun {
+            syslog,
+            installer_status: udebs,
+            target_status: target,
+            sources_list: SOURCES,
+        }
+    }
 
     fn target_status() -> String {
         [
@@ -843,7 +882,7 @@ mod tests {
 
     #[test]
     fn a_complete_installation_passes() -> Result<()> {
-        check_installer_run(SYSLOG, UDEBS, &target_status())
+        check_installer_run(&run(SYSLOG, UDEBS, &target_status()))
     }
 
     /// The Magneton installation of 2026-12-04: cdrom-detect never queued
@@ -855,13 +894,54 @@ mod tests {
             "{SYSLOG}Dec  4 20:41:01 main-menu[946]: WARNING **: Configuring 'apt-setup-udeb' failed with error code 1\n\
              Dec  4 20:41:01 main-menu[946]: WARNING **: Menu item 'apt-setup-udeb' failed.\n"
         );
-        let error = check_installer_run(&syslog, UDEBS, &target_status())
+        let error = check_installer_run(&run(&syslog, UDEBS, &target_status()))
             .err()
             .map(|e| e.to_string())
             .unwrap_or_default();
         assert!(error.contains("apt-setup-udeb"), "{error}");
-        let without_cdrom_setup = UDEBS.replace("Package: apt-cdrom-setup", "Package: other");
-        assert!(check_installer_run(SYSLOG, &without_cdrom_setup, &target_status()).is_err());
+    }
+
+    /// Without apt-cdrom-setup, apt-setup writes no entry for the medium.
+    /// A disabled entry (the medium is not a real CD) still counts.
+    #[test]
+    fn the_medium_must_be_a_package_source() -> Result<()> {
+        let status = target_status();
+        let disabled = InstallerRun {
+            sources_list: "#deb cdrom:[TillyOS]/ trixie main\n",
+            ..run(SYSLOG, UDEBS, &status)
+        };
+        check_installer_run(&disabled)?;
+        for sources in ["", "# deb http://deb.debian.org/debian trixie main\n"] {
+            let without = InstallerRun {
+                sources_list: sources,
+                ..run(SYSLOG, UDEBS, &status)
+            };
+            let error = check_installer_run(&without)
+                .err()
+                .map(|e| e.to_string())
+                .unwrap_or_default();
+            assert!(error.contains("apt-cdrom-setup"), "{error}");
+        }
+        Ok(())
+    }
+
+    /// One emulated installation takes hours, so a failure lists every problem.
+    #[test]
+    fn every_problem_is_reported_together() {
+        let no_tasksel = SYSLOG.replace("pkgsel: starting tasksel", "pkgsel: finishing up");
+        let without_ssh = UDEBS.replace("Package: network-console", "Package: other");
+        let status = target_status().replace("Package: code\n", "Package: x\n");
+        let error = check_installer_run(&run(&no_tasksel, &without_ssh, &status))
+            .err()
+            .map(|e| e.to_string())
+            .unwrap_or_default();
+        for problem in [
+            "network-console",
+            "Software selection never ran",
+            "code from",
+        ] {
+            assert!(error.contains(problem), "{problem}: {error}");
+        }
     }
 
     #[test]
@@ -880,7 +960,7 @@ mod tests {
     #[test]
     fn an_installer_without_ssh_fails_the_test() {
         let without_ssh = UDEBS.replace("Package: network-console", "Package: other");
-        let error = check_installer_run(SYSLOG, &without_ssh, &target_status())
+        let error = check_installer_run(&run(SYSLOG, &without_ssh, &target_status()))
             .err()
             .map(|e| e.to_string())
             .unwrap_or_default();
@@ -890,14 +970,14 @@ mod tests {
     #[test]
     fn a_skipped_software_selection_fails_the_test() {
         let no_tasksel = SYSLOG.replace("pkgsel: starting tasksel", "pkgsel: finishing up");
-        assert!(check_installer_run(&no_tasksel, UDEBS, &target_status()).is_err());
+        assert!(check_installer_run(&run(&no_tasksel, UDEBS, &target_status())).is_err());
         let no_desktop = target_status().replace("Package: task-gnome-desktop", "Package: x");
-        assert!(check_installer_run(SYSLOG, UDEBS, &no_desktop).is_err());
+        assert!(check_installer_run(&run(SYSLOG, UDEBS, &no_desktop)).is_err());
         let unpacked = target_status().replace(
             "Package: task-ssh-server\nStatus: install ok installed",
             "Package: task-ssh-server\nStatus: install ok unpacked",
         );
-        assert!(check_installer_run(SYSLOG, UDEBS, &unpacked).is_err());
+        assert!(check_installer_run(&run(SYSLOG, UDEBS, &unpacked)).is_err());
     }
 
     #[test]
@@ -908,7 +988,7 @@ mod tests {
                     .is_some_and(|choices| choices.split(", ").any(|choice| choice == task))
             }));
             let missing = target_status().replace(&format!("Package: {task}\n"), "Package: x\n");
-            let err = check_installer_run(SYSLOG, UDEBS, &missing)
+            let err = check_installer_run(&run(SYSLOG, UDEBS, &missing))
                 .err()
                 .map(|error| error.to_string())
                 .unwrap_or_default();
@@ -917,13 +997,13 @@ mod tests {
         let failed_hook = format!(
             "{SYSLOG}Dec  4 20:42:00 pkgsel: warning: /usr/lib/pre-pkgsel.d/10tillyos-apps.sh returned error code 1\n"
         );
-        assert!(check_installer_run(&failed_hook, UDEBS, &target_status()).is_err());
+        assert!(check_installer_run(&run(&failed_hook, UDEBS, &target_status())).is_err());
         // The Magneton installation of 2026-12-05: the kernel policy hook
         // failed and the installation carried on.
         let failed_finish = format!(
             "{SYSLOG}Dec  5 00:51:25 finish-install: warning: /usr/lib/finish-install.d/08tillyos-kernel-policy.sh returned error code 1\n"
         );
-        let error = check_installer_run(&failed_finish, UDEBS, &target_status())
+        let error = check_installer_run(&run(&failed_finish, UDEBS, &target_status()))
             .err()
             .map(|e| e.to_string())
             .unwrap_or_default();
@@ -935,7 +1015,7 @@ mod tests {
     #[test]
     fn a_medium_not_mounted_by_the_hook_fails_the_test() {
         let syslog = SYSLOG.replace("tillyos: DVD packages:", "cdrom-detect: Detected CD");
-        assert!(check_installer_run(&syslog, UDEBS, &target_status()).is_err());
+        assert!(check_installer_run(&run(&syslog, UDEBS, &target_status())).is_err());
     }
     fn slot(successful: bool, priority: u64, tries: u64, sha: &str) -> Slot {
         Slot {
