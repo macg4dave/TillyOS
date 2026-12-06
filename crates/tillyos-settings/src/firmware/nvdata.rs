@@ -47,12 +47,16 @@ pub(crate) struct BootSettings {
 
 /// The record in use: the last one before the erased space, with its index.
 pub(crate) fn current(region: &[u8]) -> Result<(usize, Record)> {
-    let mut records = region.chunks_exact(RECORD_LEN);
+    let (records, remainder) = region.as_chunks::<RECORD_LEN>();
     let used = records
-        .by_ref()
-        .take_while(|record| !is_erased(record))
+        .iter()
+        .take_while(|record| !is_erased(record.as_slice()))
         .count();
-    if !records.all(is_erased) || !is_erased(records.remainder()) {
+    if !records[used..]
+        .iter()
+        .all(|record| is_erased(record.as_slice()))
+        || !is_erased(remainder)
+    {
         return Err(Error::invalid(
             "the firmware boot settings log has unexpected data after its end",
         ));
@@ -60,8 +64,7 @@ pub(crate) fn current(region: &[u8]) -> Result<(usize, Record)> {
     let index = used
         .checked_sub(1)
         .ok_or_else(|| Error::invalid("the firmware has not written its boot settings yet"))?;
-    let mut record = [0u8; RECORD_LEN];
-    record.copy_from_slice(&region[index * RECORD_LEN..(index + 1) * RECORD_LEN]);
+    let record = records[index];
     check(&record)?;
     Ok((index, record))
 }

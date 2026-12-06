@@ -128,6 +128,19 @@ pub fn inspect(repo: &Repo, test_dir: &Path, reports: &Path) -> Result<()> {
     let target_params: Vec<_> = target_cmdline.split_whitespace().collect();
 
     let packages = installed_packages(&read("/var/lib/dpkg/status")?);
+    ensure(packages.contains_key("unattended-upgrades"), || {
+        "target is missing unattended-upgrades after selecting automatic updates".into()
+    })?;
+    let auto_upgrades = read("/etc/apt/apt.conf.d/20auto-upgrades")?;
+    ensure(
+        auto_upgrades
+            .lines()
+            .any(|line| line.trim() == "APT::Periodic::Unattended-Upgrade \"1\";"),
+        || "automatic security updates are disabled on the target".into(),
+    )?;
+    ensure(packages.contains_key("systemd-zram-generator"), || {
+        "target is missing the generator for compressed RAM swap".into()
+    })?;
     ensure(packages.contains_key("alsa-ucm-conf"), || {
         "target is missing the shared ALSA UCM configuration package".into()
     })?;

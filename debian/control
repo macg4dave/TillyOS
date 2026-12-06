@@ -3,7 +3,7 @@ Section: admin
 Priority: optional
 Maintainer: TillyOS contributors <noreply@github.com>
 Build-Depends: debhelper-compat (= 13)
-Build-Depends-Arch: cargo:native (>= 1.85), rustc:native (>= 1.85), libstd-rust-dev (>= 1.85)
+Build-Depends-Arch: cargo-web:native (>= 1.96) | cargo:native (>= 1.96), rustc-web:native (>= 1.96) | rustc:native (>= 1.96), libstd-rust-web-dev (>= 1.96) | libstd-rust-dev (>= 1.96)
 Build-Depends-Indep: librsvg2-bin, libglib2.0-bin, gsettings-desktop-schemas
 Standards-Version: 4.7.0
 Rules-Requires-Root: no
@@ -12,6 +12,7 @@ Homepage: https://github.com/macg4dave/TillyOS
 Package: tillyos-basesystem
 Architecture: arm64
 Depends: tillyos-kernel-magneton, tillyos-settings, firmware-mediatek, alsa-ucm-conf,
+ systemd-zram-generator,
  libegl-mesa0 (>= 26.1.6~), libgbm1 (>= 26.1.6~),
  libgl1-mesa-dri (>= 26.1.6~), libglx-mesa0 (>= 26.1.6~),
  mesa-libgallium (>= 26.1.6~), mesa-va-drivers (>= 26.1.6~),
@@ -19,8 +20,8 @@ Depends: tillyos-kernel-magneton, tillyos-settings, firmware-mediatek, alsa-ucm-
  ${misc:Depends}
 Description: Default hardware support for TillyOS Chromebooks
  Installs the Magneton kernel and audio fixes, MediaTek firmware, Chromebook
- keyboard controls and the Mesa graphics stack. Prefers Debian backports
- for the Mesa packages.
+ keyboard controls, compressed RAM swap and the Mesa graphics stack.
+ Prefers Debian backports for the Mesa packages.
 
 Package: tillyos-tools
 Architecture: any

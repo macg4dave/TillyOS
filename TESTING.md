@@ -27,9 +27,10 @@ CI runs the same test target.
   firmware hook, keyboard rule hook (byte-identical copy, rerun, missing source),
   `/tmp` mask hook (fresh target, rerun, existing unit), the
   recipe's swap entry, target swap (GPT type, UUID in fstab) and `tmp.mount`
-  mask parsing, the `tillyos-basesystem` CPUFreq, s2idle and EC sleep-timeout
-  policy and its postinst (removes only unmodified 0.5.0 installer copies and
-  the dangling requires link),
+  mask parsing, the `tillyos-basesystem` CPUFreq, schedutil rate limit,
+  DAMON_STAT, s2idle and EC sleep-timeout policy and its postinst (removes only
+  unmodified 0.5.0 installer copies and the dangling requires link, disables
+  ModemManager once),
   UCM profile hook (byte-identical files, `conf.d` link, rerun), DKMS registration
   (tree names match `dkms.conf`, byte-identical `/usr/src` trees, rerun, apt and
   `dkms add` failures, missing trees), DKMS module names and listing checks,
@@ -198,10 +199,16 @@ of each previous package outside the update.
   Only the standard variant is accepted, before any test files are created:
   diagnostic media deliberately write to TILLYOSLOG. Test their
   logger separately with a USB-storage boot and FAT readback.
+  To watch a local run, follow `console.log` (d-i's text screen) while it
+  runs, and set `TILLYOS_VM_SSH_PORT=<port>` with that port published from
+  the container. That forwards the port to the installer's network-console
+  SSH (user `installer`, password from `preseed.cfg`). It changes nothing
+  else, and the guest still reaches nothing outside. CI leaves it unset.
 - `tillyos installer inspect-target <test dir> <reports>`: inspects the target
   without mounting: only the requested account, locked root, matching password
   hash, Debian kernel, MT8186 UCM profile, every `tillyos-basesystem` policy
-  file at its packaged path (CPUFreq, s2idle, EC sleep timeout, WirePlumber mic
+  file at its packaged path (CPUFreq, schedutil rate limit, DAMON_STAT, s2idle,
+  EC sleep timeout, WirePlumber mic
   calibration, Xorg display),
   GNOME Camera launcher, `dkms` and matching headers, all
   overlay-declared DKMS modules in `updates/dkms`, Steelix override, top-row udev rule,
@@ -216,8 +223,9 @@ of each previous package outside the update.
   `depthcharge-tools.service` is enabled and runs `depthchargectl bless` as that
   service does after a completed boot, runs Debian's `update-initramfs`, then
   checks offline that slot 2 is a one-shot try with higher priority while slot 1
-  is unchanged and marked successful. The test accepts guided targets with
-  trailing swap and targets from the earlier guided recipe without swap.
+  is unchanged and marked successful. On a target with zram and a trailing
+  swap partition, it checks that both are active and zram has higher priority.
+  The test also accepts targets from the earlier guided recipe without swap.
 
 None of these emulate Depthcharge or Magneton devices. Firmware fallback after a
 failed boot, display, keyboard, Wi-Fi and storage on the real machine are Tier 3.

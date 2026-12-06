@@ -4,6 +4,9 @@ include /usr/share/dpkg/architecture.mk
 export CARGO_TARGET_DIR = $(CURDIR)/build/target-package-$(DEB_BUILD_ARCH)
 BRANDING = $(MAKE) -C branding OUT=$(CURDIR)/build/branding-package
 RELEASE = $(CARGO_TARGET_DIR)/release
+# The Rust standard library linked into the binaries is under the toolchain's
+# licence: Debian 13's rustc-web (or rustc once it reaches the required version).
+RUST_COPYRIGHT = $(firstword $(wildcard /usr/share/doc/rustc-web/copyright /usr/share/doc/rustc/copyright))
 
 # Cross builds (dpkg-buildpackage -a arm64, docs/DEVELOPMENT.md): Cargo
 # targets the host architecture and links with its cross gcc. Their
@@ -55,8 +58,8 @@ override_dh_auto_install-indep:
 
 override_dh_installdocs-arch:
 	dh_installdocs -a LICENSE.md
-	install -m0644 /usr/share/doc/rustc/copyright debian/tillyos-tools/usr/share/doc/tillyos-tools/rust-runtime-copyright
-	install -m0644 /usr/share/doc/rustc/copyright debian/tillyos-settings/usr/share/doc/tillyos-settings/rust-runtime-copyright
+	install -m0644 $(RUST_COPYRIGHT) debian/tillyos-tools/usr/share/doc/tillyos-tools/rust-runtime-copyright
+	install -m0644 $(RUST_COPYRIGHT) debian/tillyos-settings/usr/share/doc/tillyos-settings/rust-runtime-copyright
 
 override_dh_installdocs-indep:
 	dh_installdocs -i LICENSE.md

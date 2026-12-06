@@ -31,7 +31,11 @@ installation and recovery media until it passes.
 | CPU SVS | Debian `dkms` + v7.3.4 `mtk-svs` with two TillyOS patches | Gives the MT8186 CPU and CCI banks the DT thermal zones ChromeOS uses and leaves the GPU bank out, because its readings on Magneton were invalid. SVS then trims CPU voltages per chip. Other kernels build nothing and keep stock SVS, which fails to probe |
 | Built-in keyboard | TillyOS udev rule | The ten keys after Esc send F1–F10 in physical order in d-i and in the installed system |
 | CPU frequency scaling | `tillyos-basesystem` `modules-load.d` policy | Loads Debian's `mediatek-cpufreq` at boot in the installed system; udev cannot autoload it. Gives both CPU clusters `schedutil` policies, CCI devfreq and CPU thermal cooling. The installer loads it itself at startup (`S35tillyos-cpufreq`) |
+| CPU frequency change rate | `tillyos-basesystem` `tillyos-magneton-schedutil.service` | Sets schedutil's `rate_limit_us` to 5000 on both clusters. `mediatek-cpufreq` reports no transition latency, so the kernel allowed a change every 1 ms, about 330 a second on the little cluster, which cost about 13% of a core in the `sugov` threads. Disable the unit to keep the kernel default |
+| DAMON_STAT | `tillyos-basesystem` `tmpfiles.d` policy | Stops the memory-access statistics Debian's kernel starts at boot. Nothing on the desktop reads them and its `kdamond` thread used about 8% of a core. An empty `/etc/tmpfiles.d/tillyos-magneton-damon.conf` keeps it running |
+| ModemManager | `tillyos-basesystem` postinst | Magneton has no mobile-broadband modem. Disabled once, at installation and on upgrade from 0.5.0; `systemctl enable --now ModemManager` for a USB modem is kept |
 | Suspend to idle | `tillyos-basesystem` sleep policy and `tillyos-cros-ec-sleep-timeout.service` | Selects s2idle, because deep suspend ends in an EC power-off on Magneton, and turns off the EC sleep-hang timer before each suspend so the EC does not reset the AP |
+| Compressed RAM swap | `tillyos-basesystem` and Debian's `systemd-zram-generator` | Uses Zstandard compression, with a zram device sized to half of RAM up to 4 GiB. The disk swap partition is available at a lower priority. The settings are a drop-in (`zram-generator.conf.d/50-tillyos-magneton.conf`), because Debian's package owns the main file. Local settings go in a later-sorting file in `/etc/systemd/zram-generator.conf.d/` |
 | `/tmp` on disk | TillyOS hook (`systemctl mask` link) | Masks Debian 13's tmpfs `tmp.mount` in the target, so `/tmp` lives on the root filesystem instead of taking RAM. Undo with `systemctl unmask tmp.mount` and a reboot |
 | Medium protection | TillyOS overlay (two partman hooks) | Installation medium is made read-only and hidden from partitioning |
 
@@ -69,6 +73,10 @@ gives the installed system `/etc/apt/sources.list.d/debian.sources` with
 Debian trixie, trixie-updates and trixie-security from `deb.debian.org` and
 `security.debian.org`, and Debian's own hook then disables the medium's
 `cdrom:` entry. Updates and other languages come from there after installation.
+
+During software installation, Debian asks whether to install security updates
+automatically. If selected, the installer installs `unattended-upgrades` from
+the DVD. It can fetch security updates once the installed system is online.
 
 The medium carries what the Software selection offers and what those packages
 depend on: the bootable base, GNOME, Xfce and KDE Plasma (each task's

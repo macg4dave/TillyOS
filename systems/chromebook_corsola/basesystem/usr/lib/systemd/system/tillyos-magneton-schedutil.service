@@ -1,0 +1,19 @@
+# Shipped by tillyos-basesystem.
+#
+# mediatek-cpufreq reports no transition latency, so schedutil may change
+# each MT8186 cluster's frequency every 1 ms. Every change sets the clock
+# and PMIC voltage from the sugov kthread: on Magneton that was about 330
+# changes a second on the little cluster and 13% of a CPU core in sugov.
+# A 5 ms limit cut that to about 130 changes and 6%, still well inside a
+# 60 Hz frame. Disable this unit to keep the kernel default.
+[Unit]
+Description=Limit schedutil frequency changes on the MT8186 CPU clusters
+After=systemd-modules-load.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh -c 'for f in /sys/devices/system/cpu/cpufreq/policy*/schedutil/rate_limit_us; do if [ -w "$$f" ]; then echo 5000 >"$$f"; fi; done'
+
+[Install]
+WantedBy=multi-user.target

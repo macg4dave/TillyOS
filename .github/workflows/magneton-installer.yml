@@ -39,10 +39,14 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
-  installer:
+  # Builds and checks the image, then hands it to the emulated installation:
+  # each job has its own time limit, and the installation (up to six hours,
+  # INSTALL_TIMEOUT in crates/tillyos/src/emulate.rs) starts only after the
+  # regression tests, the image validation and the smoke test have passed.
+  build:
     if: github.repository == 'macg4dave/TillyOS' && github.event.repository.private == false
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 300
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -118,6 +122,60 @@ jobs:
             magneton-vm:trixie build/target/release/tillyos test smoke build/images/tillyos-installer /runner/smoke
           mkdir -p build/images/tillyos-installer/reports/smoke
           cp "$RUNNER_TEMP/smoke/result.json" "$RUNNER_TEMP/smoke/console.log" build/images/tillyos-installer/reports/smoke/
+      - name: Upload the image for the installation test
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: installer-under-test
+          path: |
+            build/images/tillyos-installer/*.zst
+            build/images/tillyos-installer/SHA256SUMS
+            build/images/tillyos-installer/reports/
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+      - name: Upload the test driver that built and checked it
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: installer-test-driver
+          path: build/target/release/tillyos
+          if-no-files-found: error
+          retention-days: 1
+  install:
+    needs: build
+    runs-on: ubuntu-24.04-arm
+    # GitHub's maximum for hosted runners, for the emulated installation alone.
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
+        with:
+          context: .
+          file: docker/Dockerfile
+          target: vm
+          load: true
+          tags: magneton-vm:trixie
+          cache-from: type=gha,scope=magneton-installer-vm-arm64
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: installer-under-test
+          path: build/images/tillyos-installer
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: installer-test-driver
+          path: build/target/release
+      # Standard tools only: the compressed image must match the build's
+      # SHA256SUMS, and so must the raw image decompressed from it.
+      - name: Verify and decompress the image
+        working-directory: build/images/tillyos-installer
+        run: |
+          chmod +x "$GITHUB_WORKSPACE/build/target/release/tillyos"
+          sha256sum --check --ignore-missing SHA256SUMS
+          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/image" -w /image magneton-vm:trixie \
+            zstd --decompress --quiet tillyos-magneton-debian13-dvd-installer-arm64.img.zst
+          sha256sum --check SHA256SUMS
       - name: QEMU offline Debian installation
         run: |
           docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/workspace" -v "$RUNNER_TEMP:/runner" \
