@@ -97,8 +97,10 @@ throwaway signed archive. That test covers:
 - Flathub architecture filtering and offline errors
 
 The workflow runs weekly too, to catch upstream changes such as renamed
-packages or rotated keys. After the test passes on `main`, it publishes the
-archive to GitHub Pages through the shared
+packages or rotated keys. After the test passes on `main`, it checks whether
+all the tested package versions are already in the archive. Add a new
+`apps/debian/changelog` entry to ship application collection changes.
+The workflow publishes new versions to GitHub Pages through the shared
 [publish workflow](../.github/workflows/apt-publish.yml):
 `https://macg4dave.github.io/TillyOS`, suite `trixie`, component `main`.
 The [ShellMate workflow](../.github/workflows/shellmate.yml) publishes
