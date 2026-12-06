@@ -21,9 +21,11 @@ use crate::target::{guided_root, installed_packages};
 
 const GUEST_HOSTNAME: &str = "tillyos-vm-test";
 const GUEST_DOMAIN: &str = "test.invalid";
-/// Two hours: GitHub's ARM runners emulate the VM without KVM, and the DVD
-/// carries about 3,250 packages (#42). A question nobody answers still fails.
-const INSTALL_TIMEOUT: &str = "7200";
+/// Six hours: the VM is emulated without KVM (GitHub's ARM runners, and x86
+/// development hosts), the DVD carries about 3,250 packages (#42), and a local
+/// emulated installation has taken over two hours. A question nobody answers
+/// still fails, after this timeout.
+const INSTALL_TIMEOUT: &str = "21600";
 const UPDATE_TIMEOUT: &str = "2400";
 const TARGET_BYTES: u64 = 24 * 1024 * 1024 * 1024;
 const PROGRESS_PREFIX: &str = "TILLYOS-PROGRESS ";
@@ -182,7 +184,10 @@ pub fn install(media: &Path, test_dir: &Path) -> Result<()> {
         .arg(drive_options("if=virtio", &target))
         // A network that DHCP configures but that reaches nothing: every
         // package must come from the DVD medium.
-        .args(["-netdev", "user,id=net,restrict=on"])
+        .arg("-netdev")
+        .arg(install_netdev(
+            std::env::var("TILLYOS_VM_SSH_PORT").ok().as_deref(),
+        )?)
         .args(["-device", "virtio-net-pci,netdev=net,romfile="])
         .stdout_to(&console);
     write(
@@ -192,10 +197,10 @@ pub fn install(media: &Path, test_dir: &Path) -> Result<()> {
     ensure(sha256_file(&medium)? == before, || {
         "installation medium copy changed during installation".into()
     })?;
-    if result.is_err() {
-        if let Err(error) = save_installer_syslog(test_dir) {
-            eprintln!("Could not recover installer syslog from the target: {error}");
-        }
+    if result.is_err()
+        && let Err(error) = save_installer_syslog(test_dir)
+    {
+        eprintln!("Could not recover installer syslog from the target: {error}");
     }
     let log = fs::read(&console).at(&console);
     if let Ok(log) = &log {
@@ -214,6 +219,21 @@ pub fn install(media: &Path, test_dir: &Path) -> Result<()> {
         format!("no power-off in {}", console.display())
     })?;
     check_installed(test_dir)
+}
+
+/// The install network. `TILLYOS_VM_SSH_PORT` (local runs only, unset in CI)
+/// forwards that port to the guest's SSH, to watch the installation through
+/// the installer's network-console; the guest still reaches nothing outside.
+fn install_netdev(ssh_port: Option<&str>) -> Result<String> {
+    let mut netdev = String::from("user,id=net,restrict=on");
+    if let Some(port) = ssh_port {
+        let port: u16 =
+            port.parse().ok().filter(|port| *port > 0).ok_or_else(|| {
+                Error::invalid(format!("TILLYOS_VM_SSH_PORT is not a port: {port}"))
+            })?;
+        netdev.push_str(&format!(",hostfwd=tcp:0.0.0.0:{port}-:22"));
+    }
+    Ok(netdev)
 }
 
 fn installer_progress(log: &[u8]) -> Vec<String> {
@@ -309,6 +329,7 @@ d-i partman-basicfilesystems/no_swap boolean false
 d-i depthcharge-tools-installer/board string magneton
 tasksel tasksel/first multiselect standard, desktop, gnome-desktop, ssh-server, {collections}
 shared shared/default-x-display-manager select gdm3
+d-i pkgsel/update-policy select unattended-upgrades
 popularity-contest popularity-contest/participate boolean false
 d-i finish-install/reboot_in_progress note
 d-i debian-installer/exit/poweroff boolean true
@@ -435,6 +456,7 @@ fn check_installer_run(syslog: &str, installer_status: &str, target_status: &str
     ]
     .into_iter()
     .chain(COLLECTION_TASKS)
+    .chain(["code", "tillyos-repo-vscode"])
     {
         ensure(packages.contains_key(package), || {
             format!("{package} from the Software selection was not installed")
@@ -537,9 +559,13 @@ pub fn kernel_update(test_dir: &Path) -> Result<()> {
         .ok_or_else(|| Error::invalid("cannot read the target root UUID"))?;
     let current = parts[0].partuuid();
     let before = slots(&image)?;
+    let expect_zram = parts.last().is_some_and(|part| part.is_linux_swap())
+        && debugfs("cat /usr/lib/systemd/zram-generator.conf.d/50-tillyos-magneton.conf".into())?
+            .lines()
+            .any(|line| line.trim() == "[zram0]");
 
     let script = format!(
-        "/bin/sh -c 'set -x; systemctl is-enabled depthcharge-tools.service && echo TILLYOS_BLESS_ENABLED; \
+        "/bin/sh -c 'set -x; cat /proc/swaps; systemctl is-enabled depthcharge-tools.service && echo TILLYOS_BLESS_ENABLED; \
          depthchargectl bless; echo TILLYOS_BLESS_STATUS=$?; depthchargectl list; \
          update-initramfs -u -k {release}; echo TILLYOS_UPDATE_STATUS=$?; depthchargectl list'"
     );
@@ -571,10 +597,25 @@ pub fn kernel_update(test_dir: &Path) -> Result<()> {
     let log = fs::read(&console).at(&console)?;
     let fail = |what: &str| Error::invalid(format!("{what}; inspect {}", console.display()));
     result.map_err(|e| fail(&format!("emulated boot failed: {e}")))?;
-    check_update(&log, &before, &after).map_err(|e| fail(&e.to_string()))
+    check_update(&log, &before, &after, expect_zram).map_err(|e| fail(&e.to_string()))
 }
 
-fn check_update(log: &[u8], before: &[Slot], after: &[Slot]) -> Result<()> {
+fn check_update(log: &[u8], before: &[Slot], after: &[Slot], expect_zram: bool) -> Result<()> {
+    let text = String::from_utf8_lossy(log);
+    let priority = |device: &str| {
+        text.lines().find_map(|line| {
+            let mut columns = line.split_whitespace();
+            if columns.next()? != device {
+                return None;
+            }
+            columns.nth(3)?.parse::<i32>().ok()
+        })
+    };
+    ensure(
+        !expect_zram
+            || matches!((priority("/dev/zram0"), priority("/dev/vda4")), (Some(ram), Some(disk)) if ram > disk),
+        || "compressed RAM swap is missing or does not take priority over disk swap".into(),
+    )?;
     ensure(contains(log, b"TILLYOS_BLESS_ENABLED"), || {
         "depthcharge-tools.service (boot success marking) is not enabled".into()
     })?;
@@ -785,6 +826,7 @@ mod tests {
         ]
         .into_iter()
         .chain(COLLECTION_TASKS)
+        .chain(["code", "tillyos-repo-vscode"])
         .map(|p| format!("Package: {p}\nStatus: install ok installed\nVersion: 3.81\n"))
         .collect::<Vec<_>>()
         .join("\n")
@@ -811,6 +853,19 @@ mod tests {
         assert!(error.contains("apt-setup-udeb"), "{error}");
         let without_cdrom_setup = UDEBS.replace("Package: apt-cdrom-setup", "Package: other");
         assert!(check_installer_run(SYSLOG, &without_cdrom_setup, &target_status()).is_err());
+    }
+
+    #[test]
+    fn the_install_network_is_restricted_and_forwards_ssh_only_on_request() -> Result<()> {
+        assert_eq!(install_netdev(None)?, "user,id=net,restrict=on");
+        assert_eq!(
+            install_netdev(Some("2222"))?,
+            "user,id=net,restrict=on,hostfwd=tcp:0.0.0.0:2222-:22"
+        );
+        for bad in ["", "0", "65536", "22,hostfwd=tcp::1-:1"] {
+            assert!(install_netdev(Some(bad)).is_err(), "{bad}");
+        }
+        Ok(())
     }
 
     #[test]
@@ -884,17 +939,21 @@ mod tests {
 
     #[test]
     fn update_requires_bless_one_shot_try_and_successful_fallback() {
-        let log = b"TILLYOS_BLESS_ENABLED\nTILLYOS_BLESS_STATUS=0\nTILLYOS_UPDATE_STATUS=0\n";
+        let log = b"/dev/zram0 partition 1048576 0 100\n/dev/vda4 partition 8388608 0 -2\n\
+            TILLYOS_BLESS_ENABLED\nTILLYOS_BLESS_STATUS=0\nTILLYOS_UPDATE_STATUS=0\n";
         let before = [slot(false, 1, 1, "a"), slot(false, 0, 0, "b")];
         let good = [slot(true, 1, 1, "a"), slot(false, 2, 1, "c")];
-        assert!(check_update(log, &before, &good).is_ok());
+        assert!(check_update(log, &before, &good, true).is_ok());
+        let wrong_priority = String::from_utf8_lossy(log).replace("0 100", "0 -3");
+        assert!(check_update(wrong_priority.as_bytes(), &before, &good, true).is_err());
+        assert!(check_update(wrong_priority.as_bytes(), &before, &good, false).is_ok());
         // The b5cb20a emulation result: bless never ran, slot 1 not successful.
         let unblessed = [slot(false, 1, 1, "a"), slot(false, 2, 1, "c")];
-        assert!(check_update(log, &before, &unblessed).is_err());
-        assert!(check_update(b"TILLYOS_UPDATE_STATUS=0", &before, &good).is_err());
+        assert!(check_update(log, &before, &unblessed, true).is_err());
+        assert!(check_update(b"TILLYOS_UPDATE_STATUS=0", &before, &good, true).is_err());
         let overwritten = [slot(true, 1, 1, "x"), slot(false, 2, 1, "c")];
-        assert!(check_update(log, &before, &overwritten).is_err());
+        assert!(check_update(log, &before, &overwritten, true).is_err());
         let not_preferred = [slot(true, 3, 1, "a"), slot(false, 2, 1, "c")];
-        assert!(check_update(log, &before, &not_preferred).is_err());
+        assert!(check_update(log, &before, &not_preferred, true).is_err());
     }
 }

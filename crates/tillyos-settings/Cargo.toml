@@ -9,11 +9,12 @@ repository.workspace = true
 
 [dependencies]
 tillyos = { path = "../tillyos" }
-# The GUI. Pinned to 1.13, the last release that builds with Debian 13's Rust 1.85.
+# The GUI. Pinned to a minor release (Slint changes behaviour between minors);
+# Slint 1.19 needs Rust 1.95, provided by Debian 13's rustc-web.
 # Winit + FemtoVG (OpenGL ES) only: no Qt backend, so no Qt build dependency.
 # Winit and Glutin load EGL, Wayland, xkbcommon and X11 at run time, so
 # debian/control lists them for tillyos-settings; keep the two in step.
-slint = { version = "~1.13.1", default-features = false, features = [
+slint = { version = "~1.19.1", default-features = false, features = [
     "std",
     "compat-1-2",
     "accessibility",
@@ -21,12 +22,19 @@ slint = { version = "~1.13.1", default-features = false, features = [
     "renderer-femtovg",
     "renderer-software",
 ] }
+# Not used directly: enables Slint's fontconfig-dlopen, so fontconfig is loaded
+# at run time (libfontconfig1 in debian/control) like the libraries above,
+# instead of needing libfontconfig-dev and pkg-config to build. Keep the
+# version equal to slint's.
+i-slint-common = { version = "~1.19.1", default-features = false, features = [
+    "fontconfig-dlopen",
+] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 rustix = { version = "1", features = ["fs"] }
 
 [build-dependencies]
-slint-build = "~1.13.1"
+slint-build = "~1.19.1"
 
 # The workspace lints, except that unsafe code is denied rather than forbidden:
 # Slint's generated code needs a local allow, which `forbid` refuses. Only

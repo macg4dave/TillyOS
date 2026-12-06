@@ -41,6 +41,18 @@ if [ "$1" = configure ]; then
         /usr/local/share/wireplumber/scripts /usr/local/share/wireplumber; do
         rmdir --ignore-fail-on-non-empty "$dir" 2>/dev/null || true
     done
+
+    # Magneton has no mobile-broadband modem, but the desktops install and
+    # enable ModemManager. The installer installs this package after the
+    # desktop, so disable it once: on installation and on upgrade from 0.5.0
+    # or earlier. Enabling it again, for a USB modem, is kept on upgrades.
+    modemmanager=/usr/lib/systemd/system/ModemManager.service
+    if [ -e "$modemmanager" ] && { [ -z "${2:-}" ] || dpkg --compare-versions "$2" lt 0.5.1~; }; then
+        systemctl disable ModemManager.service || true
+        if [ -d /run/systemd/system ]; then
+            systemctl stop ModemManager.service || true
+        fi
+    fi
     if [ -d /run/systemd/system ]; then
         systemctl daemon-reload || true
     fi

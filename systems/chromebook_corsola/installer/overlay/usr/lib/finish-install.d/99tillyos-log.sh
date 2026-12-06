@@ -1,6 +1,6 @@
 #!/bin/sh
 # Diagnostic media: the last finish-install hook. Stop the log writer
-# (diagnostic-log.sh), which makes a final copy and unmounts its partition, so
+# (diagnostic-volume.sh), which takes a final snapshot and unmounts its partition, so
 # the reboot does not cut a write short. Never fails the installation.
 pidfile=/run/tillyos-log.pid
 [ -f "$pidfile" ] || exit 0

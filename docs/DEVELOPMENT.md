@@ -9,8 +9,8 @@ TillyOS code is written in Rust ([RUST.md](RUST.md)): the Cargo workspace in
 `crates/` provides the `tillyos` command (installer acquire, build, validate and
 target inspection). Remaining Python and shell tools move to Rust when they next
 need a functional change. The development container provides Debian trixie's
-`rustc`, `cargo`, `clippy` and `rustfmt`; Cargo downloads and build output go
-to ignored `build/cargo` and `build/target`.
+Rust 1.96 (`rustc-web`, `cargo-web`, `rust-web-clippy` and `rustfmt-web`);
+Cargo downloads and build output go to ignored `build/cargo` and `build/target`.
 
 ## Native development on Debian 13 ARM64
 
@@ -72,7 +72,7 @@ Stage a new executable script with `git add --chmod=+x` on Windows.
 On an x86-64 host, `packages` builds x86-64 packages; the `cross-packages`
 service builds the ARM64 packages the installer needs. It runs natively on
 the engine's architecture and cross-compiles with Debian's
-`crossbuild-essential-arm64` and `libstd-rust-dev:arm64`
+`crossbuild-essential-arm64` and `libstd-rust-web-dev:arm64`
 (`dpkg-buildpackage --host-arch=arm64`), not under emulation:
 
 ```
@@ -189,10 +189,10 @@ does not rebuild the installer image.
 | --- | --- | --- |
 | [Validate](../.github/workflows/validate.yml) | anything (repository check, Markdown, SVG, shell) | 1 min |
 | [Security checks](../.github/workflows/security.yml) | anything, and weekly: workflow audit with zizmor (findings in the Security tab), RustSec advisories for `Cargo.lock` with cargo-deny, and dependency review of new dependencies | 2 min |
-| [Development checks](../.github/workflows/magneton-checks.yml) | anything but documentation: Rust tests on x86-64 and ARM64, hook tests, Debian package build, install, upgrade and removal | 15 min |
+| [Development checks](../.github/workflows/magneton-checks.yml) | anything but documentation: shell lint and settings data first, then Rust tests on x86-64 and ARM64, hook tests, Debian package build, install, upgrade and removal | 15 min |
 | [Kernel](../.github/workflows/magneton-kernel.yml) | the kernel package, its APT policy, the kernel or DVD lock, or a DKMS tree: APT policy test, then build the packages and compile every DKMS tree against the pinned kernel | 20 min |
 | [Application collections](../.github/workflows/apps.yml), [ShellMate](../.github/workflows/shellmate.yml) | their own package sources | 5 min |
-| [DVD installer candidate](../.github/workflows/magneton-installer.yml) | the installer itself (hooks, preseed, partitioning, installer and DVD locks, image builder, emulated test, build container) and the kernel package's boot hooks and APT pinning | 2.5 h |
+| [DVD installer candidate](../.github/workflows/magneton-installer.yml) | the installer itself (hooks, preseed, partitioning, installer and DVD locks, image builder, emulated test, build container) and the kernel package's boot hooks and APT pinning. Two jobs: `build` (tests, packages, image, smoke test), then `install` (emulated installation, target inspection, kernel update) on the image `build` produced | 1 h + 1.5 h, install up to 6 h |
 
 On `main`, [core packages](../.github/workflows/core-packages.yml), the kernel,
 application and ShellMate workflows publish to the APT archive when their

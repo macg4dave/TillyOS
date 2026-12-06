@@ -68,6 +68,8 @@ jobs:
               make check SCHEMA_CHECK=/tmp/schema-check
             '
   development-container:
+    # The long container builds start only after the quick lint and data checks pass.
+    needs: [checks, settings-data]
     strategy:
       fail-fast: false
       matrix:

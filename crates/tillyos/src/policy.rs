@@ -24,7 +24,7 @@ pub const DVD_VOLUME_ID: &str = "TILLYOS_13_ARM64";
 /// recommendations (other languages, server software), except for the
 /// desktops: each offered desktop goes on the medium with every
 /// recommendation an online installation installs (dvd::pin).
-pub const DVD_PACKAGES: [&str; 39] = [
+pub const DVD_PACKAGES: [&str; 41] = [
     "task-desktop",
     "task-gnome-desktop",
     "task-xfce-desktop",
@@ -56,6 +56,8 @@ pub const DVD_PACKAGES: [&str; 39] = [
     "e2fsprogs",
     "tasksel",
     "popularity-contest",
+    "unattended-upgrades",
+    "installation-report",
     "network-manager",
     "wpasupplicant",
     "iw",
@@ -94,8 +96,9 @@ pub const DIAGNOSTIC_CMDLINE: &str =
 pub const TEXT_CMDLINE: &str = "kern_guid=%U console=tty0 DEBIAN_FRONTEND=newt --- quiet";
 
 /// FAT volume label of the diagnostic log partition (read by Windows and by
-/// the overlay's diagnostic-log.sh).
+/// the diagnostic volume hook).
 pub const LOG_LABEL: &str = "TILLYOSLOG";
+pub const LOG_WRITER: &str = "usr/lib/tillyos/tillyos-diagnostic-log";
 
 /// Which signed command line the media carries.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -57,7 +57,12 @@ gh workflow run release.yml -f version=1.0.0 -f draft=true   # publish as a draf
 gh run watch                                             # follow it
 ```
 
-The workflow takes about an hour. It:
+The workflow runs three jobs, each with its own time limit: `build` (steps 1
+and 2, and the beta smoke test), `install` (step 3, up to six hours under
+emulation) and `publish` (steps 4 to 6, the only job that can write to the
+repository). Each starts only if the one before it passed, and the image
+passes between them as an artifact checked against the build's `SHA256SUMS`.
+It takes from about an hour to several hours. It:
 
 1. Refuses a version whose tag or release already exists, then checks the
    version against `debian/changelog` and `CHANGELOG.md`

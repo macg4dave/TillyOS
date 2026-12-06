@@ -149,6 +149,10 @@ pub(super) fn run(packages: &Path) -> Result<()> {
     };
     build()?;
     let live_url = format!("file://{}", archive.display());
+    assert(
+        crate::package::archive_current(&update, &live_url)?,
+        "The rebuilt collection should skip publication at its current version",
+    )?;
     let refused = key.build(&update, Path::new("/srv/rejected"), &live_url);
     assert(
         refused.is_err_and(|error| {
@@ -162,6 +166,10 @@ pub(super) fn run(packages: &Path) -> Result<()> {
     let next = format!("{previous}+test1");
     changed_version(&control, &next)?;
     build()?;
+    assert(
+        !crate::package::archive_current(&update, &live_url)?,
+        "A new collection version was skipped",
+    )?;
     let next_archive = Path::new("/srv/archive2");
     key.build(&update, next_archive, &live_url)?;
     let old_pool = archive.join("pool/main");
