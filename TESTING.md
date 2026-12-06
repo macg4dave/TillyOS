@@ -182,10 +182,11 @@ of each previous package outside the update.
   enough: from the target's `/var/log/installer` (saved as
   `installer-syslog.log`) the test requires that `dvd-medium.sh` mounted the
   medium, that no main-menu step failed, that `apt-setup-udeb`, `pkgsel` and
-  `network-console` were loaded, that apt-setup wrote an entry for the medium
-  into the target's `sources.list` (the sign that `apt-cdrom-setup` ran), that
-  tasksel ran, and that the chosen tasks, including all six TillyOS
-  collections, are installed. A failure lists every problem found.
+  `network-console` were loaded, that `apt-cdrom-setup` set up the medium in
+  the target's `sources.list` and disabled it again at the end, that
+  tasksel ran, that the chosen tasks, including all six TillyOS
+  collections, are installed, and that no package is half-installed.
+  A failure lists every problem found.
   Debian continues after an optional pre-pkgsel hook fails, so the test
   also rejects that warning for the TillyOS software-selection hook.
   (The earlier version used `auto=true
@@ -221,13 +222,14 @@ of each previous package outside the update.
   and the absence of inherited diagnostic arguments.
 - `tillyos test kernel-update <test dir>`: requires a regular-file target from
   the emulated installation and boots a copy of the installed system
-  (QEMU virt) with slot 1 as the booted `kern_guid`, checks
-  `depthcharge-tools.service` is enabled and runs `depthchargectl bless` as that
-  service does after a completed boot, runs Debian's `update-initramfs`, then
-  checks offline that slot 2 is a one-shot try with higher priority while slot 1
-  is unchanged and marked successful. On a target with zram and a trailing
-  swap partition, it checks that both are active and zram has higher priority.
-  The test also accepts targets from the earlier guided recipe without swap.
+  (QEMU virt) from the slot the firmware would choose, with that slot's signed
+  kernel, initrd and command line. It checks that the installed kernel runs and
+  `depthcharge-tools.service` is enabled, and runs `depthchargectl bless` as that
+  service does after a completed boot. It then runs Debian's `update-initramfs`
+  and checks offline that the other slot is a one-shot try with higher priority,
+  while the booted slot is unchanged and marked successful. On a target with a
+  swap partition, it checks that zram and the partition are both active and zram
+  has higher priority.
   A failure lists every problem with the slot states before and after. If the
   emulated boot itself fails, the error includes the last console lines.
 

@@ -37,6 +37,9 @@ const TARGET_BYTES: u64 = 24 * 1024 * 1024 * 1024;
 const SCRATCH_DRIVE: &str = "if=virtio,cache=unsafe";
 const PROGRESS_PREFIX: &str = "TILLYOS-PROGRESS ";
 const PROGRESS_HOOK: &str = "usr/lib/debian-installer-startup.d/S13tillyos-test-progress";
+/// Written by apt-cdrom-setup's finish-install.d/10apt-cdrom-setup when the
+/// medium is not a real CD.
+const CDROM_DISABLED_NOTE: &str = "# The matching \"deb cdrom\" entries were disabled at the end";
 const COLLECTION_TASKS: [&str; 6] = [
     "tillyos-apps-internet",
     "tillyos-apps-media",
@@ -46,7 +49,7 @@ const COLLECTION_TASKS: [&str; 6] = [
     "tillyos-apps-extra",
 ];
 
-/// Private files extracted from the signed kernel slot of the image under test.
+/// Private files extracted from a signed kernel slot of the image under test.
 pub(crate) struct InstallerBoot {
     files: fsutil::TempDir,
     pub signed: String,
@@ -63,11 +66,23 @@ impl InstallerBoot {
             .first()
             .filter(|part| part.is_chromeos_kernel())
             .ok_or_else(|| Error::invalid("installer image has no first ChromeOS kernel slot"))?;
+        Self::from_slot(image, slot)
+    }
+
+    /// The kernel, initrd and command line that the firmware loads from `slot`.
+    fn from_slot(image: &Path, slot: &gpt::Partition) -> Result<Self> {
         let files = fsutil::TempDir::new("tillyos-installer-boot-")?;
         let packed = files.path().join("packed");
         fsutil::copy_sectors(image, slot.first, slot.sectors(), &packed)?;
         let kernel = kernel::inspect(&packed, files.path())?;
         fs::remove_file(&packed).at(&packed)?;
+        let compression = kernel
+            .fit
+            .require("/images/kernel-1")?
+            .prop_str("compression");
+        ensure(matches!(compression, None | Some("none")), || {
+            format!("QEMU cannot boot a {compression:?} compressed slot kernel")
+        })?;
         write(
             &files.path().join("linux"),
             kernel.fit.require_prop("/images/kernel-1", "data")?,
@@ -460,19 +475,21 @@ fn check_installer_run(run: &InstallerRun) -> Result<()> {
         }
     }
     // apt-cdrom-setup is optional priority: only cdrom-detect, or the TillyOS
-    // hook in its place, asks anna for it. Its 40cdrom generator gives
-    // apt-setup the medium (commented out again at the end on a disk that is
-    // not a real CD); without it apt-setup has no source. The entry is the
-    // evidence: the installer's udeb status did not list apt-cdrom-setup in
-    // CI runs whose console showed anna configuring it (#42).
-    let medium_source = run.sources_list.lines().any(|line| {
-        line.trim_start_matches(['#', ' '])
-            .starts_with("deb cdrom:")
-    });
-    if !medium_source {
-        problems.push(
-            "apt-setup gave the installed system no entry for the medium (apt-cdrom-setup)".into(),
-        );
+    // hook in its place, asks anna for it. Without it apt-setup has no source.
+    // An entry for the medium is not enough evidence: base-installer writes
+    // one too, and it stays when apt-setup fails. Only apt-cdrom-setup's own
+    // finish-install hook disables the entry and adds this note. (The
+    // installer's udeb status does not list apt-cdrom-setup, see #42.)
+    let disabled_entry = run
+        .sources_list
+        .lines()
+        .any(|line| line.starts_with("#deb cdrom:"));
+    if !disabled_entry || !run.sources_list.contains(CDROM_DISABLED_NOTE) {
+        problems.push(format!(
+            "apt-cdrom-setup did not set up and then disable the medium as a package source; \
+             sources.list:\n{}",
+            run.sources_list
+        ));
     }
     if !run.syslog.contains("pkgsel: starting tasksel") {
         problems.push("the Software selection never ran".into());
@@ -482,6 +499,12 @@ fn check_installer_run(run: &InstallerRun) -> Result<()> {
     for line in run.syslog.lines() {
         if line.contains("tillyos") && line.contains(" returned error code ") {
             problems.push(format!("a TillyOS installer hook failed: {line}"));
+        }
+        // Hooks that continue without a package log it and exit successfully.
+        if line.contains("tillyos: ") && line.contains("not installed") {
+            problems.push(format!(
+                "a TillyOS hook could not install a package: {line}"
+            ));
         }
     }
     let packages = installed_packages(run.target_status);
@@ -501,7 +524,29 @@ fn check_installer_run(run: &InstallerRun) -> Result<()> {
             ));
         }
     }
+    let unfinished = unfinished_packages(run.target_status);
+    if !unfinished.is_empty() {
+        problems.push(format!(
+            "packages are not completely installed: {}",
+            unfinished.join(", ")
+        ));
+    }
     ensure(problems.is_empty(), || problems.join("\n"))
+}
+
+/// Packages that dpkg left unpacked, half-configured or waiting for triggers.
+fn unfinished_packages(status: &str) -> Vec<String> {
+    status
+        .split("\n\n")
+        .filter_map(|paragraph| {
+            let field = |key: &str| paragraph.lines().find_map(|line| line.strip_prefix(key));
+            let state = field("Status: ")?;
+            let finished = ["ok installed", "ok config-files", "ok not-installed"]
+                .iter()
+                .any(|end| state.ends_with(end));
+            (!finished).then(|| format!("{} ({state})", field("Package: ").unwrap_or("?")))
+        })
+        .collect()
 }
 
 fn status_text(result: &Result<()>) -> String {
@@ -540,11 +585,12 @@ fn slots(image: &Path) -> Result<Vec<Slot>> {
     Ok(slots)
 }
 
-/// Boot a copy of the installed target with slot 1 as the booted partition,
-/// do what `depthcharge-tools.service` does after a completed boot (`bless`),
-/// then run Debian's `update-initramfs`, and check offline that slot 2 holds a
-/// one-shot try preferred over the still-successful slot 1. Firmware fallback
-/// after a failed boot is not emulated.
+/// Boot a copy of the installed target from the slot the firmware would
+/// choose, with that slot's own signed kernel, initrd and command line. Do what
+/// `depthcharge-tools.service` does after a completed boot (`bless`), then run
+/// Debian's `update-initramfs`, and check offline that the other slot holds a
+/// one-shot try preferred over the still-successful booted slot. Firmware
+/// fallback after a failed boot is not emulated.
 pub fn kernel_update(test_dir: &Path) -> Result<()> {
     let dir = test_dir.join("update");
     ensure(!dir.exists(), || {
@@ -582,43 +628,22 @@ pub fn kernel_update(test_dir: &Path) -> Result<()> {
         format!("expected one installed kernel, found {releases:?}")
     })?;
     let release = &releases[0];
-    let vmlinuz = dir.join("vmlinuz");
-    let initrd = dir.join("initrd.img");
-    debugfs(format!("dump /boot/vmlinuz-{release} vmlinuz"))?;
-    debugfs(format!("dump /boot/initrd.img-{release} initrd.img"))?;
-    ensure(file_nonempty(&vmlinuz) && file_nonempty(&initrd), || {
-        "cannot read the target kernel/initrd".into()
-    })?;
-    let root_uuid = debugfs("stats".into())?
-        .lines()
-        .find_map(|l| {
-            l.strip_prefix("Filesystem UUID:")
-                .map(|u| u.trim().to_owned())
-        })
-        .ok_or_else(|| Error::invalid("cannot read the target root UUID"))?;
-    let current = parts[0].partuuid();
     let before = slots(&image)?;
-    let expect_zram = parts.last().is_some_and(|part| part.is_linux_swap())
-        && debugfs("cat /usr/lib/systemd/zram-generator.conf.d/50-tillyos-magneton.conf".into())?
-            .lines()
-            .any(|line| line.trim() == "[zram0]");
+    let booted = firmware_slot(&before)?;
+    let boot = InstallerBoot::from_slot(&image, &parts[booted])?;
+    // Every recipe with a swap partition also configures zram, so a missing
+    // zram configuration must fail the check, not skip it.
+    let expect_zram = parts.last().is_some_and(gpt::Partition::is_linux_swap);
 
     let script = format!(
-        "/bin/sh -c 'set -x; cat /proc/swaps; systemctl is-enabled depthcharge-tools.service && echo TILLYOS_BLESS_ENABLED; \
+        "/bin/sh -c 'set -x; uname -r; cat /proc/swaps; systemctl is-enabled depthcharge-tools.service && echo TILLYOS_BLESS_ENABLED; \
          depthchargectl bless; echo TILLYOS_BLESS_STATUS=$?; depthchargectl list; \
          update-initramfs -u -k {release}; echo TILLYOS_UPDATE_STATUS=$?; depthchargectl list'"
     );
-    let append = format!(
-        "console=ttyAMA0 root=UUID={root_uuid} ro cros_secure kern_guid={current} \
-         systemd.run=\"{script}\" \
-         systemd.run_success_action=poweroff systemd.run_failure_action=poweroff"
-    );
+    let append = target_append(&boot.signed, &boot.kernel_guid.to_uppercase(), &script)?;
     let console = dir.join("console.log");
-    let result = qemu(UPDATE_TIMEOUT)
-        .arg("-kernel")
-        .arg(&vmlinuz)
-        .arg("-initrd")
-        .arg(&initrd)
+    let result = boot
+        .boot(qemu(UPDATE_TIMEOUT))
         .arg("-append")
         .arg(&append)
         .arg("-drive")
@@ -629,7 +654,8 @@ pub fn kernel_update(test_dir: &Path) -> Result<()> {
     write(
         &dir.join("result.txt"),
         format!(
-            "release={release} root={root_uuid} current={current}\nqemu={}\nbefore={before:?}\nafter={after:?}\n",
+            "release={release} booted_slot={}\nappend={append}\nqemu={}\nbefore={before:?}\nafter={after:?}\n",
+            booted + 1,
             status_text(&result)
         ),
     )?;
@@ -641,7 +667,54 @@ pub fn kernel_update(test_dir: &Path) -> Result<()> {
             console_tail(&log)
         ))
     })?;
-    check_update(&log, &before, &after, expect_zram).map_err(|e| fail(&e.to_string()))
+    check_update(&UpdateRun {
+        log: &log,
+        release,
+        booted,
+        before: &before,
+        after: &after,
+        expect_zram,
+    })
+    .map_err(|e| fail(&e.to_string()))
+}
+
+/// The index of the slot Depthcharge tries first: the highest priority among
+/// slots that are successful or have tries left, the first one on a tie.
+fn firmware_slot(slots: &[Slot]) -> Result<usize> {
+    let mut best: Option<usize> = None;
+    for (index, slot) in slots.iter().enumerate() {
+        let bootable = slot.priority > 0 && (slot.successful || slot.tries > 0);
+        if bootable && best.is_none_or(|best| slot.priority > slots[best].priority) {
+            best = Some(index);
+        }
+    }
+    best.ok_or_else(|| Error::invalid(format!("the firmware would boot no slot: {slots:?}")))
+}
+
+/// The slot's signed command line as Depthcharge passes it, then the serial
+/// console and the test script. The root device and every other parameter
+/// must come from the signed command line.
+fn target_append(signed: &str, guid: &str, script: &str) -> Result<String> {
+    ensure(signed.contains("kern_guid=%U"), || {
+        format!("the target's signed command line lacks kern_guid=%U: {signed}")
+    })?;
+    let signed = signed.replace("%U", guid);
+    Ok(format!(
+        "{signed} cros_secure console=ttyAMA0 systemd.run=\"{script}\" \
+         systemd.run_success_action=poweroff systemd.run_failure_action=poweroff"
+    ))
+}
+
+/// What an emulated kernel update left behind.
+struct UpdateRun<'a> {
+    log: &'a [u8],
+    /// The installed kernel, which the signed slot must boot.
+    release: &'a str,
+    /// Index of the booted slot; the update must write the other one.
+    booted: usize,
+    before: &'a [Slot],
+    after: &'a [Slot],
+    expect_zram: bool,
 }
 
 /// The end of a guest console for an error message, without password lines
@@ -659,7 +732,16 @@ fn console_tail(log: &[u8]) -> String {
 }
 
 /// Reports every problem at once, like `check_installer_run`.
-fn check_update(log: &[u8], before: &[Slot], after: &[Slot], expect_zram: bool) -> Result<()> {
+fn check_update(run: &UpdateRun) -> Result<()> {
+    let UpdateRun {
+        log,
+        release,
+        booted,
+        before,
+        after,
+        expect_zram,
+    } = *run;
+    let spare = 1 - booted;
     let text = String::from_utf8_lossy(log);
     // systemd prefixes the guest's /proc/swaps rows on the console:
     // "[   92.076558] sh[505]: /dev/zram0 partition 1999356 0 100".
@@ -699,6 +781,10 @@ fn check_update(log: &[u8], before: &[Slot], after: &[Slot], expect_zram: bool) 
     }
     for (passed, problem) in [
         (
+            printed(release),
+            "the signed slot did not boot the installed kernel",
+        ),
+        (
             printed("TILLYOS_BLESS_ENABLED"),
             "depthcharge-tools.service (boot success marking) is not enabled",
         ),
@@ -711,24 +797,24 @@ fn check_update(log: &[u8], before: &[Slot], after: &[Slot], expect_zram: bool) 
             "update-initramfs or the depthcharge-tools hook failed",
         ),
         (
-            after[0].sha256 == before[0].sha256,
-            "booted slot 1 was overwritten",
+            after[booted].sha256 == before[booted].sha256,
+            "the booted slot was overwritten",
         ),
         (
-            after[1].sha256 != before[1].sha256,
-            "update did not write slot 2",
+            after[spare].sha256 != before[spare].sha256,
+            "the update did not write the other slot",
         ),
         (
-            !after[1].successful && after[1].tries == 1,
+            !after[spare].successful && after[spare].tries == 1,
             "updated slot is not a one-shot unverified try",
         ),
         (
-            after[1].priority > after[0].priority,
+            after[spare].priority > after[booted].priority,
             "updated slot is not preferred over the fallback",
         ),
         (
-            after[0].successful,
-            "fallback slot 1 is not marked successful",
+            after[booted].successful,
+            "the booted fallback slot is not marked successful",
         ),
     ] {
         if !passed {
@@ -737,14 +823,11 @@ fn check_update(log: &[u8], before: &[Slot], after: &[Slot], expect_zram: bool) 
     }
     ensure(problems.is_empty(), || {
         format!(
-            "{}\nslots before: {before:?}\nslots after: {after:?}\n",
-            problems.join("\n")
+            "{}\nbooted slot: {}\nslots before: {before:?}\nslots after: {after:?}\n",
+            problems.join("\n"),
+            booted + 1
         )
     })
-}
-
-fn file_nonempty(path: &Path) -> bool {
-    fs::metadata(path).map(|m| m.len() > 0).unwrap_or(false)
 }
 
 #[cfg(test)]
@@ -918,7 +1001,10 @@ mod tests {
         Dec  4 20:42:00 pkgsel: starting tasksel\n";
     /// apt-setup's entry for the medium after finish-install disabled it.
     const SOURCES: &str = "#deb cdrom:[Debian GNU/Linux 13 _Trixie_]/ trixie main non-free-firmware\n\n\
-        deb cdrom:[Debian GNU/Linux 13 _Trixie_]/ trixie main non-free-firmware\n";
+        # This system was installed using removable media other than\n\
+        # CD/DVD/BD (e.g. USB stick, SD card, ISO image file).\n\
+        # The matching \"deb cdrom\" entries were disabled at the end\n\
+        # of the installation process.\n";
 
     fn run<'a>(syslog: &'a str, udebs: &'a str, target: &'a str) -> InstallerRun<'a> {
         InstallerRun {
@@ -965,17 +1051,20 @@ mod tests {
         assert!(error.contains("apt-setup-udeb"), "{error}");
     }
 
-    /// Without apt-cdrom-setup, apt-setup writes no entry for the medium.
-    /// A disabled entry (the medium is not a real CD) still counts.
+    /// base-installer's own entry for the medium, which is left when
+    /// apt-setup fails, must not count as apt-cdrom-setup's work.
     #[test]
     fn the_medium_must_be_a_package_source() -> Result<()> {
         let status = target_status();
-        let disabled = InstallerRun {
-            sources_list: "#deb cdrom:[TillyOS]/ trixie main\n",
-            ..run(SYSLOG, UDEBS, &status)
-        };
-        check_installer_run(&disabled)?;
-        for sources in ["", "# deb http://deb.debian.org/debian trixie main\n"] {
+        check_installer_run(&run(SYSLOG, UDEBS, &status))?;
+        let only_note = SOURCES.replace("#deb cdrom:", "#deb other:");
+        for sources in [
+            "",
+            "# deb http://deb.debian.org/debian trixie main\n",
+            "deb cdrom:[TillyOS]/ trixie main\n",
+            "#deb cdrom:[TillyOS]/ trixie main\n",
+            only_note.as_str(),
+        ] {
             let without = InstallerRun {
                 sources_list: sources,
                 ..run(SYSLOG, UDEBS, &status)
@@ -1090,60 +1179,190 @@ mod tests {
         }
     }
 
+    /// Console lines from installer candidate run 47664236514, with the
+    /// `uname -r` output the test now asks for.
+    const UPDATE_LOG: &str = "[    0.000000] Linux version 7.3.4+deb13-arm64 (debian-kernel@lists.debian.org)\r\n\
+        [    0.000000] Kernel command line: systemd.run=\"/bin/sh -c 'set -x; systemctl is-enabled depthcharge-tools.service && echo TILLYOS_BLESS_ENABLED; depthchargectl bless'\"\r\n\
+        [   25.647867] Adding 1999356k swap on /dev/zram0.  Priority:100 extents:1\r\n\
+        [   92.035068] sh[500]: 7.3.4+deb13-arm64\r\n\
+        [   92.045068] sh[501]: + cat /proc/swaps\r\n\
+        [   92.074611] sh[505]: Filename\t\t\t\tType\t\tSize\t\tUsed\t\tPriority\r\n\
+        [   92.076558] sh[505]: /dev/zram0                              partition\t1999356\t\t0\t\t100\r\n\
+        [   92.078149] sh[505]: /dev/vda4                               partition\t8388604\t\t0\t\t-1\r\n\
+        [   92.210347] sh[501]: TILLYOS_BLESS_ENABLED\r\n\
+        [   95.783037] sh[501]: TILLYOS_BLESS_STATUS=0\r\n\
+        [   98.742804] sh[501]: + update-initramfs -u -k 7.3.4+deb13-arm64\r\n\
+        [  293.954642] sh[501]: TILLYOS_UPDATE_STATUS=0\r\n";
+
+    /// The slots that run's installation left: both written, slot 2 preferred.
+    fn installed_slots() -> [Slot; 2] {
+        [slot(false, 1, 1, "a"), slot(false, 2, 1, "b")]
+    }
+
+    fn update_error(log: &str, after: &[Slot], expect_zram: bool) -> String {
+        check_update(&UpdateRun {
+            log: log.as_bytes(),
+            release: "7.3.4+deb13-arm64",
+            booted: 1,
+            before: &installed_slots(),
+            after,
+            expect_zram,
+        })
+        .err()
+        .map(|e| e.to_string())
+        .unwrap_or_default()
+    }
+
+    /// Break one thing at a time: exactly that problem must be reported.
     #[test]
-    fn update_requires_bless_one_shot_try_and_successful_fallback() {
-        // Console lines from installer candidate run 47664236514.
-        let log = b"[    0.000000] Kernel command line: systemd.run=\"/bin/sh -c 'set -x; systemctl is-enabled depthcharge-tools.service && echo TILLYOS_BLESS_ENABLED; depthchargectl bless'\"\r\n\
-            [   25.647867] Adding 1999356k swap on /dev/zram0.  Priority:100 extents:1\r\n\
-            [   92.045068] sh[501]: + cat /proc/swaps\r\n\
-            [   92.074611] sh[505]: Filename\t\t\t\tType\t\tSize\t\tUsed\t\tPriority\r\n\
-            [   92.076558] sh[505]: /dev/zram0                              partition\t1999356\t\t0\t\t100\r\n\
-            [   92.078149] sh[505]: /dev/vda4                               partition\t8388604\t\t0\t\t-1\r\n\
-            [   92.210347] sh[501]: TILLYOS_BLESS_ENABLED\r\n\
-            [   95.783037] sh[501]: TILLYOS_BLESS_STATUS=0\r\n\
-            [  293.954642] sh[501]: TILLYOS_UPDATE_STATUS=0\r\n";
-        let before = [slot(false, 1, 1, "a"), slot(false, 0, 0, "b")];
-        let good = [slot(true, 1, 1, "a"), slot(false, 2, 1, "c")];
-        assert!(check_update(log, &before, &good, true).is_ok());
-        let wrong_priority = String::from_utf8_lossy(log).replace("\t100", "\t-3");
-        let error = check_update(wrong_priority.as_bytes(), &before, &good, true)
-            .err()
-            .map(|e| e.to_string())
-            .unwrap_or_default();
-        assert!(
-            error.contains("/dev/zram0 Some(-3), /dev/vda4 Some(-1)"),
-            "{error}"
+    fn each_kernel_update_problem_is_detected_on_its_own() {
+        let good = || [slot(false, 2, 1, "c"), slot(true, 1, 1, "b")];
+        assert_eq!(update_error(UPDATE_LOG, &good(), true), "");
+        for (output, problem) in [
+            ("sh[500]: 7.3.4+deb13-arm64", "did not boot the installed"),
+            ("sh[501]: TILLYOS_BLESS_ENABLED", "is not enabled"),
+            ("sh[501]: TILLYOS_BLESS_STATUS=0", "bless failed"),
+            ("sh[501]: TILLYOS_UPDATE_STATUS=0", "update-initramfs or"),
+            ("sh[505]: /dev/zram0", "compressed RAM swap"),
+            ("sh[505]: /dev/vda4", "compressed RAM swap"),
+        ] {
+            assert_eq!(UPDATE_LOG.matches(output).count(), 1, "{output}");
+            let error = update_error(&UPDATE_LOG.replace(output, ""), &good(), true);
+            assert!(
+                error.starts_with(problem) || error.contains(problem),
+                "{error}"
+            );
+            assert_eq!(problem_count(&error), 1, "{error}");
+        }
+        for (after, problem) in [
+            (
+                [slot(false, 2, 1, "c"), slot(true, 1, 1, "x")],
+                "was overwritten",
+            ),
+            (
+                [slot(false, 2, 1, "a"), slot(true, 1, 1, "b")],
+                "did not write",
+            ),
+            ([slot(true, 2, 1, "c"), slot(true, 1, 1, "b")], "one-shot"),
+            ([slot(false, 2, 0, "c"), slot(true, 1, 1, "b")], "one-shot"),
+            (
+                [slot(false, 1, 1, "c"), slot(true, 1, 1, "b")],
+                "not preferred",
+            ),
+            (
+                [slot(false, 2, 1, "c"), slot(false, 1, 1, "b")],
+                "not marked successful",
+            ),
+        ] {
+            let error = update_error(UPDATE_LOG, &after, true);
+            assert!(error.contains(problem), "{problem}: {error}");
+            assert_eq!(problem_count(&error), 1, "{error}");
+        }
+    }
+
+    /// Problem lines come before the slot states; console lines start with "[".
+    fn problem_count(error: &str) -> usize {
+        error
+            .lines()
+            .take_while(|line| !line.starts_with("booted slot:"))
+            .filter(|line| !line.starts_with('['))
+            .count()
+    }
+
+    #[test]
+    fn zram_must_have_a_higher_priority_than_the_disk() {
+        let good = [slot(false, 2, 1, "c"), slot(true, 1, 1, "b")];
+        for priority in ["\t-3\r", "\t-1\r"] {
+            let log = UPDATE_LOG.replace("\t100\r", priority);
+            let error = update_error(&log, &good, true);
+            assert!(error.contains("/dev/vda4 Some(-1)"), "{error}");
+            assert!(error.contains("sh[505]: /dev/zram0"), "{error}");
+            assert_eq!(update_error(&log, &good, false), "");
+        }
+    }
+
+    #[test]
+    fn several_kernel_update_problems_are_reported_together() {
+        let error = update_error("", &installed_slots(), true);
+        for problem in ["compressed RAM swap", "is not enabled", "did not write"] {
+            assert!(error.contains(problem), "{problem}: {error}");
+        }
+    }
+
+    #[test]
+    fn the_update_test_boots_the_slot_the_firmware_would() -> Result<()> {
+        assert_eq!(firmware_slot(&installed_slots())?, 1);
+        assert_eq!(
+            firmware_slot(&[slot(false, 1, 1, "a"), slot(false, 0, 0, "b")])?,
+            0
         );
-        assert!(error.contains("sh[505]: /dev/zram0"), "{error}");
-        let no_zram =
-            String::from_utf8_lossy(log).replace("sh[505]: /dev/zram0", "sh[505]: /dev/other");
-        assert!(check_update(no_zram.as_bytes(), &before, &good, true).is_err());
-        assert!(check_update(wrong_priority.as_bytes(), &before, &good, false).is_ok());
-        // The service is disabled: only the kernel command line names the marker.
-        let disabled = String::from_utf8_lossy(log).replace("sh[501]: TILLYOS_BLESS_ENABLED", "");
-        assert!(disabled.contains("echo TILLYOS_BLESS_ENABLED"));
-        let error = check_update(disabled.as_bytes(), &before, &good, true)
-            .err()
-            .map(|e| e.to_string())
-            .unwrap_or_default();
-        assert!(error.contains("is not enabled"), "{error}");
-        // Every problem is reported, not only the first.
-        let error = check_update(disabled.as_bytes(), &before, &before, true)
-            .err()
-            .map(|e| e.to_string())
-            .unwrap_or_default();
-        assert!(
-            error.contains("is not enabled") && error.contains("did not write slot 2"),
-            "{error}"
+        // No tries left and never successful: the firmware skips it.
+        assert_eq!(
+            firmware_slot(&[slot(true, 1, 0, "a"), slot(false, 2, 0, "b")])?,
+            0
         );
-        // The b5cb20a emulation result: bless never ran, slot 1 not successful.
-        let unblessed = [slot(false, 1, 1, "a"), slot(false, 2, 1, "c")];
-        assert!(check_update(log, &before, &unblessed, true).is_err());
-        assert!(check_update(b"TILLYOS_UPDATE_STATUS=0", &before, &good, true).is_err());
-        let overwritten = [slot(true, 1, 1, "x"), slot(false, 2, 1, "c")];
-        assert!(check_update(log, &before, &overwritten, true).is_err());
-        let not_preferred = [slot(true, 3, 1, "a"), slot(false, 2, 1, "c")];
-        assert!(check_update(log, &before, &not_preferred, true).is_err());
+        assert_eq!(
+            firmware_slot(&[slot(true, 1, 0, "a"), slot(true, 1, 0, "b")])?,
+            0
+        );
+        assert!(firmware_slot(&[slot(false, 0, 1, "a"), slot(false, 2, 0, "b")]).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn the_update_test_keeps_the_signed_command_line() -> Result<()> {
+        assert_eq!(
+            target_append(
+                "kern_guid=%U console=tty0 root=UUID=1 ro quiet",
+                "AB",
+                "true"
+            )?,
+            "kern_guid=AB console=tty0 root=UUID=1 ro quiet cros_secure console=ttyAMA0 \
+             systemd.run=\"true\" systemd.run_success_action=poweroff \
+             systemd.run_failure_action=poweroff"
+        );
+        assert!(target_append("root=UUID=1 ro", "AB", "true").is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn a_package_a_hook_gave_up_on_fails_the_installation_test() {
+        for message in [
+            "ca-certificates not installed",
+            "shellmate was not installed; later: sudo apt install shellmate",
+        ] {
+            let syslog = format!("{SYSLOG}Dec  4 20:43:00 tillyos: {message}\n");
+            let error = check_installer_run(&run(&syslog, UDEBS, &target_status()))
+                .err()
+                .map(|e| e.to_string())
+                .unwrap_or_default();
+            assert!(error.contains(message), "{error}");
+        }
+    }
+
+    #[test]
+    fn a_half_installed_package_fails_the_installation_test() {
+        for state in [
+            "half-configured",
+            "unpacked",
+            "triggers-pending",
+            "half-installed",
+        ] {
+            let status = format!(
+                "{}\nPackage: libexample\nStatus: install ok {state}\nVersion: 1\n",
+                target_status()
+            );
+            let error = check_installer_run(&run(SYSLOG, UDEBS, &status))
+                .err()
+                .map(|e| e.to_string())
+                .unwrap_or_default();
+            assert!(error.contains("libexample"), "{state}: {error}");
+        }
+        let removed = format!(
+            "{}\nPackage: old\nStatus: deinstall ok config-files\nVersion: 1\n",
+            target_status()
+        );
+        assert!(check_installer_run(&run(SYSLOG, UDEBS, &removed)).is_ok());
     }
 
     /// Lines shaped like installer candidate run 47664236514's console.
