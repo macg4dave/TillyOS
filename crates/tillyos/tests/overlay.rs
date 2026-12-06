@@ -100,6 +100,21 @@ fn preseed_has_no_account_disk_or_confirmation_answers() -> Result<()> {
     Ok(())
 }
 
+/// Visual Studio Code's package asks at high priority whether to add
+/// Microsoft's repository; unanswered, the installation waits on it for good
+/// (#42). TillyOS opts in by default.
+#[test]
+fn vscode_repository_question_is_answered_yes() -> Result<()> {
+    let preseed = overlay_file("preseed.cfg")?;
+    assert!(
+        preseed
+            .lines()
+            .any(|line| line == "code code/add-microsoft-repo boolean true"),
+        "preseed.cfg must answer code/add-microsoft-repo"
+    );
+    Ok(())
+}
+
 /// SSH into the installer is on by default, for diagnosing installations on
 /// the Chromebook, and never stops the local installation.
 #[test]

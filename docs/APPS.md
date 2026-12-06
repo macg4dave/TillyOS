@@ -22,6 +22,12 @@ collection. Selecting a Debian desktop task alone skips LibreOffice.
 | `tillyos-repo-google-chrome`, `tillyos-repo-vscode` | the vendor's APT repository, opt-in |
 
 Everything except `tillyos-apps-extra` comes from Debian 13's own archive.
+
+The installer installs VS Code from the medium with Microsoft's repository
+enabled (`code code/add-microsoft-repo boolean true` in the medium's
+`preseed.cfg`), so it updates with `apt upgrade` like the rest of the system.
+Remove `/etc/apt/sources.list.d/vscode.sources` to stop that.
+
 `tillyos-apps-full` leaves out `extra` on purpose: it needs third-party
 repositories and contains proprietary software.
 
