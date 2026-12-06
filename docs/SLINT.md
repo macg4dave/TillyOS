@@ -10,15 +10,17 @@ failed change even if the program works.
 
 ## Version and build
 
-- Slint is pinned to `~1.13.1`: Slint 1.14 and later need Rust 1.88, and
-  TillyOS builds with Debian 13's Rust 1.85 (`rust-version` in the workspace).
-  MUST NOT raise the pin or `rust-version` without the owner's decision.
+- Slint is pinned to its minor release, `~1.19.1`, because Slint can change
+  behaviour between minor releases. Slint 1.19 needs Rust 1.95; TillyOS builds
+  with Debian 13's `rustc-web` 1.96 (`rust-version` in the workspace, see
+  [RUST.md](RUST.md#build-ci-and-packaging)). Move to a new Slint minor release
+  as its own change, and test TillyOS Settings on the Chromebook.
   The workspace uses Cargo's resolver 3, which picks dependency versions that
   support `rust-version`. If a dependency claims support it does not have (as
   `fontdue` 0.9.5 did), pin the last working version with
   `cargo update <crate> --precise <version>` and note it in the change.
-- Check that a Slint API or widget exists in 1.13 before using it. Newer
-  documentation describes features 1.13 does not have.
+- Check that a Slint API or widget exists in 1.19 before using it. Newer
+  documentation describes features 1.19 does not have.
 - The UI is compiled by `build.rs` with `slint-build`, never the `slint!`
   macro, so UI errors fail the build.
 - Backend: `backend-winit` with `renderer-femtovg` (OpenGL ES), and

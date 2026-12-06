@@ -29,7 +29,7 @@ jobs:
           docker run --rm --security-opt no-new-privileges -v "$PWD:/src" "$image" sh -ec '
               apt-get update -qq
               DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
-                build-essential cargo rustc debhelper dpkg-dev gpg lintian shellcheck >/dev/null
+                build-essential cargo-web rustc-web debhelper dpkg-dev gpg lintian shellcheck >/dev/null
               cd /src
               shellcheck apps/debian/*.postinst apps/debian/*.postrm
               make apps-packages

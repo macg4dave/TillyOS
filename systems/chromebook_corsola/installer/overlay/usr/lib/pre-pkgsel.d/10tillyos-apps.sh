@@ -7,6 +7,18 @@ db_get pkgsel/run_tasksel
 # Both tasksel and the collections are available from the DVD.
 apt-install tasksel
 
+# Visual Studio Code (the extra collection) updates from Microsoft's
+# repository. Its package asks whether to add it, at high priority, which
+# stopped the installation, and the preseeded answer is not used. code adds the
+# repository without asking when this file exists, and needs gpg for the key.
+# 04tillyos-vscode.sh removes the file if code was not installed.
+apt-install gpg
+vscode=/target/etc/apt/sources.list.d/vscode.sources
+if [ ! -e "$vscode" ]; then
+    mkdir -p "${vscode%/*}"
+    echo '# Added by the TillyOS installer: code replaces this file with its repository.' >"$vscode"
+fi
+
 # Debian's pkgsel runs tasksel with DEBIAN_TASKS_ONLY=1, so local .desc files
 # are ignored on the Software selection screen.
 tasks=/target/usr/share/tasksel/descs/debian-tasks.desc

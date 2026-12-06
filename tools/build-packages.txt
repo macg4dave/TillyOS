@@ -1,7 +1,7 @@
 apt-utils
 bash
 ca-certificates
-cargo
+cargo-web
 cgpt
 coreutils
 cpio
@@ -20,9 +20,9 @@ kmod
 librsvg2-bin
 make
 openssl
-rust-clippy
-rustc
-rustfmt
+rust-web-clippy
+rustc-web
+rustfmt-web
 shellcheck
 tar
 u-boot-tools

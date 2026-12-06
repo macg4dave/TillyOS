@@ -196,10 +196,10 @@ fn deb_files(dir: &Path) -> Result<Vec<String>> {
     let mut files = Vec::new();
     for entry in fs::read_dir(dir).at(dir)? {
         let path: PathBuf = entry.at(dir)?.path();
-        if let Some(name) = path.file_name().and_then(|name| name.to_str()) {
-            if name.ends_with(".deb") {
-                files.push(name.to_owned());
-            }
+        if let Some(name) = path.file_name().and_then(|name| name.to_str())
+            && name.ends_with(".deb")
+        {
+            files.push(name.to_owned());
         }
     }
     files.sort();
