@@ -243,7 +243,7 @@ fn dispatch(args: &[String]) -> Result<String> {
         #[cfg(unix)]
         ["test", "kernel-update", test_dir] => {
             emulate::kernel_update(&absolute(test_dir)?)?;
-            "PASS (emulated): slot 1 blessed; Debian hook wrote slot 2 as a one-shot try.\n\
+            "PASS (emulated): the firmware's slot booted and was blessed; Debian's hook wrote the other slot as a one-shot try.\n\
              NOT TESTED: Depthcharge fallback after a failed boot."
                 .into()
         }
