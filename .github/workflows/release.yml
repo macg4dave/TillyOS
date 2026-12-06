@@ -42,7 +42,7 @@ jobs:
           persist-credentials: false
       - name: Check the version and changelogs
         id: check
-        run: cargo run --locked --quiet --bin tillyos -- release check "$VERSION" >>"$GITHUB_OUTPUT"
+        run: cargo run --locked --bin tillyos -- release check "$VERSION" >>"$GITHUB_OUTPUT"
       - name: The tag and release must not exist yet
         env:
           GH_TOKEN: ${{ github.token }}
@@ -248,7 +248,7 @@ jobs:
       - name: Prepare the release files
         run: |
           docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/workspace" magneton-dev:trixie \
-            cargo run --locked --quiet --release --bin tillyos -- release prepare "$VERSION" build/images/release "$OUT" "$GITHUB_SHA"
+            cargo run --locked --release --bin tillyos -- release prepare "$VERSION" build/images/release "$OUT" "$GITHUB_SHA"
           cat >>"$OUT/notes.md" <<EOF
           - Built by the [Release workflow]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID) on GitHub Actions. Check that a download came from it with \`gh attestation verify <file> --repo $GITHUB_REPOSITORY\`.
           EOF

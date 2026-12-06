@@ -53,7 +53,7 @@ jobs:
             exit 0
           fi
           if [ "$SKIP_CURRENT" = true ]; then
-            current=$(cargo run --locked --quiet --bin tillyos -- package archive-current build/publish "$ARCHIVE_URL")
+            current=$(cargo run --locked --bin tillyos -- package archive-current build/publish "$ARCHIVE_URL")
             if [ "$current" = true ]; then
               echo "::notice::All tested package versions are already published."
               echo "publish=false" >>"$GITHUB_OUTPUT"

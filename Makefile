@@ -1,6 +1,6 @@
 .PHONY: help build check rust-check test packages apps-packages shellmate-package docker-build docker-test hardware-report candidate-download images image-verify image-decompress installer-download installer-build test-image release
 .DEFAULT_GOAL := help
-TILLYOS = cargo run --locked --quiet --release --bin tillyos --
+TILLYOS = cargo run --locked --release --bin tillyos --
 
 help:
 	@printf '%s\n' 'make build           Build the release CLI and Settings app' 'make check           Check required files, shell syntax and documentation links' 'make test            Run static checks and the regression suites' 'make docker-build    Build the Debian development container' 'make docker-test     Run the safe checks in the development container' 'make hardware-report Read-only hardware summary (review before sharing)'
@@ -13,7 +13,7 @@ build:
 	cargo build --release --workspace --locked
 
 check:
-	cargo run --locked --quiet --bin tillyos -- repo check
+	cargo run --locked --bin tillyos -- repo check
 
 rust-check:
 	cargo fmt --all --check
