@@ -560,6 +560,18 @@ mod tests {
             write(&tree.join("dkms.conf"), bad)?;
             assert!(dkms_modules(dir.path()).is_err(), "{bad}");
         }
+        // A tree that names no module fails even beside good trees, whatever
+        // order the directory lists them in.
+        for (name, conf) in [
+            ("a-1", "BUILT_MODULE_NAME[0]=\"a\"\n"),
+            ("x-1", "PACKAGE_NAME=\"x\"\n"),
+            ("z-1", "BUILT_MODULE_NAME[0]=\"z\"\n"),
+        ] {
+            let tree = dir.path().join("usr/share/tillyos/dkms").join(name);
+            fs::create_dir_all(&tree).at(&tree)?;
+            write(&tree.join("dkms.conf"), conf)?;
+        }
+        assert!(dkms_modules(dir.path()).is_err());
         Ok(())
     }
 
