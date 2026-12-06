@@ -28,6 +28,13 @@ const GUEST_DOMAIN: &str = "test.invalid";
 const INSTALL_TIMEOUT: &str = "21600";
 const UPDATE_TIMEOUT: &str = "2400";
 const TARGET_BYTES: u64 = 24 * 1024 * 1024 * 1024;
+/// The installation and update tests' disks are throwaway copies, so QEMU
+/// may ignore the guest's flush requests (cache=unsafe, as the Debian
+/// Installer wiki's QEMU page uses): dpkg flushes after every package it
+/// unpacks, and each flush otherwise waits on the runner's disk. QEMU still
+/// writes everything out when it exits normally, before the disk is
+/// inspected; a killed run fails the test anyway.
+const SCRATCH_DRIVE: &str = "if=virtio,cache=unsafe";
 const PROGRESS_PREFIX: &str = "TILLYOS-PROGRESS ";
 const PROGRESS_HOOK: &str = "usr/lib/debian-installer-startup.d/S13tillyos-test-progress";
 const COLLECTION_TASKS: [&str; 6] = [
@@ -113,8 +120,10 @@ pub(crate) fn qemu(timeout: &str) -> Cmd {
             "-accel",
             "tcg,thread=multi",
         ])
+        // 4 GiB lets the guest's page cache hold the DVD medium instead of
+        // reading it again through emulated I/O; GitHub's runners have 16 GB.
         .args([
-            "-smp", "4", "-m", "2048", "-display", "none", "-monitor", "none",
+            "-smp", "4", "-m", "4096", "-display", "none", "-monitor", "none",
         ])
         .args(["-no-reboot", "-serial", "stdio"])
 }
@@ -179,9 +188,9 @@ pub fn install(media: &Path, test_dir: &Path) -> Result<()> {
         .arg("-append")
         .arg(&append)
         .arg("-drive")
-        .arg(drive_options("if=virtio", &medium))
+        .arg(drive_options(SCRATCH_DRIVE, &medium))
         .arg("-drive")
-        .arg(drive_options("if=virtio", &target))
+        .arg(drive_options(SCRATCH_DRIVE, &target))
         // A network that DHCP configures but that reaches nothing: every
         // package must come from the DVD medium.
         .arg("-netdev")
@@ -583,7 +592,7 @@ pub fn kernel_update(test_dir: &Path) -> Result<()> {
         .arg("-append")
         .arg(&append)
         .arg("-drive")
-        .arg(drive_options("if=virtio", &image))
+        .arg(drive_options(SCRATCH_DRIVE, &image))
         .args(["-nic", "none"])
         .stdout_to(&console);
     let after = slots(&image)?;

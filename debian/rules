@@ -30,18 +30,20 @@ ifeq ($(DEB_HOST_ARCH),arm64)
 		crates/tillyos/src/bin/tillyos-diagnostic-log.rs -o $(RELEASE)/tillyos-diagnostic-log
 endif
 
+# The branding check validates what was just built, so it runs here: dh
+# omits override_dh_auto_test targets under DEB_BUILD_OPTIONS=nocheck.
 override_dh_auto_build-indep:
 	$(BRANDING) all
+	$(BRANDING) check
 
+# Skipped under DEB_BUILD_OPTIONS=nocheck (dh omits this target), which CI
+# sets where make test already ran the same tests.
 override_dh_auto_test-arch:
 ifeq ($(DEB_BUILD_ARCH),$(DEB_HOST_ARCH))
 	cargo test --workspace --locked --offline
 else
 	@echo 'Cross build: Rust tests skipped (they run in native builds and make test).'
 endif
-
-override_dh_auto_test-indep:
-	$(BRANDING) check
 
 override_dh_auto_install-arch:
 ifeq ($(DEB_HOST_ARCH),arm64)
