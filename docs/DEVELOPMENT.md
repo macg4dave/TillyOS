@@ -189,7 +189,7 @@ does not rebuild the installer image.
 | --- | --- | --- |
 | [Validate](../.github/workflows/validate.yml) | anything (repository check, Markdown, SVG, shell) | 1 min |
 | [Security checks](../.github/workflows/security.yml) | anything, and weekly: workflow audit with zizmor (findings in the Security tab), RustSec advisories for `Cargo.lock` with cargo-deny, and dependency review of new dependencies | 2 min |
-| [Development checks](../.github/workflows/magneton-checks.yml) | anything but documentation: Rust tests on x86-64 and ARM64, hook tests, Debian package build, install, upgrade and removal | 15 min |
+| [Development checks](../.github/workflows/magneton-checks.yml) | anything but documentation: shell lint and settings data first, then Rust tests on x86-64 and ARM64, hook tests, Debian package build, install, upgrade and removal | 15 min |
 | [Kernel](../.github/workflows/magneton-kernel.yml) | the kernel package, its APT policy, the kernel or DVD lock, or a DKMS tree: APT policy test, then build the packages and compile every DKMS tree against the pinned kernel | 20 min |
 | [Application collections](../.github/workflows/apps.yml), [ShellMate](../.github/workflows/shellmate.yml) | their own package sources | 5 min |
 | [DVD installer candidate](../.github/workflows/magneton-installer.yml) | the installer itself (hooks, preseed, partitioning, installer and DVD locks, image builder, emulated test, build container) and the kernel package's boot hooks and APT pinning. Two jobs: `build` (tests, packages, image, smoke test), then `install` (emulated installation, target inspection, kernel update) on the image `build` produced | 1 h + 1.5 h, install up to 6 h |
