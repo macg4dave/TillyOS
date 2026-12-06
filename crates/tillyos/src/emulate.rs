@@ -192,10 +192,10 @@ pub fn install(media: &Path, test_dir: &Path) -> Result<()> {
     ensure(sha256_file(&medium)? == before, || {
         "installation medium copy changed during installation".into()
     })?;
-    if result.is_err() {
-        if let Err(error) = save_installer_syslog(test_dir) {
-            eprintln!("Could not recover installer syslog from the target: {error}");
-        }
+    if result.is_err()
+        && let Err(error) = save_installer_syslog(test_dir)
+    {
+        eprintln!("Could not recover installer syslog from the target: {error}");
     }
     let log = fs::read(&console).at(&console);
     if let Ok(log) = &log {
