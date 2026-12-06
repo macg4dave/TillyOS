@@ -40,9 +40,9 @@ Architecture: all
 Depends: tillyos-apps, tillyos-apps-dev, ${misc:Depends}
 Description: TillyOS standard application collections
  Every standard TillyOS application collection: the recommended
- applications and the development tools. Every application comes from
- Debian's own repositories; third-party applications are in
- tillyos-apps-extra.
+ applications and the development tools from Debian. The development
+ collection enables Microsoft's APT repository for Visual Studio Code.
+ Third-party applications are in tillyos-apps-extra.
 
 Package: tillyos-apps-internet
 Architecture: all
@@ -121,7 +121,7 @@ Description: TillyOS system utilities and administration tools
 
 Package: tillyos-apps-dev
 Architecture: all
-Depends: tillyos-apps-common, ${misc:Depends}
+Depends: tillyos-apps-common, tillyos-repo-vscode, ${misc:Depends}
 Recommends: git,
             git-lfs,
             gh,
@@ -178,6 +178,8 @@ Description: TillyOS development tools
  image tools, Docker with Compose and Buildx, and ARM64 QEMU for testing
  installer images. Also includes debuggers, build systems, ShellCheck,
  Meld, SQLite, Python virtual environments, Podman and Distrobox.
+ .
+ Enables Microsoft's signed APT repository for Visual Studio Code.
 
 Package: tillyos-apps-extra
 Architecture: all
