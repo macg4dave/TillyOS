@@ -82,16 +82,6 @@ jobs:
         with:
           path: build/downloads
           key: installer-inputs-${{ hashFiles('systems/chromebook_corsola/installer.lock.json', 'systems/chromebook_corsola/installer/firmware.lock.json', 'systems/chromebook_corsola/installer/cursor.lock.json', 'systems/chromebook_corsola/installer/kernel.lock.json', 'systems/chromebook_corsola/installer/dvd-packages.lock.json') }}
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: |
-            build/cargo/registry
-            build/cargo/git
-            build/target
-            build/target-package-arm64
-          # v2: packages build from the fixed package build copy path;
-          # dpkg's CFLAGS carry the source path, so older caches never match.
-          key: installer-cargo-v2-${{ runner.arch }}-${{ hashFiles('Cargo.lock') }}
       # The DVD image carries every TillyOS package: core, app collections and
       # ShellMate (its build asks the GitHub API for the latest release).
       - name: Run repository checks and regression tests
