@@ -103,18 +103,6 @@ fn preseed_has_no_account_disk_or_confirmation_answers() -> Result<()> {
 /// Visual Studio Code's package asks at high priority whether to add
 /// Microsoft's repository; unanswered, the installation waits on it for good
 /// (#42). TillyOS opts in by default.
-#[test]
-fn vscode_repository_question_is_answered_yes() -> Result<()> {
-    let preseed = overlay_file("preseed.cfg")?;
-    assert!(
-        preseed
-            .lines()
-            .any(|line| line == "code code/add-microsoft-repo boolean true"),
-        "preseed.cfg must answer code/add-microsoft-repo"
-    );
-    Ok(())
-}
-
 /// SSH into the installer is on by default, for diagnosing installations on
 /// the Chromebook, and never stops the local installation.
 #[test]
@@ -1734,7 +1722,20 @@ fn software_selection_offers_only_supported_software_and_all_of_it_is_on_the_med
         assert_eq!(code, 0, "{stderr}");
     }
     let installed = calls(root);
-    assert_eq!(installed, ["apt-install tasksel", "apt-install tasksel"]);
+    assert_eq!(
+        installed,
+        [
+            "apt-install tasksel",
+            "apt-install gpg",
+            "apt-install tasksel",
+            "apt-install gpg"
+        ]
+    );
+    // code adds Microsoft's repository without asking when its source file
+    // exists, so long as no source names the repository yet.
+    let vscode = read_text(&root.join("target/etc/apt/sources.list.d/vscode.sources"))?;
+    assert_eq!(vscode, format!("{VSCODE_PLACEHOLDER}\n"));
+    assert!(!vscode.contains("packages.microsoft.com"));
     let pin = read_text(&root.join("target/etc/apt/preferences.d/tillyos-installer-office.pref"))?;
     assert!(pin.contains("Package: libreoffice*") && pin.contains("Pin-Priority: -1"));
 
@@ -1921,6 +1922,63 @@ fn hooks_capture_in_target_output_only_with_pass_stdout() -> Result<()> {
         }
     }
     assert!(offenders.is_empty(), "{offenders:#?}");
+    Ok(())
+}
+
+/// The first line of the placeholder VS Code source that
+/// pre-pkgsel.d/10tillyos-apps.sh writes and code replaces.
+const VSCODE_PLACEHOLDER: &str =
+    "# Added by the TillyOS installer: code replaces this file with its repository.";
+
+#[test]
+fn vscode_placeholder_never_replaces_an_existing_source() -> Result<()> {
+    let dir = TempDir::new("tillyos-pkgsel-vscode-")?;
+    let root = dir.path();
+    mkdirs(
+        root,
+        &[
+            "target/usr/share/tasksel/descs",
+            "target/etc/apt/sources.list.d",
+        ],
+    )?;
+    write(
+        &root.join("target/usr/share/tasksel/descs/debian-tasks.desc"),
+        fixture("debian-tasks.desc")?,
+    )?;
+    let vscode = root.join("target/etc/apt/sources.list.d/vscode.sources");
+    write(&vscode, "Types: deb\n")?;
+    mock_bin(root, "apt-install", "exit 0")?;
+    let (code, stderr) = run_pre_pkgsel(root, true)?;
+    assert_eq!(code, 0, "{stderr}");
+    assert_eq!(read_text(&vscode)?, "Types: deb\n");
+    Ok(())
+}
+
+#[test]
+fn vscode_hook_removes_only_the_unused_placeholder() -> Result<()> {
+    let original = overlay_file("usr/lib/finish-install.d/04tillyos-vscode.sh")?;
+    let written = "Types: deb\nURIs: https://packages.microsoft.com/repos/code\n";
+    for (content, kept) in [
+        (Some(format!("{VSCODE_PLACEHOLDER}\n")), false),
+        (Some(written.to_owned()), true),
+        (None, false),
+    ] {
+        let dir = TempDir::new("tillyos-vscode-")?;
+        let root = dir.path();
+        mkdirs(root, &["target/etc/apt/sources.list.d"])?;
+        let vscode = root.join("target/etc/apt/sources.list.d/vscode.sources");
+        if let Some(content) = &content {
+            write(&vscode, content)?;
+        }
+        let r = root.display().to_string();
+        let script = original.replace("/target", &format!("{r}/target"));
+        let (code, stderr) = run_with_installer_grep(&script, &path_env(root))?;
+        assert_eq!(code, 0, "{content:?}: {stderr}");
+        assert_eq!(vscode.exists(), kept, "{content:?}");
+        if kept {
+            assert_eq!(read_text(&vscode)?, written);
+        }
+    }
     Ok(())
 }
 
