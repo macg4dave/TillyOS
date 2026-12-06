@@ -26,7 +26,9 @@ jobs:
   release:
     if: github.repository == 'macg4dave/TillyOS' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 300
+    # GitHub's maximum for hosted runners; the emulated install alone may take
+    # up to six hours (INSTALL_TIMEOUT in crates/tillyos/src/emulate.rs).
+    timeout-minutes: 360
     permissions:
       contents: write
       id-token: write

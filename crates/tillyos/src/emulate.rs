@@ -21,9 +21,11 @@ use crate::target::{guided_root, installed_packages};
 
 const GUEST_HOSTNAME: &str = "tillyos-vm-test";
 const GUEST_DOMAIN: &str = "test.invalid";
-/// Two hours: GitHub's ARM runners emulate the VM without KVM, and the DVD
-/// carries about 3,250 packages (#42). A question nobody answers still fails.
-const INSTALL_TIMEOUT: &str = "7200";
+/// Six hours: the VM is emulated without KVM (GitHub's ARM runners, and x86
+/// development hosts), the DVD carries about 3,250 packages (#42), and a local
+/// emulated installation has taken over two hours. A question nobody answers
+/// still fails, after this timeout.
+const INSTALL_TIMEOUT: &str = "21600";
 const UPDATE_TIMEOUT: &str = "2400";
 const TARGET_BYTES: u64 = 24 * 1024 * 1024 * 1024;
 const PROGRESS_PREFIX: &str = "TILLYOS-PROGRESS ";

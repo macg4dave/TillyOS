@@ -42,7 +42,9 @@ jobs:
   installer:
     if: github.repository == 'macg4dave/TillyOS' && github.event.repository.private == false
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 300
+    # GitHub's maximum for hosted runners; the emulated install alone may take
+    # up to six hours (INSTALL_TIMEOUT in crates/tillyos/src/emulate.rs).
+    timeout-minutes: 360
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
