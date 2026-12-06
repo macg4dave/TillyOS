@@ -1116,6 +1116,24 @@ fn basesystem_loads_cpufreq_and_suspends_to_idle() -> Result<()> {
 }
 
 #[test]
+fn basesystem_zram_settings_are_a_drop_in() -> Result<()> {
+    let systemd = repo().basesystem().join("usr/lib/systemd");
+    // systemd-zram-generator owns zram-generator.conf: shipping it too would
+    // stop dpkg from installing tillyos-basesystem.
+    assert!(!systemd.join("zram-generator.conf").exists());
+    let conf = read_text(&systemd.join("zram-generator.conf.d/50-tillyos-magneton.conf"))?;
+    for line in [
+        "[zram0]",
+        "zram-size = min(ram / 2, 4096)",
+        "compression-algorithm = zstd",
+        "swap-priority = 100",
+    ] {
+        assert!(conf.lines().any(|l| l == line), "{line} missing: {conf}");
+    }
+    Ok(())
+}
+
+#[test]
 fn basesystem_postinst_removes_only_unmodified_installer_copies() -> Result<()> {
     let root_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let postinst = read_text(&root_dir.join("debian/tillyos-basesystem.postinst"))?;

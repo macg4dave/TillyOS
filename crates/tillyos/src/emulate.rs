@@ -538,7 +538,7 @@ pub fn kernel_update(test_dir: &Path) -> Result<()> {
     let current = parts[0].partuuid();
     let before = slots(&image)?;
     let expect_zram = parts.last().is_some_and(|part| part.is_linux_swap())
-        && debugfs("cat /usr/lib/systemd/zram-generator.conf".into())?
+        && debugfs("cat /usr/lib/systemd/zram-generator.conf.d/50-tillyos-magneton.conf".into())?
             .lines()
             .any(|line| line.trim() == "[zram0]");
 
