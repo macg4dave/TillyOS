@@ -209,8 +209,9 @@ pub(super) fn run(packages: &Path) -> Result<()> {
             "install",
             "-y",
             "-qq",
+            "--no-install-recommends",
             "tillyos-repo-google-chrome",
-            "tillyos-repo-vscode",
+            "tillyos-apps-dev",
         ])
         .stream()?;
     let sources = Path::new("/etc/apt/sources.list.d");
@@ -256,6 +257,7 @@ pub(super) fn run(packages: &Path) -> Result<()> {
             "purge",
             "-y",
             "-qq",
+            "tillyos-apps-dev",
             "tillyos-repo-vscode",
             "tillyos-repo-google-chrome",
         ])

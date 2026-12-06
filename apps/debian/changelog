@@ -1,8 +1,15 @@
-tillyos-apps (0.1.4) trixie; urgency=medium
+tillyos-apps (0.1.6) trixie; urgency=medium
 
   * tillyos-apps-dev: install Debian 13's Rust 1.96 (rustc-web, cargo-web,
     rust-web-clippy, rustfmt-web), which TillyOS now builds with, in place of
     rustc 1.85.
+
+ -- TillyOS contributors <noreply@github.com>  Sun, 06 Dec 2026 12:00:00 +0000
+
+tillyos-apps (0.1.5) trixie; urgency=medium
+
+  * Enable Microsoft's signed Visual Studio Code repository by default
+    with tillyos-apps-dev.
 
  -- TillyOS contributors <noreply@github.com>  Sun, 06 Dec 2026 12:00:00 +0000
 

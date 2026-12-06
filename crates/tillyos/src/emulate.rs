@@ -455,6 +455,7 @@ fn check_installer_run(syslog: &str, installer_status: &str, target_status: &str
     ]
     .into_iter()
     .chain(COLLECTION_TASKS)
+    .chain(["code", "tillyos-repo-vscode"])
     {
         ensure(packages.contains_key(package), || {
             format!("{package} from the Software selection was not installed")
@@ -805,6 +806,7 @@ mod tests {
         ]
         .into_iter()
         .chain(COLLECTION_TASKS)
+        .chain(["code", "tillyos-repo-vscode"])
         .map(|p| format!("Package: {p}\nStatus: install ok installed\nVersion: 3.81\n"))
         .collect::<Vec<_>>()
         .join("\n")

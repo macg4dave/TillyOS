@@ -191,7 +191,8 @@ jobs:
         run: |
           chmod +x "$GITHUB_WORKSPACE/build/target/release/tillyos"
           sha256sum --check --ignore-missing SHA256SUMS
-          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/image" -w /image magneton-vm:trixie             zstd --decompress --quiet tillyos-magneton-debian13-dvd-installer-arm64.img.zst
+          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/image" -w /image magneton-vm:trixie \
+            zstd --decompress --quiet tillyos-magneton-debian13-dvd-installer-arm64.img.zst
           sha256sum --check SHA256SUMS
       - name: QEMU offline Debian installation
         run: |

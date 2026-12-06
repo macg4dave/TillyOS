@@ -19,18 +19,19 @@ collection. Selecting a Debian desktop task alone skips LibreOffice.
 | `tillyos-apps-tools` | curl, wget, htop, vim, jq, tmux, ripgrep, fzf and other CLI tools; GParted, Disks, Disk Usage, Backups; Flatpak, Flatseal |
 | `tillyos-apps-dev` | Rust, Cargo, Clippy, rustfmt, build-essential, Git, GitHub CLI, Debian packaging and installer image tools, Docker Compose and Buildx, ARM64 QEMU, and general development tools |
 | `tillyos-apps-extra` | Google Chrome and VS Code (vendor repositories), Flathub apps |
-| `tillyos-repo-google-chrome`, `tillyos-repo-vscode` | the vendor's APT repository, opt-in |
+| `tillyos-repo-google-chrome`, `tillyos-repo-vscode` | the vendor's APT repository |
 
-Everything except `tillyos-apps-extra` comes from Debian 13's own archive.
+The standard collections install applications from Debian 13's archive.
+`tillyos-apps-dev` also enables Microsoft's signed VS Code APT repository.
+Run `sudo apt update` to make VS Code available for installation.
 
-The installer installs VS Code from the medium with Microsoft's repository
-enabled, so it updates with `apt upgrade` like the rest of the system. Before
-the software selection it leaves a comment-only
-`/etc/apt/sources.list.d/vscode.sources`; with that file present, `code` writes
-its repository and key there without asking (it needs `gpg`, which the
-installer also installs). If VS Code was not selected, the placeholder is
-removed at the end of the installation. Remove
-`/etc/apt/sources.list.d/vscode.sources` to stop the updates.
+The extra collection installs VS Code from the medium with Microsoft's
+repository enabled. The installer prepares a comment-only
+`/etc/apt/sources.list.d/vscode.sources` before software selection and
+provides `gpg`. The `code` package can then configure the source and key
+without asking. It uses any existing source for the same repository,
+including the source installed by `tillyos-apps-dev`. The installer removes
+the placeholder if it is still unused at the end of installation.
 
 `tillyos-apps-full` leaves out `extra` on purpose: it needs third-party
 repositories and contains proprietary software.
