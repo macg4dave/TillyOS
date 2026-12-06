@@ -77,7 +77,6 @@ jobs:
           target: dev
           load: true
           tags: magneton-dev:trixie
-          cache-from: type=gha,scope=magneton-installer-tools-arm64
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
         with:
           context: .
@@ -85,8 +84,6 @@ jobs:
           target: vm
           load: true
           tags: magneton-vm:trixie
-          cache-from: type=gha,scope=magneton-installer-vm-arm64
-          cache-to: type=gha,mode=min,ignore-error=true,scope=magneton-installer-vm-arm64
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
         with:
           context: .
@@ -94,22 +91,6 @@ jobs:
           target: tools-package
           load: true
           tags: tillyos-package:trixie
-          cache-from: type=gha,scope=magneton-installer-package-arm64
-      # Same pinned downloads and Cargo cache as the installer candidate workflow.
-      - name: Restore pinned installer downloads
-        id: installer-inputs
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: build/downloads
-          key: installer-inputs-${{ hashFiles('systems/chromebook_corsola/installer.lock.json', 'systems/chromebook_corsola/installer/firmware.lock.json', 'systems/chromebook_corsola/installer/cursor.lock.json', 'systems/chromebook_corsola/installer/kernel.lock.json', 'systems/chromebook_corsola/installer/dvd-packages.lock.json') }}
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: |
-            build/cargo/registry
-            build/cargo/git
-            build/target
-            build/target-package-arm64
-          key: installer-cargo-v2-${{ runner.arch }}-${{ hashFiles('Cargo.lock') }}
       - name: Run repository checks and regression tests
         run: docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/workspace" magneton-dev:trixie make test
       - name: Build Debian packages for the image
@@ -124,13 +105,6 @@ jobs:
           docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/workspace" magneton-dev:trixie \
             make installer-build "DEBUGVOL=$DEBUGVOL" INSTALLER_FLAGS= OUTPUT=build/images/release
           df -h .
-      # Preserve verified downloads even if a later VM test fails.
-      - name: Cache verified installer downloads
-        if: steps.installer-inputs.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: build/downloads
-          key: ${{ steps.installer-inputs.outputs.cache-primary-key }}
       - name: Generic ARM64 d-i userspace smoke and USB log readback
         if: steps.check.outputs.BETA == 'true'
         run: |

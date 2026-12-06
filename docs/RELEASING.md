@@ -70,7 +70,8 @@ It takes from about an hour to several hours. It:
 2. Builds the TillyOS, application and ShellMate packages and the installer
    image with its structural validation: the same steps as the
    [installer candidate workflow](../.github/workflows/magneton-installer.yml),
-   with the same caches. A beta keeps the `TILLYOSLOG` log volume.
+   using freshly fetched build inputs and no GitHub Actions caches. A beta
+   keeps the `TILLYOSLOG` log volume.
 3. Tests the image in emulation: a full Debian Installer installation onto a
    throwaway disk, target inspection and a kernel update (and, for a beta, the
    installer smoke test with log readback). Their logs are kept as the

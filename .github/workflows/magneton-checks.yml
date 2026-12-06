@@ -91,13 +91,6 @@ jobs:
           tags: magneton-dev:trixie
           cache-from: type=gha,scope=magneton-tools-${{ runner.arch }}
           cache-to: type=gha,mode=min,ignore-error=true,scope=magneton-tools-${{ runner.arch }}
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: |
-            build/cargo/registry
-            build/cargo/git
-            build/target
-          key: cargo-${{ runner.arch }}-${{ hashFiles('Cargo.lock', 'docker/Dockerfile', 'tools/build-packages.txt') }}
       - name: Build the release workspace
         run: docker compose run --rm -T --user "$(id -u):$(id -g)" dev make build
       - name: Run repository checks and regression tests
