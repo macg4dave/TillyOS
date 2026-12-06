@@ -528,10 +528,11 @@ fn extract<R: Read + Seek>(
     let mut report_bytes = 0u64;
     for index in 0..archive.len() {
         let mut entry = archive.by_index(index).map_err(zip_error)?;
-        if reports && !report(entry.name()) {
+        let raw_name = entry.name().map_err(zip_error)?.into_owned();
+        if reports && !report(&raw_name) {
             continue;
         }
-        let name = entry.name().trim_end_matches('/');
+        let name = raw_name.trim_end_matches('/');
         ensure(
             name.split('/').all(safe_component) && !entry.is_symlink(),
             || "Unsafe ZIP entry".into(),

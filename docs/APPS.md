@@ -24,6 +24,15 @@ collection. Selecting a Debian desktop task alone skips LibreOffice.
 The standard collections install applications from Debian 13's archive.
 `tillyos-apps-dev` also enables Microsoft's signed VS Code APT repository.
 Run `sudo apt update` to make VS Code available for installation.
+
+The extra collection installs VS Code from the medium with Microsoft's
+repository enabled. The installer prepares a comment-only
+`/etc/apt/sources.list.d/vscode.sources` before software selection and
+provides `gpg`. The `code` package can then configure the source and key
+without asking. It uses any existing source for the same repository,
+including the source installed by `tillyos-apps-dev`. The installer removes
+the placeholder if it is still unused at the end of installation.
+
 `tillyos-apps-full` leaves out `extra` on purpose: it needs third-party
 repositories and contains proprietary software.
 

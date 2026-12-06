@@ -199,6 +199,11 @@ of each previous package outside the update.
   Only the standard variant is accepted, before any test files are created:
   diagnostic media deliberately write to TILLYOSLOG. Test their
   logger separately with a USB-storage boot and FAT readback.
+  To watch a local run, follow `console.log` (d-i's text screen) while it
+  runs, and set `TILLYOS_VM_SSH_PORT=<port>` with that port published from
+  the container. That forwards the port to the installer's network-console
+  SSH (user `installer`, password from `preseed.cfg`). It changes nothing
+  else, and the guest still reaches nothing outside. CI leaves it unset.
 - `tillyos installer inspect-target <test dir> <reports>`: inspects the target
   without mounting: only the requested account, locked root, matching password
   hash, Debian kernel, MT8186 UCM profile, every `tillyos-basesystem` policy

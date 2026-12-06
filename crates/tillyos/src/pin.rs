@@ -119,13 +119,13 @@ fn release_entry(release: &str, path: &str) -> Result<(String, u64)> {
         }
         if in_sha256 {
             let fields: Vec<&str> = line.split_whitespace().collect();
-            if let [hash, size, name] = fields.as_slice() {
-                if *name == path {
-                    let size = size
-                        .parse()
-                        .map_err(|_| Error::invalid(format!("bad size for {path} in Release")))?;
-                    return Ok(((*hash).to_owned(), size));
-                }
+            if let [hash, size, name] = fields.as_slice()
+                && *name == path
+            {
+                let size = size
+                    .parse()
+                    .map_err(|_| Error::invalid(format!("bad size for {path} in Release")))?;
+                return Ok(((*hash).to_owned(), size));
             }
         }
     }
