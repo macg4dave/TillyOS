@@ -27,7 +27,7 @@ CI runs the same test target.
   firmware hook, keyboard rule hook (byte-identical copy, rerun, missing source),
   `/tmp` mask hook (fresh target, rerun, existing unit), the
   recipe's swap entry, target swap (GPT type, UUID in fstab) and `tmp.mount`
-  mask parsing, the `tillyos-basesystem` CPUFreq, schedutil rate limit,
+  mask parsing, the `tillyos-basesystem` CPUFreq,
   DAMON_STAT, s2idle and EC sleep-timeout policy and its postinst (removes only
   unmodified 0.5.0 installer copies and the dangling requires link, disables
   ModemManager once),
@@ -207,7 +207,7 @@ of each previous package outside the update.
 - `tillyos installer inspect-target <test dir> <reports>`: inspects the target
   without mounting: only the requested account, locked root, matching password
   hash, Debian kernel, MT8186 UCM profile, every `tillyos-basesystem` policy
-  file at its packaged path (CPUFreq, schedutil rate limit, DAMON_STAT, s2idle,
+  file at its packaged path (CPUFreq, DAMON_STAT, s2idle,
   EC sleep timeout, WirePlumber mic
   calibration, Xorg display),
   GNOME Camera launcher, `dkms` and matching headers, all
