@@ -38,7 +38,7 @@ All variants are self-contained 1920×1080 SVGs with subtle bottom-right brandin
 
 ## Illustrated wallpapers
 
-The TillyOS project owner owns Ruby and Dusty. The illustrated wallpapers in [themes/](../themes/) are 1920×1080 PNGs, with matching light and dark scenes paired in GNOME. Beanbag is 1672×941 ([#35](https://github.com/macg4dave/TillyOS/issues/35)). See the [artwork copyright record](../debian/copyright).
+The TillyOS project owner owns Ruby and Dusty. The illustrated wallpapers in [themes/](../themes/) are 1920×1080 PNGs, with matching light and dark scenes paired in GNOME. The project owner supplied the 1920×1080 Beanbag master. See the [artwork copyright record](../debian/copyright).
 
 | Scene | Light | Dark |
 | --- | --- | --- |

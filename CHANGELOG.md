@@ -1,6 +1,7 @@
 # TillyOS changelog
 
 ## Unreleased
+- Ship the Ruby and Dusty Beanbag wallpaper at 1920×1080 ([#35](https://github.com/macg4dave/TillyOS/issues/35)).
 - Enable Microsoft's signed Visual Studio Code APT repository when `tillyos-apps-dev` is installed.
 - `tillyos-basesystem` now ships the Magneton CPU frequency module load, suspend-to-idle policy with its EC sleep-timeout unit, internal microphone WirePlumber script and Xorg display selection, so package updates maintain them. The installer no longer copies them into `/etc` and `/usr/local`, and upgrading removes unmodified copies left by 0.5.0 installations ([#45](https://github.com/macg4dave/TillyOS/issues/45)).
 - Fix speaker playback failing after suspend on Magneton, which stopped videos in Chrome with "Audio renderer error": a DKMS build of the SOF core sets up suspended streams again with the DSP's older firmware ([#13](https://github.com/macg4dave/TillyOS/issues/13)).
