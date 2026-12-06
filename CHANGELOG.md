@@ -1,6 +1,7 @@
 # TillyOS changelog
 
 ## Unreleased
+- Fix black lines in GNOME Settings touchpad animations on Magneton by using software VP9 decoding and disabling video offload for GNOME Settings ([#66](https://github.com/macg4dave/TillyOS/issues/66)).
 - CI: the installer workflow runs `make test` beside the image build instead of before it, builds its packages with `DEB_BUILD_OPTIONS=nocheck` (the same Rust tests ran in `make test`), and builds the text medium only outside pull requests. The emulated installation and kernel update use `cache=unsafe` scratch disks and 4 GiB of guest RAM.
 - Development: `tillyos dev test-image` keeps Cargo's home, the Cargo target directories and the Debian download cache in Docker volumes instead of the bind-mounted checkout, so builds on Docker Desktop no longer wait on Windows file access with most cores idle.
 - Use less CPU in the background on Magneton: `tillyos-basesystem` stops Debian's DAMON_STAT memory statistics (about 8% of a CPU core), limits schedutil CPU frequency changes to one every 5 ms per cluster (from about 330 a second, which cost about 13% of a core), and disables ModemManager once, since the Chromebook has no mobile-broadband modem. Re-enabling ModemManager for a USB modem is kept.

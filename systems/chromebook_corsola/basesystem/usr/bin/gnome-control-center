@@ -1,0 +1,5 @@
+#!/bin/sh
+# Magneton's hardware VP9 path can corrupt the touchpad animations.
+export GDK_DISABLE="${GDK_DISABLE:+$GDK_DISABLE,}dmabuf,offload"
+export GST_PLUGIN_FEATURE_RANK="${GST_PLUGIN_FEATURE_RANK:+$GST_PLUGIN_FEATURE_RANK,}v4l2slvp9dec:NONE,GstVP9SLV4l2Decoder:NONE,vp9dec:MAX"
+exec /usr/bin/gnome-control-center.distrib "$@"

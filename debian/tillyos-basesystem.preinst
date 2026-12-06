@@ -1,0 +1,11 @@
+#!/bin/sh
+set -e
+
+case "$1" in
+    install|upgrade)
+        dpkg-divert --package tillyos-basesystem --add --rename \
+            --divert /usr/bin/gnome-control-center.distrib /usr/bin/gnome-control-center
+        ;;
+esac
+
+#DEBHELPER#
