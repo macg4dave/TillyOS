@@ -11,6 +11,7 @@ use tillyos::process::Cmd;
 pub(crate) const HELP: &str = "Usage:
   tillyos package build [core]
   tillyos package archive <packages> <output> <signing-key> [published-url]
+  tillyos package archive-current <packages> <published-url>
   tillyos package kernel-stage <packages> <output>
   tillyos package kernel-check-release
   tillyos package kernel-check-dkms <bundle> <abi>
@@ -26,6 +27,9 @@ pub(crate) fn dispatch(args: &[&str], root: impl FnOnce() -> Result<PathBuf>) ->
         }
         ["archive", packages, output, key, published] => {
             archive(Path::new(packages), Path::new(output), key, published, None)
+        }
+        ["archive-current", packages, published] => {
+            Ok(archive_current(Path::new(packages), published)?.to_string())
         }
         ["kernel-stage", packages, out] => {
             kernel_stage(&root()?, Path::new(packages), Path::new(out))
@@ -353,6 +357,65 @@ fn package_identity(package: &Path, work: &Path) -> Result<BTreeMap<PathBuf, Str
         .collect()
 }
 
+pub(crate) fn archive_current(packages: &Path, published: &str) -> Result<bool> {
+    let work = TempDir::new("tillyos-apt-index-")?;
+    let current = published_index(published.trim_end_matches('/'), work.path())?;
+    let indexed = index(&current)?;
+    for package in debs(packages)? {
+        let name = field(&package, "Package")?;
+        let version = field(&package, "Version")?;
+        if !indexed
+            .iter()
+            .any(|entry| entry.name == name && entry.version == version)
+        {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+fn published_index(published: &str, work: &Path) -> Result<String> {
+    if let Some(local) = published.strip_prefix("file://").map(Path::new) {
+        ensure(local.is_absolute(), || {
+            "A local archive URL must use an absolute path".into()
+        })?;
+        return read_text(&local.join("dists/trixie/main/binary-arm64/Packages"));
+    }
+    if published.is_empty() {
+        return Ok(String::new());
+    }
+    let fresh = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs();
+    let url = format!("{published}/dists/trixie/main/binary-arm64/Packages?{fresh}");
+    tillyos::fetch::require_https(&url)?;
+    let downloaded = work.join("Packages");
+    let status = Cmd::new("curl")
+        .args([
+            "--disable",
+            "--silent",
+            "--show-error",
+            "--proto",
+            "=https",
+            "--max-time",
+            "60",
+            "-H",
+            "Cache-Control: no-cache",
+            "--output",
+        ])
+        .arg(&downloaded)
+        .args(["--write-out", "%{http_code}", &url])
+        .text()?;
+    match status.trim() {
+        "200" => read_text(&downloaded),
+        "404" => Ok(String::new()),
+        _ => Err(Error::invalid(format!(
+            "{published} returned HTTP {status}"
+        ))),
+    }
+}
+
 pub(crate) fn archive(
     packages: &Path,
     output: &Path,
@@ -373,48 +436,9 @@ pub(crate) fn archive(
     let out = stage.path();
     let pool = out.join("pool/main");
     fs::create_dir_all(&pool).at(&pool)?;
-    let mut current = String::new();
     let published = published.trim_end_matches('/');
     let local = published.strip_prefix("file://").map(Path::new);
-    if let Some(local) = local {
-        ensure(local.is_absolute(), || {
-            "A local archive URL must use an absolute path".into()
-        })?;
-        current = read_text(&local.join("dists/trixie/main/binary-arm64/Packages"))?;
-    } else if !published.is_empty() {
-        let fresh = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_secs();
-        let url = format!("{published}/dists/trixie/main/binary-arm64/Packages?{fresh}");
-        tillyos::fetch::require_https(&url)?;
-        let downloaded = work.path().join("Packages");
-        let status = Cmd::new("curl")
-            .args([
-                "--disable",
-                "--silent",
-                "--show-error",
-                "--proto",
-                "=https",
-                "--max-time",
-                "60",
-                "-H",
-                "Cache-Control: no-cache",
-                "--output",
-            ])
-            .arg(&downloaded)
-            .args(["--write-out", "%{http_code}", &url])
-            .text()?;
-        match status.trim() {
-            "200" => current = read_text(&downloaded)?,
-            "404" => {}
-            _ => {
-                return Err(Error::invalid(format!(
-                    "{published} returned HTTP {status}"
-                )));
-            }
-        }
-    }
+    let current = published_index(published, work.path())?;
     let indexed = index(&current)?;
     let dropped: BTreeSet<_> = std::env::var("DROP")
         .unwrap_or_default()

@@ -73,5 +73,6 @@ jobs:
     uses: ./.github/workflows/apt-publish.yml
     with:
       artifact: tillyos-apps-packages
+      skip-current: true
     secrets:
       TILLYOS_APT_SIGNING_KEY: ${{ secrets.TILLYOS_APT_SIGNING_KEY }}
