@@ -24742,15 +24742,6 @@
       "sha256": "f7d122283d16ccbe06a922c09bacfc0b0af46b09580ae0511fb2815aed770c6a"
     },
     {
-      "package": "popularity-contest",
-      "version": "1.78",
-      "priority": "optional",
-      "section": "misc",
-      "filename": "pool/main/p/popularity-contest/popularity-contest_1.78_all.deb",
-      "size": 54100,
-      "sha256": "02ac70ed502a6961f688b4bf148105d44032844fb4db0accaee9faf357a2f556"
-    },
-    {
       "package": "power-profiles-daemon",
       "version": "0.30-1.1",
       "priority": "optional",

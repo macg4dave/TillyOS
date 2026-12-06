@@ -10,7 +10,8 @@
 - Write diagnostic installer snapshots with a static Rust tool ([#34](https://github.com/macg4dave/TillyOS/issues/34)).
 - Enable Microsoft's signed Visual Studio Code APT repository when `tillyos-apps-dev` is installed.
 - `tillyos-basesystem` now ships the Magneton CPU frequency module load, suspend-to-idle policy with its EC sleep-timeout unit, internal microphone WirePlumber script and Xorg display selection, so package updates maintain them. The installer no longer copies them into `/etc` and `/usr/local`, and upgrading removes unmodified copies left by 0.5.0 installations ([#45](https://github.com/macg4dave/TillyOS/issues/45)).
-- Offer automatic Debian security updates during installation, including when installing from the DVD without a network connection ([#47](https://github.com/macg4dave/TillyOS/issues/47)).
+- Enable automatic Debian security updates without prompting, including when installing from the DVD without a network connection ([#47](https://github.com/macg4dave/TillyOS/issues/47)).
+- Skip Debian's package-usage survey during installation and remove `popularity-contest` from the DVD.
 - Fix speaker playback failing after suspend on Magneton, which stopped videos in Chrome with "Audio renderer error": a DKMS build of the SOF core sets up suspended streams again with the DSP's older firmware ([#13](https://github.com/macg4dave/TillyOS/issues/13)).
 - Stop reporting a failed SMART monitoring service on Magneton when no SMART-capable drive is attached ([#36](https://github.com/macg4dave/TillyOS/issues/36)).
 

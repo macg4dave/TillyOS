@@ -74,9 +74,10 @@ Debian trixie, trixie-updates and trixie-security from `deb.debian.org` and
 `security.debian.org`, and Debian's own hook then disables the medium's
 `cdrom:` entry. Updates and other languages come from there after installation.
 
-During software installation, Debian asks whether to install security updates
-automatically. If selected, the installer installs `unattended-upgrades` from
-the DVD. It can fetch security updates once the installed system is online.
+The installer installs and enables `unattended-upgrades` from the DVD without
+prompting. The installed system can fetch Debian security updates once it is online.
+The installer skips Debian's package-usage survey, and the DVD omits its
+`popularity-contest` package.
 
 The medium carries what the Software selection offers and what those packages
 depend on: the bootable base, GNOME, Xfce and KDE Plasma (each task's
