@@ -4,7 +4,7 @@ tillyos-apps (0.1.6) trixie; urgency=medium
     rust-web-clippy, rustfmt-web), which TillyOS now builds with, in place of
     rustc 1.85.
 
- -- TillyOS contributors <noreply@github.com>  Sun, 06 Dec 2026 12:00:00 +0000
+ -- TillyOS contributors <noreply@github.com>  Sun, 06 Dec 2026 12:30:00 +0000
 
 tillyos-apps (0.1.5) trixie; urgency=medium
 
