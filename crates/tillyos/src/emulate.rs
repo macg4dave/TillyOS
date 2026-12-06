@@ -1326,6 +1326,38 @@ mod tests {
     }
 
     #[test]
+    fn a_target_without_installer_logs_fails_the_installation_test() -> Result<()> {
+        let dir = fsutil::TempDir::new("tillyos-no-target-")?;
+        assert!(check_installed(dir.path()).is_err());
+        Ok(())
+    }
+
+    /// Only main-menu's own failure messages count: each form alone fails the
+    /// test, and similar text does not.
+    #[test]
+    fn each_failed_step_message_counts_and_similar_lines_do_not() {
+        let result = |line: &str| {
+            let syslog = format!("{SYSLOG}Dec  4 20:43:00 {line}\n");
+            check_installer_run(&run(&syslog, UDEBS, &target_status()))
+        };
+        for failure in [
+            "main-menu[946]: WARNING **: Configuring 'pkgsel' failed with error code 1",
+            "main-menu[946]: WARNING **: Menu item 'pkgsel' failed.",
+        ] {
+            assert!(result(failure).is_err(), "{failure}");
+        }
+        for harmless in [
+            "main-menu[946]: INFO: Menu item 'pkgsel' selected",
+            "main-menu[946]: DEBUG: Configuring 'pkgsel'",
+            "main-menu[946]: INFO: a probe of 'x' failed.",
+            "main-menu[946]: INFO: a probe of 'x' failed with error code 1",
+            "other[1]: Menu item 'pkgsel' failed.",
+        ] {
+            assert!(result(harmless).is_ok(), "{harmless}");
+        }
+    }
+
+    #[test]
     fn a_package_a_hook_gave_up_on_fails_the_installation_test() {
         for message in [
             "ca-certificates not installed",

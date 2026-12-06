@@ -585,6 +585,7 @@ mod tests {
             "",
             "/etc/systemd/system/tmp.mount: File not found by ext2_lookup\n",
             "Inode: 12   Type: regular    Mode:  0644   Flags: 0x80000\n",
+            "Inode: 12   Type: regular    Mode:  0644\nFast link dest: \"/dev/null\"\n",
             "Inode: 12   Type: symlink    Mode:  0777   Flags: 0x0\n\
              Fast link dest: \"/usr/lib/systemd/system/tmp.mount\"\n",
         ] {
