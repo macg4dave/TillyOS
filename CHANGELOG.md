@@ -1,6 +1,7 @@
 # TillyOS changelog
 
 ## Unreleased
+- Refresh only the TillyOS archive before installing ShellMate and defer APT translation downloads until after installation ([#65](https://github.com/macg4dave/TillyOS/issues/65)).
 - Restore the kernel's default CPU frequency update rate on Magneton for a more responsive desktop ([#30](https://github.com/macg4dave/TillyOS/issues/30)).
 - CI: the emulated installation test checks that apt-setup gave the installed system an entry for the DVD medium, instead of looking for `apt-cdrom-setup` in the installer's udeb status, which failed every installer run since 4 December even when the installation completed. A failed check now lists every problem at once ([#42](https://github.com/macg4dave/TillyOS/issues/42)).
 - Fix black lines in GNOME Settings touchpad animations on Magneton by using software VP9 decoding and disabling video offload for GNOME Settings ([#66](https://github.com/macg4dave/TillyOS/issues/66)).
