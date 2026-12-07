@@ -1792,10 +1792,9 @@ fn installer_preseeds_security_updates_and_skips_package_usage_reporting() -> Re
     );
     assert!(
         !repo()
-            .dvd_packages_lock()?
-            .packages
-            .iter()
-            .any(|package| { package.package == "popularity-contest" })
+            .overlay()
+            .join("usr/lib/pre-pkgsel.d/19tillyos-update-policy.sh")
+            .exists()
     );
     Ok(())
 }

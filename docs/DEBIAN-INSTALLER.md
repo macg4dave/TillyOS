@@ -75,8 +75,7 @@ Debian trixie, trixie-updates and trixie-security from `deb.debian.org` and
 
 The installer installs and enables `unattended-upgrades` from the DVD without
 prompting. The installed system can fetch Debian security updates once it is online.
-The installer skips Debian's package-usage survey, and the DVD omits its
-`popularity-contest` package.
+The installer declines Debian's package-usage survey.
 
 The medium carries what the Software selection offers and what those packages
 depend on: the bootable base, GNOME, Xfce and KDE Plasma (each task's

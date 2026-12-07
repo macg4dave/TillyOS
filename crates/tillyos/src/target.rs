@@ -131,9 +131,6 @@ pub fn inspect(repo: &Repo, test_dir: &Path, reports: &Path) -> Result<()> {
     ensure(packages.contains_key("unattended-upgrades"), || {
         "target is missing unattended-upgrades".into()
     })?;
-    ensure(!packages.contains_key("popularity-contest"), || {
-        "target unexpectedly includes Debian's package-usage survey".into()
-    })?;
     let auto_upgrades = read("/etc/apt/apt.conf.d/20auto-upgrades")?;
     ensure(
         auto_upgrades

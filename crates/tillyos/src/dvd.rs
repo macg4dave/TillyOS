@@ -52,8 +52,8 @@ pub const VENDORS: [(&str, &str, &str, &str); 2] = [
         "apps/keys/microsoft.asc",
     ),
 ];
-/// Firmware is pinned separately. The installer skips the package-usage survey.
-const EXCLUDED: [&str; 2] = ["firmware-mediatek", "popularity-contest"];
+/// Installed from the pinned firmware lock instead (see policy::DVD_PACKAGES).
+const EXCLUDED: [&str; 1] = ["firmware-mediatek"];
 
 /// Resolve and pin the DVD archive. Needs the network and Debian's APT.
 pub fn pin(repo: &Repo, fetch: &dyn Fetch) -> Result<DvdLock> {
