@@ -427,10 +427,14 @@ fn rejects_missing_or_empty_remote_archive_index() -> Result<()> {
     let downloaded = work.path().join("Packages");
     let url = "https://example.com/dists/trixie/main/binary-arm64/Packages";
     tillyos::fsutil::write(&downloaded, "")?;
-    let missing = read_published_index(&downloaded, url, "404").unwrap_err();
-    assert!(missing.to_string().contains("HTTP 404"));
-    let empty = read_published_index(&downloaded, url, "200").unwrap_err();
-    assert!(empty.to_string().contains("is empty"));
+    assert!(
+        read_published_index(&downloaded, url, "404")
+            .is_err_and(|error| error.to_string().contains("HTTP 404"))
+    );
+    assert!(
+        read_published_index(&downloaded, url, "200")
+            .is_err_and(|error| error.to_string().contains("is empty"))
+    );
     tillyos::fsutil::write(&downloaded, "Package: tillyos-settings\n")?;
     assert_eq!(
         read_published_index(&downloaded, url, "200")?,

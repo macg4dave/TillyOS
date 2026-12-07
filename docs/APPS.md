@@ -128,6 +128,10 @@ an ordinary APT upgrade. Each publish replaces only its own packages and keeps
 the rest, checked against the signed index. Publication requires a readable
 live package index. To initialise a new archive, run `tillyos package archive`
 without a published URL and supply the complete initial package set.
+If GitHub Pages loses the site, run the
+[restore workflow](../.github/workflows/apt-restore.yml) with the ID of the last run
+that deployed the archive. It verifies that run's Pages artifact, which GitHub keeps
+for one day, and deploys it unchanged.
 To withdraw a package, publish
 once with `DROP="package ..."` set for `tillyos package archive`.
 

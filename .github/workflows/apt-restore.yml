@@ -1,0 +1,72 @@
+name: Restore the TillyOS APT archive
+# Puts a previously published archive back when GitHub Pages has lost the site
+# (docs/APPS.md). Nothing is built or signed: the Pages artifact of an earlier
+# publish run is checked against the committed archive key and deployed as it
+# is. Started by hand only, and refused while the live index is readable, so it
+# cannot roll back a working archive.
+on:
+  workflow_dispatch:
+    inputs:
+      run-id:
+        description: Workflow run whose github-pages artifact holds the last published archive
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  restore:
+    if: github.ref == 'refs/heads/main' && github.repository == 'macg4dave/TillyOS'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    concurrency:
+      group: apt-archive
+      queue: max
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: The live index must be missing
+        run: |
+          index=https://macg4dave.github.io/TillyOS/dists/trixie/main/binary-arm64/Packages
+          status=$(curl -sS -o /dev/null -w '%{http_code}' -H 'Cache-Control: no-cache' "$index?$(date +%s)")
+          if [ "$status" != 404 ]; then
+            echo "::error::$index returned HTTP $status, not 404; nothing restored"
+            exit 1
+          fi
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: github-pages
+          path: build/pages
+          run-id: ${{ inputs.run-id }}
+          github-token: ${{ github.token }}
+      - name: Verify the signature, indexes and every package
+        shell: bash
+        run: |
+          mkdir build/archive
+          tar -xf build/pages/artifact.tar -C build/archive
+          gpg --batch --dearmor <apps/keys/tillyos-archive-keyring.asc >build/archive-key.gpg
+          cd build/archive
+          # Use only the signed text; it lists the checksums of the indexes.
+          gpgv --keyring "$PWD/../archive-key.gpg" --output ../Release.signed dists/trixie/InRelease
+          awk '/^[A-Z]/ { sums = ($1 == "SHA256:"); next } sums && $3 ~ /^main\/binary-arm64\/Packages/ { print $1 "  dists/trixie/" $3 }' \
+            ../Release.signed >../index.sums
+          grep -q '/Packages$' ../index.sums
+          sha256sum --check --strict ../index.sums
+          awk '$1 == "Filename:" { file = $2 } $1 == "SHA256:" { sum = $2 } /^$/ && file { print sum "  " file; file = "" } END { if (file) print sum "  " file }' \
+            dists/trixie/main/binary-arm64/Packages >../pool.sums
+          sha256sum --check --strict ../pool.sums
+          # Every package in the pool must be in the signed index.
+          diff <(awk '{ print $2 }' ../pool.sums | sed 's|^\./||' | sort) <(find pool -type f | sort)
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9
+        with:
+          path: build/archive
+      - id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346
