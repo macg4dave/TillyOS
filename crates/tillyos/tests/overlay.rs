@@ -1182,6 +1182,32 @@ fn basesystem_stops_damon_stat() -> Result<()> {
 }
 
 #[test]
+fn magneton_totem_launcher_defaults_to_gtk_sink_and_preserves_user_options() -> Result<()> {
+    let source = read_text(&repo().basesystem().join("usr/bin/totem"))?;
+    let dir = TempDir::new("tillyos-totem-launcher-")?;
+    let root = dir.path();
+    mock_bin(
+        root,
+        "totem.distrib",
+        r#"printf '%s\n' "$TOTEM_USE_GST_GTKSINK" "$@" >&2"#,
+    )?;
+    let wrapper = source.replace("/usr/bin/totem.distrib", "totem.distrib");
+    for (setup, expected) in [
+        ("unset TOTEM_USE_GST_GTKSINK", "1"),
+        ("export TOTEM_USE_GST_GTKSINK=0", "0"),
+    ] {
+        let script = format!("{setup}\nset -- --enqueue 'file:///path with spaces.mp4'\n{wrapper}");
+        let (status, stderr) = run("sh", &script, &path_env(root))?;
+        assert_eq!(status, 0, "{stderr}");
+        assert_eq!(
+            stderr,
+            format!("{expected}\n--enqueue\nfile:///path with spaces.mp4\n")
+        );
+    }
+    Ok(())
+}
+
+#[test]
 fn basesystem_postinst_disables_modemmanager_once() -> Result<()> {
     let root_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let postinst = read_text(&root_dir.join("debian/tillyos-basesystem.postinst"))?;
