@@ -1,6 +1,7 @@
 # TillyOS changelog
 
 ## Unreleased
+- Preserve previously published APT packages by aborting publication when the live package index is missing or empty ([#80](https://github.com/macg4dave/TillyOS/issues/80)).
 - Suggest an editable `tillyos-<digits>` hostname during installation ([#64](https://github.com/macg4dave/TillyOS/issues/64)).
 - Enable installer SSH only on media with the diagnostic log volume ([#24](https://github.com/macg4dave/TillyOS/issues/24)).
 - Fix silent wired headphones on Magneton by opening both channels of the playback route when the jack is in use ([#15](https://github.com/macg4dave/TillyOS/issues/15)).

@@ -4,3 +4,6 @@ paths:
       # GitHub Actions supports concurrency.queue. The pinned actionlint parser does not.
       # https://github.com/rhysd/actionlint/issues/657
       - '^unexpected key "queue" for "concurrency" section\.'
+  .github/workflows/apt-restore.yml:
+    ignore:
+      - '^unexpected key "queue" for "concurrency" section\.'

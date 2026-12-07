@@ -35,11 +35,10 @@ jobs:
           echo "version=$version" >>"$GITHUB_OUTPUT"
           index=https://macg4dave.github.io/TillyOS/dists/trixie/main/binary-arm64/Packages
           status=$(curl -sS -o Packages -w '%{http_code}' -H 'Cache-Control: no-cache' "$index?$(date +%s)")
-          case $status in
-            200) ;;
-            404) : >Packages ;;
-            *) echo "::error::$index: HTTP $status"; exit 1 ;;
-          esac
+          if [ "$status" != 200 ] || [ ! -s Packages ]; then
+            echo "::error::Could not read the published APT index at $index (HTTP $status)"
+            exit 1
+          fi
           if awk -v v="$version" '$1 == "Package:" { p = $2 } $1 == "Version:" && p == "tillyos-settings" && $2 == v { found = 1 } END { exit !found }' Packages; then
             echo "::notice::TillyOS core packages $version are already published. Add a debian/changelog entry to publish changes."
             echo "build=false" >>"$GITHUB_OUTPUT"
