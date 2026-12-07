@@ -20,7 +20,7 @@ and [hardware follow-up](https://github.com/macg4dave/TillyOS/blob/0e29cf15362be
 | Internal eMMC boot | Installed and booted signed slot 1 into GNOME; not yet repeated with the 0.5.0 image | [#8](https://github.com/macg4dave/TillyOS/issues/8) |
 | Installer display and keyboard | Diagnostic image completed an interactive install on the internal display; graphical frontend only tested in QEMU | [#9](https://github.com/macg4dave/TillyOS/issues/9), [#19](https://github.com/macg4dave/TillyOS/issues/19) |
 | Installation-medium protection | Passed in emulation (run 46978570363); not run on hardware | [#10](https://github.com/macg4dave/TillyOS/issues/10) |
-| Graphics | Panfrost OpenGL / GLES 3.1 accelerated under GNOME Wayland; Vulkan falls back to llvmpipe; V4L2 codecs enumerated but unused | [#22](https://github.com/macg4dave/TillyOS/issues/22) |
+| Graphics | Panfrost OpenGL / GLES 3.1 accelerated under GNOME Wayland. Vulkan uses llvmpipe. Chrome plays H.264 in software. GNOME Videos plays H.264 in software and fails to negotiate the MediaTek decoder output. See the [playback measurements](https://github.com/macg4dave/TillyOS/issues/22#issuecomment-7469716088). | [#75](https://github.com/macg4dave/TillyOS/issues/75) |
 | Wi-Fi | Works over IPv4; IPv6 disabled on the owner's network profile; installer speed fix unmeasured | [#8](https://github.com/macg4dave/TillyOS/issues/8) |
 | Bluetooth | Adapter powered; pairing untested | [#18](https://github.com/macg4dave/TillyOS/issues/18) |
 | Keyboard and touchpad | Work; top-row mapping verified; touchpad data clean, feel reported poor | [#19](https://github.com/macg4dave/TillyOS/issues/19), [#28](https://github.com/macg4dave/TillyOS/issues/28) |
