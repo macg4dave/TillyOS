@@ -321,10 +321,15 @@ fn prepare(
     ensure(built.join(&compressed).is_file(), || {
         format!("the build produced no {compressed}")
     })?;
-    let sums = images::verify_directory(built)
+    // The Release workflow checks the raw image during installation testing.
+    // Its publish job receives the tested compressed file and both checksums.
+    let sums = images::verify_image_manifest(built, Some(IMAGE))
         .map_err(|error| Error::invalid(format!("build checksums do not match: {error}")))?;
     let raw_sha = sums.get(IMAGE).ok_or_else(|| {
         Error::invalid(format!("no checksum for {IMAGE} in the build's SHA256SUMS"))
+    })?;
+    ensure(sums.contains_key(&compressed), || {
+        format!("no checksum for {compressed} in the build's SHA256SUMS")
     })?;
 
     // --- Assets -------------------------------------------------------------
@@ -665,7 +670,7 @@ mod tests {
     }
 
     #[test]
-    fn prepare_renames_checksums_and_writes_notes() -> Result<()> {
+    fn prepare_uses_the_compressed_artifact_and_preserves_the_raw_checksum() -> Result<()> {
         let dir = TempDir::new("tillyos-release-prepare-")?;
         let built = dir.path().join("built");
         fs::create_dir_all(built.join("reports")).at(&built)?;
@@ -673,27 +678,42 @@ mod tests {
         let zst = built.join(format!("{IMAGE}.zst"));
         fs::write(&raw, b"raw image").at(&raw)?;
         fs::write(&zst, b"compressed").at(&zst)?;
-        let sums = format!(
-            "{}  {IMAGE}\n{}  {IMAGE}.zst\n",
-            sha256_file(&raw)?,
-            sha256_file(&zst)?
-        );
-        fs::write(built.join("SHA256SUMS"), sums).at(&built)?;
+        let raw_sha = sha256_file(&raw)?;
+        let zst_sha = sha256_file(&zst)?;
+        let manifest = built.join("SHA256SUMS");
+        fs::write(&manifest, format!("{raw_sha}  {IMAGE}\n")).at(&manifest)?;
         fs::write(built.join("reports/build-report.txt"), "report").at(&built)?;
         fs::write(built.join("reports/source.json"), "{}").at(&built)?;
         let out = dir.path().join("out");
         let assets = out.join("assets");
         fs::create_dir_all(&assets).at(&assets)?;
 
-        let notes = prepare(
-            &Progress::new(),
-            "0.5.0",
-            &built,
-            &assets,
-            &out,
-            "abc123",
-            "- first",
-        )?;
+        let progress = Progress::new();
+        let prepare_release = || {
+            prepare(
+                &progress, "0.5.0", &built, &assets, &out, "abc123", "- first",
+            )
+        };
+        assert!(prepare_release().is_err_and(|error| error.to_string().contains("no checksum")));
+
+        fs::write(
+            &manifest,
+            format!("{raw_sha}  {IMAGE}\n{zst_sha}  {IMAGE}.zst\n"),
+        )
+        .at(&manifest)?;
+        fs::write(&raw, b"corrupt raw image").at(&raw)?;
+        assert!(
+            prepare_release().is_err_and(|error| error.to_string().contains("SHA256 mismatch"))
+        );
+
+        fs::remove_file(&raw).at(&raw)?;
+        fs::write(&zst, b"corrupt compressed image").at(&zst)?;
+        assert!(
+            prepare_release().is_err_and(|error| error.to_string().contains("SHA256 mismatch"))
+        );
+        fs::write(&zst, b"compressed").at(&zst)?;
+
+        let notes = prepare_release()?;
         let names: Vec<_> = sorted_files(&assets)?
             .iter()
             .map(|f| file_name(f))
@@ -709,8 +729,10 @@ mod tests {
         );
         let sums = fs::read_to_string(assets.join("SHA256SUMS")).at(&assets)?;
         assert!(sums.contains(&format!(
-            "{}  tillyos-0.5.0-magneton-dvd-arm64.img\n",
-            sha256_file(&raw)?
+            "{raw_sha}  tillyos-0.5.0-magneton-dvd-arm64.img\n"
+        )));
+        assert!(sums.contains(&format!(
+            "{zst_sha}  tillyos-0.5.0-magneton-dvd-arm64.img.zst\n"
         )));
         let notes = fs::read_to_string(&notes).at(&notes)?;
         assert!(notes.starts_with("> [!WARNING]") && notes.contains("commit `abc123`"));
