@@ -8,10 +8,14 @@ unmerged when imported on 2026-12-02. Patch SHA256
 Licence: BSD-3-Clause (LICENSE). TillyOS adds the MTKAIF DMIC receiver
 switch to HiFi.conf based on ChromeOS's Magneton SOF UCM profile at
 board-overlays commit d8b0d1e4980db7de263b47c055035595106f81cd.
+TillyOS also connects the DL1 channels to I2S1 when headphones are enabled,
+matching the SOF headphone path verified on Magneton.
+https://github.com/macg4dave/TillyOS/issues/15
 
 The installer hook 08tillyos-audio.sh copies the MediaTek directory into the
 target's /usr/share/alsa/ucm2 and creates the commit's conf.d link:
 conf.d/sof-mt8186_rt10/sof-mt8186_rt1019_rt5682s.conf ->
 ../../MediaTek/mt8186-sof/mt6366-rt1019-rt5682s/sof-mt8186-mt6366-rt1019-rt5682s.conf
 
-Remove this directory and the hook once Debian's alsa-ucm-conf ships it.
+Remove this directory and the hook once Debian's alsa-ucm-conf ships
+a profile that passes the Magneton speaker, headphone and microphone checks.

@@ -145,38 +145,9 @@ db_set() { printf '%s=%s' "$1" "$2" >&2; }
     Ok(())
 }
 
-/// Visual Studio Code's package asks at high priority whether to add
-/// Microsoft's repository; unanswered, the installation waits on it for good
-/// (#42). TillyOS opts in by default.
-/// SSH into the installer is on by default, for diagnosing installations on
-/// the Chromebook, and never stops the local installation.
 #[test]
-fn installer_ssh_is_on_by_default_without_stopping_the_installation() -> Result<()> {
-    let preseed = overlay_file("preseed.cfg")?;
-    let answer = |question: &str| {
-        preseed.lines().find_map(|line| {
-            let mut fields = line.splitn(4, ' ');
-            (fields.next() == Some("d-i") && fields.next() == Some(question))
-                .then(|| fields.collect::<Vec<_>>().join(" "))
-        })
-    };
-    let modules = answer("anna/choose_modules").unwrap_or_default();
-    assert!(
-        modules
-            .strip_prefix("string ")
-            .is_some_and(|list| list.split(',').any(|m| m.trim() == "network-console")),
-        "{modules}"
-    );
-    // A password answer: network-console asks no question at any priority.
-    let password = answer("network-console/password").unwrap_or_default();
-    assert!(password.starts_with("password ") && password.len() > "password ".len());
-    assert_eq!(
-        answer("network-console/password-again"),
-        Some(password.clone())
-    );
-    // The "Start SSH" note is shown at critical priority and halts the local
-    // console unless it is preseeded as seen.
-    assert_eq!(answer("network-console/start").as_deref(), Some("note"));
+fn installer_ssh_is_off_in_the_default_preseed() -> Result<()> {
+    assert!(!overlay_file("preseed.cfg")?.contains("network-console"));
     // Its udeb and dependencies come from the medium.
     let lock = repo().dvd_packages_lock()?;
     for udeb in [
@@ -1421,6 +1392,20 @@ fn audio_hook_installs_the_reviewed_ucm_profile_and_conf_link() -> Result<()> {
     // The speaker is enabled only when its UCM device is selected.
     let boot = read_text(&source.join(profile).join("init.conf"))?;
     assert!(!boot.contains("Speakers Switch") && hifi.contains("Speakers Switch' on"));
+    let (_, headphone_and_inputs) = hifi
+        .split_once("SectionDevice.\"Headphones\" {")
+        .ok_or_else(|| Error::invalid("missing headphone stanza"))?;
+    let (headphones, _) = headphone_and_inputs
+        .split_once("SectionDevice.\"Headset\" {")
+        .ok_or_else(|| Error::invalid("missing headset stanza"))?;
+    let (enable, disable) = headphones
+        .split_once("\n\tDisableSequence")
+        .ok_or_else(|| Error::invalid("missing headphone disable sequence"))?;
+    for channel in ["I2S1_CH1 DL1_CH1 Switch", "I2S1_CH2 DL1_CH2 Switch"] {
+        assert!(enable.contains(&format!("{channel}' on")));
+        assert!(disable.contains(&format!("{channel}' off")));
+        assert!(!boot.contains(channel));
+    }
     let (_, mic) = hifi
         .split_once("SectionDevice.\"Mic\" {")
         .ok_or_else(|| Error::invalid("missing internal mic stanza"))?;

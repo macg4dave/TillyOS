@@ -183,8 +183,9 @@ of each previous package outside the update.
   and checks that the installed hostname has the generated numeric suffix.
   From the target's `/var/log/installer` (saved as
   `installer-syslog.log`) the test requires that `dvd-medium.sh` mounted the
-  medium, that no main-menu step failed, that `apt-setup-udeb`, `pkgsel` and
-  `network-console` were loaded, that `apt-cdrom-setup` set up the medium in
+  medium, that no main-menu step failed, that `apt-setup-udeb` and `pkgsel`
+  were loaded, that installer SSH was enabled only on media with the
+  diagnostic log volume, and that `apt-cdrom-setup` set up the medium in
   the target's `sources.list` and disabled it again at the end, that
   tasksel ran, that the chosen tasks, including all six TillyOS
   collections, are installed, and that no package is half-installed.
@@ -204,11 +205,11 @@ of each previous package outside the update.
   Only the standard variant is accepted, before any test files are created:
   diagnostic media deliberately write to TILLYOSLOG. Test their
   logger separately with a USB-storage boot and FAT readback.
-  To watch a local run, follow `console.log` (d-i's text screen) while it
-  runs, and set `TILLYOS_VM_SSH_PORT=<port>` with that port published from
-  the container. That forwards the port to the installer's network-console
-  SSH (user `installer`, password from `preseed.cfg`). It changes nothing
-  else, and the guest still reaches nothing outside. CI leaves it unset.
+  To watch a local run, follow `console.log` (d-i's text screen).
+  On a medium with a diagnostic log volume, you can also set
+  `TILLYOS_VM_SSH_PORT=<port>` and publish that port from the container.
+  This forwards the port to installer SSH (user `installer`, password
+  `tillyos`). The guest still reaches nothing outside. CI leaves it unset.
 - `tillyos installer inspect-target <test dir> <reports>`: inspects the target
   without mounting: only the requested account, locked root, matching password
   hash, Debian kernel, MT8186 UCM profile, every `tillyos-basesystem` policy

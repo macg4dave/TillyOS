@@ -20,11 +20,9 @@ use crate::process::Cmd;
 use crate::target::{guided_root, installed_packages};
 
 const GUEST_DOMAIN: &str = "test.invalid";
-/// Six hours: the VM is emulated without KVM (GitHub's ARM runners, and x86
-/// development hosts), the DVD carries about 3,250 packages (#42), and a local
-/// emulated installation has taken over two hours. A question nobody answers
-/// still fails, after this timeout.
-const INSTALL_TIMEOUT: &str = "21600";
+/// Local default. Hosted CI sets a shorter guest deadline to leave time for
+/// collecting failure diagnostics and running the installed-kernel checks.
+const INSTALL_TIMEOUT_SECONDS: u64 = 21_600;
 const UPDATE_TIMEOUT: &str = "2400";
 const TARGET_BYTES: u64 = 24 * 1024 * 1024 * 1024;
 /// The installation and update tests' disks are throwaway copies, so QEMU
@@ -174,6 +172,7 @@ pub(crate) fn drive_options(attachment: &str, path: &Path) -> OsString {
 /// that "Configure the package manager" and the Software selection ran, and
 /// that the chosen tasks were installed.
 pub fn install(media: &Path, test_dir: &Path) -> Result<()> {
+    let timeout = install_timeout(std::env::var_os("TILLYOS_VM_INSTALL_TIMEOUT").as_deref())?;
     let image = media.join(IMAGE_NAME);
     ensure(!test_dir.exists(), || {
         "preserve the previous test; choose a new test directory".into()
@@ -205,7 +204,7 @@ pub fn install(media: &Path, test_dir: &Path) -> Result<()> {
     let append = installer_append(signed, &boot.kernel_guid.to_uppercase())?;
     let console = test_dir.join("console.log");
     let result = boot
-        .boot(qemu(INSTALL_TIMEOUT))
+        .boot(qemu(&timeout.to_string()))
         .arg("-append")
         .arg(&append)
         .arg("-drive")
@@ -248,7 +247,21 @@ pub fn install(media: &Path, test_dir: &Path) -> Result<()> {
     ensure(contains(&log?, b"Power down"), || {
         format!("no power-off in {}", console.display())
     })?;
-    check_installed(test_dir)
+    let installer_ssh = Variant::from_cmdline(&boot.signed).is_some_and(Variant::has_log_volume);
+    check_installed(test_dir, installer_ssh)
+}
+
+fn install_timeout(value: Option<&std::ffi::OsStr>) -> Result<u64> {
+    let Some(value) = value else {
+        return Ok(INSTALL_TIMEOUT_SECONDS);
+    };
+    value
+        .to_str()
+        .and_then(|value| value.parse().ok())
+        .filter(|seconds| *seconds > 0)
+        .ok_or_else(|| {
+            Error::invalid("TILLYOS_VM_INSTALL_TIMEOUT must be a positive number of seconds")
+        })
 }
 
 /// The install network. `TILLYOS_VM_SSH_PORT` (local runs only, unset in CI)
@@ -433,7 +446,7 @@ fn save_installer_syslog(test_dir: &Path) -> Result<String> {
     Ok(syslog)
 }
 
-fn check_installed(test_dir: &Path) -> Result<()> {
+fn check_installed(test_dir: &Path, installer_ssh: bool) -> Result<()> {
     let syslog = save_installer_syslog(test_dir)?;
     // An empty or missing sources.list is reported by the check itself.
     let sources = read_target_file(test_dir, "/etc/apt/sources.list").unwrap_or_default();
@@ -443,6 +456,7 @@ fn check_installed(test_dir: &Path) -> Result<()> {
         target_status: &read_target_file(test_dir, "/var/lib/dpkg/status")?,
         sources_list: &sources,
         hostname: &read_target_file(test_dir, "/etc/hostname")?,
+        installer_ssh,
     })
     .map_err(|e| {
         Error::invalid(format!(
@@ -463,6 +477,7 @@ struct InstallerRun<'a> {
     /// The installed system's `/etc/apt/sources.list`, written by apt-setup.
     sources_list: &'a str,
     hostname: &'a str,
+    installer_ssh: bool,
 }
 
 /// What the installer's own logs must show after a powered-off installation.
@@ -497,13 +512,16 @@ fn check_installer_run(run: &InstallerRun) -> Result<()> {
     if !failed.is_empty() {
         problems.push(format!("installer steps failed:\n{}", failed.join("\n")));
     }
-    // network-console gives the installer SSH (preseed.cfg), for diagnosing
-    // an installation on the Chromebook.
     let udebs = installed_packages(run.installer_status);
-    for udeb in ["apt-setup-udeb", "pkgsel", "network-console"] {
+    for udeb in ["apt-setup-udeb", "pkgsel"] {
         if !udebs.contains_key(udeb) {
             problems.push(format!("the installer never loaded or configured {udeb}"));
         }
+    }
+    match (run.installer_ssh, udebs.contains_key("network-console")) {
+        (true, false) => problems.push("diagnostic media did not load network-console".into()),
+        (false, true) => problems.push("standard media unexpectedly loaded network-console".into()),
+        _ => {}
     }
     // apt-cdrom-setup is optional priority: only cdrom-detect, or the TillyOS
     // hook in its place, asks anna for it. Without it apt-setup has no source.
@@ -1041,6 +1059,18 @@ mod tests {
     }
 
     #[test]
+    fn install_timeout_keeps_the_local_default_and_accepts_a_ci_override() -> Result<()> {
+        use std::ffi::OsStr;
+
+        assert_eq!(install_timeout(None)?, 21_600);
+        assert_eq!(install_timeout(Some(OsStr::new("18000")))?, 18_000);
+        for invalid in ["", "0", "5m", "--help"] {
+            assert!(install_timeout(Some(OsStr::new(invalid))).is_err());
+        }
+        Ok(())
+    }
+
+    #[test]
     fn timeout_diagnostics_show_the_latest_progress_markers() {
         let mut console = String::from("early boot output\n");
         for step in 0..15 {
@@ -1073,6 +1103,7 @@ mod tests {
             target_status: target,
             sources_list: SOURCES,
             hostname: "tillyos-4294967295\n",
+            installer_ssh: true,
         }
     }
 
@@ -1172,13 +1203,31 @@ mod tests {
     }
 
     #[test]
-    fn an_installer_without_ssh_fails_the_test() {
+    fn a_diagnostic_installer_without_ssh_fails_the_test() {
         let without_ssh = UDEBS.replace("Package: network-console", "Package: other");
         let error = check_installer_run(&run(SYSLOG, &without_ssh, &target_status()))
             .err()
             .map(|e| e.to_string())
             .unwrap_or_default();
         assert!(error.contains("network-console"), "{error}");
+    }
+
+    #[test]
+    fn standard_media_must_not_load_installer_ssh() -> Result<()> {
+        let target = target_status();
+        let without_ssh = UDEBS.replace("Package: network-console", "Package: other");
+        let standard = InstallerRun {
+            installer_ssh: false,
+            ..run(SYSLOG, &without_ssh, &target)
+        };
+        check_installer_run(&standard)?;
+        let with_ssh = InstallerRun {
+            installer_status: UDEBS,
+            ..standard
+        };
+        let error = check_installer_run(&with_ssh).err().map(|e| e.to_string());
+        assert!(error.is_some_and(|e| e.contains("unexpectedly loaded network-console")));
+        Ok(())
     }
 
     #[test]
@@ -1389,7 +1438,7 @@ mod tests {
     #[test]
     fn a_target_without_installer_logs_fails_the_installation_test() -> Result<()> {
         let dir = fsutil::TempDir::new("tillyos-no-target-")?;
-        assert!(check_installed(dir.path()).is_err());
+        assert!(check_installed(dir.path(), false).is_err());
         Ok(())
     }
 

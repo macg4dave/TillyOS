@@ -13,6 +13,7 @@ use crate::fdt::Fdt;
 use crate::fsutil::{self, TempDir, sha256_file, write};
 use crate::gpt::{self, Partition};
 use crate::kernel;
+use crate::media::diagnostic_preseed;
 use crate::newc::{self, Entry};
 use crate::policy::{DVD_VOLUME_ID, LOG_LABEL, REQUIRED_INSTALLER_PARAMS, Variant, missing_params};
 use crate::process::Cmd;
@@ -93,7 +94,7 @@ pub fn validate(repo: &Repo, image: &Path, reports: &Path) -> Result<Summary> {
     let entries = newc::parse(&cpio)?;
     check_usrmerge(&entries)?;
     check_frontends(&entries)?;
-    check_overlay(&repo.overlay(), &entries)?;
+    check_overlay(&repo.overlay(), &entries, variant)?;
     let writer = entries.get(crate::policy::LOG_WRITER);
     ensure(
         if variant.has_log_volume() {
@@ -347,8 +348,12 @@ fn check_frontends(entries: &BTreeMap<String, Entry>) -> Result<()> {
     Ok(())
 }
 
-/// Every overlay file is present byte-for-byte; hooks are executable.
-fn check_overlay(overlay: &Path, entries: &BTreeMap<String, Entry>) -> Result<()> {
+/// Every overlay file matches the signed variant's expected bytes; hooks are executable.
+fn check_overlay(
+    overlay: &Path,
+    entries: &BTreeMap<String, Entry>,
+    variant: Variant,
+) -> Result<()> {
     for relative in fsutil::walk(overlay)? {
         let path = overlay.join(&relative);
         if !fs::metadata(&path).at(&path)?.is_file() {
@@ -364,7 +369,12 @@ fn check_overlay(overlay: &Path, entries: &BTreeMap<String, Entry>) -> Result<()
         ensure(entry.is_regular_file(), || {
             format!("overlay entry is not a regular file in initrd: {name}")
         })?;
-        ensure(entry.data == fsutil::read(&path)?, || {
+        let expected = if name == "preseed.cfg" && variant.has_log_volume() {
+            diagnostic_preseed(&fsutil::read_text(&path)?)?.into_bytes()
+        } else {
+            fsutil::read(&path)?
+        };
+        ensure(entry.data == expected, || {
             format!("overlay file changed in initrd: {name}")
         })?;
         if name.ends_with(".sh") {
@@ -610,12 +620,36 @@ mod tests {
                 data: b"contents".to_vec(),
             },
         )]);
-        check_overlay(dir.path(), &entries)?;
+        check_overlay(dir.path(), &entries, Variant::Standard)?;
         entries
             .get_mut("policy")
             .ok_or_else(|| Error::invalid("overlay fixture missing"))?
             .mode = 0o120777;
-        assert!(check_overlay(dir.path(), &entries).is_err());
+        assert!(check_overlay(dir.path(), &entries, Variant::Standard).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn overlay_checks_preseed_against_signed_variant() -> Result<()> {
+        let dir = TempDir::new("tillyos-overlay-preseed-")?;
+        let source = "d-i anna/choose_modules string partman
+";
+        write(&dir.path().join("preseed.cfg"), source)?;
+        let mut entries = BTreeMap::from([(
+            "preseed.cfg".into(),
+            Entry {
+                mode: 0o100644,
+                data: source.as_bytes().to_vec(),
+            },
+        )]);
+        check_overlay(dir.path(), &entries, Variant::Standard)?;
+        assert!(check_overlay(dir.path(), &entries, Variant::DebugVol).is_err());
+        let entry = entries
+            .get_mut("preseed.cfg")
+            .ok_or_else(|| Error::invalid("preseed fixture missing"))?;
+        entry.data = diagnostic_preseed(source)?.into_bytes();
+        check_overlay(dir.path(), &entries, Variant::DebugVol)?;
+        assert!(check_overlay(dir.path(), &entries, Variant::Standard).is_err());
         Ok(())
     }
 
