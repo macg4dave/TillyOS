@@ -89,15 +89,26 @@ pub(crate) fn verify_file(path: &Path, expected: &str) -> Result<()> {
     })
 }
 
-/// Check every file `directory/SHA256SUMS` lists (`sha256sum --check`):
-/// a missing or changed file fails.
+/// Verify every file listed in `directory/SHA256SUMS`.
 pub(crate) fn verify_directory(directory: &Path) -> Result<Checksums> {
+    verify_image_manifest(directory, None)
+}
+
+/// A compressed-only artifact may omit its raw image and carry its checksum.
+pub(crate) fn verify_image_manifest(
+    directory: &Path,
+    optional_raw_image: Option<&str>,
+) -> Result<Checksums> {
     let sums = checksums(directory)?;
     ensure(!sums.is_empty(), || {
         format!("{}/SHA256SUMS lists no files", directory.display())
     })?;
     for (name, expected) in &sums {
-        verify_file(&directory.join(name), expected)?;
+        let path = directory.join(name);
+        if optional_raw_image == Some(name.as_str()) && !path_occupied(&path)? {
+            continue;
+        }
+        verify_file(&path, expected)?;
     }
     Ok(sums)
 }

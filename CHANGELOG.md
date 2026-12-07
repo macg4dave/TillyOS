@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Fixed release preparation when GitHub Actions supplies only the tested
+  compressed installer image and its checksum manifest.
+
 ## 0.5.0 (beta, 2026-12-08)
 
 The first public TillyOS release: a **beta for live testing** on real hardware.
