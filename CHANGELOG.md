@@ -1,31 +1,8 @@
 # TillyOS changelog
 
 ## Unreleased
-- Preserve previously published APT packages by aborting publication when the live package index is missing or empty ([#80](https://github.com/macg4dave/TillyOS/issues/80)).
-- Suggest an editable `tillyos-<digits>` hostname during installation ([#64](https://github.com/macg4dave/TillyOS/issues/64)).
-- Enable installer SSH only on media with the diagnostic log volume ([#24](https://github.com/macg4dave/TillyOS/issues/24)).
-- Fix silent wired headphones on Magneton by opening both channels of the playback route when the jack is in use ([#15](https://github.com/macg4dave/TillyOS/issues/15)).
-- Refresh only the TillyOS archive before installing ShellMate and defer APT translation downloads until after installation ([#65](https://github.com/macg4dave/TillyOS/issues/65)).
-- Fix H.264 playback in GNOME Videos on Magneton by selecting the GTK video sink while retaining hardware decoding ([#75](https://github.com/macg4dave/TillyOS/issues/75)).
-- Restore the kernel's default CPU frequency update rate on Magneton for a more responsive desktop ([#30](https://github.com/macg4dave/TillyOS/issues/30)).
-- CI: the emulated installation test checks that apt-setup gave the installed system an entry for the DVD medium, instead of looking for `apt-cdrom-setup` in the installer's udeb status, which failed every installer run since 4 December even when the installation completed. A failed check now lists every problem at once ([#42](https://github.com/macg4dave/TillyOS/issues/42)).
-- Fix black lines in GNOME Settings touchpad animations on Magneton by using software VP9 decoding and disabling video offload for GNOME Settings ([#66](https://github.com/macg4dave/TillyOS/issues/66)).
-- CI: the installer workflow runs `make test` beside the image build instead of before it, builds its packages with `DEB_BUILD_OPTIONS=nocheck` (the same Rust tests ran in `make test`), and builds the text medium only outside pull requests. The emulated installation and kernel update use `cache=unsafe` scratch disks and 4 GiB of guest RAM.
-- Development: `tillyos dev test-image` keeps Cargo's home, the Cargo target directories and the Debian download cache in Docker volumes instead of the bind-mounted checkout, so builds on Docker Desktop no longer wait on Windows file access with most cores idle.
-- Use less CPU in the background on Magneton: `tillyos-basesystem` stops Debian's DAMON_STAT memory statistics (about 8% of a CPU core) and disables ModemManager once, since the Chromebook has no mobile-broadband modem. Re-enabling ModemManager for a USB modem is kept.
-- Fix the installation stopping at "Add Microsoft apt repository for Visual Studio Code?" when the extra collection is selected. VS Code now adds Microsoft's repository without asking, so it updates from it by default; a preseeded answer did not stop the question. This question was why the emulated installation test timed out ([#42](https://github.com/macg4dave/TillyOS/issues/42)).
-- Build TillyOS with Debian 13's Rust 1.96 (`rustc-web`) and move every Rust dependency to its latest release, including Slint 1.19 for TillyOS Settings. This fixes the RustSec advisories in `zip` and `quick-xml`. `tillyos-apps-dev` now installs `rustc-web` and `cargo-web`, which replace Debian's `rustc` and `cargo` ([#54](https://github.com/macg4dave/TillyOS/issues/54)).
-- Ship the Ruby and Dusty Beanbag wallpaper at 1920×1080 ([#35](https://github.com/macg4dave/TillyOS/issues/35)).
-- Use compressed RAM swap before the eMMC swap partition on Magneton ([#44](https://github.com/macg4dave/TillyOS/issues/44)).
-- Write diagnostic installer snapshots with a static Rust tool. Files rewritten on every pass (uptime, dmesg, ps, modules) are overwritten in place, so cutting power or stopping the emulator keeps the TILLYOSLOG volume readable ([#34](https://github.com/macg4dave/TillyOS/issues/34)).
-- Enable Microsoft's signed Visual Studio Code APT repository when `tillyos-apps-dev` is installed.
-- `tillyos-basesystem` now ships the Magneton CPU frequency module load, suspend-to-idle policy with its EC sleep-timeout unit, internal microphone WirePlumber script and Xorg display selection, so package updates maintain them. The installer no longer copies them into `/etc` and `/usr/local`, and upgrading removes unmodified copies left by 0.5.0 installations ([#45](https://github.com/macg4dave/TillyOS/issues/45)).
-- Enable automatic Debian security updates without prompting, including when installing from the DVD without a network connection ([#47](https://github.com/macg4dave/TillyOS/issues/47)).
-- Decline Debian's package-usage survey during installation.
-- Fix speaker playback failing after suspend on Magneton, which stopped videos in Chrome with "Audio renderer error": a DKMS build of the SOF core sets up suspended streams again with the DSP's older firmware ([#13](https://github.com/macg4dave/TillyOS/issues/13)).
-- Stop reporting a failed SMART monitoring service on Magneton when no SMART-capable drive is attached ([#36](https://github.com/macg4dave/TillyOS/issues/36)).
 
-## 0.5.0 (beta, 2026-12-05)
+## 0.5.0 (beta, 2026-12-08)
 
 The first public TillyOS release: a **beta for live testing** on real hardware.
 It installs Debian 13 (trixie) on the Lenovo IdeaPad Slim 3 Chromebook 14M868
@@ -58,6 +35,27 @@ known issues below before installing, and
 - **Beta diagnostics:** the USB image has a small `TILLYOSLOG` drive where the
   installer writes its logs, so a failed installation can be reported.
 
+### Fixes and changes since the test images
+
+- Suggest an editable `tillyos-<digits>` hostname during installation ([#64](https://github.com/macg4dave/TillyOS/issues/64)).
+- Enable installer SSH only on media with the diagnostic log volume ([#24](https://github.com/macg4dave/TillyOS/issues/24)).
+- Fix silent wired headphones on Magneton by opening both channels of the playback route when the jack is in use ([#15](https://github.com/macg4dave/TillyOS/issues/15)).
+- Refresh only the TillyOS archive before installing ShellMate and defer APT translation downloads until after installation ([#65](https://github.com/macg4dave/TillyOS/issues/65)).
+- Fix H.264 playback in GNOME Videos on Magneton by selecting the GTK video sink while retaining hardware decoding ([#75](https://github.com/macg4dave/TillyOS/issues/75)).
+- Restore the kernel's default CPU frequency update rate on Magneton for a more responsive desktop ([#30](https://github.com/macg4dave/TillyOS/issues/30)).
+- Fix black lines in GNOME Settings touchpad animations on Magneton by using software VP9 decoding and disabling video offload for GNOME Settings ([#66](https://github.com/macg4dave/TillyOS/issues/66)).
+- Use less CPU in the background on Magneton: `tillyos-basesystem` stops Debian's DAMON_STAT memory statistics (about 8% of a CPU core) and disables ModemManager once, since the Chromebook has no mobile-broadband modem. Re-enabling ModemManager for a USB modem is kept.
+- Fix the installation stopping at "Add Microsoft apt repository for Visual Studio Code?" when the extra collection is selected. VS Code now adds Microsoft's repository without asking, so it updates from it by default; a preseeded answer did not stop the question. This question was why the emulated installation test timed out ([#42](https://github.com/macg4dave/TillyOS/issues/42)).
+- Ship the Ruby and Dusty Beanbag wallpaper at 1920×1080 ([#35](https://github.com/macg4dave/TillyOS/issues/35)).
+- Use compressed RAM swap before the eMMC swap partition on Magneton ([#44](https://github.com/macg4dave/TillyOS/issues/44)).
+- Write diagnostic installer snapshots with a static Rust tool. Files rewritten on every pass (uptime, dmesg, ps, modules) are overwritten in place, so cutting power or stopping the emulator keeps the TILLYOSLOG volume readable ([#34](https://github.com/macg4dave/TillyOS/issues/34)).
+- Enable Microsoft's signed Visual Studio Code APT repository when `tillyos-apps-dev` is installed.
+- `tillyos-basesystem` now ships the Magneton CPU frequency module load, suspend-to-idle policy with its EC sleep-timeout unit, internal microphone WirePlumber script and Xorg display selection, so package updates maintain them. The installer no longer copies them into `/etc` and `/usr/local`, and upgrading removes unmodified copies left by 0.5.0 installations ([#45](https://github.com/macg4dave/TillyOS/issues/45)).
+- Enable automatic Debian security updates without prompting, including when installing from the DVD without a network connection ([#47](https://github.com/macg4dave/TillyOS/issues/47)).
+- Decline Debian's package-usage survey during installation.
+- Fix speaker playback failing after suspend on Magneton, which stopped videos in Chrome with "Audio renderer error": a DKMS build of the SOF core sets up suspended streams again with the DSP's older firmware ([#13](https://github.com/macg4dave/TillyOS/issues/13)).
+- Stop reporting a failed SMART monitoring service on Magneton when no SMART-capable drive is attached ([#36](https://github.com/macg4dave/TillyOS/issues/36)).
+
 ### Known issues in 0.5.0
 
 - This exact image has not yet completed a full installation on a Magneton.
@@ -69,10 +67,17 @@ known issues below before installing, and
   password `tillyos`). Anyone on the same network could log in to the
   installer. Install offline or on a network you trust. The installed system
   is not affected.
-- Suspend uses suspend-to-idle; deep suspend resets the Chromebook. Lid close
-  and battery drain during suspend are untested.
-- The speaker works, but playback failed once after a long suspend and is
-  under investigation. The microphone and headphones are untested.
+- Suspend uses suspend-to-idle; deep suspend resets the Chromebook. Closing and
+  opening the lid works. Battery drain during suspend has not been measured.
+- The Chromebook can lose power at a critically low battery without shutting
+  down cleanly. Save your work and charge it before it gets that low
+  ([#63](https://github.com/macg4dave/TillyOS/issues/63)).
+- The speaker, including after suspend, and wired headphones work on the test
+  Chromebook. Sound and the microphone still need checking on a fresh
+  installation ([#14](https://github.com/macg4dave/TillyOS/issues/14)).
+- Visual Studio Code may report that it cannot use the system keyring in the
+  first session after installation. It cleared after a restart on the test
+  Chromebook ([#69](https://github.com/macg4dave/TillyOS/issues/69)).
 - Vulkan uses software rendering (OpenGL is hardware-accelerated).
 - KDE Plasma's TillyOS theme and the offline desktop fixes need confirming on
   the device ([#5](https://github.com/macg4dave/TillyOS/issues/5)).
@@ -94,6 +99,11 @@ known issues below before installing, and
 
 ## Development history up to 0.5.0
 
+- Preserve previously published APT packages by aborting publication when the live package index is missing or empty ([#80](https://github.com/macg4dave/TillyOS/issues/80)).
+- CI: the emulated installation test checks that apt-setup gave the installed system an entry for the DVD medium, instead of looking for `apt-cdrom-setup` in the installer's udeb status, which failed every installer run since 4 December even when the installation completed. A failed check now lists every problem at once ([#42](https://github.com/macg4dave/TillyOS/issues/42)).
+- CI: the installer workflow runs `make test` beside the image build instead of before it, builds its packages with `DEB_BUILD_OPTIONS=nocheck` (the same Rust tests ran in `make test`), and builds the text medium only outside pull requests. The emulated installation and kernel update use `cache=unsafe` scratch disks and 4 GiB of guest RAM.
+- Development: `tillyos dev test-image` keeps Cargo's home, the Cargo target directories and the Debian download cache in Docker volumes instead of the bind-mounted checkout, so builds on Docker Desktop no longer wait on Windows file access with most cores idle.
+- Build TillyOS with Debian 13's Rust 1.96 (`rustc-web`) and move every Rust dependency to its latest release, including Slint 1.19 for TillyOS Settings. This fixes the RustSec advisories in `zip` and `quick-xml`. `tillyos-apps-dev` now installs `rustc-web` and `cargo-web`, which replace Debian's `rustc` and `cargo` ([#54](https://github.com/macg4dave/TillyOS/issues/54)).
 - Updates for existing installations: a new workflow (`core-packages.yml`) publishes the TillyOS packages built from `debian/` to the signed TillyOS APT archive every installation already uses, so fixes reach installed systems through `apt upgrade`. It builds, lints (report only) and tests a `debian/changelog` version the archive does not have yet, then publishes it from `main`; the archive refuses changed contents under a published version. The kernel package stays with the hardware-gated kernel workflow, and Debian's own packages are never published.
 - TillyOS Settings: changing the top row or Search key in the first-run wizard or the settings window no longer hides GNOME's Keyboard tile and top-bar icon. The extension refreshed when the udev rule changed, which happens before the keyboard is detached and re-attached. It then read the keyboard as missing, hid both, and nothing refreshed them again. The root command now rewrites `/run/tillyos-settings-keyboard` once the change has applied or failed, and the extension watches that instead.
 - Installer: MT8186 CPU frequency scaling. The installer had no CPUFreq policies, because nothing loads `mediatek-cpufreq` (its node raises no uevent; the installed system already loads it through `modules-load.d`), and every CPU stayed at the firmware's boot clock. On Magneton, Wi-Fi ran at about 80 KB/s with a strong signal on a network where other devices are fast, and installing every desktop took over half an hour. The initrd now carries `mediatek-cpufreq` and `mtk-cci-devfreq` from the pinned kernel, and `debian-installer-startup.d/S35tillyos-cpufreq` loads them on MT8186 and logs the scaling driver. Not yet measured on the device (issue #6).
