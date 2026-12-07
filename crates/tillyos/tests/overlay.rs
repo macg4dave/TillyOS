@@ -233,19 +233,19 @@ fn shellmate_hook_installs_from_the_medium_and_never_fails_the_installation() ->
             "ok",
             0,
             0,
-            "log-output -t tillyos in-target apt-get update\napt-install shellmate\n",
+            "log-output -t tillyos in-target apt-get -o Dir::Etc::sourcelist=sources.list.d/tillyos.sources -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=false -o APT::Update::Error-Mode=any update\napt-install shellmate\n",
         ),
         (
             "offline",
             100,
             0,
-            "log-output -t tillyos in-target apt-get update\nlogger -t tillyos APT sources unreachable; installing shellmate from the medium\napt-install shellmate\n",
+            "log-output -t tillyos in-target apt-get -o Dir::Etc::sourcelist=sources.list.d/tillyos.sources -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=false -o APT::Update::Error-Mode=any update\nlogger -t tillyos TillyOS archive refresh failed; installing shellmate from available sources\napt-install shellmate\n",
         ),
         (
             "install-fails",
             0,
             100,
-            "log-output -t tillyos in-target apt-get update\napt-install shellmate\nlogger -t tillyos shellmate was not installed; later: sudo apt install shellmate\n",
+            "log-output -t tillyos in-target apt-get -o Dir::Etc::sourcelist=sources.list.d/tillyos.sources -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=false -o APT::Update::Error-Mode=any update\napt-install shellmate\nlogger -t tillyos shellmate was not installed; later: sudo apt install shellmate\n",
         ),
     ] {
         let dir = TempDir::new("tillyos-shellmate-hook-")?;
@@ -1789,14 +1789,27 @@ fn finish_hooks_install_packages_only_while_the_medium_is_a_source() -> Result<(
 }
 
 #[test]
-fn installer_asks_about_security_updates_at_high_priority() -> Result<()> {
-    let script = overlay_file("usr/lib/pre-pkgsel.d/19tillyos-update-policy.sh")?.replace(
-        ". /usr/share/debconf/confmodule",
-        "db_input() { echo \"input $*\" >&2; return 30; }\ndb_go() { echo go >&2; }",
+fn installer_preseeds_security_updates_and_skips_package_usage_reporting() -> Result<()> {
+    let preseed = overlay_file("preseed.cfg")?;
+    let answers: Vec<_> = preseed
+        .lines()
+        .filter(|line| line.starts_with("d-i pkgsel/update-policy "))
+        .collect();
+    assert_eq!(
+        answers,
+        ["d-i pkgsel/update-policy select unattended-upgrades"]
     );
-    let (status, output) = run("sh", &script, &[])?;
-    assert_eq!(status, 0);
-    assert_eq!(output, "input high pkgsel/update-policy\ngo\n");
+    assert!(
+        preseed.lines().any(|line| {
+            line == "popularity-contest popularity-contest/participate boolean false"
+        })
+    );
+    assert!(
+        !repo()
+            .overlay()
+            .join("usr/lib/pre-pkgsel.d/19tillyos-update-policy.sh")
+            .exists()
+    );
     Ok(())
 }
 
@@ -2332,26 +2345,27 @@ fn installed_system_gets_debian_sources_once_and_never_fails() -> Result<()> {
                     ],
                     "{case}"
                 );
-                // The installer's APT update skips AppStream data and icons;
-                // 98tillyos-appstream.sh hands them back to the installed system.
-                let conf = root.join("target/etc/apt/apt.conf.d/99tillyos-installer-no-appstream");
-                let text = read_text(&conf)?;
-                for target in ["DEP-11", "DEP-11-icons", "DEP-11-icons-large"] {
-                    assert!(
-                        text.lines().any(|line| line
-                            == format!(
-                                "Acquire::IndexTargets::deb::{target}::DefaultEnabled \"false\";"
-                            )),
-                        "{text}"
-                    );
-                }
-                let remove = overlay_file("usr/lib/finish-install.d/98tillyos-appstream.sh")?
-                    .replace("/target", &format!("{r}/target"));
-                let (code, stderr) = run("sh", &remove, &path_env(root))?;
-                assert_eq!(code, 0, "{stderr}");
-                assert!(!conf.exists());
             }
         }
+        // The installer defers these indexes even with a preconfigured mirror.
+        let conf = root.join("target/etc/apt/apt.conf.d/99tillyos-installer-no-appstream");
+        let text = read_text(&conf)?;
+        assert!(
+            text.lines()
+                .any(|line| line == r#"Acquire::Languages "none";"#)
+        );
+        for target in ["DEP-11", "DEP-11-icons", "DEP-11-icons-large"] {
+            assert!(
+                text.lines().any(|line| line
+                    == format!("Acquire::IndexTargets::deb::{target}::DefaultEnabled \"false\";")),
+                "{text}"
+            );
+        }
+        let remove = overlay_file("usr/lib/finish-install.d/98tillyos-appstream.sh")?
+            .replace("/target", &format!("{r}/target"));
+        let (code, stderr) = run("sh", &remove, &path_env(root))?;
+        assert_eq!(code, 0, "{stderr}");
+        assert!(!conf.exists());
     }
     Ok(())
 }

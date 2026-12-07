@@ -355,8 +355,6 @@ d-i partman-basicfilesystems/no_swap boolean false
 d-i depthcharge-tools-installer/board string magneton
 tasksel tasksel/first multiselect standard, desktop, gnome-desktop, ssh-server, {collections}
 shared shared/default-x-display-manager select gdm3
-d-i pkgsel/update-policy select unattended-upgrades
-popularity-contest popularity-contest/participate boolean false
 d-i finish-install/reboot_in_progress note
 d-i debian-installer/exit/poweroff boolean true
 "
