@@ -35,11 +35,11 @@ const TARGET_BYTES: u64 = 24 * 1024 * 1024 * 1024;
 /// inspected; a killed run fails the test anyway.
 const SCRATCH_DRIVE: &str = "if=virtio,cache=unsafe";
 const PROGRESS_PREFIX: &str = "TILLYOS-PROGRESS ";
-const ACCEPT_HOSTNAME_HOOK: &str =
-    "usr/lib/debian-installer-startup.d/S34tillyos-test-accept-hostname";
+const ACCEPT_HOSTNAME_HOOK: &str = "/usr/lib/tillyos/test-accept-hostname.sh";
 // Accept the current suggestion after the medium's early command, as a user
 // would. Never supply a hostname in the test preseed.
 const ACCEPT_HOSTNAME: &[u8] = b"#!/bin/sh\n\
+    set -e\n\
     . /usr/share/debconf/confmodule\n\
     db_fset netcfg/get_hostname seen true\n";
 const PROGRESS_HOOK: &str = "usr/lib/debian-installer-startup.d/S13tillyos-test-progress";
@@ -380,6 +380,16 @@ fn answers_archive(initrd_cpio: &[u8], answers: &str) -> Result<Vec<u8>> {
     }
     data.extend_from_slice(b"# tillyos test install: personal and disk answers only\n");
     data.extend_from_slice(answers.as_bytes());
+    let preseed = std::str::from_utf8(&shipped.data)
+        .map_err(|_| Error::invalid("installer preseed is not UTF-8"))?;
+    let early = preseed
+        .lines()
+        .rev()
+        .find(|line| line.starts_with("d-i preseed/early_command string "))
+        .ok_or_else(|| Error::invalid("installer preseed has no early command"))?;
+    // Run from preseed's own command, after it generates the suggestion.
+    // The separate startup hook left the hostname prompt visible in QEMU.
+    data.extend_from_slice(format!("{early} && {ACCEPT_HOSTNAME_HOOK}\n").as_bytes());
     newc::write(&[
         newc::Record {
             name: "preseed.cfg".into(),
@@ -387,9 +397,7 @@ fn answers_archive(initrd_cpio: &[u8], answers: &str) -> Result<Vec<u8>> {
             data,
         },
         newc::Record {
-            name: ACCEPT_HOSTNAME_HOOK.into(),
-            // Run independently: sourcing confmodule may exec the debconf
-            // frontend, which must not replace the installer startup shell.
+            name: ACCEPT_HOSTNAME_HOOK.trim_start_matches('/').into(),
             fields: [3, 0o100755, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0],
             data: ACCEPT_HOSTNAME.to_vec(),
         },
@@ -991,7 +999,8 @@ mod tests {
     fn answers_extend_the_mediums_preseed() -> Result<()> {
         let mut initrd = newc::entry(
             "preseed.cfg",
-            b"d-i apt-setup/use_mirror boolean false",
+            b"d-i apt-setup/use_mirror boolean false\n\
+                d-i preseed/early_command string /usr/lib/tillyos/dvd-medium.sh",
             0o100644,
         );
         initrd.extend(newc::entry("TRAILER!!!", b"", 0));
@@ -1003,7 +1012,7 @@ mod tests {
             entries[PROGRESS_HOOK].data,
             include_bytes!("emulate-progress.sh")
         );
-        let hostname_hook = &entries[ACCEPT_HOSTNAME_HOOK];
+        let hostname_hook = &entries[ACCEPT_HOSTNAME_HOOK.trim_start_matches('/')];
         assert_eq!(hostname_hook.mode, 0o100755);
         let hostname_hook = String::from_utf8(hostname_hook.data.clone())
             .map_err(|_| Error::invalid("hostname hook is not UTF-8"))?;
@@ -1019,7 +1028,10 @@ mod tests {
             .map_err(|_| Error::invalid("not UTF-8"))?;
         assert!(
             preseed.starts_with("d-i apt-setup/use_mirror boolean false\n")
-                && preseed.ends_with("d-i passwd/username string vmtest\n"),
+                && preseed.contains("d-i passwd/username string vmtest\n")
+                && preseed.ends_with(&format!(
+                    "d-i preseed/early_command string /usr/lib/tillyos/dvd-medium.sh && {ACCEPT_HOSTNAME_HOOK}\n"
+                )),
             "{preseed}"
         );
         let mut without = newc::entry("init", b"#!/bin/sh", 0o100755);
