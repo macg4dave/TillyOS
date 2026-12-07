@@ -1,4 +1,4 @@
-tillyos (0.5.0+1) unstable; urgency=medium
+tillyos (2026.12.7.1) unstable; urgency=medium
 
   * Publish the updated core packages, including the 1920x1080 Ruby and Dusty
     Beanbag wallpaper (Refs #35).

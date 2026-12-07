@@ -30,8 +30,9 @@ smoke test, but known gaps are acceptable when they are listed under
    boot, log in, Wi-Fi, sound, suspend and a kernel update
    ([DEBIAN-INSTALLER.md](DEBIAN-INSTALLER.md) has the physical test plan).
    Record limitations in the changelog.
-2. **Version** the TillyOS packages: add a `debian/changelog` entry for exactly
-   `X.Y.Z` (no `~dev` suffix), for example `dch -v 1.0.0 "TillyOS 1.0.0."`.
+2. **Version** the core Debian packages independently when their contents
+   change. Add a `debian/changelog` entry using `YYYY.M.D.N`, with `N` starting
+   at 1 each UTC day. The installer release uses its own `X.Y.Z` version.
 3. **Release notes:** rename `## Unreleased` in [CHANGELOG.md](../CHANGELOG.md)
    to `## X.Y.Z` (the script uses that section, up to the next `## ` heading,
    as the release notes) and add a new empty `## Unreleased` above it. The
@@ -65,7 +66,7 @@ passes between them as an artifact checked against the build's `SHA256SUMS`.
 It takes from about an hour to several hours. It:
 
 1. Refuses a version whose tag or release already exists, then checks the
-   version against `debian/changelog` and `CHANGELOG.md`
+   installer version against `CHANGELOG.md`
    (`tillyos release check X.Y.Z`).
 2. Builds the TillyOS, application and ShellMate packages and the installer
    image with its structural validation: the same steps as the
@@ -103,9 +104,8 @@ a home connection can take hours.
 
 - The TillyOS packages of the release reach the APT archive through the
   package workflows on `main` (see [APPS.md](APPS.md)); check
-  `apt policy tillyos-tools` on an installed system shows `X.Y.Z`.
-- Start the next development version in `debian/changelog`
-  (`X.Y.(Z+1)~dev1`).
+  `apt policy tillyos-tools` on an installed system shows the corresponding
+  core package version from `debian/changelog`.
 - Verify the published files from a different computer:
 
   ```sh

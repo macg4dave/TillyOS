@@ -28,7 +28,7 @@ Usage:
       image keeps the TILLYOSLOG diagnostic log volume and is published as a
       GitHub pre-release. See docs/RELEASING.md.
   tillyos release check <X.Y.Z>
-      Check that debian/changelog and CHANGELOG.md in the working tree are
+      Check that the release notes in CHANGELOG.md are
       ready for release X.Y.Z, and print the build settings for it as
       KEY=value lines (BETA, DEBUGVOL, TITLE). Used by the release workflow.
   tillyos release prepare <X.Y.Z> <built-image-dir> <out-dir> <commit>
@@ -47,7 +47,7 @@ pub(crate) fn dispatch(args: &[&str], root: impl FnOnce() -> Result<PathBuf>) ->
             let root = root()?;
             let read = |file: &str| fs::read_to_string(root.join(file)).at(&root.join(file));
             let version = parse_version(version)?;
-            check(version, &read("debian/changelog")?, &read("CHANGELOG.md")?)?;
+            check(version, &read("CHANGELOG.md")?)?;
             let beta = is_beta(version);
             Ok(format!(
                 "BETA={beta}\nDEBUGVOL={}\nTITLE={}",
@@ -59,7 +59,7 @@ pub(crate) fn dispatch(args: &[&str], root: impl FnOnce() -> Result<PathBuf>) ->
             let root = root()?;
             let version = parse_version(version)?;
             let read = |file: &str| fs::read_to_string(root.join(file)).at(&root.join(file));
-            let changes = check(version, &read("debian/changelog")?, &read("CHANGELOG.md")?)?;
+            let changes = check(version, &read("CHANGELOG.md")?)?;
             let out = Path::new(out);
             let assets = out.join("assets");
             fs::create_dir_all(&assets).at(&assets)?;
@@ -125,7 +125,7 @@ fn run(root: &Path, version: &str, dry_run: bool) -> Result<String> {
     })?;
 
     let show = |file: &str| git().args(["show", &format!("{commit}:{file}")]).text();
-    let changes = check(version, &show("debian/changelog")?, &show("CHANGELOG.md")?)?;
+    let changes = check(version, &show("CHANGELOG.md")?)?;
 
     let out = root.join("build/release").join(&tag);
     let source = out.join("source");
@@ -373,15 +373,8 @@ fn prepare(
     Ok(notes_path)
 }
 
-/// Check that the Debian and project changelogs are ready for `version`;
-/// returns the `CHANGELOG.md` section used as the release notes.
-fn check(version: &str, debian_changelog: &str, changelog: &str) -> Result<String> {
-    let debian = debian_version(debian_changelog).unwrap_or_default();
-    ensure(debian == version, || {
-        format!(
-            "debian/changelog is at '{debian}', not {version} (add a {version} entry and commit it)"
-        )
-    })?;
+/// Return the project changelog section used as the installer release notes.
+fn check(version: &str, changelog: &str) -> Result<String> {
     release_notes(changelog, version).ok_or_else(|| {
         Error::invalid(format!(
             "CHANGELOG.md has no '## {version}' section with the release notes"
@@ -418,14 +411,6 @@ fn title(version: &str) -> String {
     } else {
         format!("TillyOS {version}")
     }
-}
-
-/// The version in the first line of a Debian changelog: `name (1.0.0) …`.
-fn debian_version(changelog: &str) -> Option<&str> {
-    let first = changelog.lines().next()?;
-    let start = first.find('(')? + 1;
-    let length = first[start..].find(')')?;
-    Some(&first[start..start + length])
 }
 
 /// The body of `## X.Y.Z` (or `## vX.Y.Z`, `## [X.Y.Z]`) in CHANGELOG.md, up
@@ -608,12 +593,7 @@ mod tests {
     }
 
     #[test]
-    fn debian_and_release_notes_versions_come_from_the_commit_files() {
-        assert_eq!(
-            debian_version("tillyos (1.0.0) unstable; urgency=medium\n\n  * x\n"),
-            Some("1.0.0")
-        );
-        assert_eq!(debian_version("broken line\n"), None);
+    fn release_notes_come_from_the_project_changelog() {
         let changelog = "# TillyOS changelog\n\n## Unreleased\n- next\n\n\
                          ## 1.0.0\n- first\n- second\n\n## 0.9.0\n- old\n";
         assert_eq!(
@@ -675,15 +655,11 @@ mod tests {
     }
 
     #[test]
-    fn check_needs_matching_debian_version_and_changelog_section() {
-        let debian = "tillyos (0.5.0) unstable; urgency=medium\n\n  * x\n";
+    fn check_needs_a_changelog_section_for_the_installer_release() {
         let changelog = "# C\n\n## Unreleased\n\n## 0.5.0 (beta, 2026-12-05)\n- first\n\n## Development history\n- old\n";
-        assert_eq!(
-            check("0.5.0", debian, changelog).ok().as_deref(),
-            Some("- first")
-        );
-        assert!(check("0.6.0", debian, changelog).is_err());
-        assert!(check("0.5.0", debian, "## Unreleased\n- next\n").is_err());
+        assert_eq!(check("0.5.0", changelog).ok().as_deref(), Some("- first"));
+        assert!(check("0.6.0", changelog).is_err());
+        assert!(check("0.5.0", "## Unreleased\n- next\n").is_err());
         assert_eq!(debugvol(true), "--debugvol");
         assert_eq!(debugvol(false), "");
     }
