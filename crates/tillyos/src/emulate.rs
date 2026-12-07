@@ -39,8 +39,9 @@ const ACCEPT_HOSTNAME_HOOK: &str =
     "usr/lib/debian-installer-startup.d/S34tillyos-test-accept-hostname";
 // Accept the current suggestion after the medium's early command, as a user
 // would. Never supply a hostname in the test preseed.
-const ACCEPT_HOSTNAME: &[u8] =
-    b"printf '%s\\n' 'd-i netcfg/get_hostname seen true' | debconf-set-selections\n";
+const ACCEPT_HOSTNAME: &[u8] = b"#!/bin/sh\n\
+    . /usr/share/debconf/confmodule\n\
+    db_fset netcfg/get_hostname seen true\n";
 const PROGRESS_HOOK: &str = "usr/lib/debian-installer-startup.d/S13tillyos-test-progress";
 /// Written by apt-cdrom-setup's finish-install.d/10apt-cdrom-setup when the
 /// medium is not a real CD.
@@ -389,7 +390,9 @@ fn answers_archive(initrd_cpio: &[u8], answers: &str) -> Result<Vec<u8>> {
         },
         newc::Record {
             name: ACCEPT_HOSTNAME_HOOK.into(),
-            fields: [3, 0o100644, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0],
+            // Run independently: sourcing confmodule may exec the debconf
+            // frontend, which must not replace the installer startup shell.
+            fields: [3, 0o100755, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0],
             data: ACCEPT_HOSTNAME.to_vec(),
         },
         newc::Record {
@@ -1001,6 +1004,18 @@ mod tests {
         assert_eq!(
             entries[PROGRESS_HOOK].data,
             include_bytes!("emulate-progress.sh")
+        );
+        let hostname_hook = &entries[ACCEPT_HOSTNAME_HOOK];
+        assert_eq!(hostname_hook.mode, 0o100755);
+        let hostname_hook = String::from_utf8(hostname_hook.data.clone())
+            .map_err(|_| Error::invalid("hostname hook is not UTF-8"))?;
+        let hostname_hook = hostname_hook.replace(
+            ". /usr/share/debconf/confmodule",
+            r#"db_fset() { printf '%s\n' "$*"; }"#,
+        );
+        assert_eq!(
+            Cmd::new("sh").arg("-c").arg(hostname_hook).text()?.trim(),
+            "netcfg/get_hostname seen true"
         );
         let preseed = String::from_utf8(entries["preseed.cfg"].data.clone())
             .map_err(|_| Error::invalid("not UTF-8"))?;
