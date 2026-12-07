@@ -125,7 +125,10 @@ after a hardware verdict.
 `tillyos package archive` refuses to republish changed
 content under an already published version, so every change reaches users as
 an ordinary APT upgrade. Each publish replaces only its own packages and keeps
-the rest, checked against the signed index. To withdraw a package, publish
+the rest, checked against the signed index. Publication requires a readable
+live package index. To initialise a new archive, run `tillyos package archive`
+without a published URL and supply the complete initial package set.
+To withdraw a package, publish
 once with `DROP="package ..."` set for `tillyos package archive`.
 
 The archive is signed by the ed25519 key

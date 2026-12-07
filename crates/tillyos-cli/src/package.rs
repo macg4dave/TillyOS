@@ -407,13 +407,36 @@ fn published_index(published: &str, work: &Path) -> Result<String> {
         .arg(&downloaded)
         .args(["--write-out", "%{http_code}", &url])
         .text()?;
-    match status.trim() {
-        "200" => read_text(&downloaded),
-        "404" => Ok(String::new()),
-        _ => Err(Error::invalid(format!(
-            "{published} returned HTTP {status}"
-        ))),
-    }
+    read_published_index(&downloaded, &url, status.trim())
+}
+
+fn read_published_index(downloaded: &Path, url: &str, status: &str) -> Result<String> {
+    ensure(status == "200", || {
+        format!("Could not read the published APT index at {url}: HTTP {status}")
+    })?;
+    let text = read_text(downloaded)?;
+    ensure(!text.trim().is_empty(), || {
+        format!("The published APT index at {url} is empty")
+    })?;
+    Ok(text)
+}
+
+#[test]
+fn rejects_missing_or_empty_remote_archive_index() -> Result<()> {
+    let work = TempDir::new("tillyos-empty-index-")?;
+    let downloaded = work.path().join("Packages");
+    let url = "https://example.com/dists/trixie/main/binary-arm64/Packages";
+    tillyos::fsutil::write(&downloaded, "")?;
+    let missing = read_published_index(&downloaded, url, "404").unwrap_err();
+    assert!(missing.to_string().contains("HTTP 404"));
+    let empty = read_published_index(&downloaded, url, "200").unwrap_err();
+    assert!(empty.to_string().contains("is empty"));
+    tillyos::fsutil::write(&downloaded, "Package: tillyos-settings\n")?;
+    assert_eq!(
+        read_published_index(&downloaded, url, "200")?,
+        "Package: tillyos-settings\n"
+    );
+    Ok(())
 }
 
 pub(crate) fn archive(
