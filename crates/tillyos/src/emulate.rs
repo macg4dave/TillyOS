@@ -19,7 +19,6 @@ use crate::policy::{IMAGE_NAME, Variant};
 use crate::process::Cmd;
 use crate::target::{guided_root, installed_packages};
 
-const GUEST_HOSTNAME: &str = "tillyos-vm-test";
 const GUEST_DOMAIN: &str = "test.invalid";
 /// Six hours: the VM is emulated without KVM (GitHub's ARM runners, and x86
 /// development hosts), the DVD carries about 3,250 packages (#42), and a local
@@ -36,6 +35,12 @@ const TARGET_BYTES: u64 = 24 * 1024 * 1024 * 1024;
 /// inspected; a killed run fails the test anyway.
 const SCRATCH_DRIVE: &str = "if=virtio,cache=unsafe";
 const PROGRESS_PREFIX: &str = "TILLYOS-PROGRESS ";
+const ACCEPT_HOSTNAME_HOOK: &str =
+    "usr/lib/debian-installer-startup.d/S34tillyos-test-accept-hostname";
+// Accept the current suggestion after the medium's early command, as a user
+// would. Never supply a hostname in the test preseed.
+const ACCEPT_HOSTNAME: &[u8] =
+    b"printf '%s\\n' 'd-i netcfg/get_hostname seen true' | debconf-set-selections\n";
 const PROGRESS_HOOK: &str = "usr/lib/debian-installer-startup.d/S13tillyos-test-progress";
 /// Written by apt-cdrom-setup's finish-install.d/10apt-cdrom-setup when the
 /// medium is not a real CD.
@@ -335,7 +340,6 @@ fn test_answers(hash: &str) -> String {
 d-i keyboard-configuration/xkb-keymap select gb
 d-i netcfg/choose_interface select auto
 d-i netcfg/get_nameservers string 10.0.2.3
-d-i netcfg/get_hostname string {GUEST_HOSTNAME}
 d-i netcfg/get_domain string {GUEST_DOMAIN}
 d-i passwd/root-login boolean false
 d-i passwd/user-fullname string Disposable VM Test
@@ -384,6 +388,11 @@ fn answers_archive(initrd_cpio: &[u8], answers: &str) -> Result<Vec<u8>> {
             data,
         },
         newc::Record {
+            name: ACCEPT_HOSTNAME_HOOK.into(),
+            fields: [3, 0o100644, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0],
+            data: ACCEPT_HOSTNAME.to_vec(),
+        },
+        newc::Record {
             name: PROGRESS_HOOK.into(),
             fields: [2, 0o100644, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0],
             data: include_bytes!("emulate-progress.sh").to_vec(),
@@ -424,6 +433,7 @@ fn check_installed(test_dir: &Path) -> Result<()> {
         installer_status: &read_target_file(test_dir, "/var/log/installer/status")?,
         target_status: &read_target_file(test_dir, "/var/lib/dpkg/status")?,
         sources_list: &sources,
+        hostname: &read_target_file(test_dir, "/etc/hostname")?,
     })
     .map_err(|e| {
         Error::invalid(format!(
@@ -443,12 +453,24 @@ struct InstallerRun<'a> {
     target_status: &'a str,
     /// The installed system's `/etc/apt/sources.list`, written by apt-setup.
     sources_list: &'a str,
+    hostname: &'a str,
 }
 
 /// What the installer's own logs must show after a powered-off installation.
 /// Reports every problem at once: one emulated installation takes hours.
 fn check_installer_run(run: &InstallerRun) -> Result<()> {
     let mut problems = Vec::new();
+    let hostname = run.hostname.trim();
+    if hostname
+        .strip_prefix("tillyos-")
+        .filter(|suffix| suffix.bytes().all(|byte| byte.is_ascii_digit()))
+        .and_then(|suffix| suffix.parse::<u32>().ok())
+        .is_none()
+    {
+        problems.push(format!(
+            "expected the generated TillyOS hostname, got {hostname:?}"
+        ));
+    }
     if !run.syslog.contains("tillyos: DVD packages: ") {
         problems
             .push("dvd-medium.sh did not mount the medium, as it does on the Chromebook".into());
@@ -949,6 +971,19 @@ mod tests {
         Ok(())
     }
 
+    #[test]
+    fn install_check_requires_the_generated_hostname() {
+        let status = target_status();
+        for hostname in ["debian", "tillyos", "tillyos-office", "tillyos-+1"] {
+            let input = InstallerRun {
+                hostname,
+                ..run(SYSLOG, UDEBS, &status)
+            };
+            let error = check_installer_run(&input).err().map(|e| e.to_string());
+            assert!(error.is_some_and(|e| e.contains("expected the generated TillyOS hostname")));
+        }
+    }
+
     /// The answers ride in the initrd after the medium's own preseed.cfg,
     /// which is kept whole, so the medium's answers still apply.
     #[test]
@@ -1012,6 +1047,7 @@ mod tests {
             installer_status: udebs,
             target_status: target,
             sources_list: SOURCES,
+            hostname: "tillyos-4294967295\n",
         }
     }
 
