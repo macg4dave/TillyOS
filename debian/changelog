@@ -1,3 +1,9 @@
+tillyos (2026.12.7.4) unstable; urgency=medium
+
+  * Prepare releases from the tested compressed installer image (Refs #42).
+
+ -- TillyOS contributors <noreply@github.com>  Mon, 07 Dec 2026 23:53:45 +0000
+
 tillyos (2026.12.7.3) unstable; urgency=medium
 
   * Deliver the corrected Magneton wired headphone route (Refs #15).
