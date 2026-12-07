@@ -1,5 +1,0 @@
-#!/bin/sh
-# Totem's GTK sink can display the MediaTek decoder's frames after conversion.
-# The OpenGL sink cannot import the decoder's tiled DMA-BUF format on Magneton.
-export TOTEM_USE_GST_GTKSINK="${TOTEM_USE_GST_GTKSINK-1}"
-exec /usr/bin/totem.distrib "$@"

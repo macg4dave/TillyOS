@@ -3,10 +3,8 @@ set -e
 
 case "$1" in
     install|upgrade)
-        for launcher in /usr/bin/gnome-control-center /usr/bin/totem; do
-            dpkg-divert --package tillyos-basesystem --add --rename \
-                --divert "$launcher.distrib" "$launcher"
-        done
+        dpkg-divert --package tillyos-basesystem --add --rename \
+            --divert /usr/bin/gnome-control-center.distrib /usr/bin/gnome-control-center
         ;;
 esac
 
