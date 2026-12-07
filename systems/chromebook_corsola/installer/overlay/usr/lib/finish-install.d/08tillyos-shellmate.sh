@@ -7,8 +7,12 @@
 # fatal: without it the installation is plain Debian Bash, and
 # `sudo apt install shellmate` adds it later.
 set -u
-log-output -t tillyos in-target apt-get update ||
-    logger -t tillyos "APT sources unreachable; installing shellmate from the medium"
+# Keep the indexes for the other sources, including the DVD used by apt-install.
+log-output -t tillyos in-target apt-get \
+    -o Dir::Etc::sourcelist=sources.list.d/tillyos.sources \
+    -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=false \
+    -o APT::Update::Error-Mode=any update ||
+    logger -t tillyos "TillyOS archive refresh failed; installing shellmate from available sources"
 if apt-install shellmate; then
     exit 0
 fi
