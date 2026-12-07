@@ -1,6 +1,7 @@
 # TillyOS changelog
 
 ## Unreleased
+- Suggest an editable `tillyos-<digits>` hostname during installation ([#64](https://github.com/macg4dave/TillyOS/issues/64)).
 - Enable installer SSH only on media with the diagnostic log volume ([#24](https://github.com/macg4dave/TillyOS/issues/24)).
 - Fix silent wired headphones on Magneton by opening both channels of the playback route when the jack is in use ([#15](https://github.com/macg4dave/TillyOS/issues/15)).
 - Refresh only the TillyOS archive before installing ShellMate and defer APT translation downloads until after installation ([#65](https://github.com/macg4dave/TillyOS/issues/65)).

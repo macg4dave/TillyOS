@@ -101,6 +101,51 @@ fn preseed_has_no_account_disk_or_confirmation_answers() -> Result<()> {
 }
 
 #[test]
+fn hostname_default_preserves_explicit_answers_and_uses_fresh_randomness() -> Result<()> {
+    let preseed = overlay_file("preseed.cfg")?;
+    assert!(preseed.contains("d-i netcfg/get_hostname string tillyos\n"));
+    assert!(preseed.contains("d-i netcfg/get_hostname seen false\n"));
+    assert!(preseed.contains("hostname-default.sh; /usr/lib/tillyos/dvd-medium.sh"));
+    let script = overlay_file("usr/lib/tillyos/hostname-default.sh")?
+        .replace(". /usr/share/debconf/confmodule", "")
+        .replace("/proc/sys/kernel/random/uuid", "\"$TEST_UUID\"");
+    let dir = TempDir::new("tillyos-hostname-")?;
+    let uuid = dir.path().join("uuid");
+    let mock = r#"
+db_fget() { RET=$TEST_SEEN; }
+db_get() { RET=$TEST_VALUE; }
+db_set() { printf '%s=%s' "$1" "$2" >&2; }
+"#;
+    let check = |seen: &str, value: &str| {
+        run(
+            "sh",
+            &format!("{mock}\n{script}"),
+            &[
+                ("TEST_SEEN", seen.to_owned()),
+                ("TEST_VALUE", value.to_owned()),
+                ("TEST_UUID", uuid.to_string_lossy().into_owned()),
+            ],
+        )
+    };
+    write(&uuid, b"0000002a-807b-46c8-96f5-55d2ef77cb09\n")?;
+    assert_eq!(
+        check("false", "tillyos")?,
+        (0, "netcfg/get_hostname=tillyos-42".into())
+    );
+    write(&uuid, b"ffffffff-807b-46c8-96f5-55d2ef77cb09\n")?;
+    assert_eq!(
+        check("false", "tillyos")?,
+        (0, "netcfg/get_hostname=tillyos-4294967295".into())
+    );
+    assert_eq!(check("true", "tillyos")?, (0, String::new()));
+    assert_eq!(check("false", "office")?, (0, String::new()));
+    assert_eq!(check("false", "tillyos-42")?, (0, String::new()));
+    write(&uuid, b"invalid\n")?;
+    assert_eq!(check("false", "tillyos")?, (0, String::new()));
+    Ok(())
+}
+
+#[test]
 fn installer_ssh_is_off_in_the_default_preseed() -> Result<()> {
     assert!(!overlay_file("preseed.cfg")?.contains("network-console"));
     // Its udeb and dependencies come from the medium.

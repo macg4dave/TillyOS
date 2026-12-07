@@ -19,7 +19,6 @@ use crate::policy::{IMAGE_NAME, Variant};
 use crate::process::Cmd;
 use crate::target::{guided_root, installed_packages};
 
-const GUEST_HOSTNAME: &str = "tillyos-vm-test";
 const GUEST_DOMAIN: &str = "test.invalid";
 /// Local default. Hosted CI sets a shorter guest deadline to leave time for
 /// collecting failure diagnostics and running the installed-kernel checks.
@@ -34,6 +33,13 @@ const TARGET_BYTES: u64 = 24 * 1024 * 1024 * 1024;
 /// inspected; a killed run fails the test anyway.
 const SCRATCH_DRIVE: &str = "if=virtio,cache=unsafe";
 const PROGRESS_PREFIX: &str = "TILLYOS-PROGRESS ";
+const ACCEPT_HOSTNAME_HOOK: &str = "/usr/lib/tillyos/test-accept-hostname.sh";
+// Accept the current suggestion after the medium's early command, as a user
+// would. Never supply a hostname in the test preseed.
+const ACCEPT_HOSTNAME: &[u8] = b"#!/bin/sh\n\
+    set -e\n\
+    . /usr/share/debconf/confmodule\n\
+    db_fset netcfg/get_hostname seen true\n";
 const PROGRESS_HOOK: &str = "usr/lib/debian-installer-startup.d/S13tillyos-test-progress";
 /// Written by apt-cdrom-setup's finish-install.d/10apt-cdrom-setup when the
 /// medium is not a real CD.
@@ -348,7 +354,6 @@ fn test_answers(hash: &str) -> String {
 d-i keyboard-configuration/xkb-keymap select gb
 d-i netcfg/choose_interface select auto
 d-i netcfg/get_nameservers string 10.0.2.3
-d-i netcfg/get_hostname string {GUEST_HOSTNAME}
 d-i netcfg/get_domain string {GUEST_DOMAIN}
 d-i passwd/root-login boolean false
 d-i passwd/user-fullname string Disposable VM Test
@@ -388,11 +393,26 @@ fn answers_archive(initrd_cpio: &[u8], answers: &str) -> Result<Vec<u8>> {
     }
     data.extend_from_slice(b"# tillyos test install: personal and disk answers only\n");
     data.extend_from_slice(answers.as_bytes());
+    let preseed = std::str::from_utf8(&shipped.data)
+        .map_err(|_| Error::invalid("installer preseed is not UTF-8"))?;
+    let early = preseed
+        .lines()
+        .rev()
+        .find(|line| line.starts_with("d-i preseed/early_command string "))
+        .ok_or_else(|| Error::invalid("installer preseed has no early command"))?;
+    // Run from preseed's own command, after it generates the suggestion.
+    // The separate startup hook left the hostname prompt visible in QEMU.
+    data.extend_from_slice(format!("{early} && {ACCEPT_HOSTNAME_HOOK}\n").as_bytes());
     newc::write(&[
         newc::Record {
             name: "preseed.cfg".into(),
             fields: [1, 0o100644, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0],
             data,
+        },
+        newc::Record {
+            name: ACCEPT_HOSTNAME_HOOK.trim_start_matches('/').into(),
+            fields: [3, 0o100755, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0],
+            data: ACCEPT_HOSTNAME.to_vec(),
         },
         newc::Record {
             name: PROGRESS_HOOK.into(),
@@ -435,6 +455,7 @@ fn check_installed(test_dir: &Path, installer_ssh: bool) -> Result<()> {
         installer_status: &read_target_file(test_dir, "/var/log/installer/status")?,
         target_status: &read_target_file(test_dir, "/var/lib/dpkg/status")?,
         sources_list: &sources,
+        hostname: &read_target_file(test_dir, "/etc/hostname")?,
         installer_ssh,
     })
     .map_err(|e| {
@@ -455,6 +476,7 @@ struct InstallerRun<'a> {
     target_status: &'a str,
     /// The installed system's `/etc/apt/sources.list`, written by apt-setup.
     sources_list: &'a str,
+    hostname: &'a str,
     installer_ssh: bool,
 }
 
@@ -462,6 +484,17 @@ struct InstallerRun<'a> {
 /// Reports every problem at once: one emulated installation takes hours.
 fn check_installer_run(run: &InstallerRun) -> Result<()> {
     let mut problems = Vec::new();
+    let hostname = run.hostname.trim();
+    if hostname
+        .strip_prefix("tillyos-")
+        .filter(|suffix| suffix.bytes().all(|byte| byte.is_ascii_digit()))
+        .and_then(|suffix| suffix.parse::<u32>().ok())
+        .is_none()
+    {
+        problems.push(format!(
+            "expected the generated TillyOS hostname, got {hostname:?}"
+        ));
+    }
     if !run.syslog.contains("tillyos: DVD packages: ") {
         problems
             .push("dvd-medium.sh did not mount the medium, as it does on the Chromebook".into());
@@ -965,13 +998,27 @@ mod tests {
         Ok(())
     }
 
+    #[test]
+    fn install_check_requires_the_generated_hostname() {
+        let status = target_status();
+        for hostname in ["debian", "tillyos", "tillyos-office", "tillyos-+1"] {
+            let input = InstallerRun {
+                hostname,
+                ..run(SYSLOG, UDEBS, &status)
+            };
+            let error = check_installer_run(&input).err().map(|e| e.to_string());
+            assert!(error.is_some_and(|e| e.contains("expected the generated TillyOS hostname")));
+        }
+    }
+
     /// The answers ride in the initrd after the medium's own preseed.cfg,
     /// which is kept whole, so the medium's answers still apply.
     #[test]
     fn answers_extend_the_mediums_preseed() -> Result<()> {
         let mut initrd = newc::entry(
             "preseed.cfg",
-            b"d-i apt-setup/use_mirror boolean false",
+            b"d-i apt-setup/use_mirror boolean false\n\
+                d-i preseed/early_command string /usr/lib/tillyos/dvd-medium.sh",
             0o100644,
         );
         initrd.extend(newc::entry("TRAILER!!!", b"", 0));
@@ -983,11 +1030,26 @@ mod tests {
             entries[PROGRESS_HOOK].data,
             include_bytes!("emulate-progress.sh")
         );
+        let hostname_hook = &entries[ACCEPT_HOSTNAME_HOOK.trim_start_matches('/')];
+        assert_eq!(hostname_hook.mode, 0o100755);
+        let hostname_hook = String::from_utf8(hostname_hook.data.clone())
+            .map_err(|_| Error::invalid("hostname hook is not UTF-8"))?;
+        let hostname_hook = hostname_hook.replace(
+            ". /usr/share/debconf/confmodule",
+            r#"db_fset() { printf '%s\n' "$*"; }"#,
+        );
+        assert_eq!(
+            Cmd::new("sh").arg("-c").arg(hostname_hook).text()?.trim(),
+            "netcfg/get_hostname seen true"
+        );
         let preseed = String::from_utf8(entries["preseed.cfg"].data.clone())
             .map_err(|_| Error::invalid("not UTF-8"))?;
         assert!(
             preseed.starts_with("d-i apt-setup/use_mirror boolean false\n")
-                && preseed.ends_with("d-i passwd/username string vmtest\n"),
+                && preseed.contains("d-i passwd/username string vmtest\n")
+                && preseed.ends_with(&format!(
+                    "d-i preseed/early_command string /usr/lib/tillyos/dvd-medium.sh && {ACCEPT_HOSTNAME_HOOK}\n"
+                )),
             "{preseed}"
         );
         let mut without = newc::entry("init", b"#!/bin/sh", 0o100755);
@@ -1040,6 +1102,7 @@ mod tests {
             installer_status: udebs,
             target_status: target,
             sources_list: SOURCES,
+            hostname: "tillyos-4294967295\n",
             installer_ssh: true,
         }
     }

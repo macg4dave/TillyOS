@@ -179,7 +179,9 @@ of each previous package outside the update.
   credentials) are appended to that `preseed.cfg` in an extra initrd archive;
   a question that neither answers waits until the timeout, as on the device.
   The guest has a DHCP network that reaches nothing. Powering off is not
-  enough: from the target's `/var/log/installer` (saved as
+  enough: the test accepts the hostname suggested by the medium's own preseed
+  and checks that the installed hostname has the generated numeric suffix.
+  From the target's `/var/log/installer` (saved as
   `installer-syslog.log`) the test requires that `dvd-medium.sh` mounted the
   medium, that no main-menu step failed, that `apt-setup-udeb` and `pkgsel`
   were loaded, that installer SSH was enabled only on media with the
