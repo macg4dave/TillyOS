@@ -1775,14 +1775,27 @@ fn finish_hooks_install_packages_only_while_the_medium_is_a_source() -> Result<(
 }
 
 #[test]
-fn installer_asks_about_security_updates_at_high_priority() -> Result<()> {
-    let script = overlay_file("usr/lib/pre-pkgsel.d/19tillyos-update-policy.sh")?.replace(
-        ". /usr/share/debconf/confmodule",
-        "db_input() { echo \"input $*\" >&2; return 30; }\ndb_go() { echo go >&2; }",
+fn installer_preseeds_security_updates_and_skips_package_usage_reporting() -> Result<()> {
+    let preseed = overlay_file("preseed.cfg")?;
+    let answers: Vec<_> = preseed
+        .lines()
+        .filter(|line| line.starts_with("d-i pkgsel/update-policy "))
+        .collect();
+    assert_eq!(
+        answers,
+        ["d-i pkgsel/update-policy select unattended-upgrades"]
     );
-    let (status, output) = run("sh", &script, &[])?;
-    assert_eq!(status, 0);
-    assert_eq!(output, "input high pkgsel/update-policy\ngo\n");
+    assert!(
+        preseed.lines().any(|line| {
+            line == "popularity-contest popularity-contest/participate boolean false"
+        })
+    );
+    assert!(
+        !repo()
+            .overlay()
+            .join("usr/lib/pre-pkgsel.d/19tillyos-update-policy.sh")
+            .exists()
+    );
     Ok(())
 }
 
