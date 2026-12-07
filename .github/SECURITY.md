@@ -53,8 +53,9 @@ a problem belongs, report it here privately and we will help pass it on.
 
 These are documented design limits of the beta, not vulnerabilities:
 
-- The installer starts an SSH server for testers while it runs (user
-  `installer`, password `tillyos`). It only opens the running installer, never
-  the installed system. Install offline or on a network you trust.
+- Installer media with a diagnostic log volume start SSH for testers
+  (user `installer`, password `tillyos`). Use these media offline or on a
+  network you trust. Standard media without the diagnostic volume leave
+  installer SSH off.
 - TillyOS boots in Chromebook Developer Mode with developer-key signing. That
   gives boot compatibility, not verified-boot protection.

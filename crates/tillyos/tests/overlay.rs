@@ -100,38 +100,9 @@ fn preseed_has_no_account_disk_or_confirmation_answers() -> Result<()> {
     Ok(())
 }
 
-/// Visual Studio Code's package asks at high priority whether to add
-/// Microsoft's repository; unanswered, the installation waits on it for good
-/// (#42). TillyOS opts in by default.
-/// SSH into the installer is on by default, for diagnosing installations on
-/// the Chromebook, and never stops the local installation.
 #[test]
-fn installer_ssh_is_on_by_default_without_stopping_the_installation() -> Result<()> {
-    let preseed = overlay_file("preseed.cfg")?;
-    let answer = |question: &str| {
-        preseed.lines().find_map(|line| {
-            let mut fields = line.splitn(4, ' ');
-            (fields.next() == Some("d-i") && fields.next() == Some(question))
-                .then(|| fields.collect::<Vec<_>>().join(" "))
-        })
-    };
-    let modules = answer("anna/choose_modules").unwrap_or_default();
-    assert!(
-        modules
-            .strip_prefix("string ")
-            .is_some_and(|list| list.split(',').any(|m| m.trim() == "network-console")),
-        "{modules}"
-    );
-    // A password answer: network-console asks no question at any priority.
-    let password = answer("network-console/password").unwrap_or_default();
-    assert!(password.starts_with("password ") && password.len() > "password ".len());
-    assert_eq!(
-        answer("network-console/password-again"),
-        Some(password.clone())
-    );
-    // The "Start SSH" note is shown at critical priority and halts the local
-    // console unless it is preseeded as seen.
-    assert_eq!(answer("network-console/start").as_deref(), Some("note"));
+fn installer_ssh_is_off_in_the_default_preseed() -> Result<()> {
+    assert!(!overlay_file("preseed.cfg")?.contains("network-console"));
     // Its udeb and dependencies come from the medium.
     let lock = repo().dvd_packages_lock()?;
     for udeb in [

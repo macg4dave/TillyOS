@@ -242,7 +242,8 @@ pub fn install(media: &Path, test_dir: &Path) -> Result<()> {
     ensure(contains(&log?, b"Power down"), || {
         format!("no power-off in {}", console.display())
     })?;
-    check_installed(test_dir)
+    let installer_ssh = Variant::from_cmdline(&boot.signed).is_some_and(Variant::has_log_volume);
+    check_installed(test_dir, installer_ssh)
 }
 
 /// The install network. `TILLYOS_VM_SSH_PORT` (local runs only, unset in CI)
@@ -415,7 +416,7 @@ fn save_installer_syslog(test_dir: &Path) -> Result<String> {
     Ok(syslog)
 }
 
-fn check_installed(test_dir: &Path) -> Result<()> {
+fn check_installed(test_dir: &Path, installer_ssh: bool) -> Result<()> {
     let syslog = save_installer_syslog(test_dir)?;
     // An empty or missing sources.list is reported by the check itself.
     let sources = read_target_file(test_dir, "/etc/apt/sources.list").unwrap_or_default();
@@ -424,6 +425,7 @@ fn check_installed(test_dir: &Path) -> Result<()> {
         installer_status: &read_target_file(test_dir, "/var/log/installer/status")?,
         target_status: &read_target_file(test_dir, "/var/lib/dpkg/status")?,
         sources_list: &sources,
+        installer_ssh,
     })
     .map_err(|e| {
         Error::invalid(format!(
@@ -443,6 +445,7 @@ struct InstallerRun<'a> {
     target_status: &'a str,
     /// The installed system's `/etc/apt/sources.list`, written by apt-setup.
     sources_list: &'a str,
+    installer_ssh: bool,
 }
 
 /// What the installer's own logs must show after a powered-off installation.
@@ -466,13 +469,16 @@ fn check_installer_run(run: &InstallerRun) -> Result<()> {
     if !failed.is_empty() {
         problems.push(format!("installer steps failed:\n{}", failed.join("\n")));
     }
-    // network-console gives the installer SSH (preseed.cfg), for diagnosing
-    // an installation on the Chromebook.
     let udebs = installed_packages(run.installer_status);
-    for udeb in ["apt-setup-udeb", "pkgsel", "network-console"] {
+    for udeb in ["apt-setup-udeb", "pkgsel"] {
         if !udebs.contains_key(udeb) {
             problems.push(format!("the installer never loaded or configured {udeb}"));
         }
+    }
+    match (run.installer_ssh, udebs.contains_key("network-console")) {
+        (true, false) => problems.push("diagnostic media did not load network-console".into()),
+        (false, true) => problems.push("standard media unexpectedly loaded network-console".into()),
+        _ => {}
     }
     // apt-cdrom-setup is optional priority: only cdrom-detect, or the TillyOS
     // hook in its place, asks anna for it. Without it apt-setup has no source.
@@ -1012,6 +1018,7 @@ mod tests {
             installer_status: udebs,
             target_status: target,
             sources_list: SOURCES,
+            installer_ssh: true,
         }
     }
 
@@ -1111,13 +1118,31 @@ mod tests {
     }
 
     #[test]
-    fn an_installer_without_ssh_fails_the_test() {
+    fn a_diagnostic_installer_without_ssh_fails_the_test() {
         let without_ssh = UDEBS.replace("Package: network-console", "Package: other");
         let error = check_installer_run(&run(SYSLOG, &without_ssh, &target_status()))
             .err()
             .map(|e| e.to_string())
             .unwrap_or_default();
         assert!(error.contains("network-console"), "{error}");
+    }
+
+    #[test]
+    fn standard_media_must_not_load_installer_ssh() -> Result<()> {
+        let target = target_status();
+        let without_ssh = UDEBS.replace("Package: network-console", "Package: other");
+        let standard = InstallerRun {
+            installer_ssh: false,
+            ..run(SYSLOG, &without_ssh, &target)
+        };
+        check_installer_run(&standard)?;
+        let with_ssh = InstallerRun {
+            installer_status: UDEBS,
+            ..standard
+        };
+        let error = check_installer_run(&with_ssh).err().map(|e| e.to_string());
+        assert!(error.is_some_and(|e| e.contains("unexpectedly loaded network-console")));
+        Ok(())
     }
 
     #[test]
@@ -1328,7 +1353,7 @@ mod tests {
     #[test]
     fn a_target_without_installer_logs_fails_the_installation_test() -> Result<()> {
         let dir = fsutil::TempDir::new("tillyos-no-target-")?;
-        assert!(check_installed(dir.path()).is_err());
+        assert!(check_installed(dir.path(), false).is_err());
         Ok(())
     }
 

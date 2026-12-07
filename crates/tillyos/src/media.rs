@@ -134,6 +134,7 @@ pub fn build(
     stage_banner(repo, &overlay)?;
     stage_cursors(&cursor_package, &overlay, w)?;
     let tillyos_packages = crate::packages::stage(repo, &overlay)?;
+    stage_installer_ssh(&overlay, variant)?;
     if variant.has_log_volume() {
         stage_log_writer(&local_packages, &overlay, w)?;
     }
@@ -302,6 +303,31 @@ fn source_identity(root: &Path) -> Result<(String, bool)> {
     let commit = git(&["rev-parse", "HEAD"])?.trim().to_owned();
     let dirty = !git(&["status", "--porcelain"])?.trim().is_empty();
     Ok((commit, dirty))
+}
+
+/// Only media built for diagnostics preseed Debian Installer's SSH service.
+fn stage_installer_ssh(overlay: &Path, variant: Variant) -> Result<()> {
+    if !variant.has_log_volume() {
+        return Ok(());
+    }
+    let path = overlay.join("preseed.cfg");
+    let source = fsutil::read_text(&path)?;
+    let modules = source
+        .lines()
+        .find(|line| line.starts_with("d-i anna/choose_modules string "))
+        .ok_or_else(|| Error::invalid("installer preseed is missing anna/choose_modules"))?;
+    let source = source.replacen(modules, &format!("{modules}, network-console"), 1);
+    // Answer both password questions and mark the start note seen so that the
+    // local installation can carry on without an SSH client.
+    write(
+        &path,
+        format!(
+            "{}\nd-i network-console/password password tillyos\n\
+             d-i network-console/password-again password tillyos\n\
+             d-i network-console/start note\n",
+            source.trim_end()
+        ),
+    )
 }
 
 fn file_hashes(dir: &Path) -> Result<BTreeMap<String, String>> {
@@ -597,6 +623,46 @@ fn publish(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn diagnostic_preseed_enables_ssh_without_replacing_installer_modules() -> Result<()> {
+        let repo = Repo::new(Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."));
+        let original = fsutil::read_text(&repo.overlay().join("preseed.cfg"))?;
+        assert!(!original.contains("network-console"));
+        let modules = original
+            .lines()
+            .find(|line| line.starts_with("d-i anna/choose_modules string "))
+            .ok_or_else(|| Error::invalid("installer preseed is missing anna/choose_modules"))?;
+        let dir = TempDir::new("tillyos-diagnostic-ssh-")?;
+        let preseed = dir.path().join("preseed.cfg");
+        write(&preseed, &original)?;
+        for normal in [Variant::Standard, Variant::Text] {
+            stage_installer_ssh(dir.path(), normal)?;
+            assert_eq!(fsutil::read_text(&preseed)?, original);
+        }
+        stage_installer_ssh(dir.path(), Variant::DebugVol)?;
+        let staged = fsutil::read_text(&preseed)?;
+        assert_eq!(
+            staged
+                .lines()
+                .filter(|line| line.starts_with("d-i anna/choose_modules "))
+                .collect::<Vec<_>>(),
+            [format!("{modules}, network-console")]
+        );
+        let answers: Vec<_> = staged
+            .lines()
+            .filter(|line| line.starts_with("d-i network-console/"))
+            .collect();
+        assert_eq!(
+            answers,
+            [
+                "d-i network-console/password password tillyos",
+                "d-i network-console/password-again password tillyos",
+                "d-i network-console/start note",
+            ]
+        );
+        Ok(())
+    }
 
     #[test]
     fn appended_overlay_is_independent_of_checkout_mtimes() -> Result<()> {

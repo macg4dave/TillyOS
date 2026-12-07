@@ -107,12 +107,13 @@ checks nonempty `regulatory.db` and its signature. It verifies executable
 including the installer package index entry on DVD. On DVD it also requires
 the preseed's `anna/choose_modules` to load `wpasupplicant-udeb`: without
 `wpa_supplicant`, netcfg offers only a WEP key, with no WPA/WPA2 choice and
-so no DHCP over Wi-Fi. The preseed also loads `network-console`, so once
-the network is up `ssh installer@<address>` (password `tillyos`) opens the
-running installer for diagnosis; the installed system never gets this
-password, and the preseeded "Start SSH" note keeps the local installation
-going. In all three Magneton
-DTBs it checks the enabled four-bit SDIO host, interrupt
+so no DHCP over Wi-Fi. Installer media with a diagnostic log volume
+enable Debian's `network-console`. Once the network is up,
+`ssh installer@<address>` (password `tillyos`) opens the running installer.
+Standard media without that volume leave installer SSH off. The installed
+system uses its own accounts and SSH settings.
+
+In all three Magneton DTBs the validator checks the enabled four-bit SDIO host, interrupt
 capability, power-sequence phandle and the power sequence's `reset-gpios`
 (no `resets`). With 7.3.4, that `reset-gpios` binding needs `reset-gpio`;
 without it the first 7.3.4 image found no network card on Magneton.
