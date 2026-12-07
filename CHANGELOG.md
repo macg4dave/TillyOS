@@ -2,6 +2,7 @@
 
 ## Unreleased
 - Suggest an editable `tillyos-<digits>` hostname during installation ([#64](https://github.com/macg4dave/TillyOS/issues/64)).
+- Refresh only the TillyOS archive before installing ShellMate and defer APT translation downloads until after installation ([#65](https://github.com/macg4dave/TillyOS/issues/65)).
 - Fix H.264 playback in GNOME Videos on Magneton by selecting the GTK video sink while retaining hardware decoding ([#75](https://github.com/macg4dave/TillyOS/issues/75)).
 - Restore the kernel's default CPU frequency update rate on Magneton for a more responsive desktop ([#30](https://github.com/macg4dave/TillyOS/issues/30)).
 - CI: the emulated installation test checks that apt-setup gave the installed system an entry for the DVD medium, instead of looking for `apt-cdrom-setup` in the installer's udeb status, which failed every installer run since 4 December even when the installation completed. A failed check now lists every problem at once ([#42](https://github.com/macg4dave/TillyOS/issues/42)).
@@ -16,7 +17,8 @@
 - Write diagnostic installer snapshots with a static Rust tool. Files rewritten on every pass (uptime, dmesg, ps, modules) are overwritten in place, so cutting power or stopping the emulator keeps the TILLYOSLOG volume readable ([#34](https://github.com/macg4dave/TillyOS/issues/34)).
 - Enable Microsoft's signed Visual Studio Code APT repository when `tillyos-apps-dev` is installed.
 - `tillyos-basesystem` now ships the Magneton CPU frequency module load, suspend-to-idle policy with its EC sleep-timeout unit, internal microphone WirePlumber script and Xorg display selection, so package updates maintain them. The installer no longer copies them into `/etc` and `/usr/local`, and upgrading removes unmodified copies left by 0.5.0 installations ([#45](https://github.com/macg4dave/TillyOS/issues/45)).
-- Offer automatic Debian security updates during installation, including when installing from the DVD without a network connection ([#47](https://github.com/macg4dave/TillyOS/issues/47)).
+- Enable automatic Debian security updates without prompting, including when installing from the DVD without a network connection ([#47](https://github.com/macg4dave/TillyOS/issues/47)).
+- Decline Debian's package-usage survey during installation.
 - Fix speaker playback failing after suspend on Magneton, which stopped videos in Chrome with "Audio renderer error": a DKMS build of the SOF core sets up suspended streams again with the DSP's older firmware ([#13](https://github.com/macg4dave/TillyOS/issues/13)).
 - Stop reporting a failed SMART monitoring service on Magneton when no SMART-capable drive is attached ([#36](https://github.com/macg4dave/TillyOS/issues/36)).
 
