@@ -21,11 +21,9 @@ use crate::target::{guided_root, installed_packages};
 
 const GUEST_HOSTNAME: &str = "tillyos-vm-test";
 const GUEST_DOMAIN: &str = "test.invalid";
-/// Six hours: the VM is emulated without KVM (GitHub's ARM runners, and x86
-/// development hosts), the DVD carries about 3,250 packages (#42), and a local
-/// emulated installation has taken over two hours. A question nobody answers
-/// still fails, after this timeout.
-const INSTALL_TIMEOUT: &str = "21600";
+/// Local default. Hosted CI sets a shorter guest deadline to leave time for
+/// collecting failure diagnostics and running the installed-kernel checks.
+const INSTALL_TIMEOUT_SECONDS: u64 = 21_600;
 const UPDATE_TIMEOUT: &str = "2400";
 const TARGET_BYTES: u64 = 24 * 1024 * 1024 * 1024;
 /// The installation and update tests' disks are throwaway copies, so QEMU
@@ -168,6 +166,7 @@ pub(crate) fn drive_options(attachment: &str, path: &Path) -> OsString {
 /// that "Configure the package manager" and the Software selection ran, and
 /// that the chosen tasks were installed.
 pub fn install(media: &Path, test_dir: &Path) -> Result<()> {
+    let timeout = install_timeout(std::env::var_os("TILLYOS_VM_INSTALL_TIMEOUT").as_deref())?;
     let image = media.join(IMAGE_NAME);
     ensure(!test_dir.exists(), || {
         "preserve the previous test; choose a new test directory".into()
@@ -199,7 +198,7 @@ pub fn install(media: &Path, test_dir: &Path) -> Result<()> {
     let append = installer_append(signed, &boot.kernel_guid.to_uppercase())?;
     let console = test_dir.join("console.log");
     let result = boot
-        .boot(qemu(INSTALL_TIMEOUT))
+        .boot(qemu(&timeout.to_string()))
         .arg("-append")
         .arg(&append)
         .arg("-drive")
@@ -243,6 +242,19 @@ pub fn install(media: &Path, test_dir: &Path) -> Result<()> {
         format!("no power-off in {}", console.display())
     })?;
     check_installed(test_dir)
+}
+
+fn install_timeout(value: Option<&std::ffi::OsStr>) -> Result<u64> {
+    let Some(value) = value else {
+        return Ok(INSTALL_TIMEOUT_SECONDS);
+    };
+    value
+        .to_str()
+        .and_then(|value| value.parse().ok())
+        .filter(|seconds| *seconds > 0)
+        .ok_or_else(|| {
+            Error::invalid("TILLYOS_VM_INSTALL_TIMEOUT must be a positive number of seconds")
+        })
 }
 
 /// The install network. `TILLYOS_VM_SSH_PORT` (local runs only, unset in CI)
@@ -975,6 +987,18 @@ mod tests {
         let mut without = newc::entry("init", b"#!/bin/sh", 0o100755);
         without.extend(newc::entry("TRAILER!!!", b"", 0));
         assert!(answers_archive(&without, "").is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn install_timeout_keeps_the_local_default_and_accepts_a_ci_override() -> Result<()> {
+        use std::ffi::OsStr;
+
+        assert_eq!(install_timeout(None)?, 21_600);
+        assert_eq!(install_timeout(Some(OsStr::new("18000")))?, 18_000);
+        for invalid in ["", "0", "5m", "--help"] {
+            assert!(install_timeout(Some(OsStr::new(invalid))).is_err());
+        }
         Ok(())
     }
 
