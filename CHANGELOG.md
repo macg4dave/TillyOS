@@ -1,6 +1,7 @@
 # TillyOS changelog
 
 ## Unreleased
+- Fix silent wired headphones on Magneton by opening both channels of the playback route when the jack is in use ([#15](https://github.com/macg4dave/TillyOS/issues/15)).
 - Fix H.264 playback in GNOME Videos on Magneton by selecting the GTK video sink while retaining hardware decoding ([#75](https://github.com/macg4dave/TillyOS/issues/75)).
 - Restore the kernel's default CPU frequency update rate on Magneton for a more responsive desktop ([#30](https://github.com/macg4dave/TillyOS/issues/30)).
 - CI: the emulated installation test checks that apt-setup gave the installed system an entry for the DVD medium, instead of looking for `apt-cdrom-setup` in the installer's udeb status, which failed every installer run since 4 December even when the installation completed. A failed check now lists every problem at once ([#42](https://github.com/macg4dave/TillyOS/issues/42)).
