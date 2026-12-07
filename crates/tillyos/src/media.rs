@@ -312,6 +312,10 @@ fn stage_installer_ssh(overlay: &Path, variant: Variant) -> Result<()> {
     }
     let path = overlay.join("preseed.cfg");
     let source = fsutil::read_text(&path)?;
+    write(&path, diagnostic_preseed(&source)?)
+}
+
+pub(crate) fn diagnostic_preseed(source: &str) -> Result<String> {
     let modules = source
         .lines()
         .find(|line| line.starts_with("d-i anna/choose_modules string "))
@@ -319,15 +323,12 @@ fn stage_installer_ssh(overlay: &Path, variant: Variant) -> Result<()> {
     let source = source.replacen(modules, &format!("{modules}, network-console"), 1);
     // Answer both password questions and mark the start note seen so that the
     // local installation can carry on without an SSH client.
-    write(
-        &path,
-        format!(
-            "{}\nd-i network-console/password password tillyos\n\
+    Ok(format!(
+        "{}\nd-i network-console/password password tillyos\n\
              d-i network-console/password-again password tillyos\n\
              d-i network-console/start note\n",
-            source.trim_end()
-        ),
-    )
+        source.trim_end()
+    ))
 }
 
 fn file_hashes(dir: &Path) -> Result<BTreeMap<String, String>> {
