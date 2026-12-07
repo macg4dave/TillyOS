@@ -40,8 +40,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   # The regression tests run beside the image build instead of before it.
-  # The emulated installation (up to six hours, INSTALL_TIMEOUT in
-  # crates/tillyos/src/emulate.rs) still starts only after the regression
+  # The emulated installation still starts only after the regression
   # tests, the image validation and the smoke test have passed.
   checks:
     if: github.repository == 'macg4dave/TillyOS' && github.event.repository.private == false
@@ -158,7 +157,7 @@ jobs:
   install:
     needs: [checks, build]
     runs-on: ubuntu-24.04-arm
-    # GitHub's maximum for hosted runners, for the emulated installation alone.
+    # Leave time within the hosted limit for setup, diagnostics and kernel tests.
     timeout-minutes: 360
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -193,7 +192,8 @@ jobs:
           sha256sum --check SHA256SUMS
       - name: QEMU offline Debian installation
         run: |
-          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/workspace" -v "$RUNNER_TEMP:/runner" \
+          docker run --rm --user "$(id -u):$(id -g)" -e TILLYOS_VM_INSTALL_TIMEOUT=18000 \
+            -v "$PWD:/workspace" -v "$RUNNER_TEMP:/runner" \
             magneton-vm:trixie build/target/release/tillyos test install build/images/tillyos-installer /runner/install
       - name: Inspect the installed target
         run: |

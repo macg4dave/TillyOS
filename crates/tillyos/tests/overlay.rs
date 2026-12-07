@@ -1347,6 +1347,20 @@ fn audio_hook_installs_the_reviewed_ucm_profile_and_conf_link() -> Result<()> {
     // The speaker is enabled only when its UCM device is selected.
     let boot = read_text(&source.join(profile).join("init.conf"))?;
     assert!(!boot.contains("Speakers Switch") && hifi.contains("Speakers Switch' on"));
+    let (_, headphone_and_inputs) = hifi
+        .split_once("SectionDevice.\"Headphones\" {")
+        .ok_or_else(|| Error::invalid("missing headphone stanza"))?;
+    let (headphones, _) = headphone_and_inputs
+        .split_once("SectionDevice.\"Headset\" {")
+        .ok_or_else(|| Error::invalid("missing headset stanza"))?;
+    let (enable, disable) = headphones
+        .split_once("\n\tDisableSequence")
+        .ok_or_else(|| Error::invalid("missing headphone disable sequence"))?;
+    for channel in ["I2S1_CH1 DL1_CH1 Switch", "I2S1_CH2 DL1_CH2 Switch"] {
+        assert!(enable.contains(&format!("{channel}' on")));
+        assert!(disable.contains(&format!("{channel}' off")));
+        assert!(!boot.contains(channel));
+    }
     let (_, mic) = hifi
         .split_once("SectionDevice.\"Mic\" {")
         .ok_or_else(|| Error::invalid("missing internal mic stanza"))?;

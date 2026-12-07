@@ -24,8 +24,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   # Three jobs, each with its own time limit: build and check the image, run
-  # the emulated installation (up to six hours, INSTALL_TIMEOUT in
-  # crates/tillyos/src/emulate.rs), then publish exactly the image that passed.
+  # the emulated installation, then publish exactly the image that passed.
   # Only the publish job can write to the repository.
   build:
     if: github.repository == 'macg4dave/TillyOS' && github.ref == 'refs/heads/main'
@@ -131,7 +130,7 @@ jobs:
   install:
     needs: build
     runs-on: ubuntu-24.04-arm
-    # GitHub's maximum for hosted runners, for the emulated installation alone.
+    # Leave time within the hosted limit for setup, diagnostics and kernel tests.
     timeout-minutes: 360
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -170,7 +169,8 @@ jobs:
           sha256sum --check SHA256SUMS
       - name: QEMU offline Debian installation
         run: |
-          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/workspace" -v "$RUNNER_TEMP:/runner" \
+          docker run --rm --user "$(id -u):$(id -g)" -e TILLYOS_VM_INSTALL_TIMEOUT=18000 \
+            -v "$PWD:/workspace" -v "$RUNNER_TEMP:/runner" \
             magneton-vm:trixie build/target/release/tillyos test install build/images/release /runner/install
       - name: Inspect the installed target
         run: |
