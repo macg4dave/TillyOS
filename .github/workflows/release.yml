@@ -269,3 +269,12 @@ jobs:
           gh release create "v$VERSION" --target "$GITHUB_SHA" --title "$TITLE" \
             --notes-file "$OUT/notes.md" "${flags[@]}" "$OUT"/assets/*
           gh release view "v$VERSION" --json url --jq .url >>"$GITHUB_STEP_SUMMARY"
+  # Releases created with GITHUB_TOKEN do not trigger release event workflows.
+  # Run the same notifier after publishing, without affecting the release.
+  website:
+    needs: publish
+    if: ${{ !inputs.draft }}
+    permissions: {}
+    uses: ./.github/workflows/website.yml
+    secrets:
+      WEBSITE_TOKEN: ${{ secrets.WEBSITE_TOKEN }}
