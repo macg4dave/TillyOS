@@ -1,0 +1,3 @@
+# The Magneton touchpad can wake s2idle immediately with the lid closed.
+# Leave wake from the ChromeOS EC (including the lid switch) enabled.
+ACTION=="add|bind|change", SUBSYSTEM=="i2c", ENV{OF_FULLNAME}=="/soc/i2c@11009000/trackpad@2c", ENV{OF_COMPATIBLE_0}=="hid-over-i2c", TEST=="power/wakeup", PROGRAM=="/usr/bin/grep -zExq 'google,(magneton|steelix-sku39321[6-9]|steelix-sku39322[01])' /sys/firmware/devicetree/base/compatible", ATTR{power/wakeup}="disabled"
