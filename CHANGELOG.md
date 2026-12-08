@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Disabled wake from the Magneton touchpad so closing the lid keeps the
+  Chromebook asleep. Opening the lid still wakes it through the ChromeOS EC.
 - Fixed release preparation when GitHub Actions supplies only the tested
   compressed installer image and its checksum manifest.
 
