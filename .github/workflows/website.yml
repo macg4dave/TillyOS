@@ -1,0 +1,35 @@
+name: Update website
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'docs/**'
+      - 'images/**'
+      - 'themes/**'
+      - '*.md'
+      - '.github/SUPPORT.md'
+  release:
+    types: [published, edited, deleted, unpublished]
+  workflow_dispatch:
+  workflow_call:
+    secrets:
+      WEBSITE_TOKEN:
+        required: false
+
+permissions: {}
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Dispatch website deployment
+        env:
+          GH_TOKEN: ${{ secrets.WEBSITE_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::warning::WEBSITE_TOKEN is not configured; the scheduled website refresh remains active."
+            exit 0
+          fi
+          gh workflow run pages.yml --repo macg4dave/TillyOS-Website --ref main
