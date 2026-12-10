@@ -2,8 +2,81 @@
 
 ## Unreleased
 
-- Disabled wake from the Magneton touchpad so closing the lid keeps the
-  Chromebook asleep. Opening the lid still wakes it through the ChromeOS EC.
+## 1.0.0 (2026-12-10)
+
+TillyOS 1.0.0 is the first stable release: Debian 13 (trixie) for the Lenovo
+IdeaPad Slim 3 Chromebook 14M868 (codename Magneton, MediaTek MT8186, ARM64).
+It brings everything from the [0.5.0 beta](https://github.com/macg4dave/TillyOS/blob/v1.0.0/CHANGELOG.md#050-beta-2026-12-08),
+plus the fixes found by testing it on the Chromebook. Installing it erases
+ChromeOS on the internal drive, so back up your files and make ChromeOS
+recovery media first.
+
+### What's new since 0.5.0
+
+- **Closing the lid keeps the Chromebook asleep.** Wake from the touchpad is
+  off, so a touch no longer wakes it in a bag. Opening the lid still wakes it
+  ([#84](https://github.com/macg4dave/TillyOS/issues/84)).
+- **Stable installation image.** No `TILLYOSLOG` diagnostic drive and no SSH
+  login into the running installer: both were for beta testing only
+  ([#24](https://github.com/macg4dave/TillyOS/issues/24)).
+- **Signed checksums.** `SHA256SUMS` is signed with the TillyOS release key
+  (`SHA256SUMS.gpg`, key attached to the release), and every file has a
+  GitHub build provenance attestation. See
+  [checking a download](https://github.com/macg4dave/TillyOS/blob/v1.0.0/docs/RELEASING.md#release-signing-key).
+- Verified on the Chromebook since 0.5.0: speaker, microphone and wired
+  headset, webcam, Bluetooth audio and input with Wi-Fi, USB-C external
+  display, charging and USB data, and lid suspend and resume.
+
+### Install
+
+Follow the [installation guide](https://github.com/macg4dave/TillyOS/blob/v1.0.0/docs/INSTALL.md):
+enable Developer Mode, write the image to a USB drive or SD card of at least
+16 GB, start it with Ctrl+U and run the Debian Installer. No network is
+needed. GNOME (default), Xfce and KDE Plasma are on the image.
+
+### Upgrade from 0.5.x
+
+You do not need to reinstall. A 0.5.x installation becomes 1.0.0 through
+normal updates from Debian and the TillyOS APT archive. Connect to the
+internet, then use the software updater or run:
+
+```sh
+sudo apt update
+sudo apt full-upgrade
+```
+
+Restart afterwards. `apt policy tillyos-basesystem` should then show
+2026.12.8.1 or later. The beta's installer SSH login and `TILLYOSLOG` drive
+were on the USB image only, so nothing changes on the installed system.
+
+### Known issues in 1.0.0
+
+- **Kernel update fallback is untested on the Chromebook.** A kernel update
+  boots the new kernel once from the other slot before keeping it. This works
+  in emulation, but falling back to the previous kernel has not yet been
+  tried on a Magneton. Keep ChromeOS recovery media
+  ([#11](https://github.com/macg4dave/TillyOS/issues/11)).
+- **Critically low battery can cut power without a clean shutdown.** Save
+  your work and charge the Chromebook before the battery runs out
+  ([#63](https://github.com/macg4dave/TillyOS/issues/63)).
+- **Connected installations can log an APT error.** When installing with a
+  network connection, an APT refresh can report the installation medium as
+  unreachable. ShellMate still installs from the medium and the installed
+  system's sources are correct
+  ([#65](https://github.com/macg4dave/TillyOS/issues/65)).
+- **The keyring can be unavailable in the first GNOME session.** Visual
+  Studio Code and other apps may report that they cannot use the system
+  keyring after the first login. Log out and in again, or restart
+  ([#69](https://github.com/macg4dave/TillyOS/issues/69)).
+- Suspend uses suspend-to-idle. Deep suspend resets the Chromebook.
+- Vulkan uses software rendering. OpenGL is hardware-accelerated.
+- The Developer Mode screen shows for 30 seconds at every start. Developer
+  Mode boot signing provides compatibility, not verified-boot security.
+
+### Project
+
+- Stable releases sign `SHA256SUMS` in the Release workflow with a dedicated
+  release key and attach the public key.
 - Fixed release preparation when GitHub Actions supplies only the tested
   compressed installer image and its checksum manifest.
 

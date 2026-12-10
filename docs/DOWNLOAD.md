@@ -6,7 +6,7 @@
 
 | Channel | Who it is for | Availability |
 | --- | --- | --- |
-| Stable (1.0 and later) | General use | No stable release yet |
+| Stable (1.0 and later) | General use | [1.0.0](https://github.com/macg4dave/TillyOS/releases/latest) |
 | Beta (0.x) | Hardware testing | Check the published pre-releases |
 | Development | Development builds | [Build instructions](DEVELOPMENT.md) |
 
@@ -29,6 +29,8 @@ DVD refers to the offline package archive. Use a USB drive or SD card of at leas
 | `.img.zst` | Compressed installer |
 | `.img.zst.partNN` | If supplied instead of a single image, download every part and join in numerical order using the release instructions |
 | `SHA256SUMS` | Checksums for the downloaded and extracted image |
+| `SHA256SUMS.gpg` | Stable releases: OpenPGP signature of `SHA256SUMS` ([how to check it](RELEASING.md#release-signing-key)) |
+| `tillyos-release-signing-key.asc` | Stable releases: the public key that made the signature |
 | Build report and source JSON | Build information; optional |
 
 Use the [installation guide](INSTALL.md#3-download-tillyos) for extraction and checksum verification.

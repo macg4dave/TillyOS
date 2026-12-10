@@ -6,7 +6,7 @@ Check the hardware codename, not the brand or model name. Devices in the same pl
 
 | Platform family | Device codename | Processor | Support |
 | --- | --- | --- | --- |
-| Corsola | [Magneton](devices/MAGNETON.md) | MediaTek MT8186 | Beta target |
+| Corsola | [Magneton](devices/MAGNETON.md) | MediaTek MT8186 | Supported |
 
 Other codenames are not supported.
 

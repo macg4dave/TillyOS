@@ -4,19 +4,19 @@
 
 For Magneton Chromebooks only. Read the release notes before installing.
 
-## Beta testing
+## Before you start
 
 > [!WARNING]
-> **TillyOS 0.5.0 is a beta for hardware testing.**
+> **Installing TillyOS erases ChromeOS and everything stored on the Chromebook.**
 
-Before you install the beta:
+Before you install:
 
 - **Back up your files.** Installing TillyOS on the internal drive erases ChromeOS and everything stored on the Chromebook.
 - **Make a ChromeOS recovery USB drive** so you can return to ChromeOS ([Google's instructions](https://support.google.com/chromebook/answer/1080595)).
-- **Expect bugs.** Earlier test images installed and booted on the Magneton, but this release has not yet had a full installation on a Magneton. Read the [known issues](../CHANGELOG.md#known-issues-in-050) first.
-- Report successful and failed installations. See [Reporting problems](../readme.md#reporting-problems).
+- Read the [known issues](../CHANGELOG.md#known-issues-in-100) first.
+- Report problems. See [Reporting problems](../readme.md#reporting-problems).
 
-Beta fixes are distributed through normal software updates.
+Fixes are distributed through normal software updates. A 0.5.x installation updates to 1.0.0 without reinstalling ([upgrade steps](../CHANGELOG.md#upgrade-from-05x)).
 
 ## 1. Check your Chromebook
 
@@ -78,24 +78,27 @@ sudo crossystem dev_boot_usb=1
 
 **[Go to TillyOS downloads](https://github.com/macg4dave/TillyOS/releases)**
 
-Read the release notes. Do not download source archives instead of installer images. For 0.5.0, the expected files are:
+Read the release notes. Do not download source archives instead of installer images. For 1.0.0, the expected files are:
 
-- `tillyos-0.5.0-magneton-dvd-arm64.img.zst`, the installer image. If the release lists several `.zst.partNN` files instead, download all of them and join them as its release notes explain.
+- `tillyos-1.0.0-magneton-dvd-arm64.img.zst`, the installer image. If the release lists several `.zst.partNN` files instead, download all of them and join them as its release notes explain.
 - `SHA256SUMS`, the checksums.
+- `SHA256SUMS.gpg` and `tillyos-release-signing-key.asc`, the signature of the checksums and the key that made it (optional, see below).
 
 Decompress the `.img.zst` file with a tool that supports Zstandard, for example a current version of [7-Zip](https://www.7-zip.org/). You should then have:
 
 ```text
-tillyos-0.5.0-magneton-dvd-arm64.img
+tillyos-1.0.0-magneton-dvd-arm64.img
 ```
 
 Check the image against `SHA256SUMS` before writing it. On Windows, open PowerShell in the download folder:
 
 ```powershell
-Get-FileHash .\tillyos-0.5.0-magneton-dvd-arm64.img -Algorithm SHA256
+Get-FileHash .\tillyos-1.0.0-magneton-dvd-arm64.img -Algorithm SHA256
 ```
 
 Compare the hash with the `.img` line in `SHA256SUMS` (case does not matter). If it differs, download the image again and do not use the damaged copy. On Linux, `sha256sum --check --ignore-missing SHA256SUMS` does the comparison for you.
+
+To confirm that `SHA256SUMS` itself came from TillyOS, check its signature with GnuPG as described in [checking a download](RELEASING.md#release-signing-key), or run `gh attestation verify <file> --repo macg4dave/TillyOS`.
 
 ## 4. Make the installation USB
 
@@ -123,7 +126,7 @@ The graphical installer is intended to open automatically; it can fall back to a
 ## 6. Install TillyOS
 
 1. Choose your language, location and keyboard layout.
-2. Connect to your network if you have one. Everything for a standard installation is on the installation drive, so this step is optional; apply Debian security updates after installation. In this beta, testers can log in to the running installer over SSH with a published password, so only connect to a network you trust (see the [known issues](../CHANGELOG.md#known-issues-in-050)).
+2. Connect to your network if you have one. Everything for a standard installation is on the installation drive, so this step is optional; apply Debian security updates after installation.
 3. Follow the prompts for your computer name, account, password and time zone.
 4. At **Partition disks**, check the destination by its size and identity.
 5. Choose guided partitioning on that disk and the **tillyos** recipe.

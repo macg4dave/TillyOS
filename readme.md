@@ -18,21 +18,21 @@
   <a href="#developers-and-contributors">Developers</a>
 </p>
 <p align="center">
-  <a href="https://github.com/macg4dave/TillyOS/releases"><img alt="Release status: beta" src="https://img.shields.io/badge/status-beta-orange"></a>
+  <a href="https://github.com/macg4dave/TillyOS/releases"><img alt="Release status: stable" src="https://img.shields.io/badge/status-stable-2ea44f"></a>
   <a href="https://www.debian.org/"><img alt="Debian 13" src="https://img.shields.io/badge/Debian-13-A81D33?logo=debian&logoColor=white"></a>
   <img alt="ARM64" src="https://img.shields.io/badge/architecture-ARM64-555">
   <a href="https://github.com/macg4dave/TillyOS/actions/workflows/validate.yml"><img alt="Validation workflow" src="https://github.com/macg4dave/TillyOS/actions/workflows/validate.yml/badge.svg"></a>
   <a href="LICENSE.md"><img alt="GPLv3" src="https://img.shields.io/badge/licence-GPLv3-555"></a>
 </p>
 
-## This is a beta release
+## TillyOS 1.0.0
 
 > [!IMPORTANT]
-> TillyOS 0.5.0 is intended for live hardware testing, not as a stable replacement for your everyday operating system. Earlier test images have booted on Magneton; the exact beta image still needs full physical installation testing. Check [release availability](https://github.com/macg4dave/TillyOS/releases), [known issues](CHANGELOG.md#known-issues-in-050) and [hardware status](HARDWARE.md) before installing.
+> TillyOS 1.0.0 is the first stable release for the Magneton Chromebook. Installing it erases ChromeOS on the internal drive. Read the [known issues](CHANGELOG.md#known-issues-in-100) and [hardware status](HARDWARE.md) before installing.
 
 ## What's new
 
-**0.5.0 beta:** standard Debian Installer, offline desktop installation, Magneton hardware integration, TillyOS Settings and application collections.
+**1.0.0:** the first stable release, with the standard Debian Installer, offline desktop installation, Magneton hardware integration, TillyOS Settings, application collections and signed checksums. 0.5.x installations update to it without reinstalling.
 
 [Explore release highlights →](docs/WHATS-NEW.md) · [Download options](docs/DOWNLOAD.md)
 
@@ -112,7 +112,7 @@ Open Chrome in ChromeOS, enter `chrome://system` in the address bar, then search
 | 3. Install | Follow the [step-by-step installation guide](docs/INSTALL.md) to enable Developer Mode, write a USB drive and start the installer. |
 
 > [!WARNING]
-> Enabling Developer Mode deletes local ChromeOS data. Installing TillyOS on the internal drive replaces ChromeOS and erases its contents. Beta installer SSH access uses a published password; install offline or on a trusted network. Read the full guide before proceeding.
+> Enabling Developer Mode deletes local ChromeOS data. Installing TillyOS on the internal drive replaces ChromeOS and erases its contents. Read the full guide before proceeding.
 
 **[Read the installation guide →](docs/INSTALL.md)**
 
@@ -121,7 +121,7 @@ Open Chrome in ChromeOS, enter `chrome://system` in the address bar, then search
 <details>
 <summary>Can I install TillyOS on any Chromebook?</summary>
 
-No. Magneton is the current beta target. Check your hardware ID in the [compatibility guide](docs/DEVICES.md).
+No. Magneton is the only supported Chromebook. Check your hardware ID in the [compatibility guide](docs/DEVICES.md).
 
 </details>
 

@@ -82,8 +82,10 @@ It takes from about an hour to several hours. It:
    source list and `SHA256SUMS` (for the decompressed image too). GitHub
    accepts files under 2 GiB only; a larger image is split into
    `.zst.partNN` files and the notes explain how to join them.
-5. Attests the files' build provenance, so anyone can check a download with
-   `gh attestation verify <file> --repo macg4dave/TillyOS`.
+5. For a stable release, signs `SHA256SUMS` with the
+   [release signing key](#release-signing-key) as `SHA256SUMS.gpg` and attaches
+   the public key. Then attests the files' build provenance, so anyone can
+   check a download with `gh attestation verify <file> --repo macg4dave/TillyOS`.
 6. Creates the tag `vX.Y.Z` at the built commit and publishes the release
    (marked latest, or as a pre-release for a beta; a draft if asked).
 
@@ -91,13 +93,57 @@ If a step fails, nothing is published. Fix the problem, push, and run the
 workflow again. If a draft turns out to be wrong, delete it with
 `gh release delete vX.Y.Z --cleanup-tag` before running it again.
 
+### Release signing key
+
+Stable releases (1.0 and later) publish `SHA256SUMS.gpg`, an ASCII-armored
+detached OpenPGP signature of `SHA256SUMS`. The public key is
+[keys/tillyos-release-signing-key.asc](../keys/tillyos-release-signing-key.asc)
+and is attached to each stable release. It is a dedicated key, separate from
+the [APT archive key](APPS.md). The private key is the repository secret
+`TILLYOS_RELEASE_SIGNING_KEY`, with an offline backup kept by the maintainer.
+The Release workflow checks for both before building a stable release and
+refuses to sign with any key other than the committed one. Betas are not
+signed.
+
+Its fingerprint is:
+
+```text
+2896 E4F8 7B6A 3BD4 9C5A  B487 88F2 99A7 19F1 C3F5
+```
+
+Users check a download like this. The fingerprint `gpg --show-keys` prints
+must match the one above:
+
+```sh
+gpg --show-keys tillyos-release-signing-key.asc
+gpg --no-default-keyring --keyring ./tillyos-release.kbx --import tillyos-release-signing-key.asc
+gpg --no-default-keyring --keyring ./tillyos-release.kbx --verify SHA256SUMS.gpg SHA256SUMS
+sha256sum --check --ignore-missing SHA256SUMS
+```
+
+To create the key, on a trusted computer (not in CI):
+
+```sh
+export GNUPGHOME=$(mktemp -d)
+gpg --batch --pinentry-mode loopback --passphrase '' \
+  --quick-generate-key 'TillyOS release signing key' ed25519 sign 3y
+gpg --armor --export > keys/tillyos-release-signing-key.asc
+gpg --armor --export-secret-keys | gh secret set TILLYOS_RELEASE_SIGNING_KEY --repo macg4dave/TillyOS
+gpg --armor --export-secret-keys > tillyos-release-signing-key.secret.asc
+```
+
+The workflow signs without a prompt, so the key has no passphrase. Move
+`tillyos-release-signing-key.secret.asc` to encrypted offline storage, then
+delete it and the temporary `GNUPGHOME`. Commit the public key. To rotate the
+key, replace both and publish the new public key before the next stable release.
+
 ### Building locally (fallback)
 
 If GitHub Actions is unavailable, `make release VERSION=X.Y.Z` (or
 `cargo run --locked --release --bin tillyos -- release X.Y.Z [--dry-run]`)
 does the same build on a Linux or Windows computer with Docker, from a clean
 clone of the pushed `HEAD`, and asks before it tags and uploads. It does not
-run the emulated tests or attest the files, and uploading a 3–4 GB image from
+run the emulated tests, sign `SHA256SUMS` or attest the files, and uploading a 3–4 GB image from
 a home connection can take hours.
 
 ## After the release

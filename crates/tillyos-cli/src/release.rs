@@ -484,6 +484,8 @@ fn sorted_files(dir: &Path) -> Result<Vec<PathBuf>> {
 }
 
 const REPO: &str = "https://github.com/macg4dave/TillyOS";
+/// The public release key the Release workflow attaches to stable releases.
+const RELEASE_KEY: &str = "tillyos-release-signing-key.asc";
 
 fn notes(
     version: &str,
@@ -525,6 +527,20 @@ fn notes(
     } else {
         ""
     };
+    // Stable releases sign SHA256SUMS in the Release workflow.
+    let signature = if beta {
+        String::new()
+    } else {
+        format!(
+            "\n\nStable releases sign `SHA256SUMS` with the TillyOS release key. To check \
+             the signature, download `SHA256SUMS.gpg` and `{RELEASE_KEY}` too, compare the \
+             key fingerprint with the one in [RELEASING.md]({REPO}/blob/{tag}/docs/RELEASING.md#release-signing-key), \
+             then:\n\n\
+             ```sh\ngpg --show-keys {RELEASE_KEY}\n\
+             gpg --no-default-keyring --keyring ./tillyos-release.kbx --import {RELEASE_KEY}\n\
+             gpg --no-default-keyring --keyring ./tillyos-release.kbx --verify SHA256SUMS.gpg SHA256SUMS\n```"
+        )
+    };
     format!(
         "{banner}TillyOS {version}: Debian 13 for Magneton Chromebooks (MediaTek MT8186, ARM64).
 
@@ -544,7 +560,7 @@ zstd -d {name}.zst
 ```
 
 On Windows, decompress it with [7-Zip](https://www.7-zip.org/) and compare
-`Get-FileHash {name}` in PowerShell with the `{name}` line of `SHA256SUMS`.
+`Get-FileHash {name}` in PowerShell with the `{name}` line of `SHA256SUMS`.{signature}
 
 Write `{name}` to a USB stick or SD card of at least 8 GB (this erases the
 stick), then follow the [installation guide]({REPO}/blob/{tag}/readme.md).
@@ -654,6 +670,10 @@ mod tests {
         assert!(whole.contains("- change") && whole.contains("`f00`"));
         assert!(whole.contains("/issues/new/choose"));
         assert!(!whole.contains("beta") && !whole.contains("TILLYOSLOG"));
+        assert!(whole.contains("--verify SHA256SUMS.gpg SHA256SUMS"));
+        assert!(whole.contains("blob/v1.0.0/docs/RELEASING.md#release-signing-key"));
+        let beta = notes("0.6.0", "abc", "img", "- change", false, "f00", true);
+        assert!(!beta.contains("SHA256SUMS.gpg"));
         let parts = notes("1.0.0", "abc", "img", "- change", true, "f00", false);
         assert!(parts.contains("cat img.zst.part* > img.zst"));
         assert!(parts.contains("copy /b img.zst.part00+img.zst.part01 img.zst"));

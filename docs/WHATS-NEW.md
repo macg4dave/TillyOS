@@ -2,6 +2,19 @@
 
 [Home](../readme.md) · [Downloads](DOWNLOAD.md) · [What's new](WHATS-NEW.md) · [Compatibility](DEVICES.md) · [Features](FEATURES.md) · [FAQ](FAQ.md)
 
+## TillyOS 1.0.0 — first stable release
+
+| Highlight | Details |
+| --- | --- |
+| Stable installation image | No beta diagnostic drive or installer SSH login. |
+| Lid suspend | Closing the lid keeps the Chromebook asleep. |
+| Tested hardware | Sound, microphone, headset, webcam, Bluetooth, USB-C display and charging verified on Magneton. |
+| Signed downloads | `SHA256SUMS` is signed with the TillyOS release key and every file has a build attestation. |
+| Update from 0.5.x | No reinstall: use the software updater or `sudo apt full-upgrade`. |
+
+> [!IMPORTANT]
+> Read the [known issues](../CHANGELOG.md#known-issues-in-100) and [hardware status](../HARDWARE.md) before installing.
+
 ## TillyOS 0.5.0 — first beta
 
 Beta for hardware testing.

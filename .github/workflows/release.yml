@@ -5,6 +5,9 @@
 # same steps as the installer candidate workflow, tested in emulation, then
 # published with a build provenance attestation. 0.Y.Z versions are betas:
 # they keep the TILLYOSLOG log volume and are published as pre-releases.
+# Stable (1.0+) releases also sign SHA256SUMS with the release key in the
+# TILLYOS_RELEASE_SIGNING_KEY secret, which must match
+# keys/tillyos-release-signing-key.asc.
 name: Release
 on:
   workflow_dispatch:
@@ -64,6 +67,15 @@ jobs:
             echo "::error::Could not check the GitHub release"
             exit 1
           fi
+      # A stable release signs SHA256SUMS (publish job). Fail now, not hours
+      # later, if the key is missing. Only whether the secret is set is read.
+      - name: A stable release needs the release signing key
+        if: steps.check.outputs.BETA != 'true'
+        env:
+          HAS_KEY: ${{ secrets.TILLYOS_RELEASE_SIGNING_KEY != '' }}
+        run: |
+          [ -f keys/tillyos-release-signing-key.asc ] || { echo "::error::keys/tillyos-release-signing-key.asc is not committed"; exit 1; }
+          [ "$HAS_KEY" = true ] || { echo "::error::The TILLYOS_RELEASE_SIGNING_KEY secret is not set (docs/RELEASING.md)"; exit 1; }
       - name: Free disk space for the image
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
@@ -253,6 +265,26 @@ jobs:
           - Built by the [Release workflow]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID) on GitHub Actions. Check that a download came from it with \`gh attestation verify <file> --repo $GITHUB_REPOSITORY\`.
           EOF
           ls -l "$OUT/assets"
+      # Stable releases: a detached, ASCII-armored signature of SHA256SUMS
+      # with the release key, and that public key as a release file. The key
+      # users trust is the one in Git; the secret must match it.
+      - name: Sign SHA256SUMS
+        if: needs.build.outputs.beta != 'true'
+        env:
+          SIGNING_KEY: ${{ secrets.TILLYOS_RELEASE_SIGNING_KEY }}
+        run: |
+          export GNUPGHOME="$RUNNER_TEMP/gnupg"
+          mkdir -m 700 "$GNUPGHOME"
+          printf '%s\n' "$SIGNING_KEY" | gpg --batch --quiet --import
+          key=$(gpg --with-colons --list-secret-keys | awk -F: '$1 == "fpr" { print $10; exit }')
+          committed=$(gpg --with-colons --show-keys keys/tillyos-release-signing-key.asc |
+            awk -F: '$1 == "fpr" { print $10; exit }')
+          [ -n "$key" ] && [ "$key" = "$committed" ] || { echo "::error::signing key ${key:-none} is not keys/tillyos-release-signing-key.asc"; exit 1; }
+          gpg --batch --yes --local-user "$key" --armor --detach-sign \
+            --output "$OUT/assets/SHA256SUMS.gpg" "$OUT/assets/SHA256SUMS"
+          cp keys/tillyos-release-signing-key.asc "$OUT/assets/"
+          gpg --batch --verify "$OUT/assets/SHA256SUMS.gpg" "$OUT/assets/SHA256SUMS"
+          rm -rf "$GNUPGHOME"
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
         with:
           subject-path: ${{ env.OUT }}/assets/*

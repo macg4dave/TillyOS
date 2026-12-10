@@ -46,6 +46,10 @@ records how the repository is set up, so it can be checked or rebuilt.
 - Dependabot: alerts and security updates on; version updates for GitHub
   Actions through [dependabot.yml](../.github/dependabot.yml).
 - Secret scanning and push protection: on.
+- Actions secrets: `TILLYOS_APT_SIGNING_KEY` signs the APT archive
+  ([APPS.md](APPS.md)); `TILLYOS_RELEASE_SIGNING_KEY` signs stable release
+  checksums ([RELEASING.md](RELEASING.md#release-signing-key)). Each must match
+  the public key committed in the repository.
 
 ## Rulesets
 
