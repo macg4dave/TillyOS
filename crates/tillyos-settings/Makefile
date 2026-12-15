@@ -54,6 +54,8 @@ uninstall:
 	if [ -z "$(DESTDIR)" ]; then glib-compile-schemas $(PREFIX)/share/glib-2.0/schemas; fi
 
 check:
+	# The daemon starts after the target that pulls in our boot service.
+	! grep -Eq '^After=.*power-profiles-daemon[.]service' data/systemd/tillyos-power.service
 	xmllint --noout data/org.tillyos.settings.policy
 	desktop-file-validate data/org.tillyos.Settings.desktop data/org.tillyos.FirstRun.desktop data/org.tillyos.Keyboard.desktop
 	# The override must name an existing key and a valid value; a typo would

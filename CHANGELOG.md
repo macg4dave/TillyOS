@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Restore the selected power limits at boot on Debian systems where
+  power-profiles-daemon starts after multi-user.target.
+
 - **Power modes in TillyOS Settings: Normal, Balanced and Extreme.** A new
   Power page limits CPU and graphics speeds for longer battery life. Changes
   apply at once, are kept after a restart and after sleep, and follow the

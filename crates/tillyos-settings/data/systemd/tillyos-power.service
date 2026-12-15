@@ -3,7 +3,9 @@
 # module) restarts it through 90-tillyos-power.rules.
 [Unit]
 Description=Apply the TillyOS power profile
-After=systemd-modules-load.service systemd-udev-trigger.service power-profiles-daemon.service
+# Debian starts power-profiles-daemon after multi-user.target. Waiting for
+# it here creates a cycle. Restore probes D-Bus without activating the daemon.
+After=systemd-modules-load.service systemd-udev-trigger.service
 
 [Service]
 Type=oneshot
