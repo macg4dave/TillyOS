@@ -2,20 +2,28 @@
 
 [Home](../readme.md) · [Features](FEATURES.md) · [Hardware status](../HARDWARE.md)
 
-TillyOS Settings has three power modes on its Power page:
+## One charge. Three ways to spend it.
 
-| Mode | For | What it changes |
+Browse the web, catch up on messages and watch a few videos. With Extreme,
+that’s an estimated **18 hours** on a single charge.
+
+| Mode | Best for | Estimated everyday use |
 | --- | --- | --- |
-| **Normal** | Full everyday performance | Nothing: the kernel's own settings, with its usual idle power saving |
-| **Balanced** | Longer battery life with little effect on speed | Removes the top CPU speeds, which cost the most power for the least speed |
-| **Extreme** | For browsing, reading and messages | Lower CPU limits on both clusters. Choosing Extreme in Settings disables GNOME animations and dims the screen once |
+| **Normal** | Full everyday performance | 13 hours |
+| **Balanced** | A little more time between charges | 15 hours |
+| **Extreme** | Long days of reading, writing and browsing | 18 hours |
 
-On Magneton both clusters remain online in all modes. Graphics frequency,
-scheduler timing and disk write-back follow the kernel defaults. CPU limits
-can reduce the energy used for a task while increasing its completion time.
+*These figures project how long a 52 Wh battery could last from 100% to 10%
+based on [short power measurements on Magneton](https://github.com/macg4dave/TillyOS/issues/86#issuecomment-7747301520).
+Extreme assumes low brightness.
+Actual battery life varies with screen brightness, apps and battery health.*
 
-A change applies at once and is kept after a restart and after sleep. In
-GNOME's power menu, Extreme shows as **Power Saver** and Normal and Balanced
+## Choose your mode
+
+Choose a mode in **TillyOS Settings → Power**. It takes effect immediately
+and stays selected after sleep or a restart.
+
+In GNOME's power menu, Extreme shows as **Power Saver** and Normal and Balanced
 as **Balanced**. Picking Power Saver there switches to Extreme, and leaving
 it goes back to the mode used before. Apps that hold back background work in
 power-saver mode, such as GNOME Software and file indexing, do so in Extreme.
@@ -30,6 +38,11 @@ The power modes never touch thermal protection, security mitigations,
 networking, audio or input devices, and never stop applications.
 
 ## How it works
+
+On Magneton, Normal uses the kernel defaults. Balanced and Extreme limit
+CPU speeds, with lower limits in Extreme. Both clusters stay online.
+Graphics scaling, scheduler timing and disk write-back follow the kernel
+defaults. Extreme also turns off GNOME animations when chosen in Settings.
 
 - The window runs as the user. Applying a mode runs
   `tillyos-settings power set <mode>` as root through pkexec (polkit action
