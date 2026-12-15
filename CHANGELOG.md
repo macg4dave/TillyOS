@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Keep desktop power controls in sync after rapid profile changes.
+
 - **Power modes in TillyOS Settings: Normal, Balanced and Extreme.** A new
   Power page limits CPU and graphics speeds for longer battery life. Changes
   apply at once, are kept after a restart and after sleep, and follow the

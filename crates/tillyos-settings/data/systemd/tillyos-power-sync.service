@@ -2,9 +2,15 @@
 [Unit]
 Description=Follow the desktop's power mode with the TillyOS power profile
 After=tillyos-power.service power-profiles-daemon.service
+# Each desktop change starts this oneshot. Allow a burst without tripping
+# the default five starts in ten seconds and disabling the path watcher.
+StartLimitIntervalSec=1s
+StartLimitBurst=16
 
 [Service]
 Type=oneshot
+# Read the latest selection after a burst of state file replacements.
+ExecStartPre=/usr/bin/sleep 0.1
 ExecStart=/usr/bin/tillyos-settings power sync
 ProtectHome=yes
 NoNewPrivileges=yes
