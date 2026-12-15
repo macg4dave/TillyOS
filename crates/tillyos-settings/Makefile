@@ -58,6 +58,12 @@ check:
 	! grep -Eq '^After=.*power-profiles-daemon[.]service' data/systemd/tillyos-power.service
 	xmllint --noout data/org.tillyos.settings.policy
 	desktop-file-validate data/org.tillyos.Settings.desktop data/org.tillyos.FirstRun.desktop data/org.tillyos.Keyboard.desktop
+	# At the configured delay even continuous changes must fit the start budget.
+	awk -F= '\
+		/^StartLimitIntervalSec=/ { interval=$$2+0 } \
+		/^StartLimitBurst=/ { burst=$$2 } \
+		/^ExecStartPre=\/usr\/bin\/sleep / { split($$2, args, " "); delay=args[2] } \
+		END { exit !(interval > 0 && burst * delay > interval) }' data/systemd/tillyos-power-sync.service
 	# The override must name an existing key and a valid value; a typo would
 	# otherwise be ignored silently on the installed system.
 	rm -rf $(SCHEMA_CHECK) && mkdir -p $(SCHEMA_CHECK)

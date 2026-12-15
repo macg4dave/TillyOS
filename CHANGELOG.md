@@ -8,7 +8,8 @@
 - **Power modes in TillyOS Settings: Normal, Balanced and Extreme.** A new
   Power page limits CPU and graphics speeds for longer battery life. Changes
   apply at once, are kept after a restart and after sleep, and follow the
-  desktop's power menu (Extreme shows as Power Saver). Choosing Extreme dims
+  desktop's power menu even after rapid switches (Extreme shows as
+  Power Saver). Choosing Extreme dims
   the screen once; the brightness keys work as usual. Board limits for
   Magneton ship in `tillyos-basesystem`
   ([#86](https://github.com/macg4dave/TillyOS/issues/86)).
