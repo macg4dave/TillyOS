@@ -13,10 +13,12 @@ use crate::appearance;
 use crate::firmware::{self, FirmwareChange, FirmwareSettings};
 use crate::first_run;
 use crate::keyboard::{ChromebookKeyboard, KeyboardChange, SearchKeyMode, TopRowMode};
+use crate::power::{self, Profile};
 use crate::privileged::{self, Change};
 use crate::top_bar;
 use crate::ui::{
-    AppWindow, AppearanceState, ApplyState, FirmwareState, KeyboardState, Navigation, SettingsPage,
+    AppWindow, AppearanceState, ApplyState, FirmwareState, KeyboardState, Navigation, PowerProfile,
+    PowerState, SettingsPage,
 };
 
 /// The app ID: the desktop file's name, so GNOME matches the window to it.
@@ -26,9 +28,10 @@ const APP_ID: &str = "org.tillyos.Settings";
 /// `SettingsPage` enum (ui/state.slint) goes here too, and `is_available`,
 /// `in_settings` and `in_first_run` will not compile until they say when it
 /// applies.
-const ALL_PAGES: [SettingsPage; 3] = [
+const ALL_PAGES: [SettingsPage; 4] = [
     SettingsPage::Appearance,
     SettingsPage::Keyboard,
+    SettingsPage::Power,
     SettingsPage::Advanced,
 ];
 
@@ -83,12 +86,16 @@ fn open(mode: Mode) -> Result<AppWindow, String> {
         appearance: appearance::is_available(),
         keyboard: keyboard.is_some(),
         firmware: firmware::is_available(),
+        power: power::is_available(),
     };
     if available.appearance {
         connect_appearance(&window);
     }
     if available.firmware {
         connect_firmware(&window);
+    }
+    if available.power {
+        connect_power(&window);
     }
     if let Some(keyboard) = keyboard {
         connect_keyboard(&window, keyboard);
@@ -107,6 +114,7 @@ struct Available {
     appearance: bool,
     keyboard: bool,
     firmware: bool,
+    power: bool,
 }
 
 /// The pages to show. The settings window lists its pages even when
@@ -127,6 +135,7 @@ fn is_available(page: SettingsPage, available: Available) -> bool {
     match page {
         SettingsPage::Appearance => available.appearance,
         SettingsPage::Keyboard => available.keyboard,
+        SettingsPage::Power => available.power,
         SettingsPage::Advanced => available.firmware,
     }
 }
@@ -136,16 +145,16 @@ fn is_available(page: SettingsPage, available: Available) -> bool {
 fn in_settings(page: SettingsPage) -> bool {
     match page {
         SettingsPage::Appearance => false,
-        SettingsPage::Keyboard | SettingsPage::Advanced => true,
+        SettingsPage::Keyboard | SettingsPage::Power | SettingsPage::Advanced => true,
     }
 }
 
-/// Whether the first-run wizard offers the page. Advanced settings are for
-/// people who go looking for them.
+/// Whether the first-run wizard offers the page. Power modes and advanced
+/// settings are for people who go looking for them.
 fn in_first_run(page: SettingsPage) -> bool {
     match page {
         SettingsPage::Appearance | SettingsPage::Keyboard => true,
-        SettingsPage::Advanced => false,
+        SettingsPage::Power | SettingsPage::Advanced => false,
     }
 }
 
@@ -277,6 +286,67 @@ fn show_firmware(
     }
 }
 
+/// Power profiles. The root helper applies the profile; then, as the user,
+/// the profile's per-user changes (a one-off dimming, animations).
+fn connect_power(window: &AppWindow) {
+    let state = window.global::<PowerState>();
+    state.set_available(true);
+    show_power(window, ApplyState::Idle, String::new());
+    let weak = window.as_weak();
+    state.on_profile_requested(move |requested| {
+        let Some(window) = weak.upgrade() else {
+            return;
+        };
+        let state = window.global::<PowerState>();
+        if state.get_apply_state() == ApplyState::Applying {
+            return;
+        }
+        state.set_apply_state(ApplyState::Applying);
+        let profile = profile_from_ui(requested);
+        let before = power::current().0;
+        apply_in_background(
+            &weak,
+            move || {
+                privileged::request(Change::Power(profile))?;
+                power::session_changes(before, profile);
+                Ok(())
+            },
+            show_power,
+        );
+    });
+}
+
+/// Show the saved profile, which differs from the request if the change
+/// failed, and anything the last change could not do.
+fn show_power(window: &AppWindow, outcome: ApplyState, detail: String) {
+    let state = window.global::<PowerState>();
+    let (profile, last) = power::current();
+    state.set_profile(profile_to_ui(profile));
+    let partial = last
+        .filter(|last| last.profile == profile)
+        .map(|last| last.failed.join("\n"))
+        .unwrap_or_default();
+    state.set_partial_detail(partial.into());
+    state.set_apply_state(outcome);
+    state.set_error_detail(detail.into());
+}
+
+fn profile_from_ui(profile: PowerProfile) -> Profile {
+    match profile {
+        PowerProfile::Normal => Profile::Normal,
+        PowerProfile::Balanced => Profile::Balanced,
+        PowerProfile::Extreme => Profile::Extreme,
+    }
+}
+
+fn profile_to_ui(profile: Profile) -> PowerProfile {
+    match profile {
+        Profile::Normal => PowerProfile::Normal,
+        Profile::Balanced => PowerProfile::Balanced,
+        Profile::Extreme => PowerProfile::Extreme,
+    }
+}
+
 fn connect_keyboard(window: &AppWindow, keyboard: ChromebookKeyboard) {
     let state = window.global::<KeyboardState>();
     state.set_available(true);
@@ -389,11 +459,16 @@ mod tests {
             appearance: false,
             keyboard: false,
             firmware: false,
+            power: false,
         };
         // The desktop's own settings handle appearance after the wizard.
         assert_eq!(
             pages(Mode::Settings, none),
-            vec![SettingsPage::Keyboard, SettingsPage::Advanced]
+            vec![
+                SettingsPage::Keyboard,
+                SettingsPage::Power,
+                SettingsPage::Advanced
+            ]
         );
     }
 
@@ -403,6 +478,7 @@ mod tests {
             appearance: true,
             keyboard: false,
             firmware: true,
+            power: true,
         };
         assert_eq!(
             pages(Mode::FirstRun, no_keyboard),
@@ -412,6 +488,7 @@ mod tests {
             appearance: true,
             keyboard: true,
             firmware: true,
+            power: true,
         };
         // Advanced settings are never part of the wizard.
         assert_eq!(

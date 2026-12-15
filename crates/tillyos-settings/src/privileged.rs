@@ -6,6 +6,8 @@
 //! policy (`exec.argv1` in `data/org.tillyos.settings.policy`): keyboard
 //! changes and reading the firmware settings need no password from the user
 //! at the machine; firmware changes need an administrator's password.
+//! Power profiles also run here from systemd units at boot, after resume
+//! and when power-profiles-daemon changes (`power restore`, `power sync`).
 //! Arguments are matched exactly against closed sets, so the root side
 //! accepts nothing it does not already know.
 
@@ -19,17 +21,20 @@ use tillyos::process::Cmd;
 
 use crate::firmware::{self, FirmwareChange, FirmwareSettings};
 use crate::keyboard::{ChromebookKeyboard, KeyboardChange};
+use crate::power::{self, Profile};
 
 /// The areas' first arguments; the polkit actions match them.
 const KEYBOARD: &str = "keyboard";
 const FIRMWARE: &str = "firmware";
 const FIRMWARE_STATUS: &str = "firmware-status";
+const POWER: &str = "power";
 
 /// A change the window can ask for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Change {
     Keyboard(KeyboardChange),
     Firmware(FirmwareChange),
+    Power(Profile),
 }
 
 /// Ask polkit to apply `change` as root. Blocks until it finishes (including
@@ -38,6 +43,7 @@ pub(crate) fn request(change: Change) -> Result<()> {
     let (area, args) = match change {
         Change::Keyboard(change) => (KEYBOARD, change.as_args()),
         Change::Firmware(change) => (FIRMWARE, change.as_args()),
+        Change::Power(profile) => (POWER, ["set", profile.as_str()]),
     };
     pkexec()?.arg(area).args(args).run()
 }
@@ -77,6 +83,7 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
         [area] if area == FIRMWARE_STATUS => firmware::read().map(|settings| {
             print!("{}", firmware::status_report(settings));
         }),
+        [area, rest @ ..] if area == POWER => power::run_root(rest),
         _ => Err(usage()),
     };
     match result {
@@ -93,7 +100,8 @@ fn usage() -> Error {
         "usage: tillyos-settings [keyboard top-row media|function | \
          keyboard search-key search|caps-lock | \
          firmware external-boot on|off | firmware default-boot internal|external | \
-         firmware-status]",
+         firmware-status | power set normal|balanced|extreme | \
+         power restore | power sync | power reset]",
     )
 }
 

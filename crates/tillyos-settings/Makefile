@@ -1,8 +1,8 @@
-# Installs TillyOS Settings: the program, its polkit action, its menu entry
-# and icon, the first-run wizard's autostart entry, and the GNOME Shell
-# extension for the top bar. Debian packaging
-# calls this with DESTDIR; `sudo make install` installs it on a development
-# machine (polkit's password rules apply only to the installed /usr/bin path,
+# Installs TillyOS Settings: the program, its polkit actions, the power
+# profile units and udev rule, its menu entry and icon, the first-run
+# wizard's autostart entry, and the GNOME Shell extension for the top bar.
+# Debian packaging calls this with DESTDIR; `sudo make install` installs it
+# on a development machine (polkit's password rules apply only to the installed /usr/bin path,
 # and GNOME on Wayland finds a new extension only after the next login).
 
 PREFIX ?= /usr
@@ -14,6 +14,9 @@ EXTENSIONS = $(DESTDIR)$(PREFIX)/share/gnome-shell/extensions
 PLASMOID = org.tillyos.keyboard
 PLASMOIDS = $(DESTDIR)$(PREFIX)/share/plasma/plasmoids
 AUTOSTART = $(DESTDIR)/etc/xdg/autostart/org.tillyos.FirstRun.desktop
+SYSTEMD = $(DESTDIR)$(PREFIX)/lib/systemd/system
+UDEV = $(DESTDIR)$(PREFIX)/lib/udev/rules.d
+POWER_UNITS = tillyos-power.service tillyos-power-resume.service tillyos-power-sync.path tillyos-power-sync.service
 SCHEMA_CHECK = ../../build/tillyos-settings-schema-check
 
 .PHONY: install uninstall check
@@ -21,6 +24,8 @@ SCHEMA_CHECK = ../../build/tillyos-settings-schema-check
 install:
 	install -D -m0755 $(BINARY) $(DESTDIR)$(PREFIX)/bin/tillyos-settings
 	install -D -m0644 data/org.tillyos.settings.policy $(DESTDIR)$(PREFIX)/share/polkit-1/actions/org.tillyos.settings.policy
+	install -D -m0644 -t $(SYSTEMD) $(addprefix data/systemd/,$(POWER_UNITS))
+	install -D -m0644 data/90-tillyos-power.rules $(UDEV)/90-tillyos-power.rules
 	install -D -m0644 data/org.tillyos.Settings.desktop $(DESTDIR)$(PREFIX)/share/applications/org.tillyos.Settings.desktop
 	install -D -m0644 data/org.tillyos.Keyboard.desktop $(DESTDIR)$(PREFIX)/share/tillyos-settings/org.tillyos.Keyboard.desktop
 	install -D -m0644 data/org.tillyos.FirstRun.desktop $(AUTOSTART)
@@ -29,16 +34,20 @@ install:
 	install -D -m0644 plasma/$(PLASMOID)/metadata.json $(PLASMOIDS)/$(PLASMOID)/metadata.json
 	install -D -m0644 plasma/$(PLASMOID)/contents/ui/main.qml $(PLASMOIDS)/$(PLASMOID)/contents/ui/main.qml
 	install -D -m0644 data/20_tillyos-settings.gschema.override $(DESTDIR)$(PREFIX)/share/glib-2.0/schemas/20_tillyos-settings.gschema.override
+	# Debian enables the power units with debhelper; a direct install must.
+	if [ -z "$(DESTDIR)" ]; then systemctl daemon-reload && systemctl enable tillyos-power.service tillyos-power-resume.service tillyos-power-sync.path; fi
 	# Debian compiles schemas from a dpkg trigger; a direct install must do it.
 	if [ -z "$(DESTDIR)" ]; then glib-compile-schemas $(PREFIX)/share/glib-2.0/schemas; fi
 
 uninstall:
+	if [ -z "$(DESTDIR)" ]; then systemctl disable --now tillyos-power.service tillyos-power-resume.service tillyos-power-sync.path || true; fi
 	rm -f $(DESTDIR)$(PREFIX)/bin/tillyos-settings \
 	  $(DESTDIR)$(PREFIX)/share/polkit-1/actions/org.tillyos.settings.policy \
 	  $(DESTDIR)$(PREFIX)/share/applications/org.tillyos.Settings.desktop \
 	  $(DESTDIR)$(PREFIX)/share/tillyos-settings/org.tillyos.Keyboard.desktop \
 	  $(AUTOSTART) \
-	  $(DESTDIR)$(PREFIX)/share/icons/hicolor/scalable/apps/org.tillyos.Settings.svg
+	  $(DESTDIR)$(PREFIX)/share/icons/hicolor/scalable/apps/org.tillyos.Settings.svg \
+	  $(addprefix $(SYSTEMD)/,$(POWER_UNITS)) $(UDEV)/90-tillyos-power.rules
 	rm -rf $(EXTENSIONS)/$(EXTENSION)
 	rm -rf $(PLASMOIDS)/$(PLASMOID)
 	rm -f $(DESTDIR)$(PREFIX)/share/glib-2.0/schemas/20_tillyos-settings.gschema.override

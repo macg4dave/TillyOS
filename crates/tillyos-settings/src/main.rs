@@ -5,6 +5,8 @@
 //!   [`first_run`]).
 //! - `keyboard status`: a read-only report for desktop integrations such as
 //!   the GNOME Shell extension, as the user.
+//! - `power status` and `power measure`: power profile diagnostics, as the
+//!   user (see [`power`]).
 //! - Anything else: a change, run as root through `pkexec` (see
 //!   [`privileged`]); nothing else runs as root.
 
@@ -15,6 +17,7 @@ mod firmware;
 mod first_run;
 mod gsettings;
 mod keyboard;
+mod power;
 mod privileged;
 mod top_bar;
 mod ui;
@@ -28,6 +31,16 @@ fn main() -> ExitCode {
         [] => app::run_settings(),
         [command] if command == "first-run" => app::run_first_run(),
         [area, command] if area == "keyboard" && command == "status" => print_status(),
+        [area, command] if area == "power" && command == "status" => {
+            print!("{}", power::status_report());
+            Ok(())
+        }
+        [area, command, options @ ..] if area == "power" && command == "measure" => {
+            power::measure::Options::parse(options)
+                .and_then(|options| power::measure::run(&options))
+                .map(|report| print!("{report}"))
+                .map_err(|error| error.to_string())
+        }
         _ => return privileged::run(&args),
     };
     match result {

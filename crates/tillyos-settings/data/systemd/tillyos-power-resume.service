@@ -1,0 +1,14 @@
+# TillyOS Settings: apply the saved power profile again after resume, in
+# case firmware or a driver reset a limit. Never changes the brightness.
+[Unit]
+Description=Apply the TillyOS power profile after resume
+After=suspend.target hibernate.target hybrid-sleep.target suspend-then-hibernate.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/tillyos-settings power restore
+ProtectHome=yes
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=suspend.target hibernate.target hybrid-sleep.target suspend-then-hibernate.target

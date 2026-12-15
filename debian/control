@@ -49,10 +49,15 @@ Description: TillyOS Settings for Chromebook hardware
  A GNOME Shell extension, on by default, adds a Keyboard tile to the system
  menu and a top-bar icon; each user can turn it off in the app.
  A Plasma widget adds the same keyboard controls to the KDE system tray.
+ A Power page offers three power modes: Normal, Balanced and Extreme.
+ They limit CPU and graphics speeds, apply without a reboot, are kept
+ across restarts and resume, and follow the desktop's power menu.
  .
  The window runs as the user. Privileged actions use fixed commands through
  pkexec. Keyboard changes from the active session require no password.
- Firmware changes require administrator authentication.
+ Firmware changes require administrator authentication. Power modes are
+ applied at boot and after resume by short-lived systemd services; no daemon
+ stays running.
 
 Package: tillyos-branding
 Architecture: all

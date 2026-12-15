@@ -52,4 +52,19 @@
     <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/tillyos-settings</annotate>
     <annotate key="org.freedesktop.policykit.exec.argv1">firmware</annotate>
   </action>
+
+  <!-- Power profiles (Normal, Balanced, Extreme): CPU and graphics speed
+       limits, like the power mode in GNOME Settings, which also needs no
+       password for the user at the machine. -->
+  <action id="org.tillyos.settings.power">
+    <description>Change the power mode</description>
+    <message>Authentication is required to change the power mode</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/tillyos-settings</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">power</annotate>
+  </action>
 </policyconfig>

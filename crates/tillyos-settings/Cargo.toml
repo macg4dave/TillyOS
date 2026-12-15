@@ -30,6 +30,10 @@ i-slint-common = { version = "~1.19.1", default-features = false, features = [
     "fontconfig-dlopen",
 ] }
 
+# The power measurement's --json report.
+serde.workspace = true
+serde_json.workspace = true
+
 [target.'cfg(target_os = "linux")'.dependencies]
 rustix = { version = "1", features = ["fs"] }
 

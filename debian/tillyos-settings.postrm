@@ -1,0 +1,13 @@
+#!/bin/sh
+# The saved power mode (TillyOS Settings writes it as root) goes with the
+# package's configuration on purge.
+set -e
+
+if [ "$1" = purge ]; then
+    rm -f /var/lib/tillyos/power-profile
+    rmdir --ignore-fail-on-non-empty /var/lib/tillyos 2>/dev/null || true
+fi
+
+#DEBHELPER#
+
+exit 0

@@ -1,0 +1,11 @@
+# TillyOS Settings: follow the desktop's power mode. power-profiles-daemon
+# rewrites its state file when the user picks a mode in the desktop's power
+# menu; tillyos-power-sync.service then applies the matching profile.
+[Unit]
+Description=Follow the desktop's power mode with the TillyOS power profile
+
+[Path]
+PathChanged=/var/lib/power-profiles-daemon/state.ini
+
+[Install]
+WantedBy=multi-user.target

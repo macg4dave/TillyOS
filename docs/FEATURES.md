@@ -8,7 +8,7 @@ Choose GNOME, Xfce or KDE Plasma during installation. Standard Debian settings a
 
 ## TillyOS Settings
 
-Configure the top row as media or function keys, use the Search key as Caps Lock, and choose a light or dark desktop style. Startup options depend on the firmware. See [hardware status](../HARDWARE.md).
+Configure the top row as media or function keys, use the Search key as Caps Lock, choose a light or dark desktop style, and pick a power mode (Normal, Balanced or Extreme) for longer battery life ([power modes](POWER.md)). Startup options depend on the firmware. See [hardware status](../HARDWARE.md).
 
 ## Application collections
 

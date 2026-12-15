@@ -1,0 +1,72 @@
+import { Theme } from "../theme.slint";
+import { PowerState, PowerProfile, ApplyState } from "../state.slint";
+import { PageClamp } from "../components/page-clamp.slint";
+import { PreferencesGroup } from "../components/preferences-group.slint";
+import { BoxedList } from "../components/boxed-list.slint";
+import { ChoiceRow } from "../components/choice-row.slint";
+import { ApplyStatus } from "../components/apply-status.slint";
+
+// Power profiles. A change applies at once and is kept after a restart;
+// the desktop's power menu shows Extreme as Power Saver.
+export component PowerPage inherits PageClamp {
+    property <bool> busy: PowerState.apply-state == ApplyState.applying;
+
+    if !PowerState.available: PreferencesGroup {
+        title: @tr("Power Mode");
+        description: @tr("Power modes are unavailable on this computer.");
+    }
+
+    if PowerState.available: PreferencesGroup {
+        title: @tr("Power Mode");
+        description: @tr("Changes apply at once and are kept after a restart.");
+
+        BoxedList {
+            ChoiceRow {
+                title: @tr("Normal");
+                subtitle: @tr("Full everyday performance.");
+                selected: PowerState.profile == PowerProfile.normal;
+                enabled: !root.busy;
+                separator: true;
+                chosen => { PowerState.profile-requested(PowerProfile.normal); }
+            }
+            ChoiceRow {
+                title: @tr("Balanced");
+                subtitle: @tr("Longer battery life with little effect on speed.");
+                selected: PowerState.profile == PowerProfile.balanced;
+                enabled: !root.busy;
+                separator: true;
+                chosen => { PowerState.profile-requested(PowerProfile.balanced); }
+            }
+            ChoiceRow {
+                title: @tr("Extreme");
+                subtitle: @tr("The longest battery life, for browsing, reading and messages. Dims the screen when chosen; change the brightness as usual.");
+                selected: PowerState.profile == PowerProfile.extreme;
+                enabled: !root.busy;
+                chosen => { PowerState.profile-requested(PowerProfile.extreme); }
+            }
+        }
+    }
+
+    if PowerState.apply-state != ApplyState.failed && PowerState.partial-detail != "": VerticalLayout {
+        spacing: 2px;
+        Text {
+            text: @tr("Some power-saving settings could not be changed on this computer:");
+            color: Theme.foreground;
+            font-size: Theme.caption-font-size;
+            wrap: word-wrap;
+        }
+        Text {
+            text: PowerState.partial-detail;
+            color: Theme.foreground;
+            opacity: Theme.dim-opacity;
+            font-size: Theme.caption-font-size;
+            wrap: word-wrap;
+        }
+    }
+
+    ApplyStatus {
+        state: PowerState.apply-state;
+        detail: PowerState.error-detail;
+        message: @tr("The power mode was not changed. The previous settings are still in use.");
+    }
+}

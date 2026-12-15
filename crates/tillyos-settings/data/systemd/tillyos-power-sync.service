@@ -1,0 +1,10 @@
+# Started by tillyos-power-sync.path.
+[Unit]
+Description=Follow the desktop's power mode with the TillyOS power profile
+After=tillyos-power.service power-profiles-daemon.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/tillyos-settings power sync
+ProtectHome=yes
+NoNewPrivileges=yes

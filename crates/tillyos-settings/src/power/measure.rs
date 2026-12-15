@@ -1,0 +1,592 @@
+//! `tillyos-settings power measure`: what the machine draws, and why.
+//!
+//! Samples the battery's power once per interval and reads the kernel's
+//! counters at the start and end of the window: time at each CPU frequency,
+//! idle-state residency, interrupts and context switches, CPU use,
+//! temperatures and GPU frequency. A fixed CPU workload can run at the
+//! start of the window; with the window length fixed, the energy for the
+//! whole window compares "finish fast, then idle" against "run slowly"
+//! fairly. Runs as any user; reads only.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use serde::Serialize;
+use tillyos::error::{Error, Result};
+use tillyos::fsutil;
+
+use super::caps::Capabilities;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Options {
+    pub(crate) seconds: u64,
+    pub(crate) interval: Duration,
+    pub(crate) label: String,
+    /// Threads and millions of rounds per thread.
+    pub(crate) work: Option<(usize, u64)>,
+    pub(crate) json: bool,
+}
+
+impl Options {
+    pub(crate) fn parse(args: &[String]) -> Result<Self> {
+        let mut options = Options {
+            seconds: 60,
+            interval: Duration::from_secs(1),
+            label: String::new(),
+            work: None,
+            json: false,
+        };
+        let mut args = args.iter();
+        while let Some(arg) = args.next() {
+            let mut value = || {
+                args.next()
+                    .ok_or_else(|| Error::invalid(format!("{arg} needs a value")))
+            };
+            match arg.as_str() {
+                "--seconds" => options.seconds = number(value()?, 5, 86_400)?,
+                "--interval-ms" => {
+                    options.interval = Duration::from_millis(number(value()?, 100, 60_000)?);
+                }
+                "--label" => options.label = value()?.clone(),
+                "--work" => {
+                    let text = value()?;
+                    let (threads, rounds) = text
+                        .split_once(':')
+                        .ok_or_else(|| Error::invalid("--work THREADS:MILLIONS"))?;
+                    let threads = usize::try_from(number(threads, 1, 64)?)
+                        .map_err(|_| Error::invalid("too many threads"))?;
+                    options.work = Some((threads, number(rounds, 1, 1_000_000)?));
+                }
+                "--json" => options.json = true,
+                other => return Err(Error::invalid(format!("unknown option {other}"))),
+            }
+        }
+        Ok(options)
+    }
+}
+
+fn number(text: &str, min: u64, max: u64) -> Result<u64> {
+    text.parse::<u64>()
+        .ok()
+        .filter(|n| (min..=max).contains(n))
+        .ok_or_else(|| Error::invalid(format!("{text:?}: expected {min}–{max}")))
+}
+
+/// The measurement, as printed.
+#[derive(Debug, Clone, Default, Serialize)]
+pub(crate) struct Report {
+    pub(crate) label: String,
+    pub(crate) profile: String,
+    pub(crate) seconds: f64,
+    pub(crate) on_battery: bool,
+    pub(crate) samples: usize,
+    pub(crate) watts_mean: Option<f64>,
+    pub(crate) watts_sd: Option<f64>,
+    pub(crate) watt_hours: Option<f64>,
+    pub(crate) battery_percent: Option<u32>,
+    pub(crate) runtime_hours_remaining: Option<f64>,
+    pub(crate) runtime_hours_full: Option<f64>,
+    pub(crate) brightness: Option<String>,
+    pub(crate) work_seconds: Option<f64>,
+    pub(crate) cpu_busy_percent: BTreeMap<String, f64>,
+    pub(crate) cpu_mean_mhz: BTreeMap<String, f64>,
+    /// Per policy: idle state name → share of the window.
+    pub(crate) idle_residency_percent: BTreeMap<String, BTreeMap<String, f64>>,
+    pub(crate) interrupts_per_second: f64,
+    pub(crate) context_switches_per_second: f64,
+    pub(crate) gpu_mean_mhz: Option<f64>,
+    pub(crate) temperature_max_c: Option<f64>,
+    pub(crate) temperature_mean_c: Option<f64>,
+}
+
+/// The counters read at each end of the window.
+#[derive(Debug, Clone, Default)]
+struct Counters {
+    /// Per CPU: (busy, total) jiffies.
+    cpu: BTreeMap<u32, (u64, u64)>,
+    interrupts: u64,
+    context_switches: u64,
+    /// Per policy: frequency (kHz) → time (10 ms units).
+    time_in_state: BTreeMap<String, BTreeMap<u64, u64>>,
+    /// Per CPU: state name → residency (µs).
+    idle: BTreeMap<u32, BTreeMap<String, u64>>,
+}
+
+impl Counters {
+    fn read(root: &Path, caps: &Capabilities) -> Self {
+        let mut counters = Counters::default();
+        if let Ok(stat) = fsutil::read_text(&root.join("proc/stat")) {
+            parse_stat(&stat, &mut counters);
+        }
+        for policy in &caps.policies {
+            let path = policy.dir.join("stats/time_in_state");
+            if let Ok(text) = fsutil::read_text(&path) {
+                let table = text
+                    .lines()
+                    .filter_map(|line| {
+                        let mut parts = line.split_whitespace();
+                        Some((parts.next()?.parse().ok()?, parts.next()?.parse().ok()?))
+                    })
+                    .collect();
+                counters.time_in_state.insert(policy.name.clone(), table);
+            }
+        }
+        for &cpu in &caps.cpus {
+            let dir = root.join(format!("sys/devices/system/cpu/cpu{cpu}/cpuidle"));
+            let Ok(entries) = std::fs::read_dir(&dir) else {
+                continue;
+            };
+            let mut states = BTreeMap::new();
+            for entry in entries.filter_map(|e| e.ok()) {
+                let path = entry.path();
+                let name = fsutil::read_text(&path.join("name")).unwrap_or_default();
+                let time = fsutil::read_text(&path.join("time"))
+                    .ok()
+                    .and_then(|t| t.trim().parse().ok());
+                if let (false, Some(time)) = (name.trim().is_empty(), time) {
+                    states.insert(name.trim().to_owned(), time);
+                }
+            }
+            counters.idle.insert(cpu, states);
+        }
+        counters
+    }
+}
+
+fn parse_stat(stat: &str, counters: &mut Counters) {
+    for line in stat.lines() {
+        let mut parts = line.split_whitespace();
+        let Some(key) = parts.next() else { continue };
+        let numbers: Vec<u64> = parts.filter_map(|p| p.parse().ok()).collect();
+        if let Some(cpu) = key.strip_prefix("cpu").and_then(|n| n.parse::<u32>().ok()) {
+            // user nice system idle iowait irq softirq steal
+            let total: u64 = numbers.iter().take(8).sum();
+            let idle = numbers.get(3).copied().unwrap_or(0) + numbers.get(4).copied().unwrap_or(0);
+            counters
+                .cpu
+                .insert(cpu, (total.saturating_sub(idle), total));
+        } else if key == "intr" {
+            counters.interrupts = numbers.first().copied().unwrap_or(0);
+        } else if key == "ctxt" {
+            counters.context_switches = numbers.first().copied().unwrap_or(0);
+        }
+    }
+}
+
+/// The battery: the first power supply of type Battery that powers the
+/// system (not a mouse's).
+struct Battery {
+    dir: PathBuf,
+    chargers: Vec<PathBuf>,
+}
+
+impl Battery {
+    fn find(root: &Path) -> Option<Self> {
+        let dir = root.join("sys/class/power_supply");
+        let mut battery = None;
+        let mut chargers = Vec::new();
+        for entry in std::fs::read_dir(&dir).ok()?.filter_map(|e| e.ok()) {
+            let path = entry.path();
+            let kind = read_trim(&path.join("type")).unwrap_or_default();
+            let scope = read_trim(&path.join("scope")).unwrap_or_default();
+            if kind == "Battery" && scope != "Device" && battery.is_none() {
+                battery = Some(path);
+            } else if kind != "Battery" && path.join("online").is_file() {
+                chargers.push(path);
+            }
+        }
+        battery.map(|dir| Battery { dir, chargers })
+    }
+
+    fn number(&self, name: &str) -> Option<f64> {
+        read_trim(&self.dir.join(name))?.parse::<f64>().ok()
+    }
+
+    /// Watts drawn now.
+    fn watts(&self) -> Option<f64> {
+        if let Some(micro) = self.number("power_now") {
+            return Some(micro.abs() / 1e6);
+        }
+        Some(self.number("voltage_now")? / 1e6 * self.number("current_now")?.abs() / 1e6)
+    }
+
+    /// Watt-hours left and when full.
+    fn energy(&self) -> (Option<f64>, Option<f64>) {
+        let now = self
+            .number("energy_now")
+            .map(|e| e / 1e6)
+            .or_else(|| Some(self.number("charge_now")? / 1e6 * self.number("voltage_now")? / 1e6));
+        let full = self.number("energy_full").map(|e| e / 1e6).or_else(|| {
+            let voltage = self
+                .number("voltage_min_design")
+                .or_else(|| self.number("voltage_now"))?;
+            Some(self.number("charge_full")? / 1e6 * voltage / 1e6)
+        });
+        (now, full)
+    }
+
+    fn on_external_power(&self) -> bool {
+        self.chargers
+            .iter()
+            .any(|c| read_trim(&c.join("online")).as_deref() == Some("1"))
+            || read_trim(&self.dir.join("status")).as_deref() == Some("Charging")
+    }
+}
+
+fn read_trim(path: &Path) -> Option<String> {
+    fsutil::read_text(path).ok().map(|t| t.trim().to_owned())
+}
+
+fn thermal_zones(root: &Path) -> Vec<PathBuf> {
+    let Ok(entries) = std::fs::read_dir(root.join("sys/class/thermal")) else {
+        return Vec::new();
+    };
+    entries
+        .filter_map(|e| e.ok())
+        .map(|e| e.path().join("temp"))
+        .filter(|p| p.is_file() && p.to_string_lossy().contains("thermal_zone"))
+        .collect()
+}
+
+/// A fixed amount of integer work on `threads` threads, so profiles can be
+/// compared on the energy to finish the same task.
+fn work(threads: usize, millions: u64) -> thread::JoinHandle<Duration> {
+    thread::spawn(move || {
+        let started = Instant::now();
+        let workers: Vec<_> = (0..threads)
+            .map(|seed| {
+                thread::spawn(move || {
+                    let mut x = 0x9E37_79B9_7F4A_7C15u64 ^ seed as u64;
+                    for _ in 0..millions * 1_000_000 {
+                        // xorshift64*
+                        x ^= x >> 12;
+                        x ^= x << 25;
+                        x ^= x >> 27;
+                        x = x.wrapping_mul(0x2545_F491_4F6C_DD1D);
+                    }
+                    std::hint::black_box(x)
+                })
+            })
+            .collect();
+        for worker in workers {
+            let _ = worker.join();
+        }
+        started.elapsed()
+    })
+}
+
+pub(crate) fn run(options: &Options) -> Result<String> {
+    let root = Path::new("/");
+    let caps = Capabilities::discover(root);
+    let battery = Battery::find(root);
+    let zones = thermal_zones(root);
+    let gpu_freq = caps.gpu.as_ref().map(|gpu| gpu.dir.join("cur_freq"));
+
+    let mut report = Report {
+        label: options.label.clone(),
+        profile: super::current().0.as_str().to_owned(),
+        brightness: caps.backlight.as_ref().and_then(|b| {
+            Some(format!(
+                "{}/{}",
+                read_trim(&b.dir.join("brightness"))?,
+                b.max
+            ))
+        }),
+        on_battery: battery.as_ref().is_some_and(|b| !b.on_external_power()),
+        ..Report::default()
+    };
+    if let Some(battery) = &battery {
+        report.battery_percent =
+            read_trim(&battery.dir.join("capacity")).and_then(|c| c.parse().ok());
+    }
+
+    let start = Counters::read(root, &caps);
+    let started = Instant::now();
+    let workload = options
+        .work
+        .map(|(threads, millions)| work(threads, millions));
+    let window = Duration::from_secs(options.seconds);
+    let (mut watts, mut temps, mut gpu) = (Vec::new(), Vec::new(), Vec::new());
+    let mut temp_max: Option<f64> = None;
+    let mut next = started;
+    while started.elapsed() < window {
+        if let Some(w) = battery.as_ref().and_then(Battery::watts) {
+            watts.push(w);
+        }
+        for zone in &zones {
+            if let Some(t) = read_trim(zone).and_then(|t| t.parse::<f64>().ok()) {
+                let c = t / 1000.0;
+                temps.push(c);
+                temp_max = Some(temp_max.map_or(c, |m: f64| m.max(c)));
+            }
+        }
+        if let Some(hz) = gpu_freq
+            .as_ref()
+            .and_then(|p| read_trim(p)?.parse::<f64>().ok())
+        {
+            gpu.push(hz / 1e6);
+        }
+        next += options.interval;
+        thread::sleep(next.saturating_duration_since(Instant::now()));
+    }
+    let elapsed = started.elapsed().as_secs_f64();
+    let end = Counters::read(root, &caps);
+    if let Some(handle) = workload {
+        // Report the time even when the work outlasted the window.
+        report.work_seconds = handle.join().ok().map(|d| d.as_secs_f64());
+    }
+
+    report.seconds = elapsed;
+    report.samples = watts.len();
+    if !watts.is_empty() {
+        let (mean, sd) = mean_sd(&watts);
+        report.watts_mean = Some(mean);
+        report.watts_sd = Some(sd);
+        report.watt_hours = Some(mean * elapsed / 3600.0);
+        if let Some(battery) = &battery {
+            let (now, full) = battery.energy();
+            report.runtime_hours_remaining = now.map(|wh| wh / mean);
+            report.runtime_hours_full = full.map(|wh| wh / mean);
+        }
+    }
+    if !temps.is_empty() {
+        report.temperature_mean_c = Some(mean_sd(&temps).0);
+        report.temperature_max_c = temp_max;
+    }
+    if !gpu.is_empty() {
+        report.gpu_mean_mhz = Some(mean_sd(&gpu).0);
+    }
+    summarize(&caps, &start, &end, elapsed, &mut report);
+
+    if options.json {
+        serde_json::to_string_pretty(&report)
+            .map(|text| text + "\n")
+            .map_err(|e| Error::invalid(e.to_string()))
+    } else {
+        Ok(text(&report))
+    }
+}
+
+fn summarize(
+    caps: &Capabilities,
+    start: &Counters,
+    end: &Counters,
+    elapsed: f64,
+    report: &mut Report,
+) {
+    for policy in &caps.policies {
+        let cpus = super::plan::cpu_range(&policy.cpus);
+        let (mut busy, mut total) = (0u64, 0u64);
+        for cpu in &policy.cpus {
+            if let (Some(a), Some(b)) = (start.cpu.get(cpu), end.cpu.get(cpu)) {
+                busy += b.0.saturating_sub(a.0);
+                total += b.1.saturating_sub(a.1);
+            }
+        }
+        if total > 0 {
+            report
+                .cpu_busy_percent
+                .insert(cpus.clone(), 100.0 * busy as f64 / total as f64);
+        }
+        if let (Some(a), Some(b)) = (
+            start.time_in_state.get(&policy.name),
+            end.time_in_state.get(&policy.name),
+        ) {
+            let deltas: Vec<(u64, u64)> = b
+                .iter()
+                .map(|(freq, time)| {
+                    (
+                        *freq,
+                        time.saturating_sub(a.get(freq).copied().unwrap_or(0)),
+                    )
+                })
+                .collect();
+            let time: u64 = deltas.iter().map(|(_, t)| t).sum();
+            if time > 0 {
+                let weighted: f64 = deltas.iter().map(|(f, t)| *f as f64 * *t as f64).sum();
+                report
+                    .cpu_mean_mhz
+                    .insert(cpus.clone(), weighted / time as f64 / 1000.0);
+            }
+        }
+        let mut idle: BTreeMap<String, f64> = BTreeMap::new();
+        for cpu in &policy.cpus {
+            if let (Some(a), Some(b)) = (start.idle.get(cpu), end.idle.get(cpu)) {
+                for (state, time) in b {
+                    let delta = time.saturating_sub(a.get(state).copied().unwrap_or(0));
+                    *idle.entry(state.clone()).or_default() += delta as f64;
+                }
+            }
+        }
+        let window_us = elapsed * 1e6 * policy.cpus.len() as f64;
+        if window_us > 0.0 && !idle.is_empty() {
+            for value in idle.values_mut() {
+                *value = 100.0 * *value / window_us;
+            }
+            report.idle_residency_percent.insert(cpus, idle);
+        }
+    }
+    if elapsed > 0.0 {
+        report.interrupts_per_second =
+            end.interrupts.saturating_sub(start.interrupts) as f64 / elapsed;
+        report.context_switches_per_second =
+            end.context_switches.saturating_sub(start.context_switches) as f64 / elapsed;
+    }
+}
+
+fn mean_sd(values: &[f64]) -> (f64, f64) {
+    let n = values.len() as f64;
+    let mean = values.iter().sum::<f64>() / n;
+    let variance = values.iter().map(|v| (v - mean).powi(2)).sum::<f64>() / n;
+    (mean, variance.sqrt())
+}
+
+fn text(report: &Report) -> String {
+    let mut out = String::new();
+    let opt = |v: Option<f64>, digits: usize| {
+        v.map(|v| format!("{v:.digits$}"))
+            .unwrap_or_else(|| "n/a".into())
+    };
+    out.push_str(&format!(
+        "{}profile {}, {:.0} s, {} samples, {}\n",
+        if report.label.is_empty() {
+            String::new()
+        } else {
+            format!("{}: ", report.label)
+        },
+        report.profile,
+        report.seconds,
+        report.samples,
+        if report.on_battery {
+            "on battery"
+        } else {
+            "ON EXTERNAL POWER: battery figures do not show the draw"
+        }
+    ));
+    out.push_str(&format!(
+        "power {} W (sd {}), energy {} Wh, runtime {} h at this draw ({} h from full)\n",
+        opt(report.watts_mean, 3),
+        opt(report.watts_sd, 3),
+        opt(report.watt_hours, 4),
+        opt(report.runtime_hours_remaining, 1),
+        opt(report.runtime_hours_full, 1),
+    ));
+    if let Some(seconds) = report.work_seconds {
+        out.push_str(&format!("workload finished in {seconds:.2} s\n"));
+    }
+    out.push_str(&format!(
+        "brightness {}, battery {}%\n",
+        report.brightness.as_deref().unwrap_or("n/a"),
+        report
+            .battery_percent
+            .map(|p| p.to_string())
+            .unwrap_or_else(|| "n/a".into())
+    ));
+    for (cpus, busy) in &report.cpu_busy_percent {
+        out.push_str(&format!(
+            "CPUs {cpus}: busy {busy:.1}%, mean {} MHz",
+            opt(report.cpu_mean_mhz.get(cpus).copied(), 0)
+        ));
+        if let Some(idle) = report.idle_residency_percent.get(cpus) {
+            let states: Vec<String> = idle.iter().map(|(s, p)| format!("{s} {p:.1}%")).collect();
+            out.push_str(&format!(", idle {}", states.join(", ")));
+        }
+        out.push('\n');
+    }
+    out.push_str(&format!(
+        "interrupts {:.0}/s, context switches {:.0}/s, GPU mean {} MHz, temperature mean {} °C, max {} °C\n",
+        report.interrupts_per_second,
+        report.context_switches_per_second,
+        opt(report.gpu_mean_mhz, 0),
+        opt(report.temperature_mean_c, 1),
+        opt(report.temperature_max_c, 1),
+    ));
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn args(text: &str) -> Vec<String> {
+        text.split_whitespace().map(str::to_owned).collect()
+    }
+
+    #[test]
+    fn options_are_checked() -> Result<()> {
+        let options = Options::parse(&args("--seconds 120 --work 2:500 --label idle --json"))?;
+        assert_eq!(options.seconds, 120);
+        assert_eq!(options.work, Some((2, 500)));
+        assert!(options.json);
+        for bad in [
+            "--seconds 1",
+            "--work 2",
+            "--work 0:5",
+            "--bogus",
+            "--seconds",
+        ] {
+            assert!(Options::parse(&args(bad)).is_err(), "{bad} accepted");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn counters_become_shares_of_the_window() {
+        let mut start = Counters::default();
+        let mut end = Counters::default();
+        parse_stat(
+            "cpu 1 2 3 4\ncpu0 100 0 0 900 0 0 0 0\ncpu1 0 0 0 1000 0 0 0 0\nintr 1000 5 6\nctxt 50\n",
+            &mut start,
+        );
+        parse_stat(
+            "cpu0 200 0 100 1600 100 0 0 0\ncpu1 0 0 0 2000 0 0 0 0\nintr 3000 5 6\nctxt 250\n",
+            &mut end,
+        );
+        start.idle.insert(
+            0,
+            BTreeMap::from([("WFI".into(), 0), ("cpu-off".into(), 0)]),
+        );
+        end.idle.insert(
+            0,
+            BTreeMap::from([("WFI".into(), 500_000), ("cpu-off".into(), 1_000_000)]),
+        );
+        start.time_in_state.insert(
+            "policy0".into(),
+            BTreeMap::from([(500_000, 0), (2_000_000, 0)]),
+        );
+        end.time_in_state.insert(
+            "policy0".into(),
+            BTreeMap::from([(500_000, 300), (2_000_000, 100)]),
+        );
+        let caps = Capabilities {
+            policies: vec![super::super::caps::CpuPolicy {
+                dir: PathBuf::new(),
+                name: "policy0".into(),
+                cpus: vec![0, 1],
+                min_khz: 500_000,
+                max_khz: 2_000_000,
+                available_khz: Vec::new(),
+                rate_limit: None,
+            }],
+            ..Capabilities::default()
+        };
+        let mut report = Report::default();
+        summarize(&caps, &start, &end, 2.0, &mut report);
+        // cpu0: busy 200 of 1000 jiffies; cpu1 idle 1000 of 1000.
+        assert_eq!(report.cpu_busy_percent.get("0–1").copied(), Some(10.0));
+        // 3/4 of the time at 500 MHz, 1/4 at 2000 MHz.
+        assert_eq!(report.cpu_mean_mhz.get("0–1").copied(), Some(875.0));
+        // 1.5 s of off-state over 2 CPUs × 2 s.
+        let idle = report.idle_residency_percent.get("0–1");
+        assert_eq!(idle.and_then(|i| i.get("cpu-off")).copied(), Some(25.0));
+        assert_eq!(report.interrupts_per_second, 1000.0);
+        assert_eq!(report.context_switches_per_second, 100.0);
+    }
+
+    #[test]
+    fn mean_and_spread() {
+        assert_eq!(mean_sd(&[1.0, 3.0]), (2.0, 1.0));
+    }
+}

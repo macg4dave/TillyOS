@@ -16,6 +16,7 @@ export enum ApplyState {
 export enum SettingsPage {
     appearance,
     keyboard,
+    power,
     advanced,
 }
 
@@ -75,4 +76,24 @@ export global FirmwareState {
     callback load-requested();
     callback external-boot-requested(on: bool);
     callback default-external-requested(external: bool);
+}
+
+export enum PowerProfile {
+    normal,
+    balanced,
+    extreme,
+}
+
+// Power profiles. Rust reads the saved profile and the last outcome; the
+// root helper applies a change.
+export global PowerState {
+    // True when this computer has CPU or graphics limits to change.
+    in property <bool> available;
+    // The profile in force.
+    in-out property <PowerProfile> profile;
+    in property <ApplyState> apply-state;
+    in property <string> error-detail;
+    // Applied, but some settings could not be changed: what they were.
+    in property <string> partial-detail;
+    callback profile-requested(profile: PowerProfile);
 }

@@ -1,0 +1,90 @@
+import { Theme } from "../theme.slint";
+
+// One choice in a boxed list where exactly one row is chosen, as in GNOME
+// Settings' Power Mode: a title, a subtitle and a check mark on the chosen
+// row. Clicking (or Space/Enter) chooses the row.
+export component ChoiceRow inherits Rectangle {
+    in property <string> title;
+    in property <string> subtitle;
+    in property <bool> selected;
+    in property <bool> enabled: true;
+    // False on the last row of a list, which has no separator below it.
+    in property <bool> separator: false;
+    callback chosen();
+
+    min-height: Theme.row-min-height;
+    background: row-touch.has-hover && root.enabled ? Theme.sidebar-hover : transparent;
+    accessible-role: list-item;
+    accessible-label: root.title;
+    accessible-description: root.subtitle;
+    accessible-item-selected: root.selected;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { root.choose(); }
+
+    function choose() {
+        if root.enabled && !root.selected {
+            root.chosen();
+        }
+    }
+
+    focus := FocusScope {
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if event.text == " " || event.text == "\n" {
+                root.choose();
+                return accept;
+            }
+            reject
+        }
+    }
+
+    row-touch := TouchArea {
+        enabled: root.enabled;
+        clicked => { root.choose(); }
+    }
+
+    HorizontalLayout {
+        padding: Theme.row-padding;
+        spacing: Theme.spacing;
+
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            Text {
+                text: root.title;
+                color: Theme.foreground;
+                font-size: Theme.body-font-size;
+                wrap: word-wrap;
+            }
+            Text {
+                text: root.subtitle;
+                color: Theme.foreground;
+                opacity: Theme.dim-opacity;
+                font-size: Theme.caption-font-size;
+                wrap: word-wrap;
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 0;
+            Image {
+                source: @image-url("../icons/object-select-symbolic.svg");
+                width: Theme.icon-size;
+                colorize: Theme.accent;
+                opacity: root.selected ? 1 : 0;
+            }
+        }
+    }
+
+    if focus.has-focus: Rectangle {
+        border-width: 2px;
+        border-color: Theme.accent.with-alpha(0.5);
+    }
+
+    if root.separator: Rectangle {
+        y: parent.height - 1px;
+        height: 1px;
+        background: Theme.separator;
+    }
+}
