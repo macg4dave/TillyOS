@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Power measurements flag brightness changes, report per-core use in JSON
+  and omit estimates when battery discharge cannot be confirmed throughout.
+
 - **Power modes in TillyOS Settings: Normal, Balanced and Extreme.** A new
   Power page limits CPU and graphics speeds for longer battery life. Changes
   apply at once, are kept after a restart and after sleep, and follow the

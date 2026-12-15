@@ -84,8 +84,10 @@ context switches per second, temperatures, and the brightness. `--work
 THREADS:MILLIONS` starts a fixed CPU task at the start of the window and
 reports how long it took. Keep the window length the same so modes are
 compared on the energy for the same task, including the idle time after it.
-`--json` prints the same as JSON. Run it on battery: on external power it
-says so, and the figures do not show the draw.
+`--json` also includes utilisation for each core in `core_busy_percent`.
+For fixed-brightness comparisons, repeat any run with `brightness_changed`
+set to true. If any sample cannot confirm battery discharge, the report
+omits power, energy and runtime estimates.
 
 Measurements of each mode on Magneton are recorded on
 [#86](https://github.com/macg4dave/TillyOS/issues/86).

@@ -89,6 +89,8 @@ pub(crate) struct Report {
     pub(crate) runtime_hours_remaining: Option<f64>,
     pub(crate) runtime_hours_full: Option<f64>,
     pub(crate) brightness: Option<String>,
+    pub(crate) brightness_changed: bool,
+    pub(crate) core_busy_percent: BTreeMap<u32, f64>,
     pub(crate) work_seconds: Option<f64>,
     pub(crate) cpu_busy_percent: BTreeMap<String, f64>,
     pub(crate) cpu_mean_mhz: BTreeMap<String, f64>,
@@ -227,11 +229,12 @@ impl Battery {
         (now, full)
     }
 
-    fn on_external_power(&self) -> bool {
-        self.chargers
-            .iter()
-            .any(|c| read_trim(&c.join("online")).as_deref() == Some("1"))
-            || read_trim(&self.dir.join("status")).as_deref() == Some("Charging")
+    fn discharging(&self) -> bool {
+        read_trim(&self.dir.join("status")).as_deref() == Some("Discharging")
+            && self
+                .chargers
+                .iter()
+                .all(|c| read_trim(&c.join("online")).as_deref() == Some("0"))
     }
 }
 
@@ -284,17 +287,20 @@ pub(crate) fn run(options: &Options) -> Result<String> {
     let zones = thermal_zones(root);
     let gpu_freq = caps.gpu.as_ref().map(|gpu| gpu.dir.join("cur_freq"));
 
-    let mut report = Report {
-        label: options.label.clone(),
-        profile: super::current().0.as_str().to_owned(),
-        brightness: caps.backlight.as_ref().and_then(|b| {
+    let brightness = || {
+        caps.backlight.as_ref().and_then(|b| {
             Some(format!(
                 "{}/{}",
                 read_trim(&b.dir.join("brightness"))?,
                 b.max
             ))
-        }),
-        on_battery: battery.as_ref().is_some_and(|b| !b.on_external_power()),
+        })
+    };
+    let mut report = Report {
+        label: options.label.clone(),
+        profile: super::current().0.as_str().to_owned(),
+        brightness: brightness(),
+        on_battery: battery.as_ref().is_some_and(Battery::discharging),
         ..Report::default()
     };
     if let Some(battery) = &battery {
@@ -312,6 +318,10 @@ pub(crate) fn run(options: &Options) -> Result<String> {
     let mut temp_max: Option<f64> = None;
     let mut next = started;
     while started.elapsed() < window {
+        report.observe(
+            battery.as_ref().is_some_and(Battery::discharging),
+            brightness(),
+        );
         if let Some(w) = battery.as_ref().and_then(Battery::watts) {
             watts.push(w);
         }
@@ -329,9 +339,16 @@ pub(crate) fn run(options: &Options) -> Result<String> {
             gpu.push(hz / 1e6);
         }
         next += options.interval;
-        thread::sleep(next.saturating_duration_since(Instant::now()));
+        thread::sleep(
+            next.min(started + window)
+                .saturating_duration_since(Instant::now()),
+        );
     }
     let elapsed = started.elapsed().as_secs_f64();
+    report.observe(
+        battery.as_ref().is_some_and(Battery::discharging),
+        brightness(),
+    );
     let end = Counters::read(root, &caps);
     if let Some(handle) = workload {
         // Report the time even when the work outlasted the window.
@@ -340,12 +357,12 @@ pub(crate) fn run(options: &Options) -> Result<String> {
 
     report.seconds = elapsed;
     report.samples = watts.len();
-    if !watts.is_empty() {
+    if report.on_battery && !watts.is_empty() {
         let (mean, sd) = mean_sd(&watts);
         report.watts_mean = Some(mean);
         report.watts_sd = Some(sd);
         report.watt_hours = Some(mean * elapsed / 3600.0);
-        if let Some(battery) = &battery {
+        if let Some(battery) = battery.filter(|_| mean > 0.0) {
             let (now, full) = battery.energy();
             report.runtime_hours_remaining = now.map(|wh| wh / mean);
             report.runtime_hours_full = full.map(|wh| wh / mean);
@@ -369,6 +386,13 @@ pub(crate) fn run(options: &Options) -> Result<String> {
     }
 }
 
+impl Report {
+    fn observe(&mut self, discharging: bool, brightness: Option<String>) {
+        self.on_battery &= discharging;
+        self.brightness_changed |= self.brightness != brightness;
+    }
+}
+
 fn summarize(
     caps: &Capabilities,
     start: &Counters,
@@ -376,6 +400,16 @@ fn summarize(
     elapsed: f64,
     report: &mut Report,
 ) {
+    for (cpu, a) in &start.cpu {
+        if let Some(b) = end.cpu.get(cpu) {
+            let ticks = b.1.saturating_sub(a.1);
+            if ticks > 0 {
+                report
+                    .core_busy_percent
+                    .insert(*cpu, 100.0 * b.0.saturating_sub(a.0) as f64 / ticks as f64);
+            }
+        }
+    }
     for policy in &caps.policies {
         let cpus = super::plan::cpu_range(&policy.cpus);
         let (mut busy, mut total) = (0u64, 0u64);
@@ -462,7 +496,7 @@ fn text(report: &Report) -> String {
         if report.on_battery {
             "on battery"
         } else {
-            "ON EXTERNAL POWER: battery figures do not show the draw"
+            "continuous battery discharge unconfirmed, power estimates omitted"
         }
     ));
     out.push_str(&format!(
@@ -473,6 +507,11 @@ fn text(report: &Report) -> String {
         opt(report.runtime_hours_remaining, 1),
         opt(report.runtime_hours_full, 1),
     ));
+    if report.brightness_changed {
+        out.push_str(
+            "Brightness changed during sampling. Repeat for a fixed-brightness comparison.\n",
+        );
+    }
     if let Some(seconds) = report.work_seconds {
         out.push_str(&format!("workload finished in {seconds:.2} s\n"));
     }
@@ -533,6 +572,20 @@ mod tests {
     }
 
     #[test]
+    fn transient_changes_remain_visible() {
+        let mut report = Report {
+            on_battery: true,
+            brightness: Some("314/1023".into()),
+            ..Report::default()
+        };
+        report.observe(true, Some("314/1023".into()));
+        assert!(report.on_battery && !report.brightness_changed);
+        report.observe(false, Some("577/1023".into()));
+        report.observe(true, Some("314/1023".into()));
+        assert!(!report.on_battery && report.brightness_changed);
+    }
+
+    #[test]
     fn counters_become_shares_of_the_window() {
         let mut start = Counters::default();
         let mut end = Counters::default();
@@ -576,6 +629,8 @@ mod tests {
         summarize(&caps, &start, &end, 2.0, &mut report);
         // cpu0: busy 200 of 1000 jiffies; cpu1 idle 1000 of 1000.
         assert_eq!(report.cpu_busy_percent.get("0–1").copied(), Some(10.0));
+        assert_eq!(report.core_busy_percent.get(&0), Some(&20.0));
+        assert_eq!(report.core_busy_percent.get(&1), Some(&0.0));
         // 3/4 of the time at 500 MHz, 1/4 at 2000 MHz.
         assert_eq!(report.cpu_mean_mhz.get("0–1").copied(), Some(875.0));
         // 1.5 s of off-state over 2 CPUs × 2 s.
