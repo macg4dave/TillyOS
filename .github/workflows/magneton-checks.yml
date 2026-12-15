@@ -36,7 +36,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y shellcheck
-          shellcheck -x systems/chromebook_corsola/installer/overlay/usr/lib/*/*.sh systems/chromebook_corsola/installer/overlay/usr/lib/partman/init.d/*.sh
+          overlay=systems/chromebook_corsola/installer/overlay
+          shellcheck -x -P "$overlay" "$overlay"/usr/lib/*/*.sh "$overlay"/usr/lib/partman/init.d/*.sh
           shellcheck -s sh systems/chromebook_corsola/installer/overlay/usr/lib/debian-installer-startup.d/S12tillyos-log
           shellcheck -s sh systems/chromebook_corsola/installer/overlay/usr/lib/debian-installer.d/S63tillyos-frontend
           shellcheck -s sh crates/tillyos/src/emulate-progress.sh
