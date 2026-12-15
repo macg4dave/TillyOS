@@ -35,22 +35,20 @@ const UDEB_INDEX: &str = "main/debian-installer/binary-arm64/Packages.xz";
 /// Base priorities: debootstrap installs required and important, tasksel's
 /// "standard system utilities" task installs standard.
 const BASE_PRIORITIES: [&str; 3] = ["required", "important", "standard"];
-/// Third-party repositories of `tillyos-apps-extra` (apps/repos): name, URI,
-/// suite (component `main`) and the vendor's signing key. Their applications
-/// go on the medium too, from the signed index the pin verified.
-pub const VENDORS: [(&str, &str, &str, &str); 2] = [
-    (
-        "google-chrome",
-        "https://dl.google.com/linux/chrome-stable/deb/",
-        "stable",
-        "apps/keys/google-chrome.asc",
-    ),
-    (
-        "vscode",
-        "https://packages.microsoft.com/repos/code/",
-        "stable",
-        "apps/keys/microsoft.asc",
-    ),
+/// Recommendations the desktops do without (APT preferences in the overlay).
+/// The pre-pkgsel hook applies the same file, so the medium leaves them out.
+const HELD_BACK: &str = "usr/share/tillyos/installer/held-back.pref";
+/// What the pre-pkgsel hook adds to the Xfce task instead of xfce4-goodies.
+pub const XFCE_EXTRAS: [&str; 9] = [
+    "mate-polkit",
+    "ristretto",
+    "simple-scan",
+    "thunar-archive-plugin",
+    "xfce4-clipman-plugin",
+    "xfce4-screenshooter",
+    "xfce4-taskmanager",
+    "xfce4-whiskermenu-plugin",
+    "xfce4-xkb-plugin",
 ];
 /// Installed from the pinned firmware lock instead (see policy::DVD_PACKAGES).
 const EXCLUDED: [&str; 1] = ["firmware-mediatek"];
@@ -63,8 +61,7 @@ pub fn pin(repo: &Repo, fetch: &dyn Fetch) -> Result<DvdLock> {
     apt.run("apt-get", &["update", "-q"])?;
 
     let mut wanted: BTreeSet<String> = BTreeSet::new();
-    // Roots come from the stable suite and the vendors only: a package only
-    // backports has (such as a newer openssh-common) must not be chosen, the
+    // Roots come from the stable suite only: a package only backports has (such as a newer openssh-common) must not be chosen, the
     // package preferences select backports for the kernel and graphics stack.
     let mut available = BTreeMap::new();
     for entry in fs::read_dir(apt.lists()).at(&apt.lists())? {
@@ -87,20 +84,6 @@ pub fn pin(repo: &Repo, fetch: &dyn Fetch) -> Result<DvdLock> {
     }
     wanted.extend(DVD_PACKAGES.iter().map(|name| (*name).to_owned()));
     let local = local_packages(repo)?;
-    // The app collections are made of recommendations: put every available
-    // one on the medium, so the default selection installs offline.
-    for deb in &local {
-        let recommends = Cmd::new("dpkg-deb")
-            .arg("--field")
-            .arg(deb)
-            .arg("Recommends")
-            .text()?;
-        wanted.extend(
-            recommended(&recommends)
-                .into_iter()
-                .filter(|name| available.contains_key(name)),
-        );
-    }
     // Every root is on the medium with its Debian dependencies, but not their
     // recommendations (other languages, server software).
     let local_args: Vec<String> = local
@@ -124,13 +107,22 @@ pub fn pin(repo: &Repo, fetch: &dyn Fetch) -> Result<DvdLock> {
         "resolved {} base and TillyOS packages",
         chosen.len()
     ));
+    let core_args: Vec<String> = local
+        .iter()
+        .filter(|deb| {
+            deb.file_name()
+                .is_none_or(|name| !is_collection(&name.to_string_lossy()))
+        })
+        .map(|deb| deb.to_string_lossy().into_owned())
+        .collect();
     for desktop in DESKTOP_TASKS {
         let mut args: Vec<String> = ["install", "-s", "-q", "-o", "APT::Install-Recommends=true"]
             .map(str::to_owned)
             .to_vec();
         args.extend(DESKTOP_COMPANIONS.iter().map(|name| (*name).to_owned()));
         args.push(desktop.to_owned());
-        args.extend(local_args.iter().cloned());
+        args.extend(desktop_extras(desktop));
+        args.extend(core_args.iter().cloned());
         note(format!("resolving {desktop} with recommendations"));
         let simulated = apt.text_owned("apt-get", &args).map_err(|error| {
             Error::invalid(format!(
@@ -148,41 +140,13 @@ pub fn pin(repo: &Repo, fetch: &dyn Fetch) -> Result<DvdLock> {
             .map(|(name, version)| format!("{name}={version}")),
     );
     let records = all_stanzas(&apt.text_owned("apt-cache", &show)?);
-    // Which (package, version) each vendor index offers: their Filenames are
-    // relative to the vendor's URI, not Debian's.
-    let mut vendor_files: BTreeMap<(String, String), &str> = BTreeMap::new();
-    for (name, uri, _, _) in VENDORS {
-        let prefix = list_prefix(uri);
-        let mut found = false;
-        for entry in fs::read_dir(apt.lists()).at(&apt.lists())? {
-            let path = entry.at(&apt.lists())?.path();
-            let file = path.file_name().unwrap_or_default().to_string_lossy();
-            if file.starts_with(&prefix) && file.ends_with("_Packages") {
-                found = true;
-                for stanza in all_stanzas(&read_text(&path)?) {
-                    vendor_files.insert(
-                        (
-                            stanza["Package"].clone(),
-                            stanza.get("Version").cloned().unwrap_or_default(),
-                        ),
-                        uri,
-                    );
-                }
-            }
-        }
-        ensure(found, || format!("APT downloaded no {name} package index"))?;
-    }
     let mut packages = Vec::new();
     for (name, version) in &chosen {
         let stanza = records
             .iter()
             .find(|s| s.get("Package") == Some(name) && s.get("Version") == Some(version))
             .ok_or_else(|| Error::invalid(format!("APT has no record for {name} {version}")))?;
-        let mut file = pool_file(stanza)?;
-        file.base_url = vendor_files
-            .get(&(name.clone(), version.clone()))
-            .map(|uri| (*uri).to_owned());
-        packages.push(file);
+        packages.push(pool_file(stanza)?);
     }
 
     let mut inrelease_sha256 = BTreeMap::new();
@@ -191,20 +155,6 @@ pub fn pin(repo: &Repo, fetch: &dyn Fetch) -> Result<DvdLock> {
             .lists()
             .join(format!("deb.debian.org_debian_dists_{suite}_InRelease"));
         inrelease_sha256.insert(suite.to_owned(), sha256_file(&file)?);
-    }
-    for (name, uri, suite, _) in VENDORS {
-        let base = apt
-            .lists()
-            .join(format!("{}dists_{suite}_", list_prefix(uri)));
-        let release = [
-            format!("{}InRelease", base.display()),
-            format!("{}Release", base.display()),
-        ]
-        .into_iter()
-        .map(PathBuf::from)
-        .find(|path| path.is_file())
-        .ok_or_else(|| Error::invalid(format!("APT downloaded no {name} Release")))?;
-        inrelease_sha256.insert(name.to_owned(), sha256_file(&release)?);
     }
     let udebs = pin_udebs(work.path(), &inrelease_sha256[SUITE], fetch)?;
     Ok(DvdLock {
@@ -232,27 +182,6 @@ fn installs(simulated: &str) -> Vec<(String, String)> {
     chosen.sort();
     chosen.dedup();
     chosen
-}
-
-/// APT's list file name prefix for a repository URI.
-fn list_prefix(uri: &str) -> String {
-    let path = uri
-        .split_once("://")
-        .map_or(uri, |(_, rest)| rest)
-        .trim_end_matches('/');
-    format!("{}_", path.replace('/', "_"))
-}
-
-/// Package names of a Recommends field, the first of each alternative and
-/// without version constraints or architecture qualifiers.
-fn recommended(field: &str) -> Vec<String> {
-    field
-        .split(',')
-        .filter_map(|relation| relation.split('|').next())
-        .filter_map(|choice| choice.split_whitespace().next())
-        .map(|name| name.split(':').next().unwrap_or(name).to_owned())
-        .filter(|name| !name.is_empty())
-        .collect()
 }
 
 /// Every stanza of `apt-cache show` output (a package may appear in two suites).
@@ -294,7 +223,6 @@ fn pool_file(stanza: &Stanza) -> Result<PoolFile> {
             .parse()
             .map_err(|_| Error::invalid(format!("{name}: bad Size")))?,
         sha256: get("SHA256")?,
-        base_url: None,
     };
     file.file_name()?;
     Ok(file)
@@ -332,7 +260,7 @@ struct Apt {
 }
 
 impl Apt {
-    /// Debian's archive and the vendors' repositories, for pinning.
+    /// Debian's archive, for pinning.
     fn new(work: &Path, repo: &Repo) -> Result<Self> {
         let root = Self::prepare(work, repo)?;
         let mut sources = String::new();
@@ -340,15 +268,6 @@ impl Apt {
             sources += &format!(
                 "deb [signed-by={ARCHIVE_KEYRING}] {MIRROR} {suite} {}\n",
                 COMPONENTS.join(" ")
-            );
-        }
-        for (name, uri, suite, key) in VENDORS {
-            let keyring = root.join(format!("etc/{name}.asc"));
-            let source = repo.root.join(key);
-            fs::copy(&source, &keyring).at(&source)?;
-            sources += &format!(
-                "deb [arch=arm64 signed-by={}] {uri} {suite} main\n",
-                keyring.display()
             );
         }
         Self::configure(root, &sources)
@@ -387,6 +306,12 @@ impl Apt {
             )
             .at(&pref)?;
         }
+        let held_back = repo.overlay().join(HELD_BACK);
+        fs::copy(
+            &held_back,
+            root.join("etc/preferences.d/tillyos-installer-held-back.pref"),
+        )
+        .at(&held_back)?;
         Ok(root)
     }
 
@@ -428,9 +353,15 @@ impl Apt {
     }
 }
 
+/// Whether a package (or its file name) belongs to the app collections,
+/// whose applications come from the network, not the medium.
+fn is_collection(name: &str) -> bool {
+    name.starts_with("tillyos-apps") || name.starts_with("tillyos-repo-")
+}
+
 /// Every TillyOS package the medium carries: the packages every installation
-/// gets (`make packages`), the optional app collections (`make
-/// apps-packages`) and ShellMate (`make shellmate-package`).
+/// gets (`make packages`), the small optional app collection packages (`make
+/// apps-packages`; their applications come from the network) and ShellMate (`make shellmate-package`).
 pub fn local_packages(repo: &Repo) -> Result<Vec<PathBuf>> {
     let mut debs = crate::packages::built(repo)?;
     for (dir, target) in [
@@ -495,7 +426,7 @@ pub fn stage(
             let cached = fetch::cached(
                 &cache,
                 file.file_name()?,
-                &format!("{}{}", source_url(lock, file)?, file.filename),
+                &format!("{}{}", lock.base_url, file.filename),
                 &file.sha256,
                 Some(file.size),
                 fetch,
@@ -689,7 +620,7 @@ fn prefetch(cache: &Path, lock: &DvdLock, fetch: &(dyn Fetch + Sync)) -> Result<
                         fetch::cached(
                             cache,
                             name,
-                            &format!("{}{}", source_url(lock, file)?, file.filename),
+                            &format!("{}{}", lock.base_url, file.filename),
                             &file.sha256,
                             Some(file.size),
                             fetch,
@@ -721,12 +652,39 @@ fn prefetch(cache: &Path, lock: &DvdLock, fetch: &(dyn Fetch + Sync)) -> Result<
     }
 }
 
-/// The desktop tasks the Software selection offers (see the pre-pkgsel hook).
-pub const DESKTOP_TASKS: [&str; 3] = [
-    "task-gnome-desktop",
-    "task-xfce-desktop",
-    "task-kde-desktop",
-];
+/// The desktop tasks on the medium. The Software selection offers these
+/// without a network; with one it also offers KDE Plasma and the TillyOS
+/// collections from Debian's archive (see the pre-pkgsel hook).
+pub const DESKTOP_TASKS: [&str; 2] = ["task-gnome-desktop", "task-xfce-desktop"];
+
+/// The packages the pre-pkgsel hook adds to a desktop task.
+fn desktop_extras(desktop: &str) -> impl Iterator<Item = String> {
+    let extras: &[&str] = if desktop == "task-xfce-desktop" {
+        &XFCE_EXTRAS
+    } else {
+        &[]
+    };
+    extras.iter().map(|name| (*name).to_owned())
+}
+
+/// The package patterns of an APT preferences file (`name` or `prefix*`).
+fn preference_patterns(preferences: &str) -> Vec<String> {
+    preferences
+        .lines()
+        .filter_map(|line| line.strip_prefix("Package: "))
+        .flat_map(str::split_whitespace)
+        .map(str::to_owned)
+        .collect()
+}
+
+fn is_held_back(name: &str, held_back: &[String]) -> bool {
+    held_back
+        .iter()
+        .any(|pattern| match pattern.strip_suffix('*') {
+            Some(prefix) => name.starts_with(prefix),
+            None => name == pattern,
+        })
+}
 
 /// The tasks tasksel installs with any desktop on a TillyOS laptop: the
 /// common desktop task, laptop and English support and the SSH server.
@@ -739,12 +697,10 @@ const DESKTOP_COMPANIONS: [&str; 4] = [
 
 /// Recommendations Debian's trixie archive does not offer for arm64, so an
 /// online installation skips them too. Each needs a reason.
-const ARCHIVE_LACKS: [&str; 2] = [
+const ARCHIVE_LACKS: [&str; 1] = [
     // gvfs-backends (GNOME) recommends it, but trixie has no wsdd package at
     // all (only wsdd2, which provides nothing named wsdd).
     "wsdd",
-    // plasma-discover (KDE) recommends it; trixie has no such package.
-    "software-properties-qt",
 ];
 
 /// `package: recommendation` for every recommendation of an `installed`
@@ -752,6 +708,7 @@ const ARCHIVE_LACKS: [&str; 2] = [
 fn missing_recommendations(
     index: &BTreeMap<String, pin::Stanza>,
     installed: &[String],
+    held_back: &[String],
 ) -> Vec<String> {
     let names = |field: &str| -> Vec<String> {
         field
@@ -777,9 +734,11 @@ fn missing_recommendations(
         {
             let choices = names(relation);
             if choices.is_empty()
-                || choices
-                    .iter()
-                    .any(|name| offered.contains(name) || ARCHIVE_LACKS.contains(&name.as_str()))
+                || choices.iter().any(|name| {
+                    offered.contains(name)
+                        || ARCHIVE_LACKS.contains(&name.as_str())
+                        || is_held_back(name, held_back)
+                })
             {
                 continue;
             }
@@ -792,8 +751,8 @@ fn missing_recommendations(
 /// Install, with APT and the staged medium as the only source, what the
 /// installer can install: the base system, every TillyOS package and the
 /// hooks' packages with each offered desktop (recommendations on, as tasksel
-/// installs), then each collection's recommendations the way the Office hook
-/// satisfies them. A package the medium lacks then stops the build, instead
+/// installs), then the recommendations of every TillyOS package but the app
+/// collections, which need a network. A package the medium lacks then stops the build, instead
 /// of an installation on the Chromebook.
 fn check_offline_installs(repo: &Repo, tree: &Path, local: &[String], work: &Path) -> Result<()> {
     fs::create_dir_all(work).at(work)?;
@@ -802,6 +761,7 @@ fn check_offline_installs(repo: &Repo, tree: &Path, local: &[String], work: &Pat
     apt.run("apt-get", &["update", "-q"])?;
     let index = read_text(&tree.join(format!("dists/{SUITE}/main/binary-arm64/Packages")))?;
     let packages = pin::parse_packages(&index);
+    let held_back = preference_patterns(&read_text(&repo.overlay().join(HELD_BACK))?);
     let base = packages
         .values()
         .filter(|stanza| {
@@ -842,12 +802,13 @@ fn check_offline_installs(repo: &Repo, tree: &Path, local: &[String], work: &Pat
             .to_vec();
         args.extend(DESKTOP_COMPANIONS.iter().map(|name| (*name).to_owned()));
         args.push(desktop.to_owned());
-        args.extend(local.iter().cloned());
+        args.extend(desktop_extras(desktop));
+        args.extend(local.iter().filter(|name| !is_collection(name)).cloned());
         let installed: Vec<String> = installs(&apt.text_owned("apt-get", &args)?)
             .into_iter()
             .map(|(name, _)| name)
             .collect();
-        let missing = missing_recommendations(&packages, &installed);
+        let missing = missing_recommendations(&packages, &installed, &held_back);
         ensure(missing.is_empty(), || {
             format!(
                 "the DVD medium lacks recommendations an online {desktop} installation \
@@ -861,7 +822,7 @@ fn check_offline_installs(repo: &Repo, tree: &Path, local: &[String], work: &Pat
             .get(name)
             .and_then(|stanza| stanza.get("Recommends"))
             .map_or("", String::as_str);
-        if recommends.is_empty() {
+        if recommends.is_empty() || is_collection(name) {
             continue;
         }
         note(format!("checking the recommendations of {name}"));
@@ -895,19 +856,6 @@ fn only_with_extension(index: &str, extension: &str) -> String {
             out.push_str("\n\n");
             out
         })
-}
-
-/// The repository a pinned file is downloaded from: Debian's, or one of the
-/// known vendors' (a lock cannot send the build anywhere else).
-fn source_url<'a>(lock: &'a DvdLock, file: &'a PoolFile) -> Result<&'a str> {
-    match &file.base_url {
-        None => Ok(&lock.base_url),
-        Some(url) if VENDORS.iter().any(|(_, uri, _, _)| uri == url) => Ok(url),
-        Some(url) => Err(Error::invalid(format!(
-            "{} comes from an unknown repository {url}",
-            file.package
-        ))),
-    }
 }
 
 /// Hard-link (or copy, across file systems) a pool file into the tree.
@@ -1022,7 +970,7 @@ mod tests {
         );
         let installed = ["plasma-desktop", "sddm", "not-in-index"].map(str::to_owned);
         assert_eq!(
-            missing_recommendations(&index, &installed),
+            missing_recommendations(&index, &installed, &[]),
             [
                 "plasma-desktop: kio-extras",
                 "sddm: sddm-theme-debian-breeze | sddm-theme",
@@ -1032,7 +980,21 @@ mod tests {
             "Package: sddm\nRecommends: sddm-theme-debian-breeze | sddm-theme\n\n\
              Package: sddm-theme-breeze\nProvides: sddm-theme\n",
         );
-        assert!(missing_recommendations(&complete, &["sddm".to_owned()]).is_empty());
+        assert!(missing_recommendations(&complete, &["sddm".to_owned()], &[]).is_empty());
+        // Held-back packages are missing on purpose.
+        let held_back = preference_patterns(
+            "# Office\nPackage: libreoffice* quodlibet\nPin: version *\nPin-Priority: -1\n",
+        );
+        let office = pin::parse_packages(
+            "Package: task-gnome-desktop\nRecommends: libreoffice-writer, quodlibet, quodlibet-x, absent\n",
+        );
+        assert_eq!(
+            missing_recommendations(&office, &["task-gnome-desktop".to_owned()], &held_back),
+            [
+                "task-gnome-desktop: quodlibet-x",
+                "task-gnome-desktop: absent"
+            ]
+        );
     }
 
     #[test]
@@ -1067,7 +1029,6 @@ mod tests {
             filename: format!("pool/main/p/{name}.deb"),
             size: format!("{name}.deb").len() as u64,
             sha256,
-            base_url: None,
         };
         let mut packages = Vec::new();
         for index in 0..12 {
@@ -1115,44 +1076,6 @@ mod tests {
     }
 
     #[test]
-    fn recommendations_and_list_names_are_parsed() {
-        assert_eq!(
-            recommended("firefox-esr, vlc (>= 3) | mpv, code:arm64,\n gimp"),
-            vec!["firefox-esr", "vlc", "code", "gimp"]
-        );
-        assert!(recommended("").is_empty());
-        assert_eq!(
-            list_prefix("https://dl.google.com/linux/chrome-stable/deb/"),
-            "dl.google.com_linux_chrome-stable_deb_"
-        );
-    }
-
-    #[test]
-    fn vendor_files_come_only_from_known_repositories() {
-        let lock = DvdLock {
-            base_url: MIRROR.into(),
-            inrelease_sha256: BTreeMap::new(),
-            packages: Vec::new(),
-            udebs: Vec::new(),
-        };
-        let mut file = PoolFile {
-            package: "code".into(),
-            version: "1".into(),
-            priority: "optional".into(),
-            section: "devel".into(),
-            filename: "pool/main/c/code/code_1_arm64.deb".into(),
-            size: 1,
-            sha256: "0".repeat(64),
-            base_url: None,
-        };
-        assert_eq!(source_url(&lock, &file).ok(), Some(MIRROR));
-        file.base_url = Some(VENDORS[1].1.into());
-        assert_eq!(source_url(&lock, &file).ok(), Some(VENDORS[1].1));
-        file.base_url = Some("https://example.invalid/".into());
-        assert!(source_url(&lock, &file).is_err());
-    }
-
-    #[test]
     fn indexes_keep_only_their_own_package_kind() {
         let anna = "Package: anna\nFilename: pool/main/a/anna/anna_1_arm64.udeb\n\n";
         let adduser = "Package: adduser\nFilename: pool/main/a/adduser/adduser_3_all.deb\n\n";
@@ -1172,7 +1095,6 @@ mod tests {
             filename: filename.into(),
             size: 1,
             sha256: "0".repeat(64),
-            base_url: None,
         };
         assert_eq!(
             file("pool/main/p/p/p_1_all.deb").component().ok(),

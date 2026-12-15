@@ -4,8 +4,24 @@ set -eu
 db_get pkgsel/run_tasksel
 [ "$RET" = true ] || exit 0
 
-# Both tasksel and the collections are available from the DVD.
 apt-install tasksel
+
+# The medium carries GNOME, Xfce and the TillyOS core. KDE Plasma and the
+# applications of the TillyOS collections come from Debian's archive, so they
+# are offered only if it can be reached now.
+. /usr/lib/tillyos/debian-sources.sh
+online=true
+if [ -e "$debian_sources" ] &&
+   ! log-output -t tillyos in-target apt-get \
+       -o Dir::Etc::sourcelist=sources.list.d/debian.sources \
+       -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=false \
+       -o Acquire::Retries=1 -o Acquire::https::Timeout=20 \
+       -o APT::Update::Error-Mode=any update; then
+    online=false
+    # Install from the medium only; 09tillyos-debian-sources.sh adds it again.
+    rm -f "$debian_sources"
+    logger -t tillyos "Debian's archive is not reachable: offering only the software on the medium"
+fi
 
 # Visual Studio Code (the extra collection) updates from Microsoft's
 # repository. Its package asks whether to add it, at high priority, which
@@ -23,8 +39,8 @@ fi
 # are ignored on the Software selection screen.
 tasks=/target/usr/share/tasksel/descs/debian-tasks.desc
 [ -f "$tasks" ]
-# The installer offers only GNOME, Xfce, KDE Plasma, the SSH server and the
-# TillyOS collections; the medium carries all of them. Keep the tasks tasksel
+# The installer offers only GNOME, Xfce and the SSH server, and with a network
+# KDE Plasma and the TillyOS collections. Keep the tasks tasksel
 # selects by itself (standard utilities with the SSH client, laptop and
 # language support), with standard installed without a checkbox; drop every
 # other task. TillyOS installs the SSH server by default (Debian marks it only
@@ -32,10 +48,18 @@ tasks=/target/usr/share/tasksel/descs/debian-tasks.desc
 filtered=$tasks.tillyos
 keep_task() {
     case "$1" in
-        desktop|gnome-desktop|xfce-desktop|kde-desktop|ssh-server|laptop|standard) return 0 ;;
+        desktop|gnome-desktop|xfce-desktop|ssh-server|laptop|standard) return 0 ;;
+        kde-desktop) [ "$online" = true ]; return ;;
     esac
     [ "$2" = l10n ]
 }
+# Xfce's useful additions instead of the whole xfce4-goodies bundle
+# (held-back.pref). dvd.rs puts the same ones on the medium. d-i reruns this
+# step when the user goes back: add them once.
+xfce_extras='mate-polkit ristretto simple-scan thunar-archive-plugin xfce4-clipman-plugin xfce4-screenshooter xfce4-taskmanager xfce4-whiskermenu-plugin xfce4-xkb-plugin'
+if grep -q '^  xfce4-whiskermenu-plugin' "$tasks"; then
+    xfce_extras=
+fi
 stanza=
 task=
 section=
@@ -57,27 +81,31 @@ while IFS= read -r line || [ -n "$line" ]; do
     esac
     stanza=${stanza:+$stanza
 }$line
+    if [ "$line" = '  task-xfce-desktop' ]; then
+        for extra in $xfce_extras; do
+            stanza="$stanza
+  $extra"
+        done
+    fi
 done <"$tasks" >"$filtered"
 flush >>"$filtered"
 # The installer's BusyBox grep has no whole-line or context options.
-awk '
+awk -v online="$online" '
     /^Task: / { task = $2; seen[task] = 1 }
     task == "ssh-server" && $0 == "Test-new-install: mark show" { ssh = 1 }
     task == "standard" && $0 == "Test-new-install: install skip" { standard = 1 }
     END {
         exit !(seen["desktop"] && seen["gnome-desktop"] && seen["xfce-desktop"] &&
-               seen["kde-desktop"] && ssh && standard)
+               (online != "true" || seen["kde-desktop"]) && ssh && standard)
     }
 ' "$filtered"
-cat /usr/share/tillyos/installer/tillyos-apps.desc >>"$filtered"
+if [ "$online" = true ]; then
+    cat /usr/share/tillyos/installer/tillyos-apps.desc >>"$filtered"
+fi
 mv "$filtered" "$tasks"
 
-# Debian desktop tasks recommend LibreOffice. Leave recommendations on for
-# everything else and defer LibreOffice until the Office choice is known.
+# Hold back recommendations the desktops do without, while tasksel runs.
+# 03tillyos-online-apps.sh removes this and completes the chosen collections.
 preferences=/target/etc/apt/preferences.d
 mkdir -p "$preferences"
-cat > "$preferences/tillyos-installer-office.pref" <<'EOF'
-Package: libreoffice*
-Pin: version *
-Pin-Priority: -1
-EOF
+cp /usr/share/tillyos/installer/held-back.pref "$preferences/tillyos-installer-held-back.pref"

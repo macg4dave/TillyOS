@@ -44,14 +44,6 @@ const PROGRESS_HOOK: &str = "usr/lib/debian-installer-startup.d/S13tillyos-test-
 /// Written by apt-cdrom-setup's finish-install.d/10apt-cdrom-setup when the
 /// medium is not a real CD.
 const CDROM_DISABLED_NOTE: &str = "# The matching \"deb cdrom\" entries were disabled at the end";
-const COLLECTION_TASKS: [&str; 6] = [
-    "tillyos-apps-internet",
-    "tillyos-apps-media",
-    "tillyos-apps-office",
-    "tillyos-apps-tools",
-    "tillyos-apps-dev",
-    "tillyos-apps-extra",
-];
 
 /// Private files extracted from a signed kernel slot of the image under test.
 pub(crate) struct InstallerBoot {
@@ -348,7 +340,6 @@ fn preseed(test_dir: &Path) -> Result<String> {
 /// from) or one d-i would not show (such as `pkgsel/upgrade`), so the test
 /// installs the way a real installation does.
 fn test_answers(hash: &str) -> String {
-    let collections = COLLECTION_TASKS.join(", ");
     format!(
         "d-i debian-installer/locale string en_GB.UTF-8
 d-i keyboard-configuration/xkb-keymap select gb
@@ -371,7 +362,7 @@ d-i partman/confirm boolean true
 d-i partman/confirm_nooverwrite boolean true
 d-i partman-basicfilesystems/no_swap boolean false
 d-i depthcharge-tools-installer/board string magneton
-tasksel tasksel/first multiselect standard, desktop, gnome-desktop, ssh-server, {collections}
+tasksel tasksel/first multiselect standard, desktop, gnome-desktop, ssh-server
 shared shared/default-x-display-manager select gdm3
 d-i finish-install/reboot_in_progress note
 d-i debian-installer/exit/poweroff boolean true
@@ -562,11 +553,7 @@ fn check_installer_run(run: &InstallerRun) -> Result<()> {
         "task-desktop",
         "task-gnome-desktop",
         "task-ssh-server",
-    ]
-    .into_iter()
-    .chain(COLLECTION_TASKS)
-    .chain(["code", "tillyos-repo-vscode"])
-    {
+    ] {
         if !packages.contains_key(package) {
             problems.push(format!(
                 "{package} from the Software selection was not installed"
@@ -1115,8 +1102,6 @@ mod tests {
             "task-ssh-server",
         ]
         .into_iter()
-        .chain(COLLECTION_TASKS)
-        .chain(["code", "tillyos-repo-vscode"])
         .map(|p| format!("Package: {p}\nStatus: install ok installed\nVersion: 3.81\n"))
         .collect::<Vec<_>>()
         .join("\n")
@@ -1175,7 +1160,7 @@ mod tests {
     fn every_problem_is_reported_together() {
         let no_tasksel = SYSLOG.replace("pkgsel: starting tasksel", "pkgsel: finishing up");
         let without_ssh = UDEBS.replace("Package: network-console", "Package: other");
-        let status = target_status().replace("Package: code\n", "Package: x\n");
+        let status = target_status().replace("Package: task-desktop\n", "Package: x\n");
         let error = check_installer_run(&run(&no_tasksel, &without_ssh, &status))
             .err()
             .map(|e| e.to_string())
@@ -1183,7 +1168,7 @@ mod tests {
         for problem in [
             "network-console",
             "Software selection never ran",
-            "code from",
+            "task-desktop from",
         ] {
             assert!(error.contains(problem), "{problem}: {error}");
         }
@@ -1244,19 +1229,7 @@ mod tests {
     }
 
     #[test]
-    fn a_missing_collection_or_failed_hook_fails_the_installation_test() {
-        for task in COLLECTION_TASKS {
-            assert!(test_answers("$6$hash").lines().any(|line| {
-                line.strip_prefix("tasksel tasksel/first multiselect ")
-                    .is_some_and(|choices| choices.split(", ").any(|choice| choice == task))
-            }));
-            let missing = target_status().replace(&format!("Package: {task}\n"), "Package: x\n");
-            let err = check_installer_run(&run(SYSLOG, UDEBS, &missing))
-                .err()
-                .map(|error| error.to_string())
-                .unwrap_or_default();
-            assert!(err.contains(task), "{err}");
-        }
+    fn a_failed_hook_fails_the_installation_test() {
         let failed_hook = format!(
             "{SYSLOG}Dec  4 20:42:00 pkgsel: warning: /usr/lib/pre-pkgsel.d/10tillyos-apps.sh returned error code 1\n"
         );

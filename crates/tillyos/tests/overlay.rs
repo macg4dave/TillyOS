@@ -1829,11 +1829,21 @@ fn installer_preseeds_security_updates_and_skips_package_usage_reporting() -> Re
     Ok(())
 }
 
+/// The hook with the shared Debian sources script in place of its `.` line.
+fn with_debian_sources(hook: &str) -> Result<String> {
+    let line = ". /usr/lib/tillyos/debian-sources.sh\n";
+    let script = overlay_file(hook)?;
+    assert!(script.contains(line), "{hook}");
+    Ok(script.replace(line, &overlay_file("usr/lib/tillyos/debian-sources.sh")?))
+}
+
 /// Runs the pre-pkgsel hook against Debian's real task list (fixture).
 fn run_pre_pkgsel(root: &Path, run_tasksel: bool) -> Result<(i32, String)> {
     let r = root.display().to_string();
     let installer = repo().overlay().join("usr/share/tillyos/installer");
-    let script = overlay_file("usr/lib/pre-pkgsel.d/10tillyos-apps.sh")?
+    mock_bin(root, "logger", "exit 0")?;
+    mock_bin(root, "log-output", "shift 2; exec \"$@\"")?;
+    let script = with_debian_sources("usr/lib/pre-pkgsel.d/10tillyos-apps.sh")?
         .replace("/target", &format!("{r}/target"))
         .replace(
             ". /usr/share/debconf/confmodule",
@@ -1882,72 +1892,121 @@ fn task_stanzas(desc: &str) -> Vec<(String, String, Vec<String>, Vec<String>)> {
 }
 
 #[test]
-fn software_selection_offers_only_supported_software_and_all_of_it_is_on_the_medium() -> Result<()>
-{
-    let dir = TempDir::new("tillyos-pkgsel-")?;
-    let root = dir.path();
-    mkdirs(root, &["target/usr/share/tasksel/descs"])?;
-    let tasks = root.join("target/usr/share/tasksel/descs/debian-tasks.desc");
+fn software_selection_offers_online_software_only_with_a_network() -> Result<()> {
+    const OFFLINE: [&str; 6] = [
+        "desktop",
+        "gnome-desktop",
+        "laptop",
+        "ssh-server",
+        "standard",
+        "xfce-desktop",
+    ];
+    const ONLINE: [&str; 7] = [
+        "kde-desktop",
+        "tillyos-apps-internet",
+        "tillyos-apps-media",
+        "tillyos-apps-office",
+        "tillyos-apps-tools",
+        "tillyos-apps-dev",
+        "tillyos-apps-extra",
+    ];
     let debian = fixture("debian-tasks.desc")?;
-    write(&tasks, &debian)?;
-    mock_bin(root, "apt-install", "exit 0")?;
-    mock_bin(root, "in-target", "exit 99")?;
+    let lock = repo().dvd_packages_lock()?;
+    let apps = read_text(&repo().root.join("apps/debian/control"))?;
+    for online in [true, false] {
+        let dir = TempDir::new("tillyos-pkgsel-")?;
+        let root = dir.path();
+        mkdirs(root, &["target/usr/share/tasksel/descs"])?;
+        let tasks = root.join("target/usr/share/tasksel/descs/debian-tasks.desc");
+        write(&tasks, &debian)?;
+        mock_bin(root, "apt-install", "exit 0")?;
+        mock_bin(
+            root,
+            "in-target",
+            if online { "exit 0" } else { "exit 100" },
+        )?;
 
-    // Without the Software selection the hook changes nothing.
-    let (code, stderr) = run_pre_pkgsel(root, false)?;
-    assert_eq!(code, 0, "{stderr}");
-    assert_eq!(read_text(&tasks)?, debian);
-    assert!(calls(root).is_empty());
-
-    // Twice: d-i reruns the step when the user goes back.
-    for _ in 0..2 {
-        let (code, stderr) = run_pre_pkgsel(root, true)?;
+        // Without the Software selection the hook changes nothing.
+        let (code, stderr) = run_pre_pkgsel(root, false)?;
         assert_eq!(code, 0, "{stderr}");
-    }
-    let installed = calls(root);
-    assert_eq!(
-        installed,
-        [
-            "apt-install tasksel",
-            "apt-install gpg",
-            "apt-install tasksel",
-            "apt-install gpg"
-        ]
-    );
-    // code adds Microsoft's repository without asking when its source file
-    // exists, so long as no source names the repository yet.
-    let vscode = read_text(&root.join("target/etc/apt/sources.list.d/vscode.sources"))?;
-    assert_eq!(vscode, format!("{VSCODE_PLACEHOLDER}\n"));
-    assert!(!vscode.contains("packages.microsoft.com"));
-    let pin = read_text(&root.join("target/etc/apt/preferences.d/tillyos-installer-office.pref"))?;
-    assert!(pin.contains("Package: libreoffice*") && pin.contains("Pin-Priority: -1"));
+        assert_eq!(read_text(&tasks)?, debian);
+        assert!(calls(root).is_empty());
 
-    let result = task_stanzas(&read_text(&tasks)?);
-    let offered: Vec<&str> = result
-        .iter()
-        .filter(|(_, section, _, _)| section != "l10n")
-        .map(|(task, _, _, _)| task.as_str())
-        .collect();
-    assert_eq!(
-        offered,
-        [
-            "desktop",
-            "gnome-desktop",
-            "kde-desktop",
-            "laptop",
-            "ssh-server",
-            "standard",
-            "xfce-desktop",
-            "tillyos-apps-internet",
-            "tillyos-apps-media",
-            "tillyos-apps-office",
-            "tillyos-apps-tools",
-            "tillyos-apps-dev",
-            "tillyos-apps-extra",
-        ]
-    );
-    // The build checks exactly these desktops install offline.
-    let mut desktops: Vec<String> = offered
+        // Twice: d-i reruns the step when the user goes back.
+        for _ in 0..2 {
+            let (code, stderr) = run_pre_pkgsel(root, true)?;
+            assert_eq!(code, 0, "{stderr}");
+        }
+        assert!(
+            calls(root)
+                .iter()
+                .any(|call| call.starts_with("in-target apt-get") && call.ends_with(" update")),
+            "{:?}",
+            calls(root)
+        );
+        // An unreachable archive does not stay a source during the installation.
+        let sources = root.join("target/etc/apt/sources.list.d/debian.sources");
+        assert_eq!(sources.exists(), online);
+        // code adds Microsoft's repository without asking when its source file
+        // exists, so long as no source names the repository yet.
+        let vscode = read_text(&root.join("target/etc/apt/sources.list.d/vscode.sources"))?;
+        assert_eq!(vscode, format!("{VSCODE_PLACEHOLDER}\n"));
+        assert!(!vscode.contains("packages.microsoft.com"));
+        let pin =
+            read_text(&root.join("target/etc/apt/preferences.d/tillyos-installer-held-back.pref"))?;
+        assert!(pin.contains("Package: libreoffice*") && pin.contains("Pin-Priority: -1"));
+
+        let result = task_stanzas(&read_text(&tasks)?);
+        let mut offered: Vec<&str> = result
+            .iter()
+            .filter(|(_, section, _, _)| section != "l10n")
+            .map(|(task, _, _, _)| task.as_str())
+            .collect();
+        offered.sort_unstable();
+        let mut expected = OFFLINE.to_vec();
+        if online {
+            expected.extend(ONLINE);
+        }
+        expected.sort_unstable();
+        assert_eq!(offered, expected, "online={online}");
+        // Language support is kept as Debian has it.
+        let l10n = |stanzas: &[(String, String, Vec<String>, Vec<String>)]| {
+            stanzas
+                .iter()
+                .filter(|(_, section, _, _)| section == "l10n")
+                .count()
+        };
+        assert_eq!(l10n(&result), l10n(&task_stanzas(&debian)));
+        let tests_of = |name: &str| {
+            result
+                .iter()
+                .find(|(task, _, _, _)| task == name)
+                .map(|(_, _, tests, _)| tests.clone())
+                .unwrap_or_default()
+        };
+        assert_eq!(tests_of("ssh-server"), ["Test-new-install: mark show"]);
+        assert_eq!(tests_of("standard"), ["Test-new-install: install skip"]);
+        assert_eq!(tests_of("gnome-desktop"), ["Test-default-desktop: 3 gnome"]);
+
+        // The build checks exactly the desktops offered offline, and all that
+        // is offered offline is on the medium. Collections are always TillyOS's.
+        for (task, section, _, keys) in &result {
+            if task == "xfce-desktop" {
+                // Once each, although the hook ran twice.
+                assert_eq!(keys[0], "task-xfce-desktop");
+                assert_eq!(keys[1..], tillyos::dvd::XFCE_EXTRAS);
+            }
+            if section == "l10n" || task == "kde-desktop" {
+                continue;
+            }
+            for key in keys {
+                let on_medium = lock.packages.iter().any(|entry| &entry.package == key)
+                    || apps.lines().any(|line| line == format!("Package: {key}"));
+                assert!(on_medium, "{task}: {key} is not on the DVD");
+            }
+        }
+    }
+    let mut desktops: Vec<String> = OFFLINE
         .iter()
         .filter(|task| task.ends_with("-desktop"))
         .map(|task| format!("task-{task}"))
@@ -1956,38 +2015,6 @@ fn software_selection_offers_only_supported_software_and_all_of_it_is_on_the_med
     let mut checked = tillyos::dvd::DESKTOP_TASKS.to_vec();
     checked.sort_unstable();
     assert_eq!(desktops, checked);
-    // Language support is kept as Debian has it.
-    let l10n = |stanzas: &[(String, String, Vec<String>, Vec<String>)]| {
-        stanzas
-            .iter()
-            .filter(|(_, section, _, _)| section == "l10n")
-            .count()
-    };
-    assert_eq!(l10n(&result), l10n(&task_stanzas(&debian)));
-    let tests_of = |name: &str| {
-        result
-            .iter()
-            .find(|(task, _, _, _)| task == name)
-            .map(|(_, _, tests, _)| tests.clone())
-            .unwrap_or_default()
-    };
-    assert_eq!(tests_of("ssh-server"), ["Test-new-install: mark show"]);
-    assert_eq!(tests_of("standard"), ["Test-new-install: install skip"]);
-    assert_eq!(tests_of("gnome-desktop"), ["Test-default-desktop: 3 gnome"]);
-
-    // Everything offered installs from the medium.
-    let lock = repo().dvd_packages_lock()?;
-    let apps = read_text(&repo().root.join("apps/debian/control"))?;
-    for (task, section, _, keys) in &result {
-        if section == "l10n" {
-            continue;
-        }
-        for key in keys {
-            let on_medium = lock.packages.iter().any(|entry| &entry.package == key)
-                || apps.lines().any(|line| line == format!("Package: {key}"));
-            assert!(on_medium, "{task}: {key} is not on the DVD");
-        }
-    }
     Ok(())
 }
 
@@ -2131,6 +2158,7 @@ fn vscode_placeholder_never_replaces_an_existing_source() -> Result<()> {
     let vscode = root.join("target/etc/apt/sources.list.d/vscode.sources");
     write(&vscode, "Types: deb\n")?;
     mock_bin(root, "apt-install", "exit 0")?;
+    mock_bin(root, "in-target", "exit 0")?;
     let (code, stderr) = run_pre_pkgsel(root, true)?;
     assert_eq!(code, 0, "{stderr}");
     assert_eq!(read_text(&vscode)?, "Types: deb\n");
@@ -2166,38 +2194,64 @@ fn vscode_hook_removes_only_the_unused_placeholder() -> Result<()> {
 }
 
 #[test]
-fn office_hook_installs_the_office_collection_after_tasksel() -> Result<()> {
-    let original = overlay_file("usr/lib/finish-install.d/05tillyos-office.sh")?;
+fn online_apps_hook_completes_office_and_third_party_collections() -> Result<()> {
+    let original = overlay_file("usr/lib/finish-install.d/03tillyos-online-apps.sh")?;
     let recommends = "libreoffice-writer, simple-scan | xsane, keepassxc";
-    for (status, expected_satisfy) in [("installed", true), ("not-installed", false), ("", false)] {
-        let dir = TempDir::new("tillyos-office-")?;
+    for (status, satisfied, apt_fails) in [
+        ("installed", 2, false),
+        // A lost connection must not fail the installation.
+        ("installed", 2, true),
+        ("not-installed", 0, false),
+        ("", 0, false),
+    ] {
+        let dir = TempDir::new("tillyos-online-apps-")?;
         let root = dir.path();
-        let pin = root.join("target/etc/apt/preferences.d/tillyos-installer-office.pref");
-        mkdirs(root, &["target/etc/apt/preferences.d"])?;
+        let pin = root.join("target/etc/apt/preferences.d/tillyos-installer-held-back.pref");
+        mkdirs(
+            root,
+            &[
+                "target/etc/apt/preferences.d",
+                "target/etc/apt/sources.list.d",
+            ],
+        )?;
         write(&pin, "Package: libreoffice*\n")?;
+        write(
+            &root.join("target/etc/apt/sources.list.d/google-chrome.sources"),
+            "Types: deb\n",
+        )?;
         // in-target: dpkg-query answers from the environment; apt-get is recorded.
         mock_in_target(
             root,
             "case \"$*\" in\n  *db:Status-Status*) [ -n \"$TEST_STATUS\" ] || return 1; printf %s \"$TEST_STATUS\" ;;\n  \
-             *'${Recommends}'*) printf %s \"$TEST_RECOMMENDS\" ;;\nesac",
+             *'${Recommends}'*) printf %s \"$TEST_RECOMMENDS\" ;;\n  apt-get*) return \"$TEST_APT\" ;;\nesac",
         )?;
         mock_bin(root, "log-output", "shift 2; exec \"$@\"")?;
+        mock_bin(root, "logger", "exit 0")?;
         let r = root.display().to_string();
         let script = original.replace("/target", &format!("{r}/target"));
         let mut env = path_env(root);
         env.push(("TEST_STATUS", status.into()));
         env.push(("TEST_RECOMMENDS", recommends.into()));
+        env.push(("TEST_APT", if apt_fails { "100" } else { "0" }.into()));
         let (code, stderr) = run("sh", &script, &env)?;
         assert_eq!(code, 0, "{status}: {stderr}");
         // The installer-only pin never reaches the installed system.
         assert!(!pin.exists(), "{status}: LibreOffice pin left behind");
+        let calls = calls(root);
         let satisfy = format!("in-target apt-get -y --no-remove satisfy {recommends}");
         assert_eq!(
-            calls(root).contains(&satisfy),
-            expected_satisfy,
-            "{status}: {:?}",
-            calls(root)
+            calls.iter().filter(|call| **call == satisfy).count(),
+            satisfied,
+            "{status}: {calls:?}"
         );
+        // Only the vendor repositories that are configured are refreshed.
+        let refreshed = |name: &str| {
+            calls
+                .iter()
+                .any(|call| call.contains(&format!("sources.list.d/{name}")))
+        };
+        assert_eq!(refreshed("google-chrome.sources"), satisfied > 0);
+        assert!(!refreshed("tillyos-vscode.sources"));
     }
     Ok(())
 }
@@ -2303,7 +2357,7 @@ fn touchpad_hook_keeps_the_installer_touchpad_settings() -> Result<()> {
 
 #[test]
 fn installed_system_gets_debian_sources_once_and_never_fails() -> Result<()> {
-    let original = overlay_file("usr/lib/finish-install.d/09tillyos-debian-sources.sh")?;
+    let original = with_debian_sources("usr/lib/finish-install.d/09tillyos-debian-sources.sh")?;
     for case in [
         "offline",
         "ca-certificates-fails",

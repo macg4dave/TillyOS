@@ -14,21 +14,19 @@ pub const DVD_VOLUME_ID: &str = "TILLYOS_13_ARM64";
 
 /// What an installation can install, besides every package of Priority
 /// required, important or standard (debootstrap's base and tasksel's standard
-/// task): the desktops the installer offers (GNOME, Xfce, KDE Plasma; see
-/// pre-pkgsel.d/10tillyos-apps.sh), the SSH server and client, the TillyOS
+/// task) without a network: GNOME, Xfce (pre-pkgsel.d/10tillyos-apps.sh offers
+/// KDE Plasma and the app collections from the network), the SSH server and client, the TillyOS
 /// hooks' packages and what d-i's
 /// own components install for common answers (encryption, LVM, file systems).
-/// The installer takes packages only from the medium (preseed.cfg).
 /// `firmware-mediatek` is not listed: the pinned backports package goes on the
 /// medium instead. Only their dependencies go on the medium, not their
 /// recommendations (other languages, server software), except for the
 /// desktops: each offered desktop goes on the medium with every
 /// recommendation an online installation installs (dvd::pin).
-pub const DVD_PACKAGES: [&str; 41] = [
+pub const DVD_PACKAGES: [&str; 40] = [
     "task-desktop",
     "task-gnome-desktop",
     "task-xfce-desktop",
-    "task-kde-desktop",
     "task-laptop",
     "task-english",
     "task-ssh-server",

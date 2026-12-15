@@ -1,0 +1,29 @@
+# Recommendations the desktops do without. pre-pkgsel.d/10tillyos-apps.sh
+# applies this while tasksel runs and 03tillyos-online-apps.sh removes it, so
+# each package can be installed normally afterwards. `tillyos installer
+# pin-dvd` leaves the same packages off the medium. Only packages that
+# nothing on the medium depends on may be listed.
+
+# Office suite and its language data: the TillyOS Office collection.
+Package: libreoffice* mythes-en-us hyphen-en-us
+Pin: version *
+Pin-Priority: -1
+
+# GNOME: the full bundle (it requires LibreOffice, Evolution and Shotwell;
+# gnome-core is the desktop), file sharing over a web server, media server, welcome tour, Exchange
+# accounts, domain join, parental controls and a nested X server.
+Package: gnome gnome-user-share rygel rygel-playbin rygel-tracker gnome-tour evolution-ews-core realmd malcontent-gui xserver-xephyr
+Pin: version *
+Pin-Priority: -1
+
+# Xfce: the full plugin bundle (the hook selects the useful ones), a second
+# music player and the old scanner program (Document Scanner replaces it).
+Package: xfce4-goodies quodlibet exfalso xsane
+Pin: version *
+Pin-Priority: -1
+
+# Both: other desktops' authentication agents (bring Qt; mate-polkit is used), a
+# speech recognition model, and text-mode or developer extras.
+Package: hyprpolkitagent ukui-polkit pocketsphinx-en-us sound-icons perl-tk lynx manpages-dev
+Pin: version *
+Pin-Priority: -1
