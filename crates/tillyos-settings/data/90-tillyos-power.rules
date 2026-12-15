@@ -1,4 +1,4 @@
 # TillyOS Settings: a GPU's devfreq device appears when its driver module
 # loads, which can be after tillyos-power.service ran at boot. Apply the
-# profile again then; try-restart does nothing before the service has run.
-ACTION=="add", SUBSYSTEM=="devfreq", RUN+="/usr/bin/systemctl --no-block try-restart tillyos-power.service"
+# profile without stopping a boot transaction or resetting the CPU limits.
+ACTION=="add", SUBSYSTEM=="devfreq", RUN+="/usr/bin/systemctl --no-block try-reload-or-restart tillyos-power.service"

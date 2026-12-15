@@ -2,7 +2,7 @@
 //!
 //! The window asks the root helper to apply a profile
 //! (`tillyos-settings power set <profile>`). systemd applies the saved
-//! profile at boot and after resume (`power restore`), and follows the
+//! profile at boot (`power boot`) and after resume (`power restore`), and follows the
 //! desktop's power menu, which talks to power-profiles-daemon, when its
 //! state file changes (`power sync`). Nothing runs in between: there is no
 //! daemon and no polling.
@@ -150,7 +150,8 @@ pub(crate) fn run_root(args: &[String]) -> Result<()> {
             let profile = Profile::parse(profile).ok_or_else(usage)?;
             set(&context, &SystemKernel, profile, true)
         }
-        [command] if command == "restore" => restore(&context, &SystemKernel),
+        [command] if command == "boot" => restore(&context, &SystemKernel, false),
+        [command] if command == "restore" => restore(&context, &SystemKernel, true),
         [command] if command == "sync" => sync(&context, &SystemKernel),
         [command] if command == "reset" => reset(&context, &SystemKernel),
         _ => Err(usage()),
@@ -159,7 +160,7 @@ pub(crate) fn run_root(args: &[String]) -> Result<()> {
 
 pub(crate) fn usage() -> Error {
     Error::invalid(
-        "usage: tillyos-settings power set normal|balanced|extreme | power restore | power sync | power reset",
+        "usage: tillyos-settings power set normal|balanced|extreme | power boot | power restore | power sync | power reset",
     )
 }
 
@@ -187,11 +188,11 @@ fn set(context: &Context, kernel: &dyn Kernel, profile: Profile, tell_ppd: bool)
 
 /// At boot and after resume: apply the saved profile again. Brightness is
 /// never touched here, so a user's own brightness is kept.
-fn restore(context: &Context, kernel: &dyn Kernel) -> Result<()> {
+fn restore(context: &Context, kernel: &dyn Kernel, notify_desktop: bool) -> Result<()> {
     let saved = Saved::load(&context.store.saved);
     let outcome = context.apply_or_recover(kernel, saved.profile, Profile::Normal);
     context.record(&outcome)?;
-    if let Err(error) = ppd::follow_tillyos(saved.profile) {
+    if notify_desktop && let Err(error) = ppd::follow_tillyos(saved.profile) {
         eprintln!("tillyos-settings: power-profiles-daemon: {error}");
     }
     match outcome.result {
@@ -441,10 +442,7 @@ mod tests {
         Saved::default()
             .choose(Profile::Extreme)
             .save(&context.store.saved)?;
-        // restore also talks to power-profiles-daemon, which is absent here;
-        // apply directly as restore does.
-        let outcome = context.apply_or_recover(&SystemKernel, Profile::Extreme, Profile::Normal);
-        assert_eq!(outcome.result, Verdict::Applied);
+        restore(&context, &SystemKernel, false)?;
         let max = SystemKernel.read(
             &dir.path()
                 .join("sys/devices/system/cpu/cpufreq/policy0/scaling_max_freq"),

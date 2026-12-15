@@ -101,7 +101,7 @@ fn usage() -> Error {
          keyboard search-key search|caps-lock | \
          firmware external-boot on|off | firmware default-boot internal|external | \
          firmware-status | power set normal|balanced|extreme | \
-         power restore | power sync | power reset]",
+         power boot | power restore | power sync | power reset]",
     )
 }
 

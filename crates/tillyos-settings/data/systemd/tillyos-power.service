@@ -1,16 +1,17 @@
 # TillyOS Settings: apply the saved power profile at boot. Runs once and
 # exits; nothing stays running. A GPU that appears later (its driver is a
-# module) restarts it through 90-tillyos-power.rules.
+# module) reloads it through 90-tillyos-power.rules.
 [Unit]
 Description=Apply the TillyOS power profile
 # Debian starts power-profiles-daemon after multi-user.target. Waiting for
-# it here creates a cycle. Restore probes D-Bus without activating the daemon.
+# it here creates a cycle. Avoid even a D-Bus query before the daemon starts.
 After=systemd-modules-load.service systemd-udev-trigger.service
 
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-ExecStart=/usr/bin/tillyos-settings power restore
+ExecStart=/usr/bin/tillyos-settings power boot
+ExecReload=/usr/bin/tillyos-settings power boot
 # Stopping it (package removal) gives the kernel its own settings back;
 # the saved choice is kept.
 ExecStop=/usr/bin/tillyos-settings power reset
