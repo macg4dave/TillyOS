@@ -8,7 +8,11 @@ TillyOS Settings has three power modes on its Power page:
 | --- | --- | --- |
 | **Normal** | Full everyday performance | Nothing: the kernel's own settings, with its usual idle power saving |
 | **Balanced** | Longer battery life with little effect on speed | Removes the top CPU speeds, which cost the most power for the least speed |
-| **Extreme** | The longest battery life, for browsing, reading and messages | Lower CPU and graphics speed limits, fewer CPU speed changes and disk write-backs, no desktop animations. Dims the screen once when chosen |
+| **Extreme** | For browsing, reading and messages | Lower CPU limits on both clusters. Choosing Extreme in Settings disables GNOME animations and dims the screen once |
+
+On Magneton both clusters remain online in all modes. Graphics frequency,
+scheduler timing and disk write-back follow the kernel defaults. CPU limits
+can reduce the energy used for a task while increasing its completion time.
 
 A change applies at once and is kept after a restart and after sleep. In
 GNOME's power menu, Extreme shows as **Power Saver** and Normal and Balanced
@@ -84,8 +88,10 @@ context switches per second, temperatures, and the brightness. `--work
 THREADS:MILLIONS` starts a fixed CPU task at the start of the window and
 reports how long it took. Keep the window length the same so modes are
 compared on the energy for the same task, including the idle time after it.
-`--json` prints the same as JSON. Run it on battery: on external power it
-says so, and the figures do not show the draw.
+`--json` also includes utilisation for each core in `core_busy_percent`.
+For fixed-brightness comparisons, repeat any run with `brightness_changed`
+set to true. If any sample cannot confirm battery discharge, the report
+omits power, energy and runtime estimates.
 
 Measurements of each mode on Magneton are recorded on
 [#86](https://github.com/macg4dave/TillyOS/issues/86).
