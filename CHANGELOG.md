@@ -2,16 +2,15 @@
 
 ## Unreleased
 
-- Power measurements flag brightness changes, report per-core use in JSON
-  and omit estimates when battery discharge cannot be confirmed throughout.
-
 - **Power modes in TillyOS Settings: Normal, Balanced and Extreme.** A new
-  Power page limits CPU and graphics speeds for longer battery life. Changes
+  Power page limits CPU speeds for longer battery life. Changes
   apply at once, are kept after a restart and after sleep, and follow the
   desktop's power menu (Extreme shows as Power Saver). Choosing Extreme dims
   the screen once; the brightness keys work as usual. Board limits for
   Magneton ship in `tillyos-basesystem`
   ([#86](https://github.com/macg4dave/TillyOS/issues/86)).
+- Power measurements flag brightness changes, report per-core use in JSON
+  and omit estimates when battery discharge cannot be confirmed throughout.
 
 ## 1.0.0 (2026-12-10)
 

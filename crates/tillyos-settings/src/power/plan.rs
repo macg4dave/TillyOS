@@ -328,6 +328,15 @@ mod tests {
         );
         // Balanced never limits more than Extreme.
         let balanced = plan(Profile::Balanced, &config, &caps);
+        for profile in [&balanced, &extreme] {
+            assert_eq!(profile.settings.len(), 2);
+            assert!(
+                profile
+                    .settings
+                    .iter()
+                    .all(|s| s.path.ends_with("scaling_max_freq"))
+            );
+        }
         for policy in ["policy0/scaling_max_freq", "policy6/scaling_max_freq"] {
             let limit = |plan: &Plan| value_of(plan, policy).and_then(|v| v.parse::<u64>().ok());
             assert!(limit(&balanced) > limit(&extreme), "{policy}");

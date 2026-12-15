@@ -8,7 +8,11 @@ TillyOS Settings has three power modes on its Power page:
 | --- | --- | --- |
 | **Normal** | Full everyday performance | Nothing: the kernel's own settings, with its usual idle power saving |
 | **Balanced** | Longer battery life with little effect on speed | Removes the top CPU speeds, which cost the most power for the least speed |
-| **Extreme** | The longest battery life, for browsing, reading and messages | Lower CPU and graphics speed limits, fewer CPU speed changes and disk write-backs, no desktop animations. Dims the screen once when chosen |
+| **Extreme** | For browsing, reading and messages | Lower CPU limits on both clusters. Choosing Extreme in Settings disables GNOME animations and dims the screen once |
+
+On Magneton both clusters remain online in all modes. Graphics frequency,
+scheduler timing and disk write-back follow the kernel defaults. CPU limits
+can reduce the energy used for a task while increasing its completion time.
 
 A change applies at once and is kept after a restart and after sleep. In
 GNOME's power menu, Extreme shows as **Power Saver** and Normal and Balanced
