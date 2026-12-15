@@ -79,6 +79,7 @@ export global FirmwareState {
 }
 
 export enum PowerProfile {
+    automatic,
     normal,
     balanced,
     extreme,
@@ -91,6 +92,8 @@ export global PowerState {
     in property <bool> available;
     // The profile in force.
     in-out property <PowerProfile> profile;
+    in property <PowerProfile> active-profile;
+    callback refresh();
     in property <ApplyState> apply-state;
     in property <string> error-detail;
     // Applied, but some settings could not be changed: what they were.

@@ -83,7 +83,7 @@ pub(crate) fn follow_tillyos(profile: Profile) -> Result<()> {
     let Some(active) = active()? else {
         return Ok(());
     };
-    if agrees(&active, profile) {
+    if agrees(&active, profile) || held() {
         return Ok(());
     }
     busctl()
@@ -97,6 +97,26 @@ pub(crate) fn follow_tillyos(profile: Profile) -> Result<()> {
         ])
         .arg(name_for(profile))
         .run()
+}
+
+/// Changing ActiveProfile while an application holds it releases the hold.
+pub(super) fn held() -> bool {
+    busctl()
+        .args([
+            "get-property",
+            SERVICE,
+            OBJECT,
+            INTERFACE,
+            "ActiveProfileHolds",
+        ])
+        .text()
+        .is_ok_and(|output| {
+            output
+                .split_whitespace()
+                .nth(1)
+                .and_then(|count| count.parse::<u32>().ok())
+                .is_some_and(|count| count > 0)
+        })
 }
 
 fn busctl() -> Cmd {
@@ -118,7 +138,11 @@ mod tests {
     use super::*;
 
     fn saved(profile: Profile, previous: Profile) -> Saved {
-        Saved { profile, previous }
+        Saved {
+            profile,
+            previous,
+            automatic: false,
+        }
     }
 
     #[test]

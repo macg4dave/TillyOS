@@ -179,13 +179,13 @@ fn parse_stat(stat: &str, counters: &mut Counters) {
 
 /// The battery: the first power supply of type Battery that powers the
 /// system (not a mouse's).
-struct Battery {
+pub(super) struct Battery {
     dir: PathBuf,
     chargers: Vec<PathBuf>,
 }
 
 impl Battery {
-    fn find(root: &Path) -> Option<Self> {
+    pub(super) fn find(root: &Path) -> Option<Self> {
         let dir = root.join("sys/class/power_supply");
         let mut battery = None;
         let mut chargers = Vec::new();
@@ -204,6 +204,20 @@ impl Battery {
 
     fn number(&self, name: &str) -> Option<f64> {
         read_trim(&self.dir.join(name))?.parse::<f64>().ok()
+    }
+
+    pub(super) fn supply(&self) -> (bool, Option<u8>) {
+        let on_battery = read_trim(&self.dir.join("status")).as_deref() == Some("Discharging")
+            && !self
+                .chargers
+                .iter()
+                .any(|c| read_trim(&c.join("online")).as_deref() == Some("1"));
+        (
+            on_battery,
+            read_trim(&self.dir.join("capacity"))
+                .and_then(|s| s.parse().ok())
+                .filter(|n| *n <= 100),
+        )
     }
 
     /// Watts drawn now.

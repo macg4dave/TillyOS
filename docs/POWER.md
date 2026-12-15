@@ -2,7 +2,13 @@
 
 [Home](../readme.md) · [Features](FEATURES.md) · [Hardware status](../HARDWARE.md)
 
-## One charge. Three ways to spend it.
+## Power that adapts to you
+
+**Automatic** is the default. Plug in for full performance. Unplug and
+TillyOS balances speed and battery life, saves power while you read and
+gives demanding work a temporary boost. Existing choices stay in place.
+
+## Three fixed modes
 
 Browse the web, catch up on messages and watch a few videos. With Extreme,
 that’s an estimated **18 hours** on a single charge.
@@ -23,8 +29,14 @@ Actual battery life varies with screen brightness, apps and battery health.*
 Choose a mode in **TillyOS Settings → Power**. It takes effect immediately
 and stays selected after sleep or a restart.
 
+Automatic shows the profile in use. On battery it starts in Balanced,
+switches to Extreme after a minute of light use and favours Balanced
+during audio playback. At 20% it switches to Extreme. When the battery
+falls to 10%, it dims the screen once. Adjust it whenever you like.
+
 In GNOME's power menu, Extreme shows as **Power Saver** and Normal and Balanced
-as **Balanced**. Picking Power Saver there switches to Extreme, and leaving
+as **Balanced**. Changing the mode there leaves Automatic. Picking Power
+Saver there switches to Extreme, and leaving
 it goes back to the mode used before. Apps that hold back background work in
 power-saver mode, such as GNOME Software and file indexing, do so in Extreme.
 
@@ -50,8 +62,12 @@ defaults. Extreme also turns off GNOME animations when chosen in Settings.
 - `tillyos-power.service` applies the saved mode at boot;
   `tillyos-power-resume.service` applies it again after resume;
   `tillyos-power-sync.path` follows power-profiles-daemon's state file when
-  the mode is changed from the desktop. They run, apply and exit. Nothing
-  stays running and nothing polls.
+  the mode is changed from the desktop.
+- Only Automatic runs `tillyos-power-auto.service`. It listens for UPower
+  events and samples CPU load and audio playback every three seconds on
+  battery. Six seconds of high CPU use unlocks Normal until demand has
+  eased for 15 seconds. Low battery takes priority until charging or 24%.
+  Automatic only dims on a battery drop, never just because it starts.
 - Every mode is one transaction. Before TillyOS first changes a file in a
   boot it records the kernel's value in `/run/tillyos/power-baseline`, so
   Normal is exactly the state the system booted with. If a CPU setting cannot

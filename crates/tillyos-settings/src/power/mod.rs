@@ -4,8 +4,7 @@
 //! (`tillyos-settings power set <profile>`). systemd applies the saved
 //! profile at boot (`power boot`) and after resume (`power restore`), and follows the
 //! desktop's power menu, which talks to power-profiles-daemon, when its
-//! state file changes (`power sync`). Nothing runs in between: there is no
-//! daemon and no polling.
+//! state file changes (`power sync`). Only Automatic monitors demand.
 //!
 //! - [`caps`] reads what the hardware and kernel offer;
 //! - [`config`] reads what each profile changes on this board;
@@ -15,6 +14,7 @@
 //! - [`session`] makes the per-user changes (brightness, animations);
 //! - [`measure`] records power use, for choosing the settings.
 
+pub(crate) mod automatic;
 pub(crate) mod caps;
 pub(crate) mod config;
 pub(crate) mod engine;
@@ -147,6 +147,9 @@ pub(crate) fn run_root(args: &[String]) -> Result<()> {
     let context = Context::system();
     match args {
         [command, profile] if command == "set" => {
+            if profile == "automatic" {
+                return automatic::select(&context, &SystemKernel);
+            }
             let profile = Profile::parse(profile).ok_or_else(usage)?;
             set(&context, &SystemKernel, profile, true)
         }
@@ -160,13 +163,16 @@ pub(crate) fn run_root(args: &[String]) -> Result<()> {
 
 pub(crate) fn usage() -> Error {
     Error::invalid(
-        "usage: tillyos-settings power set normal|balanced|extreme | power boot | power restore | power sync | power reset",
+        "usage: tillyos-settings power set automatic|normal|balanced|extreme | power boot | power restore | power sync | power reset",
     )
 }
 
 /// Apply and save `profile`; tell power-profiles-daemon unless it asked.
 fn set(context: &Context, kernel: &dyn Kernel, profile: Profile, tell_ppd: bool) -> Result<()> {
-    let saved = Saved::load(&context.store.saved);
+    let mut saved = Saved::load(&context.store.saved);
+    if saved.automatic {
+        saved.profile = effective(&context.store, saved);
+    }
     let outcome = context.apply_or_recover(kernel, profile, saved.profile);
     context.record(&outcome)?;
     if outcome.result == Verdict::Failed {
@@ -176,7 +182,13 @@ fn set(context: &Context, kernel: &dyn Kernel, profile: Profile, tell_ppd: bool)
                 .unwrap_or_else(|| "the profile was not applied".into()),
         ));
     }
-    saved.choose(profile).save(&context.store.saved)?;
+    if let Err(error) = saved.choose(profile).save(&context.store.saved) {
+        context.record(&context.apply(kernel, saved.profile))?;
+        return Err(error);
+    }
+    if saved.automatic {
+        automatic::stop();
+    }
     if tell_ppd {
         // The desktop's power menu shows the change; not essential.
         if let Err(error) = ppd::follow_tillyos(profile) {
@@ -190,9 +202,14 @@ fn set(context: &Context, kernel: &dyn Kernel, profile: Profile, tell_ppd: bool)
 /// never touched here, so a user's own brightness is kept.
 fn restore(context: &Context, kernel: &dyn Kernel, notify_desktop: bool) -> Result<()> {
     let saved = Saved::load(&context.store.saved);
-    let outcome = context.apply_or_recover(kernel, saved.profile, Profile::Normal);
+    let profile = if saved.automatic {
+        automatic::initial(&context.root)
+    } else {
+        saved.profile
+    };
+    let outcome = context.apply_or_recover(kernel, profile, Profile::Normal);
     context.record(&outcome)?;
-    if notify_desktop && let Err(error) = ppd::follow_tillyos(saved.profile) {
+    if notify_desktop && let Err(error) = ppd::follow_tillyos(profile) {
         eprintln!("tillyos-settings: power-profiles-daemon: {error}");
     }
     match outcome.result {
@@ -226,22 +243,46 @@ fn sync(context: &Context, kernel: &dyn Kernel) -> Result<()> {
     let Some(active) = ppd::active()? else {
         return Ok(());
     };
-    let saved = Saved::load(&context.store.saved);
+    let mut saved = Saved::load(&context.store.saved);
+    if saved.automatic {
+        saved.profile = effective(&context.store, saved);
+        if ppd::agrees(&active, saved.profile)
+            || ppd::held()
+            || (active == "power-saver" && automatic::initial(&context.root) == Profile::Extreme)
+        {
+            return Ok(());
+        }
+    }
     match ppd::profile_to_follow(&active, saved) {
         Some(profile) => set(context, kernel, profile, false),
         None => Ok(()),
     }
 }
 
-/// The saved profile and the last outcome, as the window shows them.
+fn last_change(store: &Store) -> Option<Outcome> {
+    Outcome::parse(&fsutil::read_text(&store.status).ok()?)
+}
+
+fn effective(store: &Store, saved: Saved) -> Profile {
+    if saved.automatic {
+        last_change(store)
+            .filter(|o| o.result != Verdict::Failed)
+            .map_or(Profile::Normal, |o| o.profile)
+    } else {
+        saved.profile
+    }
+}
+
+pub(crate) fn is_automatic() -> bool {
+    Saved::load(&Store::system().saved).automatic
+}
+
+/// The active profile and the last outcome, as the window shows them.
 /// Readable without root.
 pub(crate) fn current() -> (Profile, Option<Outcome>) {
     let store = Store::system();
     let saved = Saved::load(&store.saved);
-    let outcome = fsutil::read_text(&store.status)
-        .ok()
-        .and_then(|text| Outcome::parse(&text));
-    (saved.profile, outcome)
+    (effective(&store, saved), last_change(&store))
 }
 
 /// The per-user part of a switch from `before` to `after`, made by the
@@ -283,7 +324,14 @@ fn report(context: &Context, kernel: &dyn Kernel) -> String {
     let mut out = String::new();
     let saved = Saved::load(&context.store.saved);
     let read = |path: &Path| kernel.read(path).unwrap_or_else(|_| "?".to_owned());
-    let _ = writeln!(out, "Profile: {}", saved.profile.as_str());
+    let _ = writeln!(
+        out,
+        "Profile: {}",
+        effective(&context.store, saved).as_str()
+    );
+    if saved.automatic {
+        let _ = writeln!(out, "Mode: automatic");
+    }
     match fsutil::read_text(&context.store.status)
         .ok()
         .and_then(|text| Outcome::parse(&text))
@@ -416,7 +464,7 @@ mod tests {
     use super::*;
     use tillyos::fsutil::TempDir;
 
-    fn context(dir: &Path) -> Result<Context> {
+    pub(super) fn context(dir: &Path) -> Result<Context> {
         caps::fake::magneton(dir)?;
         let store = Store::under(dir, &dir.join("run"), &dir.join("lib"));
         Ok(Context::at(

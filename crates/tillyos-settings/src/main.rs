@@ -30,6 +30,10 @@ fn main() -> ExitCode {
     let result = match args.as_slice() {
         [] => app::run_settings(),
         [command] if command == "first-run" => app::run_first_run(),
+        #[cfg(target_os = "linux")]
+        [command] if command == "power-monitor" => {
+            power::automatic::monitor().map_err(|error| error.to_string())
+        }
         [area, command] if area == "keyboard" && command == "status" => print_status(),
         [area, command] if area == "power" && command == "status" => {
             print!("{}", power::status_report());

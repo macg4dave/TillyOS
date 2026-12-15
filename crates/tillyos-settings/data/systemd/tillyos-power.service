@@ -1,5 +1,5 @@
 # TillyOS Settings: apply the saved power profile at boot. Runs once and
-# exits; nothing stays running. A GPU that appears later (its driver is a
+# exits. A GPU that appears later (its driver is a
 # module) reloads it through 90-tillyos-power.rules.
 [Unit]
 Description=Apply the TillyOS power profile

@@ -16,7 +16,7 @@ PLASMOIDS = $(DESTDIR)$(PREFIX)/share/plasma/plasmoids
 AUTOSTART = $(DESTDIR)/etc/xdg/autostart/org.tillyos.FirstRun.desktop
 SYSTEMD = $(DESTDIR)$(PREFIX)/lib/systemd/system
 UDEV = $(DESTDIR)$(PREFIX)/lib/udev/rules.d
-POWER_UNITS = tillyos-power.service tillyos-power-resume.service tillyos-power-sync.path tillyos-power-sync.service
+POWER_UNITS = tillyos-power.service tillyos-power-auto.service tillyos-power-resume.service tillyos-power-sync.path tillyos-power-sync.service
 SCHEMA_CHECK = ../../build/tillyos-settings-schema-check
 
 .PHONY: install uninstall check
@@ -35,12 +35,12 @@ install:
 	install -D -m0644 plasma/$(PLASMOID)/contents/ui/main.qml $(PLASMOIDS)/$(PLASMOID)/contents/ui/main.qml
 	install -D -m0644 data/20_tillyos-settings.gschema.override $(DESTDIR)$(PREFIX)/share/glib-2.0/schemas/20_tillyos-settings.gschema.override
 	# Debian enables the power units with debhelper; a direct install must.
-	if [ -z "$(DESTDIR)" ]; then systemctl daemon-reload && systemctl enable tillyos-power.service tillyos-power-resume.service tillyos-power-sync.path; fi
+	if [ -z "$(DESTDIR)" ]; then systemctl daemon-reload && systemctl enable tillyos-power.service tillyos-power-auto.service tillyos-power-resume.service tillyos-power-sync.path; fi
 	# Debian compiles schemas from a dpkg trigger; a direct install must do it.
 	if [ -z "$(DESTDIR)" ]; then glib-compile-schemas $(PREFIX)/share/glib-2.0/schemas; fi
 
 uninstall:
-	if [ -z "$(DESTDIR)" ]; then systemctl disable --now tillyos-power.service tillyos-power-resume.service tillyos-power-sync.path || true; fi
+	if [ -z "$(DESTDIR)" ]; then systemctl disable --now tillyos-power.service tillyos-power-auto.service tillyos-power-resume.service tillyos-power-sync.path || true; fi
 	rm -f $(DESTDIR)$(PREFIX)/bin/tillyos-settings \
 	  $(DESTDIR)$(PREFIX)/share/polkit-1/actions/org.tillyos.settings.policy \
 	  $(DESTDIR)$(PREFIX)/share/applications/org.tillyos.Settings.desktop \

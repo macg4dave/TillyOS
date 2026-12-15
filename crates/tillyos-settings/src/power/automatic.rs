@@ -1,0 +1,441 @@
+//! Automatic is a selection, never a fourth set of hardware settings.
+//! Only explicit user choices touch persistent storage.
+#![cfg_attr(not(target_os = "linux"), allow(dead_code, unused_imports))]
+use std::path::Path;
+use std::time::{Duration, Instant};
+use tillyos::error::{Error, Result};
+use tillyos::process::Cmd;
+
+use super::engine::{Kernel, Saved, Store, SystemKernel, Verdict};
+use super::{Context, LOCK, Profile, effective, last_change, measure::Battery, ppd, session};
+
+const SERVICE: &str = "tillyos-power-auto.service";
+const SAMPLE: Duration = Duration::from_secs(3);
+
+#[derive(Clone, Copy, Default)]
+struct Supply {
+    battery: bool,
+    percent: Option<u8>,
+}
+
+fn supply(root: &Path) -> Supply {
+    let (battery, percent) = Battery::find(root).map_or((false, None), |b| b.supply());
+    Supply { battery, percent }
+}
+
+pub(super) fn initial(root: &Path) -> Profile {
+    Policy::default()
+        .decide(supply(root), None, false, Duration::ZERO)
+        .0
+}
+
+#[derive(Default)]
+struct Policy {
+    low: bool,
+    // Start unarmed. Booting or restarting the service on a nearly empty
+    // battery must not dim a panel the user already adjusted.
+    armed: bool,
+    quiet: Duration,
+    busy: Duration,
+    boost_left: Duration,
+    reading: bool,
+}
+
+impl Policy {
+    fn decide(
+        &mut self,
+        power: Supply,
+        load: Option<u64>,
+        media: bool,
+        elapsed: Duration,
+    ) -> (Profile, bool) {
+        if power.percent.is_some_and(|p| p >= 13) {
+            self.armed = true;
+        }
+        if !power.battery {
+            *self = Self {
+                armed: self.armed,
+                ..Self::default()
+            };
+            return (Profile::Normal, false);
+        }
+        if let Some(percent) = power.percent {
+            self.low = percent <= 20 || (self.low && percent < 24);
+        }
+        if self.low {
+            let dim = self.armed && power.percent.is_some_and(|p| p <= 10);
+            self.armed &= !dim;
+            self.busy = Duration::ZERO;
+            self.boost_left = Duration::ZERO;
+            self.quiet = Duration::ZERO;
+            self.reading = false;
+            return (Profile::Extreme, dim);
+        }
+        if media {
+            self.reading = false;
+            self.quiet = Duration::ZERO;
+            self.busy = Duration::ZERO;
+            self.boost_left = Duration::ZERO;
+            return (Profile::Balanced, false);
+        }
+        if let Some(load) = load {
+            if load >= 55 {
+                self.busy += elapsed;
+                if self.busy >= Duration::from_secs(6) {
+                    self.boost_left = Duration::from_secs(15);
+                }
+            } else {
+                self.busy = Duration::ZERO;
+                self.boost_left = self.boost_left.saturating_sub(elapsed);
+            }
+            if load <= 5 {
+                self.quiet += elapsed;
+                self.reading |= self.quiet >= Duration::from_secs(60);
+            } else {
+                self.quiet = Duration::ZERO;
+                if load >= 10 {
+                    self.reading = false;
+                }
+            }
+        }
+        let target = if !self.boost_left.is_zero() {
+            Profile::Normal
+        } else if self.reading {
+            Profile::Extreme
+        } else {
+            Profile::Balanced
+        };
+        (target, false)
+    }
+}
+
+fn ticks(stat: &str) -> Option<(u64, u64)> {
+    let mut line = stat.lines().next()?.split_whitespace();
+    if line.next()? != "cpu" {
+        return None;
+    }
+    let counters: Vec<u64> = line
+        .take(8)
+        .map(str::parse)
+        .collect::<std::result::Result<_, _>>()
+        .ok()?;
+    let total = counters.iter().sum();
+    Some((total, counters.get(3)? + counters.get(4)?))
+}
+
+fn utilization(old: (u64, u64), new: (u64, u64)) -> Option<u64> {
+    let total = new.0.checked_sub(old.0)?;
+    let idle = new.1.checked_sub(old.1)?;
+    (100 * total.checked_sub(idle)?).checked_div(total)
+}
+
+// ALSA exposes playback activity without inspecting processes or titles.
+fn playback(root: &Path) -> bool {
+    fn entries(dir: &Path, prefix: &str) -> Vec<std::path::PathBuf> {
+        std::fs::read_dir(dir)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter(|e| e.file_name().to_string_lossy().starts_with(prefix))
+            .map(|e| e.path())
+            .collect()
+    }
+    entries(&root.join("proc/asound"), "card")
+        .iter()
+        .flat_map(|card| entries(card, "pcm"))
+        .filter(|pcm| pcm.to_string_lossy().ends_with('p'))
+        .flat_map(|pcm| entries(&pcm, "sub"))
+        .any(|sub| std::fs::read_to_string(sub.join("status")).is_ok_and(|s| s.contains("RUNNING")))
+}
+
+fn apply(context: &Context, kernel: &dyn Kernel, target: Profile, previous: Profile) -> Result<()> {
+    let outcome = context.apply_or_recover(kernel, target, previous);
+    context.record(&outcome)?;
+    if outcome.result == Verdict::Failed {
+        return Err(Error::invalid(
+            outcome
+                .error
+                .unwrap_or_else(|| "automatic power change failed".into()),
+        ));
+    }
+    Ok(())
+}
+
+pub(super) fn select(context: &Context, kernel: &dyn Kernel) -> Result<()> {
+    let saved = Saved::load(&context.store.saved);
+    let previous = effective(&context.store, saved);
+    let target = initial(&context.root);
+    // The service waits on the same transaction lock before reading the
+    // choice. Type=simple means start returns before that first read.
+    Cmd::new("systemctl").args(["start", SERVICE]).run()?;
+    apply(context, kernel, target, previous)?;
+    if let Err(error) = Saved::default().save(&context.store.saved) {
+        context.record(&context.apply(kernel, previous))?;
+        return Err(error);
+    }
+    if let Err(error) = ppd::follow_tillyos(target) {
+        eprintln!("tillyos-settings: {error}");
+    }
+    Ok(())
+}
+
+pub(super) fn stop() {
+    if let Err(error) = Cmd::new("systemctl")
+        .args(["--no-block", "stop", SERVICE])
+        .run()
+    {
+        eprintln!("tillyos-settings: {error}");
+    }
+}
+
+fn dim_once(context: &Context, kernel: &dyn Kernel) -> Result<()> {
+    let (Some(panel), Some(percent)) = (
+        &context.caps.backlight,
+        context.config.extreme.brightness_percent,
+    ) else {
+        return Ok(());
+    };
+    let path = panel.dir.join("brightness");
+    let current = kernel
+        .read(&path)?
+        .parse()
+        .map_err(|_| Error::invalid("invalid brightness"))?;
+    if let Some(level) = session::lowered_brightness(current, panel.max, percent) {
+        kernel.write(&path, &level.to_string())?;
+    }
+    Ok(())
+}
+
+// UPower announces charger changes on the system bus. The signal only
+// wakes the sampler. The kernel supplies the actual battery readings.
+#[cfg(target_os = "linux")]
+fn events() -> std::sync::mpsc::Receiver<()> {
+    let (tx, rx) = std::sync::mpsc::sync_channel(1);
+    std::thread::spawn(move || {
+        let Ok(bus) = zbus::blocking::Connection::system() else {
+            return;
+        };
+        let rule = "type='signal',sender='org.freedesktop.UPower',interface='org.freedesktop.DBus.Properties',member='PropertiesChanged',path='/org/freedesktop/UPower'";
+        let Ok(events) = zbus::blocking::MessageIterator::for_match_rule(rule, &bus, Some(8))
+        else {
+            return;
+        };
+        for signal in events {
+            if signal.is_err() {
+                break;
+            }
+            let _ = tx.try_send(());
+        }
+    });
+    rx
+}
+
+#[cfg(target_os = "linux")]
+pub(crate) fn monitor() -> Result<()> {
+    let store = Store::system();
+    let mut policy = Policy::default();
+    let mut previous = None;
+    let mut sampled = Instant::now();
+    let events = events();
+    let mut first = true;
+    loop {
+        let wait = {
+            let _lock = crate::privileged::lock_at(Path::new(LOCK))?;
+            let saved = Saved::load(&store.saved);
+            if !saved.automatic {
+                return Ok(());
+            }
+            let root = Path::new("/");
+            let power = supply(root);
+            let now = Instant::now();
+            let elapsed = now.duration_since(sampled);
+            let next = if power.battery {
+                std::fs::read_to_string("/proc/stat")
+                    .ok()
+                    .and_then(|s| ticks(&s))
+            } else {
+                None
+            };
+            let load = previous.zip(next).and_then(|(a, b)| utilization(a, b));
+            previous = next;
+            sampled = now;
+            let (target, dim) = policy.decide(
+                power,
+                load,
+                power.battery && playback(root),
+                elapsed.min(SAMPLE),
+            );
+            let current = effective(&store, saved);
+            let changed = current != target
+                || last_change(&store).is_none_or(|o| o.result == Verdict::Failed);
+            if changed || dim {
+                let context = Context::system();
+                if changed {
+                    apply(&context, &SystemKernel, target, current)?;
+                }
+                if dim && let Err(error) = dim_once(&context, &SystemKernel) {
+                    eprintln!("tillyos-settings: {error}");
+                }
+            }
+            if (changed || first)
+                && let Err(error) = ppd::follow_tillyos(target)
+            {
+                eprintln!("tillyos-settings: {error}");
+            }
+            first = false;
+            if power.battery {
+                SAMPLE
+            } else {
+                Duration::from_secs(30)
+            }
+        };
+        if let Err(std::sync::mpsc::RecvTimeoutError::Disconnected) = events.recv_timeout(wait) {
+            std::thread::sleep(SAMPLE);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::{caps::fake, restore, tests::context};
+    use super::*;
+    use tillyos::fsutil::{self, TempDir};
+
+    fn battery(percent: u8) -> Supply {
+        Supply {
+            battery: true,
+            percent: Some(percent),
+        }
+    }
+
+    #[test]
+    fn boost_requires_sustained_load_and_expires() {
+        let mut policy = Policy::default();
+        let mut sample = |level| policy.decide(battery(75), Some(level), false, SAMPLE).0;
+        assert_eq!(sample(90), Profile::Balanced);
+        assert_eq!(sample(5), Profile::Balanced);
+        assert_eq!(sample(70), Profile::Balanced);
+        assert_eq!(sample(70), Profile::Normal);
+        for _ in 0..4 {
+            assert_eq!(sample(20), Profile::Normal);
+        }
+        assert_eq!(sample(20), Profile::Balanced);
+    }
+
+    #[test]
+    fn reading_yields_to_media_and_charger() {
+        let mut policy = Policy::default();
+        for _ in 0..19 {
+            assert_eq!(
+                policy.decide(battery(50), Some(3), false, SAMPLE).0,
+                Profile::Balanced
+            );
+        }
+        assert_eq!(
+            policy.decide(battery(50), Some(3), false, SAMPLE).0,
+            Profile::Extreme
+        );
+        assert_eq!(
+            policy.decide(battery(50), Some(7), false, SAMPLE).0,
+            Profile::Extreme
+        );
+        assert_eq!(
+            policy.decide(battery(50), Some(3), true, SAMPLE).0,
+            Profile::Balanced
+        );
+        assert_eq!(
+            policy.decide(battery(20), Some(95), true, SAMPLE).0,
+            Profile::Extreme
+        );
+        assert_eq!(
+            policy.decide(Supply::default(), None, true, SAMPLE).0,
+            Profile::Normal
+        );
+        assert_eq!(
+            policy.decide(battery(21), Some(2), false, SAMPLE).0,
+            Profile::Balanced
+        );
+    }
+
+    #[test]
+    fn low_battery_hysteresis_and_single_dim() {
+        let mut policy = Policy::default();
+        let mut step = |percent| policy.decide(battery(percent), Some(30), false, SAMPLE);
+        assert_eq!(step(9), (Profile::Extreme, false));
+        assert_eq!(step(22), (Profile::Extreme, false));
+        assert_eq!(step(24), (Profile::Balanced, false));
+        assert_eq!(step(20), (Profile::Extreme, false));
+        assert_eq!(step(10), (Profile::Extreme, true));
+        for percent in [10, 9, 11, 10, 8] {
+            assert!(!step(percent).1);
+        }
+        assert!(!step(13).1);
+        assert!(step(9).1);
+    }
+
+    #[test]
+    fn cpu_and_audio_counters() -> Result<()> {
+        let dir = TempDir::new("tillyos-demand-")?;
+        let start = ticks("cpu 1 0 3 4 2 0 0 0 0").ok_or_else(|| Error::invalid("ticks"))?;
+        assert_eq!(utilization(start, (110, 46)), Some(60));
+        assert_eq!(utilization(start, start), None);
+        assert_eq!(utilization(start, (0, 0)), None);
+        assert_eq!(ticks("cpu 1 2"), None);
+        fake::file(
+            dir.path(),
+            "proc/asound/card0/pcm0c/sub0/status",
+            "state: RUNNING",
+        )?;
+        assert!(!playback(dir.path()));
+        fake::file(
+            dir.path(),
+            "proc/asound/card0/pcm0p/sub0/status",
+            "state: RUNNING",
+        )?;
+        assert!(playback(dir.path()));
+        Ok(())
+    }
+
+    #[test]
+    fn automatic_survives_reboot_and_manual_selection_wins() -> Result<()> {
+        let dir = TempDir::new("tillyos-automatic-")?;
+        let root = dir.path();
+        let context = context(root)?;
+        let path = &context.store.saved;
+        assert!(Saved::load(path).automatic);
+        assert_eq!(initial(root), Profile::Normal);
+        fake::file(root, "sys/class/power_supply/BAT0/type", "Battery")?;
+        fake::file(root, "sys/class/power_supply/BAT0/status", "Discharging")?;
+        fake::file(root, "sys/class/power_supply/BAT0/capacity", "76")?;
+        assert_eq!(initial(root), Profile::Balanced);
+        Saved::default().save(path)?;
+        restore(&context, &SystemKernel, false)?;
+        assert_eq!(
+            effective(&context.store, Saved::load(path)),
+            Profile::Balanced
+        );
+        fake::file(root, "sys/class/power_supply/BAT0/capacity", "8")?;
+        restore(&context, &SystemKernel, false)?;
+        assert_eq!(
+            effective(&context.store, Saved::load(path)),
+            Profile::Extreme
+        );
+        let panel = root.join("sys/class/backlight/backlight_lcd0/brightness");
+        assert_eq!(SystemKernel.read(&panel)?, "577");
+        dim_once(&context, &SystemKernel)?;
+        assert_eq!(SystemKernel.read(&panel)?, "52");
+        SystemKernel.write(&panel, "360")?;
+        restore(&context, &SystemKernel, false)?;
+        assert_eq!(SystemKernel.read(&panel)?, "360");
+        fake::file(root, "sys/class/power_supply/AC/online", "1")?;
+        assert_eq!(initial(root), Profile::Normal);
+        fsutil::replace_file(path, "profile=balanced\nprevious=normal\n")?;
+        assert!(!Saved::load(path).automatic);
+        restore(&context, &SystemKernel, false)?;
+        assert_eq!(
+            last_change(&context.store).map(|o| o.profile),
+            Some(Profile::Balanced)
+        );
+        Ok(())
+    }
+}
