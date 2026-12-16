@@ -1,5 +1,5 @@
 //! Magneton device trees with calibrated temperature sensors and MediaTek's
-//! MT8186 thermal limits, built for one kernel in `/boot/dtbs/VERSION`.
+//! MT8186 thermal limits, built for each kernel in `/boot/dtbs/VERSION`.
 //!
 //! depthcharge-tools prefers `/boot/dtbs/VERSION` to
 //! `/usr/lib/linux-image-VERSION`, so the kernel's own files stay untouched.
@@ -7,14 +7,18 @@
 //! sku393216-8) change:
 //!
 //! - The five CPU thermal zones get the power allocator settings MediaTek
-//!   supplied for MT8186: a 58 °C switch-on trip, an 82 °C control trip, a
-//!   103 °C critical trip and 1500 mW sustainable power. With the upstream
-//!   85/95/100 °C trips, step_wise releases all throttling at once below
-//!   83 °C and the A76 cores reach the critical trip under sustained load.
+//!   proposed for MT8186 (Nicolas Pitre, "arm64: dts: mediatek: mt8186: add
+//!   thermal management", linux-mediatek, April 2025): a 58 °C switch-on
+//!   trip, an 82 °C control trip, a 103 °C critical trip and 1500 mW
+//!   sustainable power. With the upstream 85/95/100 °C trips, step_wise
+//!   releases all throttling at once below 83 °C and the A76 cores reach the
+//!   critical trip under sustained load.
 //! - LVTS and SVS read thermal calibration from the efuse block at 0x1bc.
 //!   The upstream cells (0x1cc, 0x2f8) miss it, so every sensor runs on
 //!   default calibration. This is applied only when the machine's efuse
-//!   holds a valid block there.
+//!   holds a valid block there. The installer has no efuse driver, so a
+//!   fresh installation is calibrated on its first boot (see
+//!   `kernel/tillyos-magneton-dtb.service`).
 //!
 //! Evidence: <https://github.com/macg4dave/TillyOS/issues/101>.
 
@@ -217,19 +221,26 @@ fn is_magneton(name: &str) -> bool {
     name.starts_with("mt8186-corsola-magneton-sku") && name.ends_with(".dtb")
 }
 
-fn copy_tree(from: &Path, to: &Path, calibrate: bool, notes: &mut Vec<String>) -> Result<()> {
-    fs::create_dir_all(to).at(to)?;
-    let mut entries = fs::read_dir(from)
-        .at(from)?
-        .map(|e| e.at(from))
-        .collect::<Result<Vec<_>>>()?;
-    entries.sort_by_key(fs::DirEntry::file_name);
-    for entry in entries {
+/// Files under a `/boot/dtbs/VERSION` directory, relative to it and sorted:
+/// `None` for a directory, the contents for a file.
+type Listing = Vec<(PathBuf, Option<Vec<u8>>)>;
+
+/// The patched copy of the kernel's `mediatek` directory, in memory.
+fn wanted(
+    from: &Path,
+    relative: &Path,
+    calibrate: bool,
+    notes: &mut Vec<String>,
+    out: &mut Listing,
+) -> Result<()> {
+    out.push((relative.to_path_buf(), None));
+    for entry in fs::read_dir(from).at(from)? {
+        let entry = entry.at(from)?;
         let source = entry.path();
-        let target = to.join(entry.file_name());
+        let target = relative.join(entry.file_name());
         let name = entry.file_name().to_string_lossy().into_owned();
         if entry.file_type().at(&source)?.is_dir() {
-            copy_tree(&source, &target, calibrate, notes)?;
+            wanted(&source, &target, calibrate, notes, out)?;
         } else if is_magneton(&name) {
             let mut fdt = Fdt::parse(&fs::read(&source).at(&source)?)?;
             notes.extend(
@@ -246,43 +257,57 @@ fn copy_tree(from: &Path, to: &Path, calibrate: bool, notes: &mut Vec<String>) -
             ensure(Fdt::parse(&bytes)? == fdt, || {
                 format!("{name}: the patched device tree does not read back")
             })?;
-            fs::write(&target, bytes).at(&target)?;
+            out.push((target, Some(bytes)));
         } else {
-            fs::copy(&source, &target).at(&source)?;
+            out.push((target, Some(fs::read(&source).at(&source)?)));
         }
     }
     Ok(())
 }
 
-fn same_tree(a: &Path, b: &Path) -> bool {
-    fn listing(dir: &Path) -> Option<Vec<(PathBuf, Option<Vec<u8>>)>> {
-        let mut out = Vec::new();
-        let mut stack = vec![dir.to_path_buf()];
-        while let Some(current) = stack.pop() {
-            for entry in fs::read_dir(&current).ok()? {
-                let path = entry.ok()?.path();
-                let relative = path.strip_prefix(dir).ok()?.to_path_buf();
-                if path.is_dir() {
-                    out.push((relative, None));
-                    stack.push(path);
-                } else {
-                    out.push((relative, Some(fs::read(&path).ok()?)));
-                }
+fn listing(dir: &Path) -> Option<Listing> {
+    let mut out = Vec::new();
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(current) = stack.pop() {
+        for entry in fs::read_dir(&current).ok()? {
+            let path = entry.ok()?.path();
+            let relative = path.strip_prefix(dir).ok()?.to_path_buf();
+            if path.is_dir() {
+                out.push((relative, None));
+                stack.push(path);
+            } else {
+                out.push((relative, Some(fs::read(&path).ok()?)));
             }
         }
-        out.sort();
-        Some(out)
     }
-    matches!((listing(a), listing(b)), (Some(x), Some(y)) if x == y)
+    out.sort();
+    Some(out)
+}
+
+fn write_listing(dir: &Path, files: &Listing) -> Result<()> {
+    fs::create_dir_all(dir).at(dir)?;
+    for (relative, contents) in files {
+        let path = dir.join(relative);
+        match contents {
+            None => fs::create_dir_all(&path).at(&path)?,
+            Some(bytes) => fs::write(&path, bytes).at(&path)?,
+        }
+    }
+    Ok(())
+}
+
+fn check_version(version: &str) -> Result<()> {
+    ensure(
+        !version.is_empty() && !version.starts_with(['.', '-']) && !version.contains(['/', '\\']),
+        || format!("invalid kernel version {version:?}"),
+    )
 }
 
 /// Build `/boot/dtbs/VERSION` under `root` (`/` outside tests). Returns the
 /// outcome and notes about anything left unchanged, for the system log.
+/// Nothing is written when the directory already holds the result.
 pub fn build(root: &Path, version: &str) -> Result<(Outcome, Vec<String>)> {
-    ensure(
-        !version.is_empty() && !version.starts_with('.') && !version.contains('/'),
-        || format!("invalid kernel version {version:?}"),
-    )?;
+    check_version(version)?;
     let source = root.join(format!("usr/lib/linux-image-{version}/mediatek"));
     let has_magneton = fs::read_dir(&source).is_ok_and(|entries| {
         entries
@@ -293,56 +318,109 @@ pub fn build(root: &Path, version: &str) -> Result<(Outcome, Vec<String>)> {
         return Ok((Outcome::NoMagneton, Vec::new()));
     }
 
+    let dtbs = root.join("boot/dtbs");
+    let out = dtbs.join(version);
+    let staging = dtbs.join(format!(".{version}.new"));
+    let old = dtbs.join(format!(".{version}.old"));
+    // An interrupted run may have left either; `.old` is the previous result.
+    if staging.exists() {
+        fs::remove_dir_all(&staging).at(&staging)?;
+    }
+    if old.exists() {
+        if out.exists() {
+            fs::remove_dir_all(&old).at(&old)?;
+        } else {
+            fs::rename(&old, &out).at(&old)?;
+        }
+    }
+
     let mut notes = Vec::new();
     let calibrate = read_calibration(root).is_some();
     if !calibrate {
         notes.push("no valid LVTS calibration at efuse 0x1bc; sensor calibration unchanged".into());
     }
-    let dtbs = root.join("boot/dtbs");
-    let out = dtbs.join(version);
-    let staging = dtbs.join(format!(".{version}.new"));
-    let old = dtbs.join(format!(".{version}.old"));
-    for leftover in [&staging, &old] {
-        if leftover.exists() {
-            fs::remove_dir_all(leftover).at(leftover)?;
+    let mut files = vec![(PathBuf::from(STAMP), Some(Vec::new()))];
+    wanted(
+        &source,
+        Path::new("mediatek"),
+        calibrate,
+        &mut notes,
+        &mut files,
+    )?;
+    files.sort();
+
+    if out.exists() {
+        if !out.join(STAMP).exists() {
+            notes.push(format!(
+                "{} was not made by TillyOS; left alone",
+                out.display()
+            ));
+            return Ok((Outcome::Foreign, notes));
+        }
+        if listing(&out).as_ref() == Some(&files) {
+            return Ok((Outcome::Unchanged, notes));
         }
     }
-    let staged = copy_tree(&source, &staging.join("mediatek"), calibrate, &mut notes)
-        .and_then(|()| fs::write(staging.join(STAMP), b"").at(&staging));
-    if let Err(error) = staged {
+    if let Err(error) = write_listing(&staging, &files) {
         let _ = fs::remove_dir_all(&staging);
         return Err(error);
     }
-
-    let outcome = if out.exists() && same_tree(&staging, &out) {
-        Outcome::Unchanged
-    } else if out.exists() && !out.join(STAMP).exists() {
-        notes.push(format!(
-            "{} was not made by TillyOS; left alone",
-            out.display()
-        ));
-        Outcome::Foreign
-    } else {
-        if out.exists() {
-            fs::rename(&out, &old).at(&out)?;
-        }
-        fs::rename(&staging, &out).at(&staging)?;
-        if old.exists() {
-            fs::remove_dir_all(&old).at(&old)?;
-        }
-        Outcome::Updated
-    };
-    if staging.exists() {
-        fs::remove_dir_all(&staging).at(&staging)?;
+    if out.exists() {
+        fs::rename(&out, &old).at(&out)?;
     }
-    Ok((outcome, notes))
+    if let Err(error) = fs::rename(&staging, &out).at(&staging) {
+        let _ = fs::rename(&old, &out);
+        let _ = fs::remove_dir_all(&staging);
+        return Err(error);
+    }
+    // The new tree is in place; a leftover `.old` is removed on the next run.
+    if old.exists()
+        && let Err(error) = fs::remove_dir_all(&old)
+    {
+        notes.push(format!("could not remove {}: {error}", old.display()));
+    }
+    Ok((Outcome::Updated, notes))
+}
+
+/// [`build`] for every kernel in `usr/lib/linux-image-*` under `root`. A
+/// kernel whose build fails falls back to its own device trees. Returns
+/// whether any `/boot/dtbs` directory changed, and notes for the system log.
+pub fn build_all(root: &Path) -> Result<(bool, Vec<String>)> {
+    let lib = root.join("usr/lib");
+    let mut versions: Vec<String> = fs::read_dir(&lib)
+        .at(&lib)?
+        .flatten()
+        .filter_map(|entry| {
+            let name = entry.file_name().into_string().ok()?;
+            name.strip_prefix("linux-image-").map(str::to_owned)
+        })
+        .collect();
+    versions.sort();
+    let mut changed = false;
+    let mut notes = Vec::new();
+    for version in versions {
+        match build(root, &version) {
+            Ok((outcome, more)) => {
+                changed |= outcome == Outcome::Updated;
+                notes.extend(more.into_iter().map(|note| format!("{version}: {note}")));
+            }
+            Err(error) => {
+                notes.push(format!(
+                    "{version}: {error}; using the kernel's device trees"
+                ));
+                changed |= remove(root, &version).unwrap_or(false);
+            }
+        }
+    }
+    Ok((changed, notes))
 }
 
 /// Remove `/boot/dtbs/VERSION` under `root` if this module built it.
 pub fn remove(root: &Path, version: &str) -> Result<bool> {
+    check_version(version)?;
     let dtbs = root.join("boot/dtbs");
     let out = dtbs.join(version);
-    if version.is_empty() || version.contains('/') || !out.join(STAMP).exists() {
+    if !out.join(STAMP).exists() {
         return Ok(false);
     }
     fs::remove_dir_all(&out).at(&out)?;
@@ -696,6 +774,82 @@ mod tests {
         );
         assert!(!remove(&system.root, VERSION)?);
         assert!(foreign.join("mine.dtb").exists());
+        for bad in ["", ".", "..", "-x", "--remove", "a/b"] {
+            assert!(build(&system.root, bad).is_err(), "{bad:?}");
+            assert!(remove(&system.root, bad).is_err(), "{bad:?}");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn build_recovers_from_an_interrupted_run_and_repairs_changed_files() -> Result<()> {
+        let system = System::new()?;
+        assert_eq!(build(&system.root, VERSION)?.0, Outcome::Updated);
+        let dtbs = system.root.join("boot/dtbs");
+        let old = dtbs.join(format!(".{VERSION}.old"));
+        let staging = dtbs.join(format!(".{VERSION}.new"));
+
+        // Interrupted between the two renames: the previous result is restored.
+        fs::rename(system.out(), &old).at(&old)?;
+        fs::create_dir_all(&staging).at(&staging)?;
+        assert_eq!(build(&system.root, VERSION)?.0, Outcome::Unchanged);
+        assert!(system.out().join(STAMP).exists());
+        assert!(!old.exists() && !staging.exists());
+
+        let other = system.out().join("mediatek/mt8183-kukui-other.dtb");
+        fs::write(&other, b"changed").at(&other)?;
+        assert_eq!(build(&system.root, VERSION)?.0, Outcome::Updated);
+        assert_eq!(fs::read(&other).at(&other)?, b"not magneton");
+        assert!(!old.exists() && !staging.exists());
+        Ok(())
+    }
+
+    #[test]
+    fn build_all_covers_every_installed_kernel() -> Result<()> {
+        let system = System::new()?;
+        let other = system.root.join("usr/lib/linux-image-6.1.0-other/mediatek");
+        fs::create_dir_all(&other).at(&other)?;
+        let second = system.root.join("usr/lib/linux-image-7.4.0+deb13-arm64");
+        fs::create_dir_all(&second).at(&second)?;
+        fs::rename(
+            system
+                .root
+                .join(format!("usr/lib/linux-image-{VERSION}/mediatek")),
+            second.join("mediatek"),
+        )
+        .at(&second)?;
+        let first = system
+            .root
+            .join(format!("usr/lib/linux-image-{VERSION}/mediatek"));
+        fs::create_dir_all(&first).at(&first)?;
+        for sku in ["393216", "393218"] {
+            let path = first.join(format!("mt8186-corsola-magneton-sku{sku}.dtb"));
+            fs::write(&path, fixture().to_bytes()?).at(&path)?;
+        }
+
+        let (changed, _) = build_all(&system.root)?;
+        assert!(changed);
+        let mut built: Vec<_> = fs::read_dir(system.root.join("boot/dtbs"))
+            .at(&system.root)?
+            .flatten()
+            .map(|e| e.file_name().into_string().unwrap_or_default())
+            .collect();
+        built.sort();
+        assert_eq!(built, [VERSION, "7.4.0+deb13-arm64"]);
+        assert!(!build_all(&system.root)?.0, "a second run changes nothing");
+
+        // A kernel whose trees cannot be built falls back to its own.
+        let broken = second.join("mediatek/mt8186-corsola-magneton-sku393216.dtb");
+        fs::write(&broken, b"not a device tree").at(&broken)?;
+        let (changed, notes) = build_all(&system.root)?;
+        assert!(changed);
+        assert!(
+            notes
+                .iter()
+                .any(|n| n.contains("using the kernel's device trees"))
+        );
+        assert!(!system.root.join("boot/dtbs/7.4.0+deb13-arm64").exists());
+        assert!(system.out().join(STAMP).exists());
         Ok(())
     }
 }

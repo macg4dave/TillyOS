@@ -58,7 +58,7 @@ Usage:
   tillyos hardware report
       Passive JSON inventory: SDIO identifiers/driver, RFKill, modules and versions.
       No probing, network traffic, device writes or root privileges.
-  tillyos hardware magneton-dtb [--remove] <kernel-version>
+  tillyos hardware magneton-dtb [--remove] <kernel-version> | --all
       As root on Magneton: build /boot/dtbs/<kernel-version> with calibrated
       temperature sensors and MediaTek's thermal limits for depthcharge-tools,
       and print updated or unchanged. --remove deletes it again (issue #101).
@@ -163,6 +163,14 @@ fn dispatch(args: &[String]) -> Result<String> {
         ["hardware", "magneton-dtb", "--remove", version] => {
             magneton_dtb::remove(Path::new("/"), version)?;
             String::new()
+        }
+        #[cfg(unix)]
+        ["hardware", "magneton-dtb", "--all"] => {
+            let (changed, notes) = magneton_dtb::build_all(Path::new("/"))?;
+            for note in notes {
+                eprintln!("tillyos: {note}");
+            }
+            if changed { "updated" } else { "unchanged" }.into()
         }
         #[cfg(unix)]
         ["hardware", "magneton-dtb", version] => {

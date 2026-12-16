@@ -1,0 +1,16 @@
+# Started by 60-tillyos-magneton-thermal.rules when the MT8186 efuse appears.
+# The installer cannot read the efuse, so a fresh installation gets its
+# sensor calibration here on the first boot. Boots where nothing changed
+# write nothing.
+# https://github.com/macg4dave/TillyOS/issues/101
+[Unit]
+Description=Calibrate Magneton's temperature sensors in the boot device trees
+Documentation=https://github.com/macg4dave/TillyOS/issues/101
+ConditionPathExists=/usr/bin/depthchargectl
+# Write a new boot image only after the running one has been marked good.
+Requires=depthcharge-tools.service
+After=depthcharge-tools.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'test "$$(/usr/bin/tillyos hardware magneton-dtb --all)" != updated || exec depthchargectl write'

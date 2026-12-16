@@ -171,6 +171,10 @@ pub fn inspect(repo: &Repo, test_dir: &Path, reports: &Path) -> Result<()> {
             "/usr/lib/udev/rules.d/60-tillyos-magneton-thermal.rules",
             "kernel/60-tillyos-magneton-thermal.rules",
         ),
+        (
+            "/usr/lib/systemd/system/tillyos-magneton-dtb.service",
+            "kernel/tillyos-magneton-dtb.service",
+        ),
     ] {
         ensure(
             read(target)? == fsutil::read_text(&repo.root.join(source))?,

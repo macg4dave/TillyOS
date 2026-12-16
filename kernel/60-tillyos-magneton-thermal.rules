@@ -5,3 +5,7 @@
 # from unpatched device trees keep the kernel's default (step_wise).
 # https://github.com/macg4dave/TillyOS/issues/101
 ACTION=="add", SUBSYSTEM=="thermal", KERNEL=="thermal_zone*", ATTR{type}=="cpu-*-thermal", ATTR{sustainable_power}=="1500", ATTR{policy}="power_allocator"
+
+# Rebuild the device trees with this machine's sensor calibration once the
+# efuse can be read (tillyos-magneton-dtb.service).
+ACTION=="add", SUBSYSTEM=="nvmem", KERNELS=="11cb0000.efuse", TAG+="systemd", ENV{SYSTEMD_WANTS}+="tillyos-magneton-dtb.service"
