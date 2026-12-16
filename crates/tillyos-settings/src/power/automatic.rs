@@ -501,7 +501,7 @@ mod tests {
         assert_eq!(at(&mut cache, 36, false, 47), Some(47));
         assert_eq!(at(&mut cache, 39, false, 46), Some(46));
         assert_eq!(at(&mut cache, 42, false, 45), Some(46));
-        drop(at);
+        // The closure's borrow of `reads` ends at its last call.
         assert_eq!(reads, 5);
     }
 
