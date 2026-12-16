@@ -11,7 +11,8 @@
 - Magneton desktop sessions now enable experimental Mali-G52 Vulkan
   acceleration by default. Mesa considers PanVK non-conformant on this GPU.
   Run `env -u PAN_I_WANT_A_BROKEN_VULKAN_DRIVER PROGRAM` to use the previous
-  driver selection for one application.
+  driver selection for one application. GTK 4 applications keep drawing with
+  OpenGL; run `GSK_RENDERER=vulkan PROGRAM` to try PanVK in one of them.
 
 - Show battery health, charge cycles and current power use in TillyOS
   Settings → Power. On Magneton, **Limit charging to 80%** keeps a battery

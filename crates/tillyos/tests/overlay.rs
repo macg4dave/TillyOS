@@ -1176,7 +1176,10 @@ fn magneton_enables_panvk_without_forcing_a_vulkan_driver() -> Result<()> {
         .map(str::trim)
         .filter(|line| !line.is_empty() && !line.starts_with('#'))
         .collect();
-    assert_eq!(settings, ["PAN_I_WANT_A_BROKEN_VULKAN_DRIVER=1"]);
+    assert_eq!(
+        settings,
+        ["PAN_I_WANT_A_BROKEN_VULKAN_DRIVER=1", "GSK_RENDERER=ngl"]
+    );
     Ok(())
 }
 
