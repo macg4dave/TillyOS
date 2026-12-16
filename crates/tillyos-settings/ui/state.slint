@@ -105,4 +105,19 @@ export global PowerState {
     // Applied, but some settings could not be changed: what they were.
     in property <string> partial-detail;
     callback profile-requested(profile: PowerProfile);
+
+    // The battery, read as the user while the page is open. Rust leaves a
+    // line empty when the battery does not report it.
+    in property <bool> battery-present;
+    in property <string> battery-health;
+    in property <string> battery-use;
+    callback battery-refresh();
+    // UPower can limit charging on this battery: the same setting as GNOME
+    // Settings' "Preserve Battery Health".
+    in property <bool> charge-limit-available;
+    in-out property <bool> charge-limit-enabled;
+    in property <int> charge-limit-end: 80;
+    in property <ApplyState> charge-limit-state;
+    in property <string> charge-limit-error;
+    callback charge-limit-requested(enabled: bool);
 }

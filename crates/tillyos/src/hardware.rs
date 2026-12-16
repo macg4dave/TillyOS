@@ -392,7 +392,13 @@ pub fn collect(root: &Path, session: &str) -> Result<Report> {
 
 /// The modules the installer's DKMS trees build (their dkms.conf
 /// `BUILT_MODULE_NAME`).
-const DKMS_FIX_MODULES: [&str; 4] = ["ite-it6505", "snd-soc-mtk-common", "mtk-svs", "snd-sof"];
+const DKMS_FIX_MODULES: [&str; 5] = [
+    "ite-it6505",
+    "snd-soc-mtk-common",
+    "mtk-svs",
+    "snd-sof",
+    "cros_charge-control",
+];
 
 /// Each fix module by presence in the kernel's `updates/dkms`, in whichever
 /// compression DKMS used.

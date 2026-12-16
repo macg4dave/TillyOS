@@ -1,0 +1,3 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+obj-m := cros_charge-control.o
+cros_charge-control-y := drivers/power/supply/cros_charge-control.o

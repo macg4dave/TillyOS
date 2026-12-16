@@ -4,4 +4,5 @@ kernel/magneton-keyboard-ready.sh usr/lib/tillyos/
 kernel/20-tillyos-magneton-keyboard.conf usr/lib/systemd/system/depthcharge-tools.service.d/
 systems/chromebook_corsola/installer/overlay/usr/share/tillyos/dkms/* usr/share/tillyos/dkms/
 kernel/60-tillyos-magneton-thermal.rules usr/lib/udev/rules.d/
+kernel/61-tillyos-magneton-charge-limit.rules usr/lib/udev/rules.d/
 kernel/tillyos-magneton-dtb.service usr/lib/systemd/system/

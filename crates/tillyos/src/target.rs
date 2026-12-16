@@ -172,6 +172,10 @@ pub fn inspect(repo: &Repo, test_dir: &Path, reports: &Path) -> Result<()> {
             "kernel/60-tillyos-magneton-thermal.rules",
         ),
         (
+            "/usr/lib/udev/rules.d/61-tillyos-magneton-charge-limit.rules",
+            "kernel/61-tillyos-magneton-charge-limit.rules",
+        ),
+        (
             "/usr/lib/systemd/system/tillyos-magneton-dtb.service",
             "kernel/tillyos-magneton-dtb.service",
         ),
@@ -567,7 +571,13 @@ mod tests {
         let repo = Repo::new(Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."));
         assert_eq!(
             dkms_modules(&repo.overlay())?,
-            ["ite-it6505", "mtk-svs", "snd-soc-mtk-common", "snd-sof"]
+            [
+                "cros_charge-control",
+                "ite-it6505",
+                "mtk-svs",
+                "snd-soc-mtk-common",
+                "snd-sof"
+            ]
         );
         let dir = TempDir::new("tillyos-dkms-conf-")?;
         let tree = dir.path().join("usr/share/tillyos/dkms/x-1");

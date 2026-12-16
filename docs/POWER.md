@@ -58,6 +58,22 @@ your choice.
 The power modes never touch thermal protection, security mitigations,
 networking, audio or input devices, and never stop applications.
 
+## Battery health and charge limit
+
+**TillyOS Settings → Power → Battery** shows the charge, the power the
+computer is drawing and, on battery, the time left at that rate. The time
+left is an estimate from the current draw, not a measurement. **Health**
+shows how much charge the battery holds compared with when it was new, and
+how many charge cycles it has had.
+
+If you keep the computer plugged in most of the time, turn on **Limit
+charging to 80%**. The battery then stops charging at 80%, which helps it
+last longer. This is the same setting as **Preserve Battery Health** in
+GNOME Settings. The limit works while TillyOS is running or asleep. While
+the computer is off, it may charge to 100%. The switch appears only when the
+battery's controller supports a limit
+([Magneton status](https://github.com/macg4dave/TillyOS/issues/108)).
+
 ## How it works
 
 On Magneton, Normal uses the kernel defaults. Balanced and Extreme limit

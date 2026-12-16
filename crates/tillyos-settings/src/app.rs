@@ -5,6 +5,8 @@
 //! and the first-run wizard that steps through the pages once per desktop.
 
 use std::path::Path;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
@@ -318,6 +320,7 @@ fn connect_power(window: &AppWindow) {
         state.set_apply_state(ApplyState::Applying);
         apply_in_background(&weak, move || privileged::request(change), show_power);
     });
+    connect_battery(window);
     let weak = window.as_weak();
     state.on_profile_requested(move |requested| {
         let Some(window) = weak.upgrade() else {
@@ -347,6 +350,97 @@ fn connect_power(window: &AppWindow) {
             show_power,
         );
     });
+}
+
+/// The battery's health and power use, and UPower's charge limit. Readings
+/// wait on the embedded controller and the system bus, so they run off the
+/// UI thread, one periodic reading at a time.
+fn connect_battery(window: &AppWindow) {
+    let state = window.global::<PowerState>();
+    let reading = Arc::new(AtomicBool::new(false));
+    let weak = window.as_weak();
+    state.on_battery_refresh(move || {
+        let Some(window) = weak.upgrade() else {
+            return;
+        };
+        if window.global::<PowerState>().get_charge_limit_state() == ApplyState::Applying
+            || reading.swap(true, Ordering::AcqRel)
+        {
+            return;
+        }
+        battery_in_background(&weak, None, Some(Arc::clone(&reading)));
+    });
+    let weak = window.as_weak();
+    state.on_charge_limit_requested(move |enabled| {
+        let Some(window) = weak.upgrade() else {
+            return;
+        };
+        let state = window.global::<PowerState>();
+        if state.get_charge_limit_state() == ApplyState::Applying {
+            return;
+        }
+        state.set_charge_limit_state(ApplyState::Applying);
+        battery_in_background(&weak, Some(enabled), None);
+    });
+}
+
+/// Make the change (if any), then read the battery and the limit back.
+fn battery_in_background(
+    weak: &slint::Weak<AppWindow>,
+    change: Option<bool>,
+    reading: Option<Arc<AtomicBool>>,
+) {
+    let weak = weak.clone();
+    thread::spawn(move || {
+        let applied = change.map(power::battery::set_charge_limit);
+        let summary = power::battery::Summary::read(Path::new("/"));
+        let limit = power::battery::charge_limit();
+        if let Some(reading) = reading {
+            reading.store(false, Ordering::Release);
+        }
+        let _closed = weak.upgrade_in_event_loop(move |window| {
+            show_battery(&window, summary, limit, applied);
+        });
+    });
+}
+
+fn show_battery(
+    window: &AppWindow,
+    summary: Option<power::battery::Summary>,
+    limit: tillyos::Result<Option<power::battery::ChargeLimit>>,
+    applied: Option<tillyos::Result<()>>,
+) {
+    let state = window.global::<PowerState>();
+    state.set_battery_present(summary.is_some());
+    if let Some(summary) = summary {
+        state.set_battery_use(summary.use_text().into());
+        state.set_battery_health(summary.health_text().into());
+    }
+    // A periodic reading must not undo a change that is still being made.
+    let changing = applied.is_none() && state.get_charge_limit_state() == ApplyState::Applying;
+    match limit {
+        Ok(Some(limit)) => {
+            state.set_charge_limit_available(true);
+            state.set_charge_limit_end(i32::try_from(limit.end).unwrap_or(100));
+            if !changing {
+                state.set_charge_limit_enabled(limit.enabled);
+            }
+        }
+        Ok(None) => state.set_charge_limit_available(false),
+        // Keep showing the last state; say why if a change failed.
+        Err(error) => eprintln!("tillyos-settings: charge limit: {error}"),
+    }
+    match applied {
+        Some(Ok(())) => {
+            state.set_charge_limit_state(ApplyState::Done);
+            state.set_charge_limit_error("".into());
+        }
+        Some(Err(error)) => {
+            state.set_charge_limit_state(ApplyState::Failed);
+            state.set_charge_limit_error(error.to_string().into());
+        }
+        None => {}
+    }
 }
 
 /// Show the saved profile, which differs from the request if the change

@@ -1,0 +1,166 @@
+Subject: power: supply: cros_charge-control: attach to the EC battery without ACPI
+
+The driver exposes its charge controls by extending the battery that an
+ACPI battery hook reports. Device-tree Chromebooks such as the MT8186
+Corsola boards have no ACPI battery: their Smart Battery is an
+sbs-battery on the EC's I2C tunnel. The driver probes there and sets the
+EC to its default state, but never adds charge_behaviour or
+charge_control_end_threshold to any power supply.
+
+When ACPI is disabled, extend the battery power supply that sits below
+the EC device instead. It may register after this driver, so look again
+from a power supply notifier until it is found. Systems with ACPI keep
+the battery hook.
+---
+--- a/drivers/power/supply/cros_charge-control.c
++++ b/drivers/power/supply/cros_charge-control.c
+@@ -5,16 +5,19 @@
+  *  Copyright (C) 2024 Thomas Weißschuh <linux@weissschuh.net>
+  */
+ #include <acpi/battery.h>
++#include <linux/acpi.h>
+ #include <linux/container_of.h>
+ #include <linux/dmi.h>
+ #include <linux/lockdep.h>
+ #include <linux/module.h>
+ #include <linux/mutex.h>
++#include <linux/notifier.h>
+ #include <linux/platform_data/cros_ec_commands.h>
+ #include <linux/platform_data/cros_ec_proto.h>
+ #include <linux/platform_device.h>
+ #include <linux/pm.h>
+ #include <linux/types.h>
++#include <linux/workqueue.h>
+ 
+ #define EC_CHARGE_CONTROL_BEHAVIOURS	(BIT(POWER_SUPPLY_CHARGE_BEHAVIOUR_AUTO)             | \
+ 					 BIT(POWER_SUPPLY_CHARGE_BEHAVIOUR_INHIBIT_CHARGE)   | \
+@@ -35,6 +38,9 @@
+ 	struct cros_ec_device *cros_ec;
+ 	struct acpi_battery_hook battery_hook;
+ 	struct power_supply *hooked_battery;
++	struct notifier_block psy_nb;
++	struct work_struct attach_work;
++	bool attach_failed;
+ 	u8 cmd_version;
+ 
+ 	const struct power_supply_ext *psy_ext;
+@@ -241,6 +247,109 @@
+ 	return 0;
+ }
+ 
++/*
++ * Device-tree systems have no ACPI battery hooks. There, extend the battery
++ * that the EC itself provides: a battery power supply below the EC device,
++ * such as an sbs-battery on the EC's I2C tunnel. It may register after this
++ * driver probes, so look again whenever a battery reports a change.
++ */
++struct cros_chctl_lookup {
++	struct cros_chctl_priv *priv;
++	struct power_supply *battery;
++};
++
++static int cros_chctl_find_ec_battery(struct power_supply *psy, void *data)
++{
++	struct cros_chctl_lookup *lookup = data;
++	struct device *dev;
++
++	if (psy->desc->type != POWER_SUPPLY_TYPE_BATTERY)
++		return 0;
++
++	for (dev = psy->dev.parent; dev; dev = dev->parent) {
++		if (dev == lookup->priv->cros_ec->dev) {
++			get_device(&psy->dev);
++			lookup->battery = psy;
++			return 1;
++		}
++	}
++
++	return 0;
++}
++
++static void cros_chctl_attach_work(struct work_struct *work)
++{
++	struct cros_chctl_priv *priv = container_of(work, struct cros_chctl_priv, attach_work);
++	struct cros_chctl_lookup lookup = { .priv = priv };
++	int ret;
++
++	if (priv->hooked_battery || priv->attach_failed)
++		return;
++
++	power_supply_for_each_psy(&lookup, cros_chctl_find_ec_battery);
++	if (!lookup.battery)
++		return;
++
++	ret = cros_chctl_add_battery(lookup.battery, &priv->battery_hook);
++	if (ret) {
++		dev_err(priv->dev, "failed to extend battery %s: %d\n",
++			lookup.battery->desc->name, ret);
++		WRITE_ONCE(priv->attach_failed, true);
++		priv->hooked_battery = NULL;
++		power_supply_put(lookup.battery);
++		return;
++	}
++
++	dev_info(priv->dev, "charge control for battery %s\n", lookup.battery->desc->name);
++}
++
++static int cros_chctl_psy_notify(struct notifier_block *nb, unsigned long event, void *data)
++{
++	struct cros_chctl_priv *priv = container_of(nb, struct cros_chctl_priv, psy_nb);
++	struct power_supply *psy = data;
++
++	if (event == PSY_EVENT_PROP_CHANGED &&
++	    psy->desc->type == POWER_SUPPLY_TYPE_BATTERY &&
++	    !READ_ONCE(priv->hooked_battery) && !READ_ONCE(priv->attach_failed))
++		schedule_work(&priv->attach_work);
++
++	return NOTIFY_OK;
++}
++
++static void cros_chctl_detach_ec_battery(void *data)
++{
++	struct cros_chctl_priv *priv = data;
++
++	power_supply_unreg_notifier(&priv->psy_nb);
++	cancel_work_sync(&priv->attach_work);
++
++	if (priv->hooked_battery) {
++		power_supply_unregister_extension(priv->hooked_battery, priv->psy_ext);
++		power_supply_put(priv->hooked_battery);
++		priv->hooked_battery = NULL;
++	}
++}
++
++static int cros_chctl_register_ec_battery(struct cros_chctl_priv *priv)
++{
++	int ret;
++
++	INIT_WORK(&priv->attach_work, cros_chctl_attach_work);
++	priv->psy_nb.notifier_call = cros_chctl_psy_notify;
++
++	ret = power_supply_reg_notifier(&priv->psy_nb);
++	if (ret)
++		return ret;
++
++	ret = devm_add_action_or_reset(priv->dev, cros_chctl_detach_ec_battery, priv);
++	if (ret)
++		return ret;
++
++	schedule_work(&priv->attach_work);
++
++	return 0;
++}
++
+ static bool probe_with_fwk_charge_control;
+ module_param(probe_with_fwk_charge_control, bool, 0644);
+ MODULE_PARM_DESC(probe_with_fwk_charge_control,
+@@ -317,6 +426,9 @@
+ 	if (ret < 0)
+ 		return ret;
+ 
++	if (acpi_disabled)
++		return cros_chctl_register_ec_battery(priv);
++
+ 	return devm_battery_hook_register(dev, &priv->battery_hook);
+ }
+ 

@@ -1,0 +1,381 @@
+//! The battery's health, its power use and its charge limit, for the Power
+//! page and `power status`. Everything here only reads, as any user.
+//!
+//! The charge limit belongs to UPower, which GNOME Settings also uses
+//! ("Preserve Battery Health"), so both show and change the same setting and
+//! UPower restores it at startup. UPower offers it only for a battery whose
+//! kernel driver has charge thresholds and that udev gives a CHARGE_LIMIT.
+
+use std::path::Path;
+
+use super::measure::Battery;
+
+/// What the Power page shows about the battery.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Summary {
+    /// Charge, 0–100 %.
+    pub(crate) percent: Option<u8>,
+    pub(crate) state: State,
+    /// Today's full charge as a share of the design capacity, in percent.
+    pub(crate) health: Option<u8>,
+    pub(crate) cycles: Option<u32>,
+    /// Average watts drawn from the battery, only while it powers the computer.
+    pub(crate) watts: Option<f64>,
+    /// Hours left at that draw: a projection, not a measurement.
+    pub(crate) hours_left: Option<f64>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum State {
+    Discharging,
+    Charging,
+    /// Plugged in and not charging: full, or held at a charge limit.
+    Holding,
+    Unknown,
+}
+
+impl Summary {
+    pub(crate) fn read(root: &Path) -> Option<Self> {
+        let battery = Battery::find(root)?;
+        let state = match battery.status().as_deref() {
+            Some("Discharging") if battery.on_battery() => State::Discharging,
+            Some("Charging") => State::Charging,
+            Some("Full" | "Not charging") => State::Holding,
+            // An idle battery with the charger plugged in.
+            Some("Discharging") => State::Holding,
+            _ => State::Unknown,
+        };
+        let watts = if state == State::Discharging {
+            battery.average_watts().filter(|w| *w > 0.05)
+        } else {
+            None
+        };
+        let hours_left = watts
+            .zip(battery.energy().0)
+            .map(|(w, wh)| wh / w)
+            .filter(|h| h.is_finite() && *h < 100.0);
+        Some(Summary {
+            percent: battery.supply().1,
+            state,
+            health: battery.health(),
+            cycles: battery.cycles(),
+            watts,
+            hours_left,
+        })
+    }
+
+    /// One line for the Power page: health and charge cycles.
+    pub(crate) fn health_text(&self) -> String {
+        match (self.health, self.cycles) {
+            (Some(health), Some(cycles)) => format!(
+                "{health}% of its original capacity · {cycles} charge {}",
+                plural(cycles, "cycle", "cycles")
+            ),
+            (Some(health), None) => format!("{health}% of its original capacity"),
+            (None, Some(cycles)) => {
+                format!("{cycles} charge {}", plural(cycles, "cycle", "cycles"))
+            }
+            (None, None) => String::new(),
+        }
+    }
+
+    /// One line for the Power page: what the battery is doing now.
+    pub(crate) fn use_text(&self) -> String {
+        let percent = self.percent.map(|p| format!("{p}%")).unwrap_or_default();
+        let state = match self.state {
+            State::Discharging => match (self.watts, self.hours_left) {
+                (Some(w), Some(h)) => {
+                    format!("using {w:.1} W · about {} left at this rate", duration(h))
+                }
+                (Some(w), None) => format!("using {w:.1} W"),
+                _ => "on battery".to_owned(),
+            },
+            State::Charging => "charging".to_owned(),
+            State::Holding => "plugged in, not charging".to_owned(),
+            State::Unknown => String::new(),
+        };
+        match (percent.is_empty(), state.is_empty()) {
+            (false, false) => format!("{percent} · {state}"),
+            (false, true) => percent,
+            (true, _) => state,
+        }
+    }
+
+    /// Lines for `power status`.
+    pub(crate) fn report(&self, limit: Option<u8>) -> String {
+        let mut lines = vec![format!("Battery: {}", self.use_text())];
+        let health = self.health_text();
+        if !health.is_empty() {
+            lines.push(format!("  health: {health}"));
+        }
+        lines.push(match limit {
+            Some(100) => "  charge limit: none (kernel control available)".to_owned(),
+            Some(end) => format!("  charge limit: {end}%"),
+            None => "  charge limit: not supported by this kernel".to_owned(),
+        });
+        lines.join("\n")
+    }
+}
+
+/// The kernel's charge limit for the battery: its end threshold, or None
+/// when the driver offers no thresholds.
+pub(crate) fn kernel_limit(root: &Path) -> Option<u8> {
+    Battery::find(root)?.end_threshold()
+}
+
+fn plural<'a>(n: u32, one: &'a str, many: &'a str) -> &'a str {
+    if n == 1 { one } else { many }
+}
+
+/// "3 h 20 min", rounded to five minutes; minutes only under an hour.
+fn duration(hours: f64) -> String {
+    let minutes = ((hours * 60.0 / 5.0).round() * 5.0).max(5.0);
+    // At most 100 hours (see `Summary::read`), so this fits.
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let minutes = minutes as u32;
+    match (minutes / 60, minutes % 60) {
+        (0, m) => format!("{m} min"),
+        (h, 0) => format!("{h} h"),
+        (h, m) => format!("{h} h {m} min"),
+    }
+}
+
+/// The limit UPower would apply, and whether it is on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct ChargeLimit {
+    pub(crate) enabled: bool,
+    /// Charging stops here, in percent.
+    pub(crate) end: u32,
+}
+
+/// The charge limit, or None when UPower cannot limit this battery
+/// (no battery, no kernel support, or an older UPower).
+pub(crate) fn charge_limit() -> tillyos::Result<Option<ChargeLimit>> {
+    #[cfg(target_os = "linux")]
+    return upower::charge_limit();
+    #[cfg(not(target_os = "linux"))]
+    Ok(None)
+}
+
+/// Turn the limit on or off. UPower keeps the choice and applies it again
+/// at startup; polkit lets the user at the computer change it.
+pub(crate) fn set_charge_limit(enabled: bool) -> tillyos::Result<()> {
+    #[cfg(target_os = "linux")]
+    return upower::set_charge_limit(enabled);
+    #[cfg(not(target_os = "linux"))]
+    Err(tillyos::Error::invalid(format!(
+        "no charge limit to set to {enabled} on this system"
+    )))
+}
+
+/// UPower's charge limit for the system battery, over the system bus.
+#[cfg(target_os = "linux")]
+mod upower {
+    use std::collections::HashMap;
+
+    use tillyos::error::{Error, Result};
+    use zbus::blocking::Connection;
+    use zbus::zvariant::{OwnedObjectPath, OwnedValue};
+
+    use super::ChargeLimit;
+
+    const SERVICE: &str = "org.freedesktop.UPower";
+    const DEVICE: &str = "org.freedesktop.UPower.Device";
+    /// UPower's device type for a battery.
+    const BATTERY: u32 = 2;
+
+    fn bus_error(error: zbus::Error) -> Error {
+        Error::invalid(format!("UPower: {error}"))
+    }
+
+    fn properties(bus: &Connection, path: &OwnedObjectPath) -> Result<HashMap<String, OwnedValue>> {
+        bus.call_method(
+            Some(SERVICE),
+            path,
+            Some("org.freedesktop.DBus.Properties"),
+            "GetAll",
+            &(DEVICE,),
+        )
+        .map_err(bus_error)?
+        .body()
+        .deserialize()
+        .map_err(|error| Error::invalid(format!("UPower: {error}")))
+    }
+
+    fn get<T: TryFrom<OwnedValue>>(
+        properties: &HashMap<String, OwnedValue>,
+        key: &str,
+    ) -> Option<T> {
+        properties
+            .get(key)
+            .and_then(|value| value.try_clone().ok())
+            .and_then(|value| T::try_from(value).ok())
+    }
+
+    /// The battery that powers the computer, with its properties.
+    fn system_battery(
+        bus: &Connection,
+    ) -> Result<Option<(OwnedObjectPath, HashMap<String, OwnedValue>)>> {
+        let devices: Vec<OwnedObjectPath> = bus
+            .call_method(
+                Some(SERVICE),
+                "/org/freedesktop/UPower",
+                Some(SERVICE),
+                "EnumerateDevices",
+                &(),
+            )
+            .map_err(bus_error)?
+            .body()
+            .deserialize()
+            .map_err(|error| Error::invalid(format!("UPower: {error}")))?;
+        for path in devices {
+            let properties = properties(bus, &path)?;
+            if get::<u32>(&properties, "Type") == Some(BATTERY)
+                && get::<bool>(&properties, "PowerSupply") == Some(true)
+            {
+                return Ok(Some((path, properties)));
+            }
+        }
+        Ok(None)
+    }
+
+    pub(super) fn charge_limit() -> Result<Option<ChargeLimit>> {
+        let bus = Connection::system().map_err(bus_error)?;
+        let Some((_, properties)) = system_battery(&bus)? else {
+            return Ok(None);
+        };
+        if get::<bool>(&properties, "ChargeThresholdSupported") != Some(true) {
+            return Ok(None);
+        }
+        Ok(Some(ChargeLimit {
+            enabled: get(&properties, "ChargeThresholdEnabled").unwrap_or(false),
+            end: get(&properties, "ChargeEndThreshold").unwrap_or(100),
+        }))
+    }
+
+    pub(super) fn set_charge_limit(enabled: bool) -> Result<()> {
+        let bus = Connection::system().map_err(bus_error)?;
+        let Some((path, _)) = system_battery(&bus)? else {
+            return Err(Error::invalid("UPower found no battery"));
+        };
+        bus.call_method(
+            Some(SERVICE),
+            &path,
+            Some(DEVICE),
+            "EnableChargeThreshold",
+            &(enabled,),
+        )
+        .map_err(bus_error)?;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::caps::fake;
+    use super::*;
+    use tillyos::error::Result;
+    use tillyos::fsutil::TempDir;
+
+    /// Magneton's Smart Battery as sysfs shows it, in µAh and µV.
+    fn smart_battery(root: &Path, status: &str) -> Result<()> {
+        for (name, value) in [
+            ("type", "Battery"),
+            ("status", status),
+            ("capacity", "76"),
+            ("charge_full", "4035000"),
+            ("charge_full_design", "4156000"),
+            ("charge_now", "3082000"),
+            ("energy_full", "48600000"),
+            ("energy_full_design", "50060000"),
+            ("energy_now", "37040000"),
+            ("cycle_count", "113"),
+            ("voltage_now", "12067000"),
+            ("current_now", "-480000"),
+            ("current_avg", "-200000"),
+        ] {
+            fake::file(
+                root,
+                &format!("sys/class/power_supply/sbs-6-000b/{name}"),
+                value,
+            )?;
+        }
+        fake::file(
+            root,
+            "sys/class/power_supply/CROS_USBPD_CHARGER0/type",
+            "USB",
+        )?;
+        fake::file(
+            root,
+            "sys/class/power_supply/CROS_USBPD_CHARGER0/online",
+            "0",
+        )
+    }
+
+    #[test]
+    fn health_cycles_and_projection_on_battery() -> Result<()> {
+        let dir = TempDir::new("tillyos-battery-")?;
+        smart_battery(dir.path(), "Discharging")?;
+        let summary = Summary::read(dir.path()).ok_or_else(|| tillyos::Error::invalid("none"))?;
+        assert_eq!(summary.health, Some(97));
+        assert_eq!(summary.cycles, Some(113));
+        assert_eq!(summary.state, State::Discharging);
+        // The gauge's average current, not the momentary one.
+        let watts = summary.watts.unwrap_or_default();
+        assert!((watts - 2.4134).abs() < 0.001, "{watts}");
+        assert_eq!(
+            summary.health_text(),
+            "97% of its original capacity · 113 charge cycles"
+        );
+        assert_eq!(
+            summary.use_text(),
+            "76% · using 2.4 W · about 15 h 20 min left at this rate"
+        );
+        assert_eq!(kernel_limit(dir.path()), None);
+        assert!(summary.report(None).contains("not supported"));
+        Ok(())
+    }
+
+    #[test]
+    fn plugged_in_shows_no_draw_and_the_kernel_limit() -> Result<()> {
+        let dir = TempDir::new("tillyos-battery-")?;
+        smart_battery(dir.path(), "Not charging")?;
+        fake::file(
+            dir.path(),
+            "sys/class/power_supply/CROS_USBPD_CHARGER0/online",
+            "1",
+        )?;
+        fake::file(
+            dir.path(),
+            "sys/class/power_supply/sbs-6-000b/charge_control_end_threshold",
+            "80",
+        )?;
+        let summary = Summary::read(dir.path()).ok_or_else(|| tillyos::Error::invalid("none"))?;
+        assert_eq!(summary.state, State::Holding);
+        assert_eq!(summary.watts, None);
+        assert_eq!(summary.use_text(), "76% · plugged in, not charging");
+        assert_eq!(kernel_limit(dir.path()), Some(80));
+        assert!(summary.report(Some(80)).contains("charge limit: 80%"));
+        Ok(())
+    }
+
+    #[test]
+    fn missing_values_are_left_out() -> Result<()> {
+        let dir = TempDir::new("tillyos-battery-")?;
+        fake::file(dir.path(), "sys/class/power_supply/BAT0/type", "Battery")?;
+        fake::file(dir.path(), "sys/class/power_supply/BAT0/status", "Charging")?;
+        let summary = Summary::read(dir.path()).ok_or_else(|| tillyos::Error::invalid("none"))?;
+        assert_eq!(summary.health_text(), "");
+        assert_eq!(summary.use_text(), "charging");
+        assert!(Summary::read(&dir.path().join("nothing")).is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn durations_round_to_five_minutes() {
+        assert_eq!(duration(0.01), "5 min");
+        assert_eq!(duration(0.5), "30 min");
+        assert_eq!(duration(2.0), "2 h");
+        assert_eq!(duration(15.33), "15 h 20 min");
+    }
+}

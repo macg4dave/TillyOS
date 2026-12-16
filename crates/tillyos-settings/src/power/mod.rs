@@ -12,9 +12,11 @@
 //! - [`engine`] applies them as one reversible transaction;
 //! - [`ppd`] keeps power-profiles-daemon in step;
 //! - [`session`] makes the per-user changes (brightness, animations);
-//! - [`measure`] records power use, for choosing the settings.
+//! - [`measure`] records power use, for choosing the settings;
+//! - [`battery`] reads the battery's health and UPower's charge limit.
 
 pub(crate) mod automatic;
+pub(crate) mod battery;
 pub(crate) mod caps;
 pub(crate) mod config;
 #[cfg(target_os = "linux")]
@@ -448,6 +450,13 @@ fn report(context: &Context, kernel: &dyn Kernel) -> String {
             backlight.name,
             read(&backlight.dir.join("brightness")),
             backlight.max
+        );
+    }
+    if let Some(summary) = battery::Summary::read(&context.root) {
+        let _ = writeln!(
+            out,
+            "{}",
+            summary.report(battery::kernel_limit(&context.root))
         );
     }
     let baseline = engine::Baseline::load(&context.store.baseline).unwrap_or_default();

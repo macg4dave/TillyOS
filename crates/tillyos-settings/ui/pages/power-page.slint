@@ -5,6 +5,7 @@ import { PreferencesGroup } from "../components/preferences-group.slint";
 import { BoxedList } from "../components/boxed-list.slint";
 import { ChoiceRow } from "../components/choice-row.slint";
 import { ApplyStatus } from "../components/apply-status.slint";
+import { SwitchRow } from "../components/switch-row.slint";
 
 import { ComboBox } from "std-widgets.slint";
 import { AdwButton } from "../components/adw-button.slint";
@@ -41,6 +42,40 @@ component ModeRow inherits HorizontalLayout {
     }
 }
 
+// A boxed-list row that only shows a value under its title.
+component InfoRow inherits Rectangle {
+    in property <string> title;
+    in property <string> value;
+    in property <bool> separator: false;
+    min-height: Theme.row-min-height;
+    accessible-role: list-item;
+    accessible-label: root.title;
+    accessible-description: root.value;
+    VerticalLayout {
+        padding: Theme.row-padding;
+        alignment: center;
+        spacing: 2px;
+        Text {
+            text: root.title;
+            color: Theme.foreground;
+            font-size: Theme.body-font-size;
+            wrap: word-wrap;
+        }
+        Text {
+            text: root.value;
+            color: Theme.foreground;
+            opacity: Theme.dim-opacity;
+            font-size: Theme.caption-font-size;
+            wrap: word-wrap;
+        }
+    }
+    if root.separator: Rectangle {
+        y: parent.height - 1px;
+        height: 1px;
+        background: Theme.separator;
+    }
+}
+
 // Power profiles. A change applies at once and is kept after a restart;
 // the desktop's power menu shows Extreme as Power Saver.
 export component PowerPage inherits PageClamp {
@@ -50,6 +85,14 @@ export component PowerPage inherits PageClamp {
         interval: 2s;
         running: !root.busy && PowerState.available;
         triggered => { PowerState.refresh(); }
+    }
+    // Each battery reading goes through the embedded controller, so read
+    // it when the page opens and then less often than the power mode.
+    init => { PowerState.battery-refresh(); }
+    Timer {
+        interval: 10s;
+        running: PowerState.available;
+        triggered => { PowerState.battery-refresh(); }
     }
 
     if !PowerState.available: PreferencesGroup {
@@ -97,6 +140,35 @@ export component PowerPage inherits PageClamp {
                 chosen => { PowerState.profile-requested(PowerProfile.extreme); }
             }
         }
+    }
+
+    if PowerState.battery-present && !root.editing: PreferencesGroup {
+        title: @tr("Battery");
+        BoxedList {
+            InfoRow {
+                title: @tr("Now");
+                value: PowerState.battery-use;
+                separator: PowerState.battery-health != "" || PowerState.charge-limit-available;
+            }
+            if PowerState.battery-health != "": InfoRow {
+                title: @tr("Health");
+                value: PowerState.battery-health;
+                separator: PowerState.charge-limit-available;
+            }
+            if PowerState.charge-limit-available: SwitchRow {
+                title: @tr("Limit charging to {}%", PowerState.charge-limit-end);
+                subtitle: @tr("Helps the battery last longer if the computer is usually plugged in. Applies while TillyOS is running or asleep.");
+                checked <=> PowerState.charge-limit-enabled;
+                enabled: PowerState.charge-limit-state != ApplyState.applying;
+                toggled(on) => { PowerState.charge-limit-requested(on); }
+            }
+        }
+    }
+
+    if PowerState.charge-limit-state == ApplyState.failed: ApplyStatus {
+        state: PowerState.charge-limit-state;
+        detail: PowerState.charge-limit-error;
+        message: @tr("The charge limit was not changed.");
     }
 
     if PowerState.available: HorizontalLayout {

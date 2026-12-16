@@ -128,7 +128,7 @@ Depends: tillyos-archive, tillyos-tools, depthcharge-tools, dkms,
  ${misc:Depends}
 Description: Tested kernel and hardware fixes for TillyOS Magneton
  Selects the reviewed Debian kernel build for Magneton and carries its
- audio and CPU voltage scaling DKMS sources, and builds Magneton's
- device trees with calibrated temperature sensors and MediaTek's thermal
- limits. APT selects future reviewed kernels from the signed TillyOS
- archive.
+ audio, CPU voltage scaling and EC charge control DKMS sources, and builds
+ Magneton's device trees with calibrated temperature sensors and
+ MediaTek's thermal limits. APT selects future reviewed kernels from the
+ signed TillyOS archive.

@@ -296,8 +296,62 @@ impl Battery {
         Some(self.number("voltage_now")? / 1e6 * self.number("current_now")?.abs() / 1e6)
     }
 
+    /// Watts drawn on average, as the fuel gauge reports it; the momentary
+    /// draw where there is no average.
+    pub(super) fn average_watts(&self) -> Option<f64> {
+        if let Some(micro) = self.number("power_avg") {
+            return Some(micro.abs() / 1e6);
+        }
+        match (self.number("voltage_now"), self.number("current_avg")) {
+            (Some(volts), Some(amps)) => Some(volts / 1e6 * amps.abs() / 1e6),
+            _ => self.watts(),
+        }
+    }
+
+    /// The full charge as a share of the design capacity, in percent.
+    pub(super) fn health(&self) -> Option<u8> {
+        let ratio = match (
+            self.number("energy_full"),
+            self.number("energy_full_design"),
+        ) {
+            (Some(full), Some(design)) => full / design,
+            _ => self.number("charge_full")? / self.number("charge_full_design")?,
+        };
+        // A new battery can hold a little more than its design capacity.
+        let percent = (ratio * 100.0).round();
+        if !(1.0..=150.0).contains(&percent) {
+            return None;
+        }
+        // Within 1..=150, so it fits.
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let percent = percent as u8;
+        Some(percent)
+    }
+
+    pub(super) fn cycles(&self) -> Option<u32> {
+        read_trim(&self.dir.join("cycle_count"))?.parse().ok()
+    }
+
+    pub(super) fn status(&self) -> Option<String> {
+        read_trim(&self.dir.join("status"))
+    }
+
+    /// Whether the battery powers the computer: discharging, no charger online.
+    pub(super) fn on_battery(&self) -> bool {
+        self.discharging()
+    }
+
+    /// The kernel's charge limit (`charge_control_end_threshold`), if the
+    /// driver has one.
+    pub(super) fn end_threshold(&self) -> Option<u8> {
+        read_trim(&self.dir.join("charge_control_end_threshold"))?
+            .parse()
+            .ok()
+            .filter(|n| *n <= 100)
+    }
+
     /// Watt-hours left and when full.
-    fn energy(&self) -> (Option<f64>, Option<f64>) {
+    pub(super) fn energy(&self) -> (Option<f64>, Option<f64>) {
         let now = self
             .number("energy_now")
             .map(|e| e / 1e6)

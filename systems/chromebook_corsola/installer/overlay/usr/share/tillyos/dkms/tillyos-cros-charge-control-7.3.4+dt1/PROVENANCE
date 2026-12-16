@@ -1,0 +1,33 @@
+ChromeOS EC charge control on device-tree Chromebooks
+=====================================================
+
+Why: cros_charge_control in Linux 7.3.4 adds charge_behaviour and
+charge_control_end_threshold only to a battery reported by an ACPI battery
+hook. The MT8186 Chromebooks have no ACPI: their Smart Battery is an
+sbs-battery on the EC's I2C tunnel. The driver probes and sets the EC's
+default state, but never exposes the thresholds, so UPower and GNOME cannot
+limit charging. Mainline was unchanged in December 2026. Remove this
+directory once Debian's kernel extends a device-tree EC battery.
+https://github.com/macg4dave/TillyOS/issues/108
+
+Base source (unmodified)
+  drivers/power/supply/cros_charge-control.c
+  https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git/plain/drivers/power/supply/cros_charge-control.c?h=v7.3.4
+  SPDX: GPL-2.0-or-later (file header)
+  Verified (2026-12-16, Magneton, 7.3.4+deb13-arm64 headers): an unpatched
+  build's disassembly and undefined symbols are identical to Debian
+  7.3.4-1~bpo13+1 cros_charge-control.ko.
+
+Patches (TillyOS, generated with diff -u; apply without fuzz)
+  0001 With ACPI disabled, extend the battery power supply below the EC
+       device. A power supply notifier retries until it registers. Systems
+       with ACPI keep the battery hook.
+
+The patched module compiles against the installed headers without
+warnings. Device test steps: issue #108.
+
+SHA256
+  c64aa011df942776c0785a3a93d05514d062ac4ed48c05aad964d5df5d9d9359  Kbuild
+  59ecfe1ce65cb0fe2d2f17bde0f6c8415fa77a235b74c683fc138b0cb96696c8  dkms.conf
+  405312b6fe7b8621cd6f84b887d0812c5838dc4a39a2b0db88b11243a470b6ab  drivers/power/supply/cros_charge-control.c
+  039620f324c19b569df8c608c7763088b1cdf73411739c906d43e2fdb10573c0  patches/0001-attach-to-the-ec-battery-without-acpi.patch

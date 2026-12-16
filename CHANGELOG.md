@@ -9,6 +9,11 @@
   Vulkan acceleration for one application. Mesa warns that this driver is
   non-conformant. Launch the program normally to use the default drivers.
 
+- Show battery health, charge cycles and current power use in TillyOS
+  Settings → Power. On Magneton, **Limit charging to 80%** keeps a battery
+  that is usually plugged in at 80%. GNOME Settings shows the same choice as
+  Preserve Battery Health ([#108](https://github.com/macg4dave/TillyOS/issues/108)).
+
 - Show CPU, memory and I/O stalls, per-core interrupt rates and MMC traffic
   in `tillyos-settings power measure`.
 
