@@ -84,6 +84,8 @@ fn snapshot() -> Value {
         "compact_stall",
         "pgmajfault",
         "workingset_refault_file",
+        "workingset_refault_anon",
+        "pgscan_kswapd",
         "pgscan_direct",
         "oom_kill",
     ] {
@@ -96,6 +98,34 @@ fn snapshot() -> Value {
         }
     }
     result
+}
+
+// The settings that decide how memory and storage pressure are handled, so
+// runs on TillyOS and a standard Debian installation can be told apart.
+fn config() -> Value {
+    let root = read("/proc/self/mounts").and_then(|m| {
+        m.lines()
+            .find(|l| l.split_whitespace().nth(1) == Some("/"))
+            .map(str::to_owned)
+    });
+    let swaps = read("/proc/swaps").map(|s| {
+        s.lines()
+            .skip(1)
+            .map(|l| l.split_whitespace().collect::<Vec<_>>().join(" "))
+            .collect::<Vec<_>>()
+    });
+    json!({
+        "swaps":swaps,
+        "zram_disksize":read("/sys/block/zram0/disksize"),
+        "lru_gen":read("/sys/kernel/mm/lru_gen/enabled"),
+        "lru_gen_min_ttl_ms":read("/sys/kernel/mm/lru_gen/min_ttl_ms"),
+        "zswap":read("/sys/module/zswap/parameters/enabled"),
+        "dirty_ratio":read("/proc/sys/vm/dirty_ratio"),
+        "dirty_background_ratio":read("/proc/sys/vm/dirty_background_ratio"),
+        "mmcblk0_scheduler":read("/sys/block/mmcblk0/queue/scheduler"),
+        "mmcblk0_wbt_lat_usec":read("/sys/block/mmcblk0/queue/wbt_lat_usec"),
+        "root_mount":root
+    })
 }
 
 fn summary(mut times: Vec<u128>) -> Value {
@@ -218,26 +248,117 @@ fn memory() -> io::Result<()> {
     Ok(())
 }
 
+// Run this program again in a transient user scope with the given limits.
+fn scope(limits: &[String], worker: &[String]) -> io::Result<()> {
+    let mut cmd = Command::new("systemd-run");
+    cmd.args(["--quiet", "--user", "--scope"]);
+    for limit in limits {
+        cmd.args(["-p", limit]);
+    }
+    let status = cmd.arg(env::current_exe()?).args(worker).status()?;
+    if !status.success() {
+        return Err(io::Error::other(format!("memory scope failed: {status}")));
+    }
+    Ok(())
+}
+
 fn memory_scope(high: &str) -> io::Result<()> {
     if !matches!(high, "32" | "96") {
         return Err(io::Error::other("use 32 or 96 MiB for MemoryHigh"));
     }
-    let status = Command::new("systemd-run")
-        .args([
-            "--quiet",
-            "--user",
-            "--scope",
-            "-p",
-            &format!("MemoryHigh={high}M"),
-            "-p",
-            "MemoryMax=128M",
-        ])
-        .arg(env::current_exe()?)
-        .arg("--memory")
-        .status()?;
-    if !status.success() {
-        return Err(io::Error::other(format!("memory scope failed: {status}")));
+    scope(
+        &[format!("MemoryHigh={high}M"), "MemoryMax=128M".into()],
+        &["--memory".into()],
+    )
+}
+
+// The workload's own pages cannot be swapped, so the kernel has to reclaim
+// the rest of the desktop, as when one large application is opened.
+fn pressure_scope(mib: &str) -> io::Result<()> {
+    let mib = mib
+        .parse::<u64>()
+        .ok()
+        .filter(|m| (64..=16384).contains(m))
+        .ok_or_else(|| io::Error::other("use 64 to 16384 MiB of pressure"))?;
+    scope(
+        &["MemorySwapMax=0".into(), format!("MemoryMax={}M", mib + 64)],
+        &["--pressure-worker".into(), mib.to_string()],
+    )
+}
+
+// Refuse a size that would push the desktop beyond compressed RAM swap into
+// disk swap, or past half of the swap that is left, so a wrong estimate
+// cannot thrash the eMMC. Without zram (a standard Debian installation) the
+// free disk swap is the limit instead.
+fn pressure_budget(mib: u64, meminfo: &str, zram: Option<(u64, &str)>) -> Result<u64, String> {
+    let field = |key: &str| counter(meminfo, key).ok_or(format!("no {key} in /proc/meminfo"));
+    let (total, available) = (field("MemTotal:")?, field("MemAvailable:")?);
+    let room = match zram {
+        Some((disksize, mm_stat)) => {
+            let stored: u64 = mm_stat
+                .split_whitespace()
+                .next()
+                .and_then(|s| s.parse().ok())
+                .ok_or("unreadable zram mm_stat")?;
+            disksize.saturating_sub(stored) / 1024
+        }
+        None => field("SwapFree:")?,
+    };
+    let want = mib * 1024;
+    if want > total / 4 * 3 {
+        return Err("more than three quarters of RAM".into());
     }
+    let displaced = want.saturating_sub(available);
+    if displaced + 512 * 1024 > room / 2 {
+        return Err(format!(
+            "{} MiB would leave the desktop less than half of {} MiB free swap",
+            displaced / 1024,
+            room / 1024
+        ));
+    }
+    Ok(displaced)
+}
+
+fn pressure_worker(mib: u64) -> io::Result<()> {
+    let meminfo = fs::read_to_string("/proc/meminfo")?;
+    let zram = read("/sys/block/zram0/disksize")
+        .and_then(|d| d.parse().ok())
+        .zip(read("/sys/block/zram0/mm_stat"));
+    let displaced = pressure_budget(mib, &meminfo, zram.as_ref().map(|(d, m)| (*d, m.as_str())))
+        .map_err(io::Error::other)?;
+    // The kernel's first choice if the estimate is wrong after all.
+    fs::write("/proc/self/oom_score_adj", "1000")?;
+    let block = page_sample(fs::File::open("/var/lib/dpkg/status")?)?;
+    let mut data = Vec::new();
+    let mut steps = Vec::new();
+    let start = Instant::now();
+    for _ in 0..mib.div_ceil(16) {
+        let now = Instant::now();
+        let mut chunk = Vec::with_capacity(16 * block.len());
+        for _ in 0..16 {
+            chunk.extend_from_slice(&block);
+        }
+        data.push(chunk);
+        steps.push(now.elapsed().as_micros());
+        thread::sleep(Duration::from_millis(50));
+    }
+    let allocate = start.elapsed().as_micros();
+    let peak = snapshot();
+    // Keep the pages in use for ten seconds, like an application's working set.
+    let mut touch = Vec::new();
+    for _ in 0..10 {
+        thread::sleep(Duration::from_secs(1));
+        let now = Instant::now();
+        for page in data.iter().flat_map(|c| c.chunks(4096)) {
+            std::hint::black_box(page[0]);
+        }
+        touch.push(now.elapsed().as_micros());
+    }
+    println!(
+        "{}",
+        json!({"pressure_mib":mib,"estimated_displaced_kib":displaced,"allocate_us":allocate,
+        "step_16m":summary(steps),"touch":summary(touch),"peak":peak})
+    );
     Ok(())
 }
 
@@ -246,13 +367,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if args == ["--memory"] {
         return Ok(memory()?);
     }
+    if let [mode, mib] = args.as_slice()
+        && mode == "--pressure-worker"
+    {
+        return Ok(pressure_worker(mib.parse()?)?);
+    }
     let (foreground, load) = match args.iter().position(|s| s == "--during") {
         Some(i) if i + 1 < args.len() => (&args[..i], &args[i + 1..]),
         None => (args.as_slice(), &[][..]),
         _ => return Err("missing workload".into()),
     };
     if foreground.is_empty() {
-        return Err("usage: responsiveness PROBE [ARGS...] [--during WORKLOAD ...]".into());
+        return Err("usage: responsiveness PROBE [ARGS...] [--during WORKLOAD ... | --storage DIR | --memory-high MIB | --pressure MIB]".into());
     }
     let login = property(
         Some("graphical-session.target"),
@@ -270,7 +396,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             "user_manager_to_graphical_us":login,
             "codec":read("/sys/block/zram0/comp_algorithm"),
             "swappiness":read("/proc/sys/vm/swappiness"),
-            "page_cluster":read("/proc/sys/vm/page-cluster")
+            "page_cluster":read("/proc/sys/vm/page-cluster"),
+            "config":config()
         })
     );
     phase("control", foreground, 20, || true)?;
@@ -288,6 +415,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 && mode == "--memory-high"
             {
                 memory_scope(high).map_err(|e| e.to_string())
+            } else if let [mode, mib] = load
+                && mode == "--pressure"
+            {
+                pressure_scope(mib).map_err(|e| e.to_string())
             } else {
                 run(load, Stdio::null()).map_err(|e| e.to_string())
             }?;
@@ -330,5 +461,18 @@ mod tests {
         assert!(zram("0 0 0")["ratio"].is_null());
         assert!(zram("").is_null());
         assert_eq!(summary((1..=20).collect())["p95_us"], 19);
+    }
+    #[test]
+    fn pressure_stays_in_compressed_swap() {
+        let mem = "MemTotal: 8000000 kB\nMemAvailable: 4000000 kB\nSwapFree: 12000000 kB";
+        let zram = Some((4 * 1024 * 1024 * 1024, "1073741824 400000000 0"));
+        // 4500 MiB displaces about 500 MiB; 3 GiB of zram is free.
+        assert_eq!(pressure_budget(4500, mem, zram), Ok(608000));
+        // 5500 MiB would need more than half of the free zram.
+        assert!(pressure_budget(5500, mem, zram).is_err());
+        assert!(pressure_budget(6100, mem, None).is_err());
+        assert_eq!(pressure_budget(1000, mem, None), Ok(0));
+        assert!(pressure_budget(1000, "MemTotal: 1 kB", None).is_err());
+        assert!(pressure_scope("16").is_err());
     }
 }

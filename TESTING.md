@@ -313,6 +313,8 @@ probe=(gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shel
 for high in 96 32 32 96 32 96; do
   ./responsiveness "${probe[@]}" --during --memory-high "$high" >> "memory-$high.jsonl"
 done
+avail=$(awk '/^MemAvailable:/ {print int($2 / 1024)}' /proc/meminfo)
+./responsiveness "${probe[@]}" --during --pressure $((avail + 512)) > pressure.jsonl
 ```
 
 The storage workload syncs 32 temporary 64 KiB writes on the chosen filesystem.
@@ -322,7 +324,20 @@ I/O. The memory workload uses a transient user scope on cgroup v2 with a
 each 4 KiB chunk. Check scope swap bytes and active swap devices before
 attributing costs to ZRAM. Compare scope system CPU time between limits.
 It includes reclaim and faults. The effective compression ratio includes
-allocator overhead. PSI totals are cumulative microseconds. Subtract the
+allocator overhead.
+
+The pressure workload pushes the rest of the desktop into swap. It holds the
+given number of MiB in a user scope whose own pages cannot be swapped, keeps
+them in use for 10 s, then exits, and the recovery phase records how quickly
+the desktop answers again. It refuses a size above three quarters of RAM, or
+one that would fill more than half of the free zram (or, without zram, of the
+free swap), so it never reaches the eMMC overflow swap. Choose the size from
+MemAvailable just before the run: 512 MiB above it gives moderate pressure.
+Compare `workingset_refault_anon` and `pswpin` in the recovery phase, and the
+`step_16m` allocation times, which include direct reclaim. The metadata line's
+`config` records swap devices and priorities, zram size, MGLRU, dirty limits,
+the eMMC scheduler and root mount options, so runs on a standard Debian
+installation can be told apart. PSI totals are cumulative microseconds. Subtract the
 before value from the after value and divide by phase duration.
 
 Use at least three runs per condition, alternating order, with the same desktop,
