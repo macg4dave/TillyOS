@@ -27,12 +27,11 @@ export component PowerPage inherits PageClamp {
 
         BoxedList {
             ChoiceRow {
-                title: @tr("Automatic");
-                subtitle: PowerState.profile != PowerProfile.automatic
-                    ? @tr("Adjusts to your battery and what you’re doing.")
-                    : PowerState.active-profile == PowerProfile.normal ? @tr("Currently using Normal")
-                    : PowerState.active-profile == PowerProfile.extreme ? @tr("Currently using Extreme")
-                    : @tr("Currently using Balanced");
+                title: PowerState.profile != PowerProfile.automatic ? @tr("Automatic")
+                    : PowerState.active-profile == PowerProfile.normal ? @tr("Automatic · Normal")
+                    : PowerState.active-profile == PowerProfile.extreme ? @tr("Automatic · Extreme")
+                    : @tr("Automatic · Balanced");
+                subtitle: @tr("Adjusts to your battery and what you’re doing.");
                 selected: PowerState.profile == PowerProfile.automatic;
                 enabled: !root.busy;
                 separator: true;
