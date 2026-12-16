@@ -97,6 +97,9 @@ pub(crate) struct Report {
     /// Per policy: idle state name → share of the window.
     pub(crate) idle_residency_percent: BTreeMap<String, BTreeMap<String, f64>>,
     pub(crate) interrupts_per_second: f64,
+    pub(crate) numbered_irqs_per_second: BTreeMap<u32, f64>,
+    pub(crate) pressure_some_percent: BTreeMap<String, f64>,
+    pub(crate) mmc_io_bytes: BTreeMap<String, [u64; 2]>,
     pub(crate) context_switches_per_second: f64,
     pub(crate) gpu_mean_mhz: Option<f64>,
     pub(crate) temperature_max_c: Option<f64>,
@@ -109,6 +112,9 @@ struct Counters {
     /// Per CPU: (busy, total) jiffies.
     cpu: BTreeMap<u32, (u64, u64)>,
     interrupts: u64,
+    irqs: BTreeMap<u32, u64>,
+    pressure_us: BTreeMap<String, u64>,
+    mmc_sectors: BTreeMap<String, [u64; 2]>,
     context_switches: u64,
     /// Per policy: frequency (kHz) → time (10 ms units).
     time_in_state: BTreeMap<String, BTreeMap<u64, u64>>,
@@ -119,6 +125,19 @@ struct Counters {
 impl Counters {
     fn read(root: &Path, caps: &Capabilities) -> Self {
         let mut counters = Counters::default();
+        for resource in ["cpu", "memory", "io"] {
+            if let Some(total) =
+                read_trim(&root.join("proc/pressure").join(resource)).and_then(|s| some_us(&s))
+            {
+                counters.pressure_us.insert(resource.into(), total);
+            }
+        }
+        if let Some(text) = read_trim(&root.join("proc/interrupts")) {
+            counters.irqs = numbered_irqs(&text);
+        }
+        if let Some(text) = read_trim(&root.join("proc/diskstats")) {
+            counters.mmc_sectors = text.lines().filter_map(mmc_sectors).collect();
+        }
         if let Ok(stat) = fsutil::read_text(&root.join("proc/stat")) {
             parse_stat(&stat, &mut counters);
         }
@@ -155,6 +174,55 @@ impl Counters {
         }
         counters
     }
+}
+
+fn some_us(text: &str) -> Option<u64> {
+    text.lines().find_map(|line| {
+        line.strip_prefix("some ")?
+            .split_whitespace()
+            .find_map(|field| field.strip_prefix("total=")?.parse().ok())
+    })
+}
+
+// Exclude architecture-specific summary rows such as IPI and Err.
+fn numbered_irqs(text: &str) -> BTreeMap<u32, u64> {
+    let mut lines = text.lines();
+    let mut totals = BTreeMap::new();
+    for name in lines.next().unwrap_or_default().split_whitespace() {
+        let Some(cpu) = name.strip_prefix("CPU").and_then(|s| s.parse::<u32>().ok()) else {
+            return BTreeMap::new();
+        };
+        totals.insert(cpu, 0u64);
+    }
+    let mut seen = false;
+    for line in lines {
+        let mut fields = line.split_whitespace();
+        if fields
+            .next()
+            .and_then(|s| s.strip_suffix(':')?.parse::<u32>().ok())
+            .is_none()
+        {
+            continue;
+        }
+        for total in totals.values_mut() {
+            let Some(count) = fields.next().and_then(|s| s.parse::<u64>().ok()) else {
+                return BTreeMap::new();
+            };
+            *total = total.saturating_add(count);
+        }
+        seen = true;
+    }
+    if seen { totals } else { BTreeMap::new() }
+}
+
+// Whole MMC disks only. Partitions would count the same requests twice.
+fn mmc_sectors(line: &str) -> Option<(String, [u64; 2])> {
+    let mut fields = line.split_whitespace();
+    let name = fields.nth(2)?;
+    name.strip_prefix("mmcblk")?.parse::<u32>().ok()?;
+    let read = fields.nth(2)?.parse().ok()?;
+    let written = fields.nth(3)?.parse().ok()?;
+    Some((name.into(), [read, written]))
 }
 
 fn parse_stat(stat: &str, counters: &mut Counters) {
@@ -477,6 +545,32 @@ fn summarize(
         }
     }
     if elapsed > 0.0 {
+        for (cpu, count) in &end.irqs {
+            if let Some(delta) = start.irqs.get(cpu).and_then(|a| count.checked_sub(*a)) {
+                report
+                    .numbered_irqs_per_second
+                    .insert(*cpu, delta as f64 / elapsed);
+            }
+        }
+        for (resource, us) in &end.pressure_us {
+            if let Some(delta) = start
+                .pressure_us
+                .get(resource)
+                .and_then(|a| us.checked_sub(*a))
+            {
+                report
+                    .pressure_some_percent
+                    .insert(resource.clone(), delta as f64 / (elapsed * 10_000.0));
+            }
+        }
+        for (name, [read, written]) in &end.mmc_sectors {
+            if let Some([r, w]) = start.mmc_sectors.get(name) {
+                let bytes = |n: u64, old| n.checked_sub(old)?.checked_mul(512);
+                if let (Some(rx), Some(tx)) = (bytes(*read, *r), bytes(*written, *w)) {
+                    report.mmc_io_bytes.insert(name.clone(), [rx, tx]);
+                }
+            }
+        }
         report.interrupts_per_second =
             end.interrupts.saturating_sub(start.interrupts) as f64 / elapsed;
         report.context_switches_per_second =
@@ -556,6 +650,17 @@ fn text(report: &Report) -> String {
         opt(report.temperature_mean_c, 1),
         opt(report.temperature_max_c, 1),
     ));
+    for (resource, percent) in &report.pressure_some_percent {
+        out.push_str(&format!("{resource} pressure (some) {percent:.2}%\n"));
+    }
+    for (name, [read, written]) in &report.mmc_io_bytes {
+        out.push_str(&format!(
+            "{name} read {read} bytes, wrote {written} bytes\n"
+        ));
+    }
+    for (cpu, rate) in &report.numbered_irqs_per_second {
+        out.push_str(&format!("CPU{cpu} numbered IRQs {rate:.1}/s\n"));
+    }
     out
 }
 
@@ -652,6 +757,42 @@ mod tests {
         assert_eq!(idle.and_then(|i| i.get("cpu-off")).copied(), Some(25.0));
         assert_eq!(report.interrupts_per_second, 1000.0);
         assert_eq!(report.context_switches_per_second, 100.0);
+    }
+
+    #[test]
+    fn pressure_disk_and_irq_deltas() {
+        assert_eq!(
+            some_us("some avg10=4.21 total=200000\nfull total=22"),
+            Some(200000)
+        );
+        assert_eq!(some_us("full total=22"), None);
+        assert!(mmc_sectors("179 1 mmcblk0p1 1 2 3 4 5 6 7").is_none());
+        assert!(numbered_irqs("CPU0 CPU1\n1: 9 GIC").is_empty());
+        let mut start = Counters {
+            irqs: numbered_irqs("CPU0 CPU6\n 1: 8 10 GIC\n 2: 0 0 GIC"),
+            ..Counters::default()
+        };
+        let mut end = Counters {
+            irqs: numbered_irqs("CPU0 CPU6\n 1: 10 8 GIC\n 2: 6 1 GIC\n IPI0: 9 9"),
+            ..Counters::default()
+        };
+        start.pressure_us.insert("io".into(), 100000);
+        end.pressure_us.insert("io".into(), 200000);
+        end.pressure_us.insert("cpu".into(), 500000);
+        start.mmc_sectors = mmc_sectors("179 0 mmcblk0 1 2 3 4 5 6 7 8")
+            .into_iter()
+            .collect();
+        end.mmc_sectors = mmc_sectors("179 0 mmcblk0 2 2 5 4 6 6 10 8")
+            .into_iter()
+            .collect();
+        let mut report = Report::default();
+        summarize(&Capabilities::default(), &start, &end, 2.0, &mut report);
+        assert_eq!(report.numbered_irqs_per_second, BTreeMap::from([(0, 4.0)]));
+        assert_eq!(
+            report.pressure_some_percent,
+            BTreeMap::from([("io".into(), 5.0)])
+        );
+        assert_eq!(report.mmc_io_bytes.get("mmcblk0"), Some(&[1024, 1536]));
     }
 
     #[test]

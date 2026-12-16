@@ -108,8 +108,11 @@ fn be_cells(values: &[u32]) -> Vec<u8> {
 
 fn cells(value: &[u8]) -> Vec<u32> {
     value
-        .chunks_exact(4)
-        .map(|c| u32::from_be_bytes([c[0], c[1], c[2], c[3]]))
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .copied()
+        .map(u32::from_be_bytes)
         .collect()
 }
 

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Show CPU, memory and I/O stalls, per-core interrupt rates and MMC traffic
+  in `tillyos-settings power measure`.
+
 - Stop Magneton powering off under sustained heavy CPU load. The temperature
   sensors now use their factory calibration, and the CPU uses MediaTek's
   thermal limits, so it slows down smoothly instead of reaching the shutdown

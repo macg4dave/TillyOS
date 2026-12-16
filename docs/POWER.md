@@ -127,6 +127,18 @@ THREADS:MILLIONS` starts a fixed CPU task at the start of the window and
 reports how long it took. Keep the window length the same so modes are
 compared on the energy for the same task, including the idle time after it.
 `--json` also includes utilisation for each core in `core_busy_percent`.
+Where Linux exposes the counters, the report includes three more measurements
+from the start and end of the window. Missing or decreasing counters are omitted.
+
+- `pressure_some_percent` shows the percentage of time at least one task
+  stalled on CPU, memory or I/O. The resources can overlap.
+- `numbered_irqs_per_second` counts numbered interrupt lines per CPU.
+  It excludes summary rows such as interprocessor interrupts. Use a stable
+  device set since removing an interrupt line can change the totals.
+- `mmc_io_bytes` gives bytes read and written, in that order, for each
+  whole MMC disk. These host requests cannot establish flash wear or
+  internal write amplification.
+
 For fixed-brightness comparisons, repeat any run with `brightness_changed`
 set to true. If any sample cannot confirm battery discharge, the report
 omits power, energy and runtime estimates.
