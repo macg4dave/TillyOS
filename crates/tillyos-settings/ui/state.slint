@@ -34,6 +34,7 @@ export global Navigation {
 export global AppearanceState {
     // True on a desktop with GNOME's style setting.
     in property <bool> available;
+    in property <bool> loaded;
     // The style the desktop has now.
     in-out property <bool> dark;
     in property <ApplyState> apply-state;
@@ -42,6 +43,7 @@ export global AppearanceState {
 }
 
 export global KeyboardState {
+    in property <bool> loaded;
     // True when this machine has a Chromebook keyboard Rust can change.
     in property <bool> available;
     in property <bool> search-key-available;
@@ -58,6 +60,7 @@ export global KeyboardState {
 
     // The GNOME top-bar extension: installed in a GNOME session, and on for this user.
     in property <bool> top-bar-available;
+    in property <bool> top-bar-loaded;
     in-out property <bool> top-bar-enabled;
     callback top-bar-requested(enabled: bool);
 }

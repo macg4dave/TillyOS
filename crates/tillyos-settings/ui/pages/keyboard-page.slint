@@ -20,7 +20,7 @@ export component KeyboardPage inherits PageClamp {
                 subtitle: KeyboardState.function-keys
                     ? @tr("The top row sends F1–F{}. Text consoles and many applications use these.", KeyboardState.function-key-count)
                     : @tr("The top row controls brightness, volume and the rest, as printed on the keys.");
-                enabled: KeyboardState.apply-state != ApplyState.applying;
+                enabled: KeyboardState.loaded && KeyboardState.apply-state != ApplyState.applying;
                 checked <=> KeyboardState.function-keys;
                 toggled(checked) => {
                     KeyboardState.top-row-requested(checked);
@@ -38,7 +38,7 @@ export component KeyboardPage inherits PageClamp {
                 subtitle: KeyboardState.search-is-caps-lock
                     ? @tr("The Search key works as Caps Lock. Open Activities with the overview key on the top row.")
                     : @tr("The Search key opens Activities, like the Super key on other keyboards.");
-                enabled: KeyboardState.apply-state != ApplyState.applying;
+                enabled: KeyboardState.loaded && KeyboardState.apply-state != ApplyState.applying;
                 checked <=> KeyboardState.search-is-caps-lock;
                 toggled(checked) => {
                     KeyboardState.search-key-requested(checked);
@@ -54,7 +54,7 @@ export component KeyboardPage inherits PageClamp {
             SwitchRow {
                 title: @tr("Keyboard Menu");
                 subtitle: @tr("Shows a keyboard icon in the top bar and adds a Keyboard tile to the system menu for quick changes.");
-                enabled: KeyboardState.apply-state != ApplyState.applying;
+                enabled: KeyboardState.loaded && KeyboardState.top-bar-loaded && KeyboardState.apply-state != ApplyState.applying;
                 checked <=> KeyboardState.top-bar-enabled;
                 toggled(checked) => {
                     KeyboardState.top-bar-requested(checked);

@@ -260,8 +260,10 @@ impl Battery {
         for entry in std::fs::read_dir(&dir).ok()?.filter_map(|e| e.ok()) {
             let path = entry.path();
             let kind = read_trim(&path.join("type")).unwrap_or_default();
-            let scope = read_trim(&path.join("scope")).unwrap_or_default();
-            if kind == "Battery" && scope != "Device" && battery.is_none() {
+            if kind == "Battery"
+                && battery.is_none()
+                && read_trim(&path.join("scope")).as_deref() != Some("Device")
+            {
                 battery = Some(path);
             } else if kind != "Battery" && path.join("online").is_file() {
                 chargers.push(path);
@@ -280,12 +282,14 @@ impl Battery {
                 .chargers
                 .iter()
                 .any(|c| read_trim(&c.join("online")).as_deref() == Some("1"));
-        (
-            on_battery,
-            read_trim(&self.dir.join("capacity"))
-                .and_then(|s| s.parse().ok())
-                .filter(|n| *n <= 100),
-        )
+        (on_battery, self.capacity())
+    }
+
+    pub(super) fn capacity(&self) -> Option<u8> {
+        read_trim(&self.dir.join("capacity"))?
+            .parse()
+            .ok()
+            .filter(|n| *n <= 100)
     }
 
     /// Watts drawn now.
@@ -336,9 +340,10 @@ impl Battery {
         read_trim(&self.dir.join("status"))
     }
 
-    /// Whether the battery powers the computer: discharging, no charger online.
-    pub(super) fn on_battery(&self) -> bool {
-        self.discharging()
+    pub(super) fn chargers_offline(&self) -> bool {
+        self.chargers
+            .iter()
+            .all(|c| read_trim(&c.join("online")).as_deref() == Some("0"))
     }
 
     /// The kernel's charge limit (`charge_control_end_threshold`), if the
@@ -350,12 +355,15 @@ impl Battery {
             .filter(|n| *n <= 100)
     }
 
+    pub(super) fn remaining_wh(&self) -> Option<f64> {
+        self.number("energy_now")
+            .map(|e| e / 1e6)
+            .or_else(|| Some(self.number("charge_now")? / 1e6 * self.number("voltage_now")? / 1e6))
+    }
+
     /// Watt-hours left and when full.
     pub(super) fn energy(&self) -> (Option<f64>, Option<f64>) {
-        let now = self
-            .number("energy_now")
-            .map(|e| e / 1e6)
-            .or_else(|| Some(self.number("charge_now")? / 1e6 * self.number("voltage_now")? / 1e6));
+        let now = self.remaining_wh();
         let full = self.number("energy_full").map(|e| e / 1e6).or_else(|| {
             let voltage = self
                 .number("voltage_min_design")
@@ -366,11 +374,7 @@ impl Battery {
     }
 
     fn discharging(&self) -> bool {
-        read_trim(&self.dir.join("status")).as_deref() == Some("Discharging")
-            && self
-                .chargers
-                .iter()
-                .all(|c| read_trim(&c.join("online")).as_deref() == Some("0"))
+        self.status().as_deref() == Some("Discharging") && self.chargers_offline()
     }
 }
 

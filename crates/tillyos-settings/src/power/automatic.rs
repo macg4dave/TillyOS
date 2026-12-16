@@ -153,35 +153,56 @@ fn ticks(stat: &str) -> Option<(u64, u64)> {
     if line.next()? != "cpu" {
         return None;
     }
-    let counters: Vec<u64> = line
-        .take(8)
-        .map(str::parse)
-        .collect::<std::result::Result<_, _>>()
-        .ok()?;
-    let total = counters.iter().sum();
-    Some((total, counters.get(3)? + counters.get(4)?))
+    let mut total = 0u64;
+    let mut idle = 0u64;
+    let mut count = 0;
+    for (index, value) in line.take(8).enumerate() {
+        let ticks = value.parse::<u64>().ok()?;
+        total = total.checked_add(ticks)?;
+        if matches!(index, 3 | 4) {
+            idle += ticks;
+        }
+        count += 1;
+    }
+    (count >= 5).then_some((total, idle))
 }
 
 fn utilization(old: (u64, u64), new: (u64, u64)) -> Option<u64> {
     let total = new.0.checked_sub(old.0)?;
     let idle = new.1.checked_sub(old.1)?;
-    (100 * total.checked_sub(idle)?).checked_div(total)
+    total
+        .checked_sub(idle)?
+        .checked_mul(100)?
+        .checked_div(total)
 }
 
-// ALSA exposes playback activity without inspecting processes or titles.
+// Only the aggregate line is used. Avoid allocating and parsing the
+// per-CPU and interrupt tables on each wakeup.
+fn aggregate(file: impl std::io::Read) -> Option<(u64, u64)> {
+    use std::io::BufRead;
+    let mut line = String::new();
+    std::io::BufReader::with_capacity(256, file)
+        .read_line(&mut line)
+        .ok()?;
+    ticks(&line)
+}
+
+// Walk the current ALSA devices lazily so hotplug remains visible and
+// the first running stream ends the scan.
 fn playback(root: &Path) -> bool {
-    fn entries(dir: &Path, prefix: &str) -> Vec<std::path::PathBuf> {
+    fn entries(
+        dir: &Path,
+        prefix: &'static str,
+    ) -> impl Iterator<Item = std::path::PathBuf> + use<> {
         std::fs::read_dir(dir)
             .into_iter()
             .flatten()
             .flatten()
-            .filter(|e| e.file_name().to_string_lossy().starts_with(prefix))
+            .filter(move |e| e.file_name().to_string_lossy().starts_with(prefix))
             .map(|e| e.path())
-            .collect()
     }
     entries(&root.join("proc/asound"), "card")
-        .iter()
-        .flat_map(|card| entries(card, "pcm"))
+        .flat_map(|card| entries(&card, "pcm"))
         .filter(|pcm| pcm.to_string_lossy().ends_with('p'))
         .flat_map(|pcm| entries(&pcm, "sub"))
         .any(|sub| std::fs::read_to_string(sub.join("status")).is_ok_and(|s| s.contains("RUNNING")))
@@ -292,9 +313,7 @@ pub(crate) fn monitor() -> Result<()> {
             let power = cache.get(now, event, || supply(root));
             let elapsed = now.duration_since(sampled);
             let next = if power.battery {
-                std::fs::read_to_string("/proc/stat")
-                    .ok()
-                    .and_then(|s| ticks(&s))
+                std::fs::File::open("/proc/stat").ok().and_then(aggregate)
             } else {
                 None
             };
@@ -307,9 +326,9 @@ pub(crate) fn monitor() -> Result<()> {
                 power.battery && playback(root),
                 elapsed.min(SAMPLE),
             );
-            let current = effective(&store, saved);
-            let changed = current != target
-                || last_change(&store).is_none_or(|o| o.result == Verdict::Failed);
+            let last = last_change(&store);
+            let current = super::active_profile(saved, last.as_ref());
+            let changed = current != target || last.is_none_or(|o| o.result == Verdict::Failed);
             if changed || dim {
                 let context = Context::system();
                 if changed {
@@ -494,6 +513,11 @@ mod tests {
         assert_eq!(utilization(start, start), None);
         assert_eq!(utilization(start, (0, 0)), None);
         assert_eq!(ticks("cpu 1 2"), None);
+        assert_eq!(
+            aggregate(&b"cpu 1 0 3 4 2 0 0 0 7\ncpu0 12 4 5 6 7\n"[..]),
+            Some(start)
+        );
+        assert_eq!(ticks("cpu 18446744073709551615 1 2 3 4"), None);
         fake::file(
             dir.path(),
             "proc/asound/card0/pcm0c/sub0/status",

@@ -22,8 +22,8 @@ export component AppearancePage inherits PageClamp {
             StyleCard {
                 label: @tr("Light");
                 dark: false;
-                selected: !AppearanceState.dark;
-                enabled: AppearanceState.apply-state != ApplyState.applying;
+                selected: AppearanceState.loaded && !AppearanceState.dark;
+                enabled: AppearanceState.loaded && AppearanceState.apply-state != ApplyState.applying;
                 chosen => {
                     AppearanceState.dark-requested(false);
                 }
@@ -31,8 +31,8 @@ export component AppearancePage inherits PageClamp {
             StyleCard {
                 label: @tr("Dark");
                 dark: true;
-                selected: AppearanceState.dark;
-                enabled: AppearanceState.apply-state != ApplyState.applying;
+                selected: AppearanceState.loaded && AppearanceState.dark;
+                enabled: AppearanceState.loaded && AppearanceState.apply-state != ApplyState.applying;
                 chosen => {
                     AppearanceState.dark-requested(true);
                 }

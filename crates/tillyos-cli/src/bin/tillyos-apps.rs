@@ -233,35 +233,94 @@ fn missing_sources(arch: &str) -> Result<Vec<String>> {
 struct InstalledPackage<'a> {
     recommends: &'a str,
     suggests: &'a str,
-    enhances: &'a str,
+}
+
+// Restrict fallback lookups to collections with unresolved applications.
+// Debian can return records for the known packages alongside diagnostics
+// for absent ones. Keep each Enhances field tied to its own stanza.
+fn vendor_records(text: &str) -> BTreeMap<&str, Vec<&str>> {
+    let mut records = BTreeMap::new();
+    for stanza in text.split("\n\n") {
+        let Some(repo) = stanza
+            .lines()
+            .find_map(|line| line.strip_prefix("Package: "))
+        else {
+            continue;
+        };
+        let apps = records.entry(repo).or_insert_with(Vec::new);
+        for field in stanza
+            .lines()
+            .filter_map(|line| line.strip_prefix("Enhances: "))
+        {
+            apps.extend(names(field));
+        }
+    }
+    records
+}
+
+fn repositories<'a>(package: &InstalledPackage<'a>) -> impl Iterator<Item = &'a str> {
+    names(package.suggests).filter(|repo| repo.starts_with("tillyos-repo-"))
+}
+
+// Ordinary packages only need a membership check. Keep dependency
+// fields for the few collection and vendor packages that use them.
+#[derive(Default)]
+struct Installed<'a> {
+    names: BTreeSet<&'a str>,
+    collections: BTreeMap<&'a str, InstalledPackage<'a>>,
+    vendors: BTreeMap<&'a str, &'a str>,
+}
+
+fn installed_packages(text: &str) -> Installed<'_> {
+    let mut index = Installed::default();
+    for line in text.lines() {
+        let mut fields = line.splitn(5, '\t');
+        if !matches!(fields.next(), Some("ii " | "hi ")) {
+            continue;
+        }
+        let Some(name) = fields.next() else { continue };
+        index.names.insert(name);
+        if name.starts_with("tillyos-apps") && name != "tillyos-apps-common" {
+            if let (Some(recommends), Some(suggests)) = (fields.next(), fields.next()) {
+                index.collections.insert(
+                    name,
+                    InstalledPackage {
+                        recommends,
+                        suggests,
+                    },
+                );
+            }
+        } else if name.starts_with("tillyos-repo-") {
+            index
+                .vendors
+                .insert(name, fields.nth(2).unwrap_or_default());
+        }
+    }
+    index
+}
+
+fn missing_repositories<'a>(
+    installed: &Installed<'a>,
+    unresolved: &BTreeSet<&str>,
+) -> BTreeSet<&'a str> {
+    installed
+        .collections
+        .values()
+        .filter(|pkg| names(pkg.recommends).any(|app| unresolved.contains(app)))
+        .flat_map(repositories)
+        .filter(|repo| !installed.names.contains(repo))
+        .collect()
 }
 
 fn status(share: &Path) -> Result<()> {
-    let arch = architecture()?;
     let package_list = Cmd::new("dpkg-query")
         .args([
             "-W",
             "-f=${db:Status-Abbrev}\t${Package}\t${Recommends}\t${Suggests}\t${Enhances}\n",
         ])
         .text()?;
-    let installed: BTreeMap<_, _> = package_list
-        .lines()
-        .filter_map(|line| {
-            let mut fields = line.splitn(5, '\t');
-            matches!(fields.next()?, "ii " | "hi ").then_some(())?;
-            let name = fields.next()?;
-            let package = InstalledPackage {
-                recommends: fields.next()?,
-                suggests: fields.next()?,
-                enhances: fields.next()?,
-            };
-            Some((name, package))
-        })
-        .collect();
-    let collections: Vec<_> = installed
-        .iter()
-        .filter(|&(&name, _)| name.starts_with("tillyos-apps") && name != "tillyos-apps-common")
-        .collect();
+    let installed = installed_packages(&package_list);
+    let collections = &installed.collections;
     if collections.is_empty() {
         println!(
             "No TillyOS application collection is installed.\nInstall one with apt, for example: sudo apt install tillyos-apps"
@@ -271,7 +330,7 @@ fn status(share: &Path) -> Result<()> {
     let apps: BTreeSet<_> = collections
         .iter()
         .flat_map(|(_, package)| names(package.recommends))
-        .filter(|app| !installed.contains_key(app))
+        .filter(|app| !installed.names.contains(app))
         .collect();
     let policy = if apps.is_empty() {
         String::new()
@@ -291,15 +350,34 @@ fn status(share: &Path) -> Result<()> {
             candidates.insert(name, candidate);
         }
     }
-    let failed = if apps.iter().any(|app| {
-        candidates
-            .get(app)
-            .is_none_or(|candidate| *candidate == "(none)")
-    }) {
-        missing_sources(&arch)?
+    let unresolved: BTreeSet<_> = apps
+        .into_iter()
+        .filter(|app| {
+            candidates
+                .get(app)
+                .is_none_or(|candidate| *candidate == "(none)")
+        })
+        .collect();
+    let (arch, failed) = if unresolved.is_empty() {
+        (String::new(), Vec::new())
     } else {
-        Vec::new()
+        let arch = architecture()?;
+        let failed = missing_sources(&arch)?;
+        (arch, failed)
     };
+    let missing = missing_repositories(&installed, &unresolved);
+    let metadata = if missing.is_empty() {
+        String::new()
+    } else {
+        Cmd::new("apt-cache")
+            .args(["show", "--no-all-versions"])
+            .args(&missing)
+            .capture()
+            .ok()
+            .and_then(|output| String::from_utf8(output.stdout).ok())
+            .unwrap_or_default()
+    };
+    let records = vendor_records(&metadata);
     for (&collection, package) in collections {
         let apps: Vec<_> = names(package.recommends).collect();
         if apps.is_empty() {
@@ -307,30 +385,22 @@ fn status(share: &Path) -> Result<()> {
         }
         println!("{collection}:");
         let mut vendors = BTreeMap::new();
-        for repo in names(package.suggests).filter(|repo| repo.starts_with("tillyos-repo-")) {
-            if let Some(vendor) = installed.get(repo) {
-                vendors.extend(names(vendor.enhances).map(|app| (app.to_owned(), repo)));
-                continue;
-            }
-            let deb = Cmd::new("apt-cache")
-                .args(["show", "--no-all-versions", repo])
-                .text()
-                .unwrap_or_default();
-            for app in deb
-                .lines()
-                .filter_map(|line| line.strip_prefix("Enhances: "))
-                .flat_map(names)
-            {
-                vendors.insert(app.to_owned(), repo);
+        if apps.iter().any(|app| unresolved.contains(app)) {
+            for repo in repositories(package) {
+                if let Some(vendor) = installed.vendors.get(repo) {
+                    vendors.extend(names(vendor).map(|app| (app, repo)));
+                } else if let Some(enhances) = records.get(repo) {
+                    vendors.extend(enhances.iter().map(|&app| (app, repo)));
+                }
             }
         }
         for app in apps {
             let repo = vendors.get(app).copied();
-            let (state, hint) = if installed.contains_key(app) {
+            let (state, hint) = if installed.names.contains(app) {
                 ("installed", String::new())
             } else if candidates.get(app).is_some_and(|value| *value != "(none)") {
                 ("available", format!("sudo apt install {app}"))
-            } else if let Some(repo) = repo.filter(|repo| !installed.contains_key(repo)) {
+            } else if let Some(repo) = repo.filter(|repo| !installed.names.contains(repo)) {
                 (
                     "needs-repo",
                     format!("sudo apt install {repo} && sudo apt update"),
@@ -397,21 +467,35 @@ fn flatpak_ids(share: &Path) -> Result<BTreeSet<String>> {
     Ok(ids)
 }
 
+// Index only requested IDs, even when Flathub returns thousands of rows.
+fn matching_ids<'a>(ids: &BTreeSet<String>, listing: &'a str) -> BTreeSet<&'a str> {
+    listing.lines().filter(|line| ids.contains(*line)).collect()
+}
+
 fn flatpak_status(share: &Path) -> Result<()> {
     let ids = flatpak_ids(share)?;
     if ids.is_empty() {
         return Ok(());
     }
     println!("Flathub applications:");
-    if Cmd::new("flatpak").arg("--version").run().is_err() {
-        println!("  Flatpak is not installed: sudo apt install flatpak, then tillyos-apps flatpak");
-        return Ok(());
-    }
-    let have = Cmd::new("flatpak")
+    let have = match Cmd::new("flatpak")
         .args(["list", "--app", "--columns=application"])
-        .text()?;
+        .text()
+    {
+        Ok(list) => list,
+        Err(error) => {
+            if Cmd::new("flatpak").arg("--version").run().is_ok() {
+                return Err(error);
+            }
+            println!(
+                "  Flatpak is not installed: sudo apt install flatpak, then tillyos-apps flatpak"
+            );
+            return Ok(());
+        }
+    };
+    let have = matching_ids(&ids, &have);
     for id in ids {
-        if have.lines().any(|item| item == id) {
+        if have.contains(id.as_str()) {
             println!("  {:<12} {id}", "installed");
         } else {
             println!("  {:<12} {id:<30} tillyos-apps flatpak", "missing");
@@ -477,10 +561,11 @@ fn flatpak_install(share: &Path, options: &[&str]) -> Result<()> {
     let available = command
         .text()
         .map_err(|error| Error::invalid(format!("Flathub could not be reached: {error}")))?;
+    let available = matching_ids(&ids, &available);
     let choices: Vec<_> = ids
         .iter()
         .filter(|id| {
-            let supported = available.lines().any(|available| available == id.as_str());
+            let supported = available.contains(id.as_str());
             if !supported {
                 println!("unsupported: {id} is not built for {arch} on Flathub");
             }
@@ -504,4 +589,49 @@ fn flatpak_install(share: &Path, options: &[&str]) -> Result<()> {
             .stream()?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn repository_metadata_is_batched_only_for_unresolved_collections() {
+        let installed = installed_packages(concat!(
+            "ii \ttillyos-apps-a\teditor\ttillyos-repo-one, tillyos-repo-in, other\t\n",
+            "ii \ttillyos-apps-b\tbrowser\ttillyos-repo-two\t\n",
+            "ii \ttillyos-apps-c\teditor\ttillyos-repo-one\t\n",
+            "hi \ttillyos-repo-in\t\t\teditor\n",
+            "ii \tbrowser\t\t\t\n",
+            "rc \teditor\t\t\t\n",
+        ));
+        assert_eq!(installed.vendors["tillyos-repo-in"], "editor");
+        assert!(installed.names.contains("browser"));
+        assert!(!installed.names.contains("editor"));
+        assert_eq!(installed.collections.len(), 3);
+        assert!(missing_repositories(&installed, &BTreeSet::new()).is_empty());
+        assert_eq!(
+            missing_repositories(&installed, &BTreeSet::from(["editor"])),
+            BTreeSet::from(["tillyos-repo-one"])
+        );
+    }
+
+    #[test]
+    fn package_metadata_does_not_leak_across_stanzas() {
+        let records = vendor_records(
+            "Package: one\nEnhances: mail, chat (>= 1)\n\nPackage: two\nDescription: empty\n\nPackage: three\nEnhances: web\n",
+        );
+        assert_eq!(records["one"], ["mail", "chat"]);
+        assert!(records["two"].is_empty());
+        assert_eq!(records["three"], ["web"]);
+    }
+
+    #[test]
+    fn flatpak_matches_entire_ids() {
+        let ids = BTreeSet::from(["a.b".into(), "c.d".into()]);
+        assert_eq!(
+            matching_ids(&ids, "a.b.extra\nc.d\nc.d\n"),
+            BTreeSet::from(["c.d"])
+        );
+    }
 }

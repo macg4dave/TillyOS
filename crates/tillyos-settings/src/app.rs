@@ -182,37 +182,53 @@ fn apply_in_background(
     });
 }
 
-/// Light or dark style for the active desktop, applied per user.
-fn connect_appearance(window: &AppWindow) {
-    let state = window.global::<AppearanceState>();
-    state.set_available(true);
-    show_appearance(window, ApplyState::Idle, String::new());
+// Both desktop backends can spawn several commands. Do the readback on
+// the same worker as the write, even if the desktop rejected the change.
+fn desktop_value<C, T>(
+    requested: Option<C>,
+    write: impl FnOnce(C) -> tillyos::Result<()>,
+    read: impl FnOnce() -> tillyos::Result<T>,
+) -> (Option<T>, ApplyState, String) {
+    let change = requested.map(write);
+    match (read(), change) {
+        (Err(error), _) => (None, ApplyState::Failed, error.to_string()),
+        (Ok(value), Some(Err(error))) => (Some(value), ApplyState::Failed, error.to_string()),
+        (Ok(value), Some(Ok(()))) => (Some(value), ApplyState::Done, String::new()),
+        (Ok(value), None) => (Some(value), ApplyState::Idle, String::new()),
+    }
+}
+
+fn appearance_in_background(window: &AppWindow, requested: Option<bool>) {
     let weak = window.as_weak();
-    state.on_dark_requested(move |dark| {
-        if let Some(window) = weak.upgrade() {
-            window
-                .global::<AppearanceState>()
-                .set_apply_state(ApplyState::Applying);
-        }
-        apply_in_background(&weak, move || appearance::set_dark(dark), show_appearance);
+    thread::spawn(move || {
+        let (value, outcome, detail) =
+            desktop_value(requested, appearance::set_dark, appearance::is_dark);
+        let _closed = weak.upgrade_in_event_loop(move |window| {
+            let state = window.global::<AppearanceState>();
+            if let Some(dark) = value {
+                state.set_dark(dark);
+            }
+            state.set_loaded(true);
+            state.set_apply_state(outcome);
+            state.set_error_detail(detail.into());
+        });
     });
 }
 
-/// Show the style the desktop has now, which differs from the request if
-/// the change failed.
-fn show_appearance(window: &AppWindow, outcome: ApplyState, detail: String) {
+fn connect_appearance(window: &AppWindow) {
     let state = window.global::<AppearanceState>();
-    match appearance::is_dark() {
-        Ok(dark) => {
-            state.set_dark(dark);
-            state.set_apply_state(outcome);
-            state.set_error_detail(detail.into());
+    state.set_available(true);
+    appearance_in_background(window, None);
+    let weak = window.as_weak();
+    state.on_dark_requested(move |dark| {
+        if let Some(window) = weak.upgrade() {
+            let state = window.global::<AppearanceState>();
+            if state.get_loaded() && state.get_apply_state() != ApplyState::Applying {
+                state.set_apply_state(ApplyState::Applying);
+                appearance_in_background(&window, Some(dark));
+            }
         }
-        Err(error) => {
-            state.set_apply_state(ApplyState::Failed);
-            state.set_error_detail(error.to_string().into());
-        }
-    }
+    });
 }
 
 /// The firmware's startup settings. Reading and changing them both run the
@@ -344,11 +360,11 @@ fn connect_power(window: &AppWindow) {
         }
         state.set_apply_state(ApplyState::Applying);
         let profile = profile_from_ui(requested);
-        let before = power::current().0;
         apply_in_background(
             &weak,
             move || {
                 if let Some(profile) = profile {
+                    let before = power::current().profile;
                     privileged::request(Change::Power(profile))?;
                     power::session_changes(before, profile);
                 } else {
@@ -466,7 +482,11 @@ fn show_power(window: &AppWindow, outcome: ApplyState, detail: String) {
 
 fn refresh_power(window: &AppWindow) {
     let state = window.global::<PowerState>();
-    let (profile, last) = power::current();
+    let power::Current {
+        profile,
+        automatic,
+        last,
+    } = power::current();
     let defaults = power::Defaults::current();
     state.set_charging(profile_to_ui(defaults.charging));
     state.set_battery(profile_to_ui(defaults.battery));
@@ -474,7 +494,7 @@ fn refresh_power(window: &AppWindow) {
     state.set_playback(profile_to_ui(defaults.playback));
     state.set_busy(profile_to_ui(defaults.busy));
     state.set_active_profile(profile_to_ui(profile));
-    state.set_profile(if power::is_automatic() {
+    state.set_profile(if automatic {
         PowerProfile::Automatic
     } else {
         profile_to_ui(profile)
@@ -507,7 +527,8 @@ fn connect_keyboard(window: &AppWindow, keyboard: ChromebookKeyboard) {
     state.set_available(true);
     state.set_search_key_available(keyboard.has_search_key());
     state.set_function_key_count(i32::try_from(keyboard.top_row_len()).unwrap_or(i32::MAX));
-    show_current_settings(window, &keyboard, ApplyState::Idle, String::new());
+    let keyboard = Arc::new(keyboard);
+    keyboard_in_background(window, Arc::clone(&keyboard), None);
 
     let (weak, board) = (window.as_weak(), keyboard.clone());
     state.on_top_row_requested(move |function_keys| {
@@ -529,42 +550,49 @@ fn connect_keyboard(window: &AppWindow, keyboard: ChromebookKeyboard) {
     });
 }
 
-/// Show that a change is under way, then make it off the UI thread.
-fn request(weak: &slint::Weak<AppWindow>, keyboard: &ChromebookKeyboard, change: KeyboardChange) {
-    if let Some(window) = weak.upgrade() {
-        window
-            .global::<KeyboardState>()
-            .set_apply_state(ApplyState::Applying);
+fn request(
+    weak: &slint::Weak<AppWindow>,
+    keyboard: &Arc<ChromebookKeyboard>,
+    change: KeyboardChange,
+) {
+    let Some(window) = weak.upgrade() else {
+        return;
+    };
+    let state = window.global::<KeyboardState>();
+    if state.get_loaded() && state.get_apply_state() != ApplyState::Applying {
+        state.set_apply_state(ApplyState::Applying);
+        keyboard_in_background(&window, Arc::clone(keyboard), Some(change));
     }
-    let keyboard = keyboard.clone();
-    apply_in_background(
-        weak,
-        move || privileged::request(Change::Keyboard(change)),
-        move |window, outcome, detail| show_current_settings(window, &keyboard, outcome, detail),
-    );
 }
 
-/// Show the settings udev actually applied, which differ from the request if
-/// the change failed or was cancelled.
-fn show_current_settings(
+/// udevadm can wait on the device database during login or reattachment.
+/// Keep both the initial query and the post-change read off the UI thread.
+fn keyboard_in_background(
     window: &AppWindow,
-    keyboard: &ChromebookKeyboard,
-    outcome: ApplyState,
-    detail: String,
+    keyboard: Arc<ChromebookKeyboard>,
+    change: Option<KeyboardChange>,
 ) {
-    let state = window.global::<KeyboardState>();
-    match keyboard.current_settings() {
-        Ok(settings) => {
-            state.set_function_keys(settings.top_row == TopRowMode::Function);
-            state.set_search_is_caps_lock(settings.search_key == SearchKeyMode::CapsLock);
-            state.set_apply_state(outcome);
-            state.set_error_detail(detail.into());
-        }
-        Err(error) => {
-            state.set_apply_state(ApplyState::Failed);
-            state.set_error_detail(error.to_string().into());
-        }
-    }
+    let weak = window.as_weak();
+    thread::spawn(move || {
+        let initial = change.is_none();
+        let (value, outcome, detail) = desktop_value(
+            change,
+            |change| privileged::request(Change::Keyboard(change)),
+            || keyboard.current_settings(),
+        );
+        let _closed = weak.upgrade_in_event_loop(move |window| {
+            let state = window.global::<KeyboardState>();
+            if let Some(settings) = value {
+                state.set_function_keys(settings.top_row == TopRowMode::Function);
+                state.set_search_is_caps_lock(settings.search_key == SearchKeyMode::CapsLock);
+            }
+            state.set_loaded(true);
+            if !initial || outcome == ApplyState::Failed {
+                state.set_apply_state(outcome);
+                state.set_error_detail(detail.into());
+            }
+        });
+    });
 }
 
 /// The "Keyboard Menu" switch: the GNOME top-bar extension, per user. No
@@ -573,40 +601,67 @@ fn connect_top_bar(window: &AppWindow) {
     if !top_bar::is_available() {
         return;
     }
-    let state = window.global::<KeyboardState>();
-    state.set_top_bar_available(true);
-    show_top_bar(window, ApplyState::Idle, String::new());
+    top_bar_in_background(window, None);
     let weak = window.as_weak();
-    state.on_top_bar_requested(move |on| {
-        if let Some(window) = weak.upgrade() {
-            window
-                .global::<KeyboardState>()
-                .set_apply_state(ApplyState::Applying);
-        }
-        apply_in_background(&weak, move || top_bar::set_enabled(on), show_top_bar);
-    });
+    window
+        .global::<KeyboardState>()
+        .on_top_bar_requested(move |on| {
+            if let Some(window) = weak.upgrade() {
+                let state = window.global::<KeyboardState>();
+                if state.get_loaded()
+                    && state.get_top_bar_loaded()
+                    && state.get_apply_state() != ApplyState::Applying
+                {
+                    state.set_apply_state(ApplyState::Applying);
+                    top_bar_in_background(&window, Some(on));
+                }
+            }
+        });
 }
 
-/// Show whether the extension is on now, which differs from the request if
-/// the change failed.
-fn show_top_bar(window: &AppWindow, outcome: ApplyState, detail: String) {
-    let state = window.global::<KeyboardState>();
-    match top_bar::is_enabled() {
-        Ok(on) => {
-            state.set_top_bar_enabled(on);
-            state.set_apply_state(outcome);
-            state.set_error_detail(detail.into());
-        }
-        Err(error) => {
-            state.set_apply_state(ApplyState::Failed);
-            state.set_error_detail(error.to_string().into());
-        }
-    }
+fn top_bar_in_background(window: &AppWindow, requested: Option<bool>) {
+    window.global::<KeyboardState>().set_top_bar_available(true);
+    let weak = window.as_weak();
+    thread::spawn(move || {
+        let (value, outcome, detail) =
+            desktop_value(requested, top_bar::set_enabled, top_bar::is_enabled);
+        let _closed = weak.upgrade_in_event_loop(move |window| {
+            let state = window.global::<KeyboardState>();
+            if let Some(on) = value {
+                state.set_top_bar_enabled(on);
+            }
+            state.set_top_bar_loaded(true);
+            // The initial read can finish after a keyboard change. It
+            // must never unlock the controls or clear that result.
+            if requested.is_some()
+                || (value.is_none() && state.get_apply_state() == ApplyState::Idle)
+            {
+                state.set_apply_state(outcome);
+                state.set_error_detail(detail.into());
+            }
+        });
+    });
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn desktop_readback_preserves_rejected_changes_and_initial_reads_do_not_write() {
+        let (value, outcome, _) =
+            desktop_value(None::<bool>, |_| panic!("unexpected write"), || Ok(true));
+        assert_eq!(value, Some(true));
+        assert!(outcome == ApplyState::Idle);
+        let (value, outcome, detail) = desktop_value(
+            Some(true),
+            |_| Err(tillyos::Error::invalid("denied")),
+            || Ok(false),
+        );
+        assert_eq!(value, Some(false));
+        assert!(outcome == ApplyState::Failed);
+        assert!(detail.contains("denied"));
+    }
 
     #[test]
     fn startup_skips_hidden_pages() {

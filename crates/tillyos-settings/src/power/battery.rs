@@ -38,7 +38,7 @@ impl Summary {
     pub(crate) fn read(root: &Path) -> Option<Self> {
         let battery = Battery::find(root)?;
         let state = match battery.status().as_deref() {
-            Some("Discharging") if battery.on_battery() => State::Discharging,
+            Some("Discharging") if battery.chargers_offline() => State::Discharging,
             Some("Charging") => State::Charging,
             Some("Full" | "Not charging") => State::Holding,
             // An idle battery with the charger plugged in.
@@ -51,11 +51,10 @@ impl Summary {
             None
         };
         let hours_left = watts
-            .zip(battery.energy().0)
-            .map(|(w, wh)| wh / w)
+            .and_then(|w| battery.remaining_wh().map(|wh| wh / w))
             .filter(|h| h.is_finite() && *h < 100.0);
         Some(Summary {
-            percent: battery.supply().1,
+            percent: battery.capacity(),
             state,
             health: battery.health(),
             cycles: battery.cycles(),

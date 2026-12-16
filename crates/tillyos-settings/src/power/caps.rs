@@ -97,7 +97,7 @@ impl Capabilities {
             .filter(|(_, path)| path.is_file())
             .collect();
         Capabilities {
-            policies: policies(&cpu_dir.join("cpufreq")),
+            policies: policies(&cpu_dir.join("cpufreq")).collect(),
             hotplug,
             cpus,
             gpu: gpu(&sys.join("class/devfreq")),
@@ -109,9 +109,13 @@ impl Capabilities {
         }
     }
 
-    /// True if any profile can change something here.
-    pub(crate) fn is_useful(&self) -> bool {
-        !self.policies.is_empty() || self.gpu.is_some()
+    /// The page needs only the first usable device. Leave the full CPU,
+    /// backlight and sysctl inventory to transactions and diagnostics.
+    pub(super) fn available(root: &Path) -> bool {
+        policies(&root.join("sys/devices/system/cpu/cpufreq"))
+            .next()
+            .is_some()
+            || gpu(&root.join("sys/class/devfreq")).is_some()
     }
 
     pub(crate) fn policy_of(&self, cpu: u32) -> Option<&CpuPolicy> {
@@ -154,7 +158,7 @@ fn sorted_dirs(dir: &Path, prefix: &str) -> Vec<(String, PathBuf)> {
     found
 }
 
-fn policies(dir: &Path) -> Vec<CpuPolicy> {
+fn policies(dir: &Path) -> impl Iterator<Item = CpuPolicy> + use<> {
     sorted_dirs(dir, "policy")
         .into_iter()
         .filter_map(|(name, dir)| {
@@ -185,7 +189,6 @@ fn policies(dir: &Path) -> Vec<CpuPolicy> {
                 rate_limit,
             })
         })
-        .collect()
 }
 
 /// The GPU's devfreq device: one whose name or driver says GPU. Memory
@@ -361,7 +364,7 @@ mod tests {
         assert_eq!(caps.backlight.as_ref().map(|b| b.max), Some(1023));
         assert!(caps.util_clamp_max.is_none());
         assert_eq!(caps.compatibles[1], "google,steelix");
-        assert!(caps.is_useful());
+        assert!(Capabilities::available(dir.path()));
         Ok(())
     }
 
@@ -370,7 +373,7 @@ mod tests {
         let dir = TempDir::new("tillyos-power-caps-")?;
         let caps = Capabilities::discover(dir.path());
         assert_eq!(caps, Capabilities::default());
-        assert!(!caps.is_useful());
+        assert!(!Capabilities::available(dir.path()));
         Ok(())
     }
 

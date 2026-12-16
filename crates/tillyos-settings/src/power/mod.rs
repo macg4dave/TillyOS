@@ -150,10 +150,12 @@ impl Context {
 /// Root side: `set <profile>`, `restore` or `sync`.
 pub(crate) fn run_root(args: &[String]) -> Result<()> {
     let _lock = crate::privileged::lock_at(Path::new(LOCK))?;
-    let context = Context::system();
+    // The desktop echoes changes we have already applied. Defer sysfs
+    // discovery and configuration parsing until a transaction needs them.
+    let context = std::cell::LazyCell::new(Context::system);
     match args {
         [command, key, value] if command == "defaults" => {
-            Defaults::update(&context.store, key, value)
+            Defaults::update(&Store::system(), key, value)
         }
         [command, profile] if command == "set" => {
             if profile == "automatic" {
@@ -164,7 +166,7 @@ pub(crate) fn run_root(args: &[String]) -> Result<()> {
         }
         [command] if command == "boot" => restore(&context, &SystemKernel, false),
         [command] if command == "restore" => restore(&context, &SystemKernel, true),
-        [command] if command == "sync" => sync(&context, &SystemKernel),
+        [command] if command == "sync" => sync(&SystemKernel),
         [command] if command == "reset" => reset(&context, &SystemKernel),
         _ => Err(usage()),
     }
@@ -248,22 +250,24 @@ fn reset(context: &Context, kernel: &dyn Kernel) -> Result<()> {
 
 /// power-profiles-daemon's profile changed (the desktop's power menu, or
 /// GNOME's low-battery power saver): follow it if it disagrees.
-fn sync(context: &Context, kernel: &dyn Kernel) -> Result<()> {
+fn sync(kernel: &dyn Kernel) -> Result<()> {
     let Some(active) = ppd::active()? else {
         return Ok(());
     };
-    let mut saved = Saved::load(&context.store.saved);
+    let store = Store::system();
+    let context = std::cell::LazyCell::new(Context::system);
+    let mut saved = Saved::load(&store.saved);
     if saved.automatic {
-        saved.profile = effective(&context.store, saved);
+        saved.profile = effective(&store, saved);
         if ppd::agrees(&active, saved.profile)
             || ppd::held()
-            || (active == "power-saver" && automatic::initial(context) == Profile::Extreme)
+            || (active == "power-saver" && automatic::initial(&context) == Profile::Extreme)
         {
             return Ok(());
         }
     }
     match ppd::profile_to_follow(&active, saved) {
-        Some(profile) => set(context, kernel, profile, false),
+        Some(profile) => set(&context, kernel, profile, false),
         None => Ok(()),
     }
 }
@@ -274,24 +278,38 @@ fn last_change(store: &Store) -> Option<Outcome> {
 
 fn effective(store: &Store, saved: Saved) -> Profile {
     if saved.automatic {
-        last_change(store)
-            .filter(|o| o.result != Verdict::Failed)
+        active_profile(saved, last_change(store).as_ref())
+    } else {
+        saved.profile
+    }
+}
+
+fn active_profile(saved: Saved, last: Option<&Outcome>) -> Profile {
+    if saved.automatic {
+        last.filter(|o| o.result != Verdict::Failed)
             .map_or(Profile::Normal, |o| o.profile)
     } else {
         saved.profile
     }
 }
 
-pub(crate) fn is_automatic() -> bool {
-    Saved::load(&Store::system().saved).automatic
+/// Keep the displayed mode, profile and failure details consistent even
+/// when Automatic replaces the status file during a refresh.
+pub(crate) struct Current {
+    pub(crate) profile: Profile,
+    pub(crate) automatic: bool,
+    pub(crate) last: Option<Outcome>,
 }
 
-/// The active profile and the last outcome, as the window shows them.
-/// Readable without root.
-pub(crate) fn current() -> (Profile, Option<Outcome>) {
+pub(crate) fn current() -> Current {
     let store = Store::system();
     let saved = Saved::load(&store.saved);
-    (effective(&store, saved), last_change(&store))
+    let last = last_change(&store);
+    Current {
+        profile: active_profile(saved, last.as_ref()),
+        automatic: saved.automatic,
+        last,
+    }
 }
 
 /// The per-user part of a switch from `before` to `after`, made by the
@@ -319,7 +337,7 @@ pub(crate) fn session_changes(before: Profile, after: Profile) {
 
 /// True if this machine has anything a profile can change.
 pub(crate) fn is_available() -> bool {
-    Capabilities::discover(Path::new("/")).is_useful()
+    Capabilities::available(Path::new("/"))
 }
 
 /// `tillyos-settings power status`: everything a developer needs to see
@@ -333,18 +351,16 @@ fn report(context: &Context, kernel: &dyn Kernel) -> String {
     let mut out = String::new();
     let saved = Saved::load(&context.store.saved);
     let read = |path: &Path| kernel.read(path).unwrap_or_else(|_| "?".to_owned());
+    let last = last_change(&context.store);
     let _ = writeln!(
         out,
         "Profile: {}",
-        effective(&context.store, saved).as_str()
+        active_profile(saved, last.as_ref()).as_str()
     );
     if saved.automatic {
         let _ = writeln!(out, "Mode: automatic");
     }
-    match fsutil::read_text(&context.store.status)
-        .ok()
-        .and_then(|text| Outcome::parse(&text))
-    {
+    match last {
         Some(outcome) => {
             let _ = writeln!(
                 out,

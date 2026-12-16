@@ -111,7 +111,8 @@ class KeyboardIndicator extends SystemIndicator {
         super._init();
         this._busy = false;
         this._refreshId = 0;
-        this._refreshGeneration = 0;
+        this._reading = false;
+        this._stale = false;
 
         this._icon = this._addIndicator();
         this._icon.iconName = ICON;
@@ -133,6 +134,8 @@ class KeyboardIndicator extends SystemIndicator {
         if (this._busy)
             return;
         this._busy = true;
+        this._stale = true;
+        this._cancelRefresh();
         this._toggle.reactive = false;
         try {
             await run(['pkexec', PROGRAM, 'keyboard', setting, value]);
@@ -154,10 +157,19 @@ class KeyboardIndicator extends SystemIndicator {
         Shell.AppSystem.get_default().lookup_app(DESKTOP_ID)?.activate();
     }
 
-    _scheduleRefresh() {
-        // A rule rewrite (write, rename, re-attach) fires several events.
+    _cancelRefresh() {
         if (this._refreshId)
             GLib.source_remove(this._refreshId);
+        this._refreshId = 0;
+    }
+
+    _scheduleRefresh() {
+        // A local change always reads back when pkexec exits. External
+        // changes can send several move and write events for one stamp.
+        if (this._busy || !this._toggle)
+            return;
+        this._stale = true;
+        this._cancelRefresh();
         this._refreshId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, REFRESH_DELAY_MS, () => {
             this._refreshId = 0;
             this._refresh();
@@ -168,7 +180,12 @@ class KeyboardIndicator extends SystemIndicator {
     async _refresh() {
         if (this._busy || !this._toggle)
             return;
-        const generation = ++this._refreshGeneration;
+        if (this._reading) {
+            this._stale = true;
+            return;
+        }
+        this._reading = true;
+        this._stale = false;
         let status;
         try {
             status = parseStatus(await run([PROGRAM, 'keyboard', 'status']));
@@ -176,9 +193,16 @@ class KeyboardIndicator extends SystemIndicator {
             console.warn(`TillyOS Keyboard: ${error.message}`);
             status = {available: 'false'};
         }
-        // A newer refresh or a keyboard re-attach can make this snapshot stale.
-        if (!this._toggle || this._busy || generation !== this._refreshGeneration)
+        this._reading = false;
+        if (!this._toggle || this._busy)
             return;
+        // At most one status helper at a time. If the debounce timer
+        // already fired while it was running, catch up once now.
+        if (this._stale) {
+            if (!this._refreshId)
+                await this._refresh();
+            return;
+        }
         const available = status.available === 'true';
         this._toggle.visible = available;
         if (available)
@@ -187,9 +211,7 @@ class KeyboardIndicator extends SystemIndicator {
     }
 
     destroy() {
-        if (this._refreshId)
-            GLib.source_remove(this._refreshId);
-        this._refreshId = 0;
+        this._cancelRefresh();
         this._monitor.cancel();
         this.quickSettingsItems.forEach(item => item.destroy());
         this._toggle = null;

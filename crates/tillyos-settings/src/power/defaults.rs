@@ -1,7 +1,7 @@
 //! Device-wide Automatic choices. The power transaction lock protects edits.
 use super::{
     Profile,
-    engine::{Store, ensure_parent},
+    engine::{Store, save_choice},
 };
 use tillyos::{error::Result, fsutil};
 
@@ -62,12 +62,11 @@ impl Defaults {
                 Profile::parse(value).ok_or_else(super::usage)?;
         }
         let path = store.saved.with_file_name("power-defaults");
-        ensure_parent(&path)?;
         let mut text = String::new();
         for key in ["charging", "battery", "quiet", "playback", "busy"] {
             let profile = choices.slot(key).ok_or_else(super::usage)?;
             text.push_str(&format!("{key}={}\n", profile.as_str()));
         }
-        fsutil::replace_file(&path, text)
+        save_choice(&path, text)
     }
 }

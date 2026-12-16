@@ -451,6 +451,18 @@ impl Default for Saved {
     }
 }
 
+// Only persistent preferences use this path. Runtime stamps must still
+// notify watchers, and kernel writes must still reconcile device state.
+pub(super) fn save_choice(path: &Path, text: String) -> Result<()> {
+    if std::fs::symlink_metadata(path).is_ok_and(|m| m.is_file() && m.len() == text.len() as u64)
+        && std::fs::read(path).is_ok_and(|bytes| bytes == text.as_bytes())
+    {
+        return Ok(());
+    }
+    ensure_parent(path)?;
+    fsutil::replace_file(path, text)
+}
+
 impl Saved {
     /// Existing profile files are explicit manual choices.
     pub(crate) fn load(path: &Path) -> Self {
@@ -477,8 +489,7 @@ impl Saved {
     }
 
     pub(crate) fn save(self, path: &Path) -> Result<()> {
-        ensure_parent(path)?;
-        fsutil::replace_file(
+        save_choice(
             path,
             format!(
                 "# Written by TillyOS Settings.\nprofile={}\nprevious={}\n",
@@ -833,6 +844,24 @@ mod tests {
             ))
         );
         assert!(Outcome::parse("garbage").is_none());
+    }
+
+    #[test]
+    fn identical_preferences_keep_the_same_file() -> Result<()> {
+        let dir = TempDir::new("tillyos-saved-choice-")?;
+        let path = dir.path().join("profile");
+        let original = Saved::default();
+        original.save(&path)?;
+        let link = dir.path().join("original");
+        std::fs::hard_link(&path, &link).at(&link)?;
+        original.save(&path)?;
+        // The other link still points at the original after a no-op.
+        fsutil::write(&link, "profile=balanced\n")?;
+        assert_eq!(Saved::load(&path).profile, Profile::Balanced);
+        original.save(&path)?;
+        assert_eq!(Saved::load(&path), original);
+        assert_eq!(Saved::load(&link).profile, Profile::Balanced);
+        Ok(())
     }
 
     #[test]
