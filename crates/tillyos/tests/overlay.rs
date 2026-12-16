@@ -2525,3 +2525,80 @@ fn dvd_medium_hook_mounts_only_the_booted_package_partition() -> Result<()> {
     }
     Ok(())
 }
+
+#[test]
+fn installed_keyboard_guard_retries_only_an_unbound_ec() -> Result<()> {
+    let source = include_str!("../../../kernel/magneton-keyboard-ready.sh");
+    for (board, bound, input, recovers, retry, success) in [
+        ("linux,dummy-virt", false, false, false, false, true),
+        ("google,steelix", true, true, false, false, true),
+        ("google,steelix", true, false, false, false, false),
+        ("google,steelix", false, false, true, true, true),
+        ("google,steelix", false, false, false, true, false),
+    ] {
+        let dir = TempDir::new("tillyos-keyboard-guard-")?;
+        let root = dir.path();
+        let ec = "sys/devices/platform/soc/11010000.spi/spi_master/spi0/spi0.0";
+        let parent = "sys/bus/platform/drivers/mtk-spi";
+        mkdirs(
+            root,
+            &[
+                ec,
+                parent,
+                "proc/device-tree",
+                "proc/bus/input",
+                "sys/bus/spi/devices",
+            ],
+        )?;
+        mkdirs(root, &["dev"])?;
+        let spi = root.join(parent);
+        let child = root.join(ec);
+        symlink(&child, root.join("sys/bus/spi/devices/spi0.0")).map_err(io(root))?;
+        symlink(
+            root.join("sys/devices/platform/soc/11010000.spi"),
+            spi.join("11010000.spi"),
+        )
+        .map_err(io(root))?;
+        if bound {
+            symlink("cros-ec-spi", child.join("driver")).map_err(io(root))?;
+        }
+        write(&spi.join("bind"), "")?;
+        write(&spi.join("unbind"), "")?;
+        write(
+            &root.join("proc/device-tree/compatible"),
+            format!("{board}\0"),
+        )?;
+        write(
+            &root.join("proc/bus/input/devices"),
+            if input { "N: Name=\"cros_ec\"\n" } else { "" },
+        )?;
+        let mock = r#"sleep() {
+            if [ "$RECOVER" = true ] && [ -s "$SPI/bind" ] && [ ! -L "$CHILD/driver" ]; then
+                ln -s cros-ec-spi "$CHILD/driver"
+                echo 'N: Name="cros_ec"' >"$INPUT"
+            fi
+        }"#;
+        let (code, log) = run(
+            "sh",
+            &format!("{mock}\n{}", localise(source, root)?),
+            &[
+                ("RECOVER", recovers.to_string()),
+                ("SPI", spi.display().to_string()),
+                ("CHILD", child.display().to_string()),
+                (
+                    "INPUT",
+                    root.join("proc/bus/input/devices").display().to_string(),
+                ),
+            ],
+        )?;
+        assert_eq!(code == 0, success, "{log}");
+        assert_eq!(log.matches("Retrying").count(), usize::from(retry));
+        for action in ["bind", "unbind"] {
+            assert_eq!(
+                read_text(&spi.join(action))?.trim(),
+                if retry { "11010000.spi" } else { "" }
+            );
+        }
+    }
+    Ok(())
+}
