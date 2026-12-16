@@ -5,9 +5,10 @@
 - Install the GStreamer V4L2 decoders with Magneton hardware support on
   every desktop. GNOME Videos selects hardware H.264 decoding automatically.
 
-- Run `tillyos-panvk PROGRAM [ARGUMENT ...]` on Magneton to try experimental
-  Vulkan acceleration for one application. Mesa warns that this driver is
-  non-conformant. Launch the program normally to use the default drivers.
+- Magneton desktop sessions now enable experimental Mali-G52 Vulkan
+  acceleration by default. Mesa considers PanVK non-conformant on this GPU.
+  Run `env -u PAN_I_WANT_A_BROKEN_VULKAN_DRIVER PROGRAM` to use the previous
+  driver selection for one application.
 
 - Show battery health, charge cycles and current power use in TillyOS
   Settings → Power. On Magneton, **Limit charging to 80%** keeps a battery

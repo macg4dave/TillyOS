@@ -1166,6 +1166,21 @@ fn basesystem_installs_the_offline_stateless_video_decoder() -> Result<()> {
 }
 
 #[test]
+fn magneton_enables_panvk_without_forcing_a_vulkan_driver() -> Result<()> {
+    let config = repo()
+        .basesystem()
+        .join("usr/lib/environment.d/40-tillyos-magneton-panvk.conf");
+    let text = read_text(&config)?;
+    let settings: Vec<_> = text
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .collect();
+    assert_eq!(settings, ["PAN_I_WANT_A_BROKEN_VULKAN_DRIVER=1"]);
+    Ok(())
+}
+
+#[test]
 fn panvk_opt_in_preserves_arguments_and_exit_status() -> Result<()> {
     let launcher = repo().basesystem().join("usr/bin/tillyos-panvk");
     let output = Command::new(&launcher)
