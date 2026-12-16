@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Settings skips desktop appearance queries outside the first-run wizard
+  and reads power profiles when the Power page opens.
+
 - Install the GStreamer V4L2 decoders with Magneton hardware support on
   every desktop. GNOME Videos selects hardware H.264 decoding automatically.
 

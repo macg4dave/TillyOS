@@ -88,6 +88,7 @@ export enum PowerProfile {
 // Power profiles. Rust reads the saved profile and the last outcome; the
 // root helper applies a change.
 export global PowerState {
+    callback opened();
     // True when this computer has CPU or graphics limits to change.
     in property <bool> available;
     // The profile in force.

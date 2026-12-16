@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>TillyOS browser latency</title>
+<style>
+body { max-width: 46rem; margin: 2rem auto; font: 1rem system-ui; color-scheme: light dark }
+header { position: sticky; top: 0; background: Canvas; padding: 1rem }
+button, input { font: inherit; padding: .5rem }
+output { display: block; padding-top: .75rem }
+</style>
+<header>
+<h1>Browser latency</h1>
+<p>Keep this tab visible. Repeat with the same background tabs and window size.</p>
+<button id="start">Run 60 list filters</button>
+<input id="query" aria-label="Filter" readonly>
+<output id="result" aria-live="polite"></output>
+</header>
+<ol></ol>
+<script>
+const start = document.querySelector('button');
+const query = document.querySelector('input');
+const result = document.querySelector('output');
+const list = document.querySelector('ol');
+const rows = Array.from({length: 1200}, (_, i) => {
+    const item = document.createElement('li');
+    item.textContent = 'Document ' + i + ' — chapter ' + (i % 17);
+    list.append(item);
+    return item;
+});
+const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+start.onclick = async () => {
+    start.disabled = true;
+    let interrupted = document.hidden;
+    const abort = () => { interrupted = true; };
+    document.addEventListener('visibilitychange', abort);
+    const samples = [];
+    result.textContent = 'Running…';
+    for (let i = 0; i < 60 && !interrupted; i++) {
+        await new Promise(resolve => setTimeout(resolve, 80));
+        const t = performance.now();
+        query.value = String(i % 10);
+        for (const row of rows)
+            row.hidden = !row.textContent.includes(query.value);
+        await frame();
+        await frame();
+        samples.push(performance.now() - t);
+    }
+    document.removeEventListener('visibilitychange', abort);
+    samples.sort((a, b) => a - b);
+    result.textContent = interrupted ? 'Hidden tab — discard this run.' :
+        'Filter to second animation frame · median ' + samples[29].toFixed(1) +
+        ' ms · p95 ' + samples[56].toFixed(1) + ' ms · max ' + samples[59].toFixed(1) + ' ms';
+    query.value = '';
+    for (const row of rows) row.hidden = false;
+    start.disabled = false;
+};
+</script>
+</html>

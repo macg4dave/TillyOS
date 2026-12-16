@@ -85,10 +85,9 @@ fn open(mode: Mode) -> Result<AppWindow, String> {
         .ok()
         .flatten();
     let available = Available {
-        appearance: appearance::is_available(),
+        appearance: includes(mode, SettingsPage::Appearance) && appearance::is_available(),
         keyboard: keyboard.is_some(),
-        firmware: firmware::is_available(),
-        power: power::is_available(),
+        firmware: includes(mode, SettingsPage::Advanced) && firmware::is_available(),
     };
     if available.appearance {
         connect_appearance(&window);
@@ -96,7 +95,7 @@ fn open(mode: Mode) -> Result<AppWindow, String> {
     if available.firmware {
         connect_firmware(&window);
     }
-    if available.power {
+    if includes(mode, SettingsPage::Power) {
         connect_power(&window);
     }
     if let Some(keyboard) = keyboard {
@@ -116,7 +115,6 @@ struct Available {
     appearance: bool,
     keyboard: bool,
     firmware: bool,
-    power: bool,
 }
 
 /// The pages to show. The settings window lists its pages even when
@@ -126,18 +124,24 @@ struct Available {
 fn pages(mode: Mode, available: Available) -> Vec<SettingsPage> {
     ALL_PAGES
         .into_iter()
-        .filter(|&page| match mode {
-            Mode::Settings => in_settings(page),
-            Mode::FirstRun => in_first_run(page) && is_available(page, available),
+        .filter(|&page| {
+            includes(mode, page) && (mode == Mode::Settings || is_available(page, available))
         })
         .collect()
+}
+
+fn includes(mode: Mode, page: SettingsPage) -> bool {
+    match mode {
+        Mode::Settings => in_settings(page),
+        Mode::FirstRun => in_first_run(page),
+    }
 }
 
 fn is_available(page: SettingsPage, available: Available) -> bool {
     match page {
         SettingsPage::Appearance => available.appearance,
         SettingsPage::Keyboard => available.keyboard,
-        SettingsPage::Power => available.power,
+        SettingsPage::Power => false, // Discovered on page open, outside the wizard.
         SettingsPage::Advanced => available.firmware,
     }
 }
@@ -292,8 +296,16 @@ fn show_firmware(
 /// the profile's per-user changes (a one-off dimming, animations).
 fn connect_power(window: &AppWindow) {
     let state = window.global::<PowerState>();
-    state.set_available(true);
-    show_power(window, ApplyState::Idle, String::new());
+    let weak = window.as_weak();
+    state.on_opened(move || {
+        if let Some(window) = weak.upgrade() {
+            let state = window.global::<PowerState>();
+            state.set_available(power::is_available());
+            if state.get_available() && state.get_apply_state() != ApplyState::Applying {
+                refresh_power(&window);
+            }
+        }
+    });
     let weak = window.as_weak();
     state.on_refresh(move || {
         if let Some(window) = weak.upgrade() {
@@ -597,12 +609,19 @@ mod tests {
     use super::*;
 
     #[test]
+    fn startup_skips_hidden_pages() {
+        assert!(!includes(Mode::Settings, SettingsPage::Appearance));
+        assert!(!includes(Mode::FirstRun, SettingsPage::Power));
+        assert!(!includes(Mode::FirstRun, SettingsPage::Advanced));
+        assert!(includes(Mode::Settings, SettingsPage::Power));
+    }
+
+    #[test]
     fn settings_lists_its_pages() {
         let none = Available {
             appearance: false,
             keyboard: false,
             firmware: false,
-            power: false,
         };
         // The desktop's own settings handle appearance after the wizard.
         assert_eq!(
@@ -621,7 +640,6 @@ mod tests {
             appearance: true,
             keyboard: false,
             firmware: true,
-            power: true,
         };
         assert_eq!(
             pages(Mode::FirstRun, no_keyboard),
@@ -631,7 +649,6 @@ mod tests {
             appearance: true,
             keyboard: true,
             firmware: true,
-            power: true,
         };
         // Advanced settings are never part of the wizard.
         assert_eq!(

@@ -88,7 +88,12 @@ export component PowerPage inherits PageClamp {
     }
     // Each battery reading goes through the embedded controller, so read
     // it when the page opens and then less often than the power mode.
-    init => { PowerState.battery-refresh(); }
+    init => {
+        PowerState.opened();
+        if PowerState.available {
+            PowerState.battery-refresh();
+        }
+    }
     Timer {
         interval: 10s;
         running: PowerState.available;

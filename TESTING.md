@@ -284,3 +284,56 @@ require an installer image.
 
 The automatic paths are maintained in
 [magneton-installer.yml](.github/workflows/magneton-installer.yml).
+
+## Desktop responsiveness
+
+Build the optional Rust example on the development host. Copy the same binary
+to each test system. For an ARM64 Chromebook use the following target.
+
+```sh
+rustup target add aarch64-unknown-linux-musl
+CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER=rust-lld cargo build --locked \
+  -p tillyos --release --example responsiveness --target aarch64-unknown-linux-musl
+# target/aarch64-unknown-linux-musl/release/examples/responsiveness
+```
+
+Run as the desktop user. Each JSON line records metadata, a phase or a workload
+result. The probe runs 20 times before and after a finite background command,
+and every 250 ms after the previous probe finishes during that command. Use
+read-only probes with a timeout. The following examples use Bash and GNOME.
+
+```sh
+probe=(gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell
+       --method org.freedesktop.DBus.Peer.Ping --timeout 2)
+./responsiveness "${probe[@]}" > control.jsonl
+./responsiveness "${probe[@]}" --during apt-cache dumpavail > apt.jsonl
+./responsiveness "${probe[@]}" --during --storage "$HOME" > sync.jsonl
+./responsiveness dd if=/usr/bin/bash iflag=direct bs=4K count=1 status=none \
+  --during --storage "$HOME" > concurrent.jsonl
+for high in 96 32 32 96 32 96; do
+  ./responsiveness "${probe[@]}" --during --memory-high "$high" >> "memory-$high.jsonl"
+done
+```
+
+The storage workload syncs 32 temporary 64 KiB writes on the chosen filesystem.
+The direct read includes process startup. Check the filesystem supports direct
+I/O. The memory workload uses a transient user scope on cgroup v2 with a
+128 MiB maximum. It copies the first MiB of dpkg status 48 times, then touches
+each 4 KiB chunk. Check scope swap bytes and active swap devices before
+attributing costs to ZRAM. Compare scope system CPU time between limits.
+It includes reclaim and faults. The effective compression ratio includes
+allocator overhead. PSI totals are cumulative microseconds. Subtract the
+before value from the after value and divide by phase duration.
+
+Use at least three runs per condition, alternating order, with the same desktop,
+power profile, brightness, temperature range, apps, tab set and cache state.
+For idle memory let the desktop settle first and compare MemAvailable. Use
+separate boots for boot and login measurements. User manager to graphical
+target is a session startup proxy and can include lingering. Missing data is
+null. Compare p95 with background duration and inspect recovery samples.
+
+For Plasma or Xfce substitute a responding session bus peer. For application
+startup use a command that exits at a known ready signal and cleans up its
+instance. A launcher returning or a Shell ping cannot measure first paint.
+Open [the local browser test](tools/browser-latency.html) in the foreground
+to time filtering through two animation frames with identical background tabs.
