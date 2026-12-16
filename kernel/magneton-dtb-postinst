@@ -1,0 +1,11 @@
+#!/bin/sh
+# Kernel postinst hook: build Magneton's device trees for the new kernel before
+# zz-depthcharge-tools writes its boot image. If that fails, the image uses the
+# kernel's own device trees; never fail the kernel installation.
+# https://github.com/macg4dave/TillyOS/issues/101
+set -u
+if ! /usr/bin/tillyos hardware magneton-dtb "$1" >/dev/null; then
+    echo "tillyos: Magneton device-tree fixes failed for $1; using the kernel's device trees" >&2
+    /usr/bin/tillyos hardware magneton-dtb --remove "$1" >/dev/null 2>&1 || :
+fi
+exit 0

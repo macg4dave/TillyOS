@@ -1,0 +1,15 @@
+#!/bin/sh
+set -eu
+
+# Remove the device trees `tillyos hardware magneton-dtb` built. The boot image keeps them
+# until the next kernel or initramfs update writes a new one.
+if [ "$1" = remove ] || [ "$1" = purge ]; then
+    for dir in /boot/dtbs/*; do
+        if [ -e "$dir/.tillyos-magneton-dtb" ]; then
+            rm -rf "$dir"
+        fi
+    done
+    rmdir /boot/dtbs 2>/dev/null || :
+fi
+
+#DEBHELPER#

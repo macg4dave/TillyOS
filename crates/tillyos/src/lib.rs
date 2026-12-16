@@ -19,6 +19,7 @@ pub mod hardware;
 #[cfg(unix)]
 pub mod initrd;
 pub mod kernel;
+pub mod magneton_dtb;
 #[cfg(unix)]
 pub mod media;
 pub mod newc;

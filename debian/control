@@ -29,8 +29,9 @@ Depends: ${shlibs:Depends}, ${misc:Depends}
 Description: TillyOS Magneton diagnostics and installer host tools
  Passive hardware inventory reports SDIO devices, wireless drivers, RFKill,
  package versions and module availability without activating hardware.
- The same command provides host-side Debian Installer construction and
- validation; those commands require the documented Debian build tools.
+ On Magneton it also builds the device trees that tillyos-kernel-magneton
+ installs. The same command provides host-side Debian Installer
+ construction and validation; those commands require the documented Debian build tools.
 
 Package: tillyos-settings
 Architecture: any
@@ -118,13 +119,15 @@ Description: TillyOS APT archive source and signing key
 
 Package: tillyos-kernel-magneton
 Architecture: arm64
-Depends: tillyos-archive, depthcharge-tools, dkms, initramfs-tools,
- linux-image-7.3.4+deb13-arm64 (= 7.3.4-1~bpo13+1),
+Depends: tillyos-archive, tillyos-tools, depthcharge-tools, dkms,
+ initramfs-tools, linux-image-7.3.4+deb13-arm64 (= 7.3.4-1~bpo13+1),
  linux-modules-7.3.4+deb13-arm64 (= 7.3.4-1~bpo13+1),
  linux-headers-7.3.4+deb13-arm64 (= 7.3.4-1~bpo13+1),
  linux-kbuild-7.3.4+deb13 (= 7.3.4-1~bpo13+1),
  ${misc:Depends}
 Description: Tested kernel and hardware fixes for TillyOS Magneton
  Selects the reviewed Debian kernel build for Magneton and carries its
- audio and CPU voltage scaling DKMS sources. APT selects future reviewed
- kernels from the signed TillyOS archive.
+ audio and CPU voltage scaling DKMS sources, and builds Magneton's
+ device trees with calibrated temperature sensors and MediaTek's thermal
+ limits. APT selects future reviewed kernels from the signed TillyOS
+ archive.

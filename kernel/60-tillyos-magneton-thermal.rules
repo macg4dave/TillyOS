@@ -1,0 +1,11 @@
+# Magneton's CPU thermal zones carry MediaTek's power allocator settings
+# (sustainable power 1500 mW) once `tillyos hardware magneton-dtb` has
+# patched the device tree.
+# The governor cannot be chosen in the device tree, so select it here; zones
+# from unpatched device trees keep the kernel's default (step_wise).
+# https://github.com/macg4dave/TillyOS/issues/101
+ACTION=="add", SUBSYSTEM=="thermal", KERNEL=="thermal_zone*", ATTR{type}=="cpu-*-thermal", ATTR{sustainable_power}=="1500", ATTR{policy}="power_allocator"
+
+# Rebuild the device trees with this machine's sensor calibration once the
+# efuse can be read (tillyos-magneton-dtb.service).
+ACTION=="add", SUBSYSTEM=="nvmem", KERNELS=="11cb0000.efuse", TAG+="systemd", ENV{SYSTEMD_WANTS}+="tillyos-magneton-dtb.service"
