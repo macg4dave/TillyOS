@@ -1,0 +1,10 @@
+# Shipped by tillyos-settings. X sessions started through Xsession (Xfce)
+# do not read environment.d: add the same directory as
+# /usr/lib/environment.d/50-tillyos-autostart.conf, once.
+case ":${XDG_CONFIG_DIRS:-}:" in
+*:/var/lib/tillyos/xdg:*) ;;
+*)
+    XDG_CONFIG_DIRS=/var/lib/tillyos/xdg:${XDG_CONFIG_DIRS:-/etc/xdg}
+    export XDG_CONFIG_DIRS
+    ;;
+esac

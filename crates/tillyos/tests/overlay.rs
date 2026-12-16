@@ -1258,6 +1258,12 @@ fn basesystem_stops_damon_stat() -> Result<()> {
         settings(&damon),
         ["w /sys/module/damon_stat/parameters/enabled - - - - N"]
     );
+    // The kernel's recommended thrashing protection for desktops without oomd.
+    let mglru = read_text(&base.join("usr/lib/tmpfiles.d/tillyos-magneton-mglru.conf"))?;
+    assert_eq!(
+        settings(&mglru),
+        ["w /sys/kernel/mm/lru_gen/min_ttl_ms - - - - 1000"]
+    );
     Ok(())
 }
 

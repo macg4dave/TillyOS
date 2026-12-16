@@ -14,6 +14,8 @@ EXTENSIONS = $(DESTDIR)$(PREFIX)/share/gnome-shell/extensions
 PLASMOID = org.tillyos.keyboard
 PLASMOIDS = $(DESTDIR)$(PREFIX)/share/plasma/plasmoids
 AUTOSTART = $(DESTDIR)/etc/xdg/autostart/org.tillyos.FirstRun.desktop
+ENVIRONMENT = $(DESTDIR)$(PREFIX)/lib/environment.d/50-tillyos-autostart.conf
+XSESSION = $(DESTDIR)/etc/X11/Xsession.d/55tillyos-autostart
 SYSTEMD = $(DESTDIR)$(PREFIX)/lib/systemd/system
 UDEV = $(DESTDIR)$(PREFIX)/lib/udev/rules.d
 POWER_UNITS = tillyos-power.service tillyos-power-auto.service tillyos-power-resume.service tillyos-power-sync.path tillyos-power-sync.service
@@ -30,6 +32,8 @@ install:
 	install -D -m0644 data/org.tillyos.Settings.desktop $(DESTDIR)$(PREFIX)/share/applications/org.tillyos.Settings.desktop
 	install -D -m0644 data/org.tillyos.Keyboard.desktop $(DESTDIR)$(PREFIX)/share/tillyos-settings/org.tillyos.Keyboard.desktop
 	install -D -m0644 data/org.tillyos.FirstRun.desktop $(AUTOSTART)
+	install -D -m0644 data/environment.d/50-tillyos-autostart.conf $(ENVIRONMENT)
+	install -D -m0644 data/Xsession.d/55tillyos-autostart $(XSESSION)
 	install -D -m0644 $(ICON) $(DESTDIR)$(PREFIX)/share/icons/hicolor/scalable/apps/org.tillyos.Settings.svg
 	install -D -m0644 -t $(EXTENSIONS)/$(EXTENSION) gnome-shell/$(EXTENSION)/metadata.json gnome-shell/$(EXTENSION)/extension.js
 	install -D -m0644 plasma/$(PLASMOID)/metadata.json $(PLASMOIDS)/$(PLASMOID)/metadata.json
@@ -39,6 +43,8 @@ install:
 	if [ -z "$(DESTDIR)" ]; then systemctl daemon-reload && systemctl enable tillyos-power.service tillyos-power-auto.service tillyos-power-resume.service tillyos-power-sync.path; fi
 	# Debian compiles schemas from a dpkg trigger; a direct install must do it.
 	if [ -z "$(DESTDIR)" ]; then glib-compile-schemas $(PREFIX)/share/glib-2.0/schemas; fi
+	# Debian writes the KDE-only autostart copies from a dpkg trigger too.
+	if [ -z "$(DESTDIR)" ]; then $(PREFIX)/bin/tillyos-settings autostart update; fi
 
 uninstall:
 	if [ -z "$(DESTDIR)" ]; then systemctl disable --now tillyos-power.service tillyos-power-auto.service tillyos-power-resume.service tillyos-power-sync.path || true; fi
@@ -46,12 +52,13 @@ uninstall:
 	  $(DESTDIR)$(PREFIX)/share/polkit-1/actions/org.tillyos.settings.policy \
 	  $(DESTDIR)$(PREFIX)/share/applications/org.tillyos.Settings.desktop \
 	  $(DESTDIR)$(PREFIX)/share/tillyos-settings/org.tillyos.Keyboard.desktop \
-	  $(AUTOSTART) \
+	  $(AUTOSTART) $(ENVIRONMENT) $(XSESSION) \
 	  $(DESTDIR)$(PREFIX)/share/icons/hicolor/scalable/apps/org.tillyos.Settings.svg \
 	  $(SYSTEMD)/upower.service.d/tillyos-critical.conf \
 	  $(addprefix $(SYSTEMD)/,$(POWER_UNITS)) $(UDEV)/90-tillyos-power.rules
 	rm -rf $(EXTENSIONS)/$(EXTENSION)
 	rm -rf $(PLASMOIDS)/$(PLASMOID)
+	if [ -z "$(DESTDIR)" ]; then rm -rf /var/lib/tillyos/xdg; fi
 	rm -f $(DESTDIR)$(PREFIX)/share/glib-2.0/schemas/20_tillyos-settings.gschema.override
 	if [ -z "$(DESTDIR)" ]; then glib-compile-schemas $(PREFIX)/share/glib-2.0/schemas; fi
 
@@ -59,6 +66,7 @@ check:
 	# The daemon starts after the target that pulls in our boot service.
 	! grep -Eq '^After=.*power-profiles-daemon[.]service' data/systemd/tillyos-power.service
 	xmllint --noout data/org.tillyos.settings.policy
+	sh -n data/Xsession.d/55tillyos-autostart
 	desktop-file-validate data/org.tillyos.Settings.desktop data/org.tillyos.FirstRun.desktop data/org.tillyos.Keyboard.desktop
 	# At the configured delay even continuous changes must fit the start budget.
 	awk -F= '\

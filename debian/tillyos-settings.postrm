@@ -3,6 +3,11 @@
 # package's configuration on purge.
 set -e
 
+# The generated autostart copies go with the program that writes them.
+if [ "$1" = remove ] || [ "$1" = purge ]; then
+    rm -rf /var/lib/tillyos/xdg
+fi
+
 if [ "$1" = purge ]; then
     rm -f /var/lib/tillyos/power-profile
     rmdir --ignore-fail-on-non-empty /var/lib/tillyos 2>/dev/null || true

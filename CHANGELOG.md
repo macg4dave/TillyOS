@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- Keep the desktop usable when memory runs out on Magneton. Once the pages
+  used in the last second no longer fit in RAM and compressed swap, the
+  kernel ends the least important process (a browser's background tab is
+  first) instead of freezing for minutes while it swaps to the eMMC. An empty
+  `/etc/tmpfiles.d/tillyos-magneton-mglru.conf` restores the kernel default.
+
+- With KDE Plasma installed next to GNOME or Xfce, KDE's calendar reminder
+  daemon, KDE Connect and the Xwayland video bridge now start only in Plasma.
+  This saves about 340 MB of memory in a GNOME session. To keep one of them
+  in every desktop, copy its file from `/etc/xdg/autostart` to
+  `~/.config/autostart`.
+
 - Settings skips desktop appearance queries outside the first-run wizard
   and reads power profiles when the Power page opens.
 

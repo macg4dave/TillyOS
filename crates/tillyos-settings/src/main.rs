@@ -7,11 +7,15 @@
 //!   the GNOME Shell extension, as the user.
 //! - `power status` and `power measure`: power profile diagnostics, as the
 //!   user (see [`power`]).
+//! - `autostart update`: KDE-only copies of KDE's background services'
+//!   autostart entries, from the package's dpkg trigger as root (see
+//!   [`autostart`]).
 //! - Anything else: a change, run as root through `pkexec` (see
 //!   [`privileged`]); nothing else runs as root.
 
 mod app;
 mod appearance;
+mod autostart;
 mod desktop_session;
 mod firmware;
 mod first_run;
@@ -39,6 +43,10 @@ fn main() -> ExitCode {
             power::automatic::monitor().map_err(|error| error.to_string())
         }
         [area, command] if area == "keyboard" && command == "status" => print_status(),
+        [area, command] if area == "autostart" && command == "update" => {
+            autostart::update(Path::new(autostart::SOURCE), Path::new(autostart::DIR))
+                .map_err(|error| format!("{}: {error}", autostart::DIR))
+        }
         [area, command] if area == "power" && command == "status" => {
             print!("{}", power::status_report());
             Ok(())

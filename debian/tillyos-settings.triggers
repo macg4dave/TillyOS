@@ -1,0 +1,3 @@
+# KDE packages add, change or remove their autostart entries here; the
+# KDE-only copies follow (see tillyos-settings.postinst).
+interest-noawait /etc/xdg/autostart

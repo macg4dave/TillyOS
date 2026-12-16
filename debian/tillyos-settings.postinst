@@ -1,0 +1,17 @@
+#!/bin/sh
+# Refresh the KDE-only copies of KDE's background services' autostart
+# entries at installation and whenever a package changes /etc/xdg/autostart.
+# A failure only leaves those services starting in every desktop, as in
+# Debian, so it does not fail the package.
+set -e
+
+case "$1" in
+configure | triggered)
+    tillyos-settings autostart update ||
+        echo "tillyos-settings: KDE services' autostart entries not updated" >&2
+    ;;
+esac
+
+#DEBHELPER#
+
+exit 0
