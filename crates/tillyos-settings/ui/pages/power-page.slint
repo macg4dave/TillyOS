@@ -10,6 +10,11 @@ import { ApplyStatus } from "../components/apply-status.slint";
 // the desktop's power menu shows Extreme as Power Saver.
 export component PowerPage inherits PageClamp {
     property <bool> busy: PowerState.apply-state == ApplyState.applying;
+    Timer {
+        interval: 2s;
+        running: !root.busy && PowerState.available;
+        triggered => { PowerState.refresh(); }
+    }
 
     if !PowerState.available: PreferencesGroup {
         title: @tr("Power Mode");
@@ -21,6 +26,17 @@ export component PowerPage inherits PageClamp {
         description: @tr("Changes apply at once and are kept after a restart.");
 
         BoxedList {
+            ChoiceRow {
+                title: PowerState.profile != PowerProfile.automatic ? @tr("Automatic")
+                    : PowerState.active-profile == PowerProfile.normal ? @tr("Automatic · Normal")
+                    : PowerState.active-profile == PowerProfile.extreme ? @tr("Automatic · Extreme")
+                    : @tr("Automatic · Balanced");
+                subtitle: @tr("Adjusts to your battery and what you’re doing.");
+                selected: PowerState.profile == PowerProfile.automatic;
+                enabled: !root.busy;
+                separator: true;
+                chosen => { PowerState.profile-requested(PowerProfile.automatic); }
+            }
             ChoiceRow {
                 title: @tr("Normal");
                 subtitle: @tr("Full everyday performance.");

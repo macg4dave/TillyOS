@@ -36,6 +36,7 @@ serde_json.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
 rustix = { version = "1", features = ["fs"] }
+zbus = "5"
 
 [build-dependencies]
 slint-build = "~1.19.1"

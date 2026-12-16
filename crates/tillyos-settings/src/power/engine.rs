@@ -436,6 +436,7 @@ fn rollback(kernel: &dyn Kernel, written: &[(PathBuf, String)]) -> Result<()> {
 /// from the desktop's power menu).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Saved {
+    pub(crate) automatic: bool,
     pub(crate) profile: Profile,
     pub(crate) previous: Profile,
 }
@@ -443,6 +444,7 @@ pub(crate) struct Saved {
 impl Default for Saved {
     fn default() -> Self {
         Saved {
+            automatic: true,
             profile: Profile::Normal,
             previous: Profile::Normal,
         }
@@ -450,15 +452,19 @@ impl Default for Saved {
 }
 
 impl Saved {
-    /// Missing or unreadable: Normal, the kernel's own settings.
+    /// Existing profile files are explicit manual choices.
     pub(crate) fn load(path: &Path) -> Self {
         let Ok(text) = fsutil::read_text(path) else {
             return Saved::default();
         };
-        let mut saved = Saved::default();
+        let mut saved = Saved {
+            automatic: false,
+            ..Saved::default()
+        };
         for line in text.lines() {
             match line.split_once('=') {
                 Some(("profile", value)) => {
+                    saved.automatic = value.trim() == "automatic";
                     saved.profile = Profile::parse(value.trim()).unwrap_or(Profile::Normal);
                 }
                 Some(("previous", value)) => {
@@ -476,7 +482,11 @@ impl Saved {
             path,
             format!(
                 "# Written by TillyOS Settings.\nprofile={}\nprevious={}\n",
-                self.profile.as_str(),
+                if self.automatic {
+                    "automatic"
+                } else {
+                    self.profile.as_str()
+                },
                 self.previous.as_str()
             ),
         )
@@ -485,6 +495,7 @@ impl Saved {
     /// The saved state after choosing `profile`.
     pub(crate) fn choose(self, profile: Profile) -> Self {
         Saved {
+            automatic: false,
             profile,
             previous: if self.profile == Profile::Extreme {
                 self.previous

@@ -53,7 +53,7 @@
     <annotate key="org.freedesktop.policykit.exec.argv1">firmware</annotate>
   </action>
 
-  <!-- Power profiles (Normal, Balanced, Extreme): CPU and graphics speed
+  <!-- Power profiles (Automatic, Normal, Balanced, Extreme): CPU and graphics speed
        limits, like the power mode in GNOME Settings, which also needs no
        password for the user at the machine. -->
   <action id="org.tillyos.settings.power">

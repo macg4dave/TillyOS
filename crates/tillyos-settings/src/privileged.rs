@@ -35,6 +35,7 @@ pub(crate) enum Change {
     Keyboard(KeyboardChange),
     Firmware(FirmwareChange),
     Power(Profile),
+    Automatic,
 }
 
 /// Ask polkit to apply `change` as root. Blocks until it finishes (including
@@ -44,6 +45,7 @@ pub(crate) fn request(change: Change) -> Result<()> {
         Change::Keyboard(change) => (KEYBOARD, change.as_args()),
         Change::Firmware(change) => (FIRMWARE, change.as_args()),
         Change::Power(profile) => (POWER, ["set", profile.as_str()]),
+        Change::Automatic => (POWER, ["set", "automatic"]),
     };
     pkexec()?.arg(area).args(args).run()
 }
@@ -100,7 +102,7 @@ fn usage() -> Error {
         "usage: tillyos-settings [keyboard top-row media|function | \
          keyboard search-key search|caps-lock | \
          firmware external-boot on|off | firmware default-boot internal|external | \
-         firmware-status | power set normal|balanced|extreme | \
+         firmware-status | power set automatic|normal|balanced|extreme | \
          power boot | power restore | power sync | power reset]",
     )
 }

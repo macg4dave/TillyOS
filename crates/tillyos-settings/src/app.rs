@@ -293,6 +293,12 @@ fn connect_power(window: &AppWindow) {
     state.set_available(true);
     show_power(window, ApplyState::Idle, String::new());
     let weak = window.as_weak();
+    state.on_refresh(move || {
+        if let Some(window) = weak.upgrade() {
+            refresh_power(&window);
+        }
+    });
+    let weak = window.as_weak();
     state.on_profile_requested(move |requested| {
         let Some(window) = weak.upgrade() else {
             return;
@@ -307,8 +313,15 @@ fn connect_power(window: &AppWindow) {
         apply_in_background(
             &weak,
             move || {
-                privileged::request(Change::Power(profile))?;
-                power::session_changes(before, profile);
+                if let Some(profile) = profile {
+                    privileged::request(Change::Power(profile))?;
+                    power::session_changes(before, profile);
+                } else {
+                    privileged::request(Change::Automatic)?;
+                    if let Err(error) = power::session::animations_restore() {
+                        eprintln!("tillyos-settings: animations: {error}");
+                    }
+                }
                 Ok(())
             },
             show_power,
@@ -319,24 +332,34 @@ fn connect_power(window: &AppWindow) {
 /// Show the saved profile, which differs from the request if the change
 /// failed, and anything the last change could not do.
 fn show_power(window: &AppWindow, outcome: ApplyState, detail: String) {
+    refresh_power(window);
     let state = window.global::<PowerState>();
-    let (profile, last) = power::current();
-    state.set_profile(profile_to_ui(profile));
-    let partial = last
-        .filter(|last| last.profile == profile)
-        .map(|last| last.failed.join("\n"))
-        .unwrap_or_default();
-    state.set_partial_detail(partial.into());
     state.set_apply_state(outcome);
     state.set_error_detail(detail.into());
 }
 
-fn profile_from_ui(profile: PowerProfile) -> Profile {
-    match profile {
+fn refresh_power(window: &AppWindow) {
+    let state = window.global::<PowerState>();
+    let (profile, last) = power::current();
+    state.set_active_profile(profile_to_ui(profile));
+    state.set_profile(if power::is_automatic() {
+        PowerProfile::Automatic
+    } else {
+        profile_to_ui(profile)
+    });
+    let partial = last
+        .map(|last| last.error.unwrap_or_else(|| last.failed.join("\n")))
+        .unwrap_or_default();
+    state.set_partial_detail(partial.into());
+}
+
+fn profile_from_ui(profile: PowerProfile) -> Option<Profile> {
+    Some(match profile {
+        PowerProfile::Automatic => return None,
         PowerProfile::Normal => Profile::Normal,
         PowerProfile::Balanced => Profile::Balanced,
         PowerProfile::Extreme => Profile::Extreme,
-    }
+    })
 }
 
 fn profile_to_ui(profile: Profile) -> PowerProfile {

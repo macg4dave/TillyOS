@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Automatic power mode** adjusts to charging, battery level and workload.
+  It is the default in TillyOS Settings unless you already chose a mode.
+
 - Restore the selected power limits at boot on Debian systems where
   power-profiles-daemon starts after multi-user.target.
 

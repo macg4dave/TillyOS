@@ -4407,6 +4407,7 @@ dependencies = [
  "slint",
  "slint-build",
  "tillyos",
+ "zbus",
 ]
 
 [[package]]
