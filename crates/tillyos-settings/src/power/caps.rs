@@ -7,6 +7,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use tillyos::fsutil;
+use tillyos::magneton_dtb::TurboCluster;
 
 /// One CPUFreq policy (a cluster on big.LITTLE systems).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -85,6 +86,43 @@ pub(crate) struct Capabilities {
 }
 
 impl Capabilities {
+    /// Always restore the rated ceiling on an experimental policy, even
+    /// when the other cluster is offline and cannot be discovered.
+    pub(crate) fn stock_khz(&self, policy: &CpuPolicy) -> u64 {
+        if self
+            .compatibles
+            .iter()
+            .any(|s| s == "google,steelix-sku393218")
+        {
+            let cluster = if policy.has(0) {
+                TurboCluster::A55
+            } else if policy.has(6) {
+                TurboCluster::A76
+            } else {
+                return policy.max_khz;
+            };
+            return policy.max_khz.min(cluster.stock_khz());
+        }
+        policy.max_khz
+    }
+
+    pub(crate) fn turbo_available(&self) -> bool {
+        let (Some(little), Some(big)) = (self.policy_of(0), self.policy_of(6)) else {
+            return false;
+        };
+        if little.cpus != [0, 1, 2, 3, 4, 5] || big.cpus != [6, 7] {
+            return false;
+        }
+        let trial = |p: &CpuPolicy, c: TurboCluster| {
+            self.stock_khz(p) == c.stock_khz()
+                && p.max_khz == c.trial_khz()
+                && p.available_khz.contains(&c.stock_khz())
+                && p.available_khz.contains(&c.trial_khz())
+        };
+        (trial(little, TurboCluster::A55) && big.max_khz == TurboCluster::A76.stock_khz())
+            || (trial(big, TurboCluster::A76) && little.max_khz == TurboCluster::A55.stock_khz())
+    }
+
     /// Read what `root` (normally `/`) offers.
     pub(crate) fn discover(root: &Path) -> Self {
         let sys = root.join("sys");

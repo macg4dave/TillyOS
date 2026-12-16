@@ -217,6 +217,154 @@ pub fn patch_calibration(fdt: &mut Fdt) -> Result<bool> {
     Ok(true)
 }
 
+/// Export a separate, experimental boot tree. Never enable an untested
+/// clock in the automatic kernel hooks, even briefly before userspace.
+pub fn export_turbo(input: &Path, output: &Path, cluster: TurboCluster) -> Result<()> {
+    use std::io::Write;
+    let mut tree = Fdt::parse(&fs::read(input).at(input)?)?;
+    patch_turbo(&mut tree, cluster)?;
+    let bytes = tree.to_bytes()?;
+    ensure(Fdt::parse(&bytes)? == tree, || {
+        "Turbo DTB failed round trip".into()
+    })?;
+    fs::File::create_new(output)
+        .at(output)?
+        .write_all(&bytes)
+        .at(output)
+}
+
+const LITTLE_MHZ: [u32; 16] = [
+    500, 774, 875, 975, 1075, 1175, 1275, 1375, 1500, 1618, 1666, 1733, 1800, 1866, 1933, 2000,
+];
+
+const BIG_MHZ: [u32; 16] = [
+    774, 835, 919, 1002, 1085, 1169, 1308, 1419, 1530, 1670, 1733, 1796, 1860, 1923, 1986, 2050,
+];
+
+/// Test one cluster at a time. Neither candidate is installed by default.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TurboCluster {
+    A55,
+    A76,
+}
+
+impl TurboCluster {
+    pub fn stock_khz(self) -> u64 {
+        match self {
+            Self::A55 => 2_000_000,
+            Self::A76 => 2_050_000,
+        }
+    }
+
+    pub fn trial_khz(self) -> u64 {
+        self.stock_khz() + 13_000
+    }
+
+    fn table(self) -> &'static str {
+        match self {
+            Self::A55 => "/opp-table-cluster0",
+            Self::A76 => "/opp-table-cluster1",
+        }
+    }
+
+    fn stock(self) -> &'static [u32; 16] {
+        match self {
+            Self::A55 => &LITTLE_MHZ,
+            Self::A76 => &BIG_MHZ,
+        }
+    }
+
+    fn stock_uv(self) -> u32 {
+        match self {
+            Self::A55 => 1_031_250,
+            Self::A76 => 1_118_750,
+        }
+    }
+
+    fn trial_uv(self) -> u32 {
+        match self {
+            Self::A55 => 1_043_750,
+            Self::A76 => 1_118_750,
+        }
+    }
+}
+
+fn patch_turbo(tree: &mut Fdt, cluster: TurboCluster) -> Result<()> {
+    ensure(
+        tree.root
+            .prop_strings("compatible")
+            .contains(&"google,steelix-sku393218"),
+        || "Turbo requires Magneton SKU 393218".into(),
+    )?;
+    let handles = [("lvts1-calib@1bc", 0x1bc), ("lvts2-calib@1d0", 0x1d0)].map(|(name, offset)| {
+        tree.node(&format!("{EFUSE}/{name}"))
+            .filter(|n| n.prop("reg") == Some(be_cells(&[offset, 20]).as_slice()))
+            .and_then(|n| cell(n, "phandle"))
+    });
+    let [Some(first), Some(second)] = handles else {
+        return Err(Error::invalid("Turbo requires calibrated LVTS cells"));
+    };
+    ensure(
+        tree.require_prop(LVTS, "nvmem-cells")? == be_cells(&[first, second])
+            && cells(tree.require_prop(SVS, "nvmem-cells")?).get(1) == Some(&first),
+        || "Turbo requires LVTS and SVS calibration".into(),
+    )?;
+    for zone in ZONES {
+        let path = format!("/thermal-zones/{zone}-thermal");
+        ensure(
+            cell(tree.require(&path)?, "sustainable-power") == Some(1500)
+                && [
+                    ("trip-alert0", 58000),
+                    ("trip-alert1", 82000),
+                    ("trip-crit", 103000),
+                ]
+                .iter()
+                .all(|(trip, temp)| {
+                    tree.node(&format!("{path}/trips/{trip}"))
+                        .and_then(|n| cell(n, "temperature"))
+                        == Some(*temp)
+                }),
+            || format!("unexpected thermal limits for {zone}"),
+        )?;
+    }
+    for cpu in [TurboCluster::A55, TurboCluster::A76] {
+        let table = tree.require(cpu.table())?;
+        ensure(
+            table.children.len() == 16
+                && cpu.stock().iter().all(|mhz| {
+                    let hz = u64::from(*mhz) * 1_000_000;
+                    table.child(&format!("opp-{hz}")).is_some_and(|n| {
+                        n.prop("opp-hz") == Some(hz.to_be_bytes().as_slice())
+                            && n.prop("phandle").is_none()
+                            && n.prop("linux,phandle").is_none()
+                            && n.prop("status").is_none()
+                            && cell(n, "opp-microvolt").is_some_and(|uv| uv <= cpu.stock_uv())
+                    })
+                }),
+            || format!("expected 16 stock {cpu:?} operating points"),
+        )?;
+    }
+    let table = require_mut(tree, cluster.table())?;
+    // Keep the top OPP's CCI dependency and SVS's required 16 entries.
+    let mut next = table
+        .child(&format!("opp-{}", cluster.stock_khz() * 1000))
+        .cloned()
+        .ok_or_else(|| Error::invalid("missing stock maximum"))?;
+    ensure(
+        cell(&next, "opp-microvolt") == Some(cluster.stock_uv())
+            && cell(&next, "required-opps").is_some(),
+        || "unexpected maximum operating point".into(),
+    )?;
+    let hz = cluster.trial_khz() * 1000;
+    next.name = format!("opp-{hz}");
+    next.set_prop("opp-hz", hz.to_be_bytes().to_vec());
+    next.set_prop("opp-microvolt", be_cells(&[cluster.trial_uv()]));
+    let low = format!("opp-{}000000", cluster.stock()[0]);
+    table.children.retain(|n| n.name != low);
+    table.children.push(next);
+    Ok(())
+}
+
 fn is_magneton(name: &str) -> bool {
     name.starts_with("mt8186-corsola-magneton-sku") && name.ends_with(".dtb")
 }
@@ -621,6 +769,66 @@ mod tests {
         assert!(!valid_calibration(&block(zero_count)));
         assert!(!valid_calibration(&block(BLOCK)[..39]));
         assert!(!valid_calibration(&[0; 40]));
+    }
+
+    #[test]
+    fn turbo_replaces_one_point_only_on_calibrated_stock() -> Result<()> {
+        let mut fdt = fixture();
+        for cpu in [TurboCluster::A55, TurboCluster::A76] {
+            let points = cpu
+                .stock()
+                .iter()
+                .map(|mhz| {
+                    let hz = u64::from(*mhz) * 1_000_000;
+                    node(
+                        &format!("opp-{hz}"),
+                        vec![
+                            ("opp-hz", hz.to_be_bytes().to_vec()),
+                            ("opp-microvolt", u(&[cpu.stock_uv()])),
+                            ("required-opps", u(&[21])),
+                        ],
+                        vec![],
+                    )
+                })
+                .collect();
+            fdt.root
+                .children
+                .push(node(cpu.table().trim_start_matches('/'), vec![], points));
+        }
+        assert!(patch_turbo(&mut fdt, TurboCluster::A55).is_err());
+        patch_thermal(&mut fdt)?;
+        assert!(patch_turbo(&mut fdt, TurboCluster::A55).is_err());
+        assert!(patch_calibration(&mut fdt)?);
+        let mut big = fdt.clone();
+        patch_turbo(&mut big, TurboCluster::A76)?;
+        assert_eq!(
+            cell(
+                big.require("/opp-table-cluster1/opp-2063000000")?,
+                "opp-microvolt"
+            ),
+            Some(1_118_750)
+        );
+        assert_eq!(
+            big.require(TurboCluster::A55.table())?,
+            fdt.require(TurboCluster::A55.table())?
+        );
+        assert!(patch_turbo(&mut big, TurboCluster::A55).is_err());
+        let mut wrong = fdt.clone();
+        wrong
+            .root
+            .set_prop("compatible", b"google,steelix\0".to_vec());
+        assert!(patch_turbo(&mut wrong, TurboCluster::A55).is_err());
+        patch_turbo(&mut fdt, TurboCluster::A55)?;
+        assert_thermal(&fdt);
+        let table = fdt.require("/opp-table-cluster0")?;
+        assert_eq!(table.children.len(), 16);
+        assert!(table.child("opp-500000000").is_none());
+        assert!(table.child("opp-2000000000").is_some());
+        let top = fdt.require("/opp-table-cluster0/opp-2013000000")?;
+        assert_eq!(cell(top, "opp-microvolt"), Some(1_043_750));
+        assert_eq!(cell(top, "required-opps"), Some(21));
+        assert!(patch_turbo(&mut fdt, TurboCluster::A55).is_err());
+        Ok(())
     }
 
     #[test]

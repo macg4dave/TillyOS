@@ -849,6 +849,8 @@ mod tests {
         saved.save(&path)?;
         assert_eq!(Saved::load(&path), saved);
         fsutil::write(&path, "profile=turbo\n")?;
+        assert_eq!(Saved::load(&path).profile, Profile::Turbo);
+        fsutil::write(&path, "profile=unknown\n")?;
         assert_eq!(Saved::load(&path).profile, Profile::Normal);
         Ok(())
     }

@@ -86,7 +86,7 @@ pub(crate) struct Config {
 impl Config {
     pub(crate) fn profile(&self, profile: Profile) -> Option<&ProfileConfig> {
         match profile {
-            Profile::Normal => None,
+            Profile::Normal | Profile::Turbo => None,
             Profile::Balanced => Some(&self.balanced),
             Profile::Extreme => Some(&self.extreme),
         }
