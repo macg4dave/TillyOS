@@ -1555,6 +1555,7 @@ fn audio_hook_registers_the_pinned_kernel_fixes_with_dkms() -> Result<()> {
     assert_eq!(
         trees,
         [
+            "tillyos-cros-charge-control-7.3.4+dt1",
             "tillyos-it6505-7.3.4+v9",
             "tillyos-mtk-soundcard-7.3.4+7.3.6fix",
             "tillyos-mtk-svs-7.3.4+cpu1",
