@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Retry the Magneton keyboard controller at boot if the built-in keyboard
+  and battery fail to register.
+
 - **Automatic power mode** adjusts to charging, battery level and workload.
   It is the default in TillyOS Settings unless you already chose a mode.
   Choose modes for plugged-in and battery use in **Automatic settings**.
