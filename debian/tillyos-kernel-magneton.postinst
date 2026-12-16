@@ -25,6 +25,12 @@ if [ "$1" = configure ]; then
         dkms install -m "$module" -v "$version" -k "$abi"
         dkms status -m "$module" -v "$version" -k "$abi" | grep -q ': installed'
     done
+    # Magneton's device trees (/boot/dtbs, issue #101). When they change, the
+    # initramfs refresh below makes depthcharge-tools write a new boot image.
+    if [ "$(/usr/bin/tillyos hardware magneton-dtb "$abi" || :)" = updated ]; then
+        install -d "$state"
+        touch "$state/$abi.pending"
+    fi
     # During a fresh install Debian may still be setting up the first image.
     # Only refresh an initramfs that already exists.
     if [ -f "$state/$abi.pending" ]; then

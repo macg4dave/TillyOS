@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Stop Magneton powering off under sustained heavy CPU load. The temperature
+  sensors now use their factory calibration, and the CPU uses MediaTek's
+  thermal limits, so it slows down smoothly instead of reaching the shutdown
+  temperature ([#101](https://github.com/macg4dave/TillyOS/issues/101)).
+
 - Retry the Magneton keyboard controller at boot if the built-in keyboard
   and battery fail to register.
 

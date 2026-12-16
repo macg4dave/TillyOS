@@ -2602,3 +2602,60 @@ fn installed_keyboard_guard_retries_only_an_unbound_ec() -> Result<()> {
     }
     Ok(())
 }
+
+#[test]
+fn magneton_dtb_kernel_hooks_never_fail_and_fall_back_to_the_kernels_device_trees() -> Result<()> {
+    let postinst = include_str!("../../../kernel/magneton-dtb-postinst");
+    let postrm = include_str!("../../../kernel/magneton-dtb-postrm");
+    for (hook, fails, expected) in [
+        (postinst, false, "hardware magneton-dtb 7.3.4+deb13-arm64\n"),
+        (
+            postinst,
+            true,
+            "hardware magneton-dtb 7.3.4+deb13-arm64\nhardware magneton-dtb --remove 7.3.4+deb13-arm64\n",
+        ),
+        (
+            postrm,
+            false,
+            "hardware magneton-dtb --remove 7.3.4+deb13-arm64\n",
+        ),
+        (
+            postrm,
+            true,
+            "hardware magneton-dtb --remove 7.3.4+deb13-arm64\n",
+        ),
+    ] {
+        let dir = TempDir::new("tillyos-dtb-hook-")?;
+        let root = dir.path();
+        let tool = root.join("tillyos");
+        let log = root.join("calls");
+        write(
+            &tool,
+            format!(
+                "#!/bin/sh\necho \"$*\" >>'{}'\n[ \"$FAIL\" = false ] || exit 1\necho updated\n",
+                log.display()
+            ),
+        )?;
+        fs::set_permissions(&tool, fs::Permissions::from_mode(0o755)).map_err(io(&tool))?;
+        let script = hook.replace("/usr/bin/tillyos", &tool.display().to_string());
+        let output = Command::new("sh")
+            .arg("-c")
+            .arg(script)
+            .arg("hook")
+            .arg("7.3.4+deb13-arm64")
+            .arg("/boot/vmlinuz-7.3.4+deb13-arm64")
+            .env("FAIL", fails.to_string())
+            .output()
+            .map_err(io(Path::new("sh")))?;
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(output.status.code(), Some(0), "{stderr}");
+        assert!(output.stdout.is_empty(), "hooks must not print to stdout");
+        assert_eq!(read_text(&log)?, expected);
+        assert_eq!(
+            stderr.contains("using the kernel's device trees"),
+            fails && hook == postinst,
+            "{stderr}"
+        );
+    }
+    Ok(())
+}

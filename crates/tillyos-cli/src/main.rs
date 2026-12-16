@@ -16,7 +16,9 @@ use tillyos::repo::Repo;
 use tillyos::repo::to_json;
 use tillyos::{Error, Result};
 #[cfg(unix)]
-use tillyos::{acquire, emulate, fsutil, hardware, media, pin, smoke, target, validate};
+use tillyos::{
+    acquire, emulate, fsutil, hardware, magneton_dtb, media, pin, smoke, target, validate,
+};
 
 mod artifact;
 mod docker;
@@ -56,6 +58,10 @@ Usage:
   tillyos hardware report
       Passive JSON inventory: SDIO identifiers/driver, RFKill, modules and versions.
       No probing, network traffic, device writes or root privileges.
+  tillyos hardware magneton-dtb [--remove] <kernel-version>
+      As root on Magneton: build /boot/dtbs/<kernel-version> with calibrated
+      temperature sensors and MediaTek's thermal limits for depthcharge-tools,
+      and print updated or unchanged. --remove deletes it again (issue #101).
   tillyos installer acquire
       Download (or re-verify) the pinned official Debian Installer image.
   tillyos installer pin-kernel <abi>
@@ -153,6 +159,23 @@ fn dispatch(args: &[String]) -> Result<String> {
             Path::new("/"),
             &std::env::var("XDG_SESSION_TYPE").unwrap_or_default(),
         )?)?,
+        #[cfg(unix)]
+        ["hardware", "magneton-dtb", "--remove", version] => {
+            magneton_dtb::remove(Path::new("/"), version)?;
+            String::new()
+        }
+        #[cfg(unix)]
+        ["hardware", "magneton-dtb", version] => {
+            let (outcome, notes) = magneton_dtb::build(Path::new("/"), version)?;
+            for note in notes {
+                eprintln!("tillyos: {note}");
+            }
+            match outcome {
+                magneton_dtb::Outcome::Updated => "updated",
+                _ => "unchanged",
+            }
+            .into()
+        }
         #[cfg(unix)]
         ["installer", "acquire"] => format!(
             "{}\nUnmodified Debian input only; see docs/DEBIAN-INSTALLER.md.",

@@ -159,10 +159,22 @@ pub fn inspect(repo: &Repo, test_dir: &Path, reports: &Path) -> Result<()> {
             "/usr/lib/tillyos/magneton-keyboard-ready.sh",
             "kernel/magneton-keyboard-ready.sh",
         ),
+        (
+            "/usr/share/kernel/postinst.d/50-tillyos-magneton-dtb",
+            "kernel/magneton-dtb-postinst",
+        ),
+        (
+            "/usr/share/kernel/postrm.d/50-tillyos-magneton-dtb",
+            "kernel/magneton-dtb-postrm",
+        ),
+        (
+            "/usr/lib/udev/rules.d/60-tillyos-magneton-thermal.rules",
+            "kernel/60-tillyos-magneton-thermal.rules",
+        ),
     ] {
         ensure(
             read(target)? == fsutil::read_text(&repo.root.join(source))?,
-            || format!("target {target} differs from the Magneton keyboard gate"),
+            || format!("target {target} differs from {source} in tillyos-kernel-magneton"),
         )?;
     }
     ensure(
