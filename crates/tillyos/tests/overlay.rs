@@ -1264,6 +1264,9 @@ fn basesystem_stops_damon_stat() -> Result<()> {
         settings(&mglru),
         ["w /sys/kernel/mm/lru_gen/min_ttl_ms - - - - 1000"]
     );
+    // Equal swap and file cost: zram is cheaper, eMMC swap the same.
+    let swap = read_text(&base.join("usr/lib/sysctl.d/60-tillyos-magneton-swap.conf"))?;
+    assert_eq!(settings(&swap), ["vm.swappiness = 100"]);
     Ok(())
 }
 

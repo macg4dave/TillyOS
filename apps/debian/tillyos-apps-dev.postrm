@@ -1,0 +1,11 @@
+#!/bin/sh
+set -e
+
+if [ "$1" = purge ]; then
+    rm -f /var/lib/tillyos-apps/docker-on-demand
+    rmdir --ignore-fail-on-non-empty /var/lib/tillyos-apps 2>/dev/null || true
+fi
+
+#DEBHELPER#
+
+exit 0

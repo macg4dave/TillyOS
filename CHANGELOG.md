@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Keep more of the file cache that applications start from on Magneton:
+  swappiness is now 100 instead of 60, because swap goes to compressed RAM
+  first and after that costs no more than reading files from the eMMC.
+  Override it in `/etc/sysctl.d/60-tillyos-magneton-swap.conf`.
+
+- The development tools start Docker when it is first used instead of at
+  every boot, saving about 150 MB of memory and boot time on Magneton. Run
+  `sudo systemctl enable docker.service` for containers that must start at
+  boot.
+
 - Keep the desktop usable when memory runs out on Magneton. Once the pages
   used in the last second no longer fit in RAM and compressed swap, the
   kernel ends the least important process (a browser's background tab is

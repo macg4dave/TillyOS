@@ -1,0 +1,25 @@
+#!/bin/sh
+# Docker (recommended by this collection) starts dockerd and containerd at
+# every boot. With no containers on Magneton they held about 150 MB and
+# containerd used about 10 s of CPU an hour. docker.socket stays enabled, so
+# the first docker command starts both. Do it once, when Docker first
+# appears with this package (the trigger runs after docker.io's postinst
+# enables the units). An administrator's later `systemctl enable
+# docker.service`, for containers that must start at boot, is kept.
+set -e
+
+stamp=/var/lib/tillyos-apps/docker-on-demand
+
+case "$1" in
+configure | triggered)
+    if [ -e /usr/lib/systemd/system/docker.service ] && [ ! -e "$stamp" ]; then
+        systemctl disable docker.service containerd.service >/dev/null 2>&1 || true
+        mkdir -p "${stamp%/*}"
+        : >"$stamp"
+    fi
+    ;;
+esac
+
+#DEBHELPER#
+
+exit 0

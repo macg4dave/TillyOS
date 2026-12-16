@@ -1,3 +1,11 @@
+tillyos-apps (0.1.7) trixie; urgency=medium
+
+  * tillyos-apps-dev: start Docker's daemons on demand. docker.socket stays
+    enabled; dockerd and containerd no longer start at every boot. Done once,
+    so `systemctl enable docker.service` is kept.
+
+ -- TillyOS contributors <noreply@github.com>  Wed, 16 Dec 2026 18:00:00 +0000
+
 tillyos-apps (0.1.6) trixie; urgency=medium
 
   * tillyos-apps-dev: install Debian 13's Rust 1.96 (rustc-web, cargo-web,
