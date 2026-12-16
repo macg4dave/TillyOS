@@ -1,4 +1,4 @@
-//! Power profiles: Normal, Balanced and Extreme.
+//! Power profiles: Turbo, Normal, Balanced and Extreme.
 //!
 //! The window asks the root helper to apply a profile
 //! (`tillyos-settings power set <profile>`). systemd applies the saved
@@ -46,16 +46,23 @@ const LOCK: &str = "/run/tillyos-power.lock";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Profile {
+    Turbo,
     Normal,
     Balanced,
     Extreme,
 }
 
 impl Profile {
-    pub(crate) const ALL: [Profile; 3] = [Profile::Normal, Profile::Balanced, Profile::Extreme];
+    pub(crate) const ALL: [Profile; 4] = [
+        Profile::Turbo,
+        Profile::Normal,
+        Profile::Balanced,
+        Profile::Extreme,
+    ];
 
     pub(crate) fn as_str(self) -> &'static str {
         match self {
+            Profile::Turbo => "turbo",
             Profile::Normal => "normal",
             Profile::Balanced => "balanced",
             Profile::Extreme => "extreme",
@@ -170,12 +177,17 @@ pub(crate) fn run_root(args: &[String]) -> Result<()> {
 
 pub(crate) fn usage() -> Error {
     Error::invalid(
-        "usage: tillyos-settings power set automatic|normal|balanced|extreme | power defaults <setting> <mode> | power boot | power restore | power sync | power reset",
+        "usage: tillyos-settings power set automatic|turbo|normal|balanced|extreme | power defaults <setting> <mode> | power boot | power restore | power sync | power reset",
     )
 }
 
 /// Apply and save `profile`; tell power-profiles-daemon unless it asked.
 fn set(context: &Context, kernel: &dyn Kernel, profile: Profile, tell_ppd: bool) -> Result<()> {
+    if profile == Profile::Turbo && !context.caps.turbo_available() {
+        return Err(Error::invalid(
+            "Turbo requires the experimental Magneton device tree",
+        ));
+    }
     let mut saved = Saved::load(&context.store.saved);
     if saved.automatic {
         saved.profile = effective(&context.store, saved);
@@ -208,7 +220,11 @@ fn set(context: &Context, kernel: &dyn Kernel, profile: Profile, tell_ppd: bool)
 /// At boot and after resume: apply the saved profile again. Brightness is
 /// never touched here, so a user's own brightness is kept.
 fn restore(context: &Context, kernel: &dyn Kernel, notify_desktop: bool) -> Result<()> {
-    let saved = Saved::load(&context.store.saved);
+    let mut saved = Saved::load(&context.store.saved);
+    if saved.profile == Profile::Turbo && !context.caps.turbo_available() {
+        saved = Saved::default().choose(Profile::Normal);
+        saved.save(&context.store.saved)?;
+    }
     let profile = if saved.automatic {
         automatic::initial(context)
     } else {
@@ -313,6 +329,10 @@ pub(crate) fn session_changes(before: Profile, after: Profile) {
     if let Err(error) = animations {
         eprintln!("tillyos-settings: animations: {error}");
     }
+}
+
+pub(crate) fn turbo_available() -> bool {
+    Capabilities::discover(Path::new("/")).turbo_available()
 }
 
 /// True if this machine has anything a profile can change.
@@ -480,6 +500,20 @@ mod tests {
             &dir.join("power.conf"),
             store,
         ))
+    }
+
+    #[test]
+    fn stock_boot_clears_turbo_and_automatic_cannot_select_it() -> Result<()> {
+        let dir = TempDir::new("tillyos-turbo-")?;
+        let context = context(dir.path())?;
+        assert!(set(&context, &SystemKernel, Profile::Turbo, false).is_err());
+        assert!(Defaults::update(&context.store, "charging", "turbo").is_err());
+        Saved::default()
+            .choose(Profile::Turbo)
+            .save(&context.store.saved)?;
+        restore(&context, &SystemKernel, false)?;
+        assert_eq!(Saved::load(&context.store.saved).profile, Profile::Normal);
+        Ok(())
     }
 
     #[test]

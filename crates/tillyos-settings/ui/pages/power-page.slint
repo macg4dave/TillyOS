@@ -73,6 +73,14 @@ export component PowerPage inherits PageClamp {
                 separator: true;
                 chosen => { PowerState.profile-requested(PowerProfile.automatic); }
             }
+            if PowerState.turbo-available: ChoiceRow {
+                title: @tr("Turbo (experimental)");
+                subtitle: @tr("Requests an unverified CPU overclock. May cause crashes or data loss.");
+                selected: PowerState.profile == PowerProfile.turbo;
+                enabled: !root.busy;
+                separator: true;
+                chosen => { PowerState.profile-requested(PowerProfile.turbo); }
+            }
             ChoiceRow {
                 title: @tr("Normal");
                 subtitle: @tr("Full everyday performance.");

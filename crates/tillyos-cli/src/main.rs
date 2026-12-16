@@ -58,6 +58,7 @@ Usage:
   tillyos hardware report
       Passive JSON inventory: SDIO identifiers/driver, RFKill, modules and versions.
       No probing, network traffic, device writes or root privileges.
+  tillyos hardware magneton-dtb --export-turbo a55|a76 <calibrated-dtb> <new-dtb>
   tillyos hardware magneton-dtb [--remove] <kernel-version> | --all
       As root on Magneton: build /boot/dtbs/<kernel-version> with calibrated
       temperature sensors and MediaTek's thermal limits for depthcharge-tools,
@@ -159,6 +160,24 @@ fn dispatch(args: &[String]) -> Result<String> {
             Path::new("/"),
             &std::env::var("XDG_SESSION_TYPE").unwrap_or_default(),
         )?)?,
+        #[cfg(unix)]
+        [
+            "hardware",
+            "magneton-dtb",
+            "--export-turbo",
+            cpu,
+            input,
+            output,
+        ] => {
+            let cluster = match *cpu {
+                "a55" => magneton_dtb::TurboCluster::A55,
+                "a76" => magneton_dtb::TurboCluster::A76,
+                _ => return Err(Error::invalid("choose a55 or a76")),
+            };
+            magneton_dtb::export_turbo(Path::new(input), Path::new(output), cluster)?;
+            eprintln!("Experimental overclock. Booting this tree can cause crashes and data loss.");
+            String::new()
+        }
         #[cfg(unix)]
         ["hardware", "magneton-dtb", "--remove", version] => {
             magneton_dtb::remove(Path::new("/"), version)?;

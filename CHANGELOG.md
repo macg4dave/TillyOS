@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Add an experimental Turbo option to Power on Magneton SKU 393218 with
+  a separately exported trial device tree. Normal and the power-saving
+  modes keep the rated CPU limits. The installer and kernel update hooks
+  continue to use stock clocks
+  ([#100](https://github.com/macg4dave/TillyOS/issues/100)).
+
 - Stop Magneton powering off under sustained heavy CPU load. The temperature
   sensors now use their factory calibration, and the CPU uses MediaTek's
   thermal limits, so it slows down smoothly instead of reaching the shutdown

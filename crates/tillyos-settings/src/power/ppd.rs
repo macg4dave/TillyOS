@@ -8,6 +8,7 @@
 //!
 //! | TillyOS  | power-profiles-daemon        |
 //! |----------|------------------------------|
+//! | Turbo    | balanced (explicit choice only) |
 //! | Normal   | balanced (or performance)    |
 //! | Balanced | balanced                     |
 //! | Extreme  | power-saver                  |
@@ -28,7 +29,7 @@ const INTERFACE: &str = "org.freedesktop.UPower.PowerProfiles";
 /// power-profiles-daemon's name for `profile`.
 pub(crate) fn name_for(profile: Profile) -> &'static str {
     match profile {
-        Profile::Normal | Profile::Balanced => "balanced",
+        Profile::Turbo | Profile::Normal | Profile::Balanced => "balanced",
         Profile::Extreme => "power-saver",
     }
 }
@@ -36,7 +37,7 @@ pub(crate) fn name_for(profile: Profile) -> &'static str {
 /// True if power-profiles-daemon showing `active` matches `profile`.
 pub(crate) fn agrees(active: &str, profile: Profile) -> bool {
     match profile {
-        Profile::Normal => active == "balanced" || active == "performance",
+        Profile::Turbo | Profile::Normal => active == "balanced" || active == "performance",
         Profile::Balanced => active == "balanced",
         Profile::Extreme => active == "power-saver",
     }
@@ -52,7 +53,7 @@ pub(crate) fn profile_to_follow(active: &str, saved: Saved) -> Option<Profile> {
     match active {
         "power-saver" => Some(Profile::Extreme),
         "balanced" if saved.profile == Profile::Extreme => Some(match saved.previous {
-            Profile::Extreme => Profile::Balanced,
+            Profile::Turbo | Profile::Extreme => Profile::Balanced,
             previous => previous,
         }),
         "balanced" => None,

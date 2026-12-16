@@ -35,7 +35,9 @@ impl Defaults {
         let mut choices = Self::default();
         if let Ok(text) = fsutil::read_text(&store.saved.with_file_name("power-defaults")) {
             for (key, value) in text.lines().filter_map(|line| line.split_once('=')) {
-                if let (Some(slot), Some(profile)) = (choices.slot(key), Profile::parse(value)) {
+                if let (Some(slot), Some(profile)) = (choices.slot(key), Profile::parse(value))
+                    && profile != Profile::Turbo
+                {
                     *slot = profile;
                 }
             }
@@ -58,8 +60,9 @@ impl Defaults {
         let mut choices = Self::default();
         if (key, value) != ("reset", "all") {
             choices = Self::load(store);
-            *choices.slot(key).ok_or_else(super::usage)? =
-                Profile::parse(value).ok_or_else(super::usage)?;
+            *choices.slot(key).ok_or_else(super::usage)? = Profile::parse(value)
+                .filter(|p| *p != Profile::Turbo)
+                .ok_or_else(super::usage)?;
         }
         let path = store.saved.with_file_name("power-defaults");
         ensure_parent(&path)?;

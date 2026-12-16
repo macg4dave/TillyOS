@@ -63,10 +63,9 @@ pub(crate) struct Plan {
 
 pub(crate) fn plan(profile: Profile, config: &Config, caps: &Capabilities) -> Plan {
     let mut plan = Plan::default();
-    let Some(wanted) = config.profile(profile) else {
-        // Normal: nothing beyond restoring the defaults.
-        return plan;
-    };
+    let empty = super::config::ProfileConfig::default();
+    let wanted = config.profile(profile).unwrap_or(&empty);
+    let turbo = caps.turbo_available();
 
     for policy in &caps.policies {
         let cpus = cpu_range(&policy.cpus);
@@ -75,15 +74,22 @@ pub(crate) fn plan(profile: Profile, config: &Config, caps: &Capabilities) -> Pl
             .iter()
             .find_map(|cpu| wanted.cpu_max.get(cpu))
             .or(wanted.cpu_max_all.as_ref());
-        if let Some(limit) = limit {
-            let khz = policy.snap(match *limit {
-                Freq::Percent(percent) => policy.max_khz * u64::from(percent) / 100,
-                Freq::Khz(khz) => khz,
-            });
+        let stock = caps.stock_khz(policy);
+        let experimental = stock < policy.max_khz;
+        if limit.is_some() || experimental {
+            let khz = if experimental && turbo && profile == Profile::Turbo {
+                policy.max_khz
+            } else {
+                policy.snap(match limit {
+                    Some(Freq::Percent(percent)) => stock * u64::from(*percent) / 100,
+                    Some(Freq::Khz(khz)) => (*khz).min(stock),
+                    None => stock,
+                })
+            };
             plan.settings.push(Setting {
                 path: policy.dir.join("scaling_max_freq"),
                 value: khz.to_string(),
-                default: Some(policy.max_khz.to_string()),
+                default: Some(stock.to_string()),
                 core: true,
                 label: format!("Speed limit for CPUs {cpus}"),
                 cpus: policy.cpus.clone(),
@@ -225,6 +231,65 @@ mod tests {
         assert_eq!(
             plan(Profile::Normal, &Config::generic()?, &caps),
             Plan::default()
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn turbo_is_explicit_and_preserves_stock_limits_in_other_modes() -> Result<()> {
+        let (_dir, mut caps) = caps()?;
+        let config = Config::generic()?;
+        let path = "policy0/scaling_max_freq";
+        assert!(!caps.turbo_available());
+        let little = caps
+            .policies
+            .iter_mut()
+            .find(|p| p.has(0))
+            .ok_or_else(|| tillyos::Error::invalid("missing test cluster"))?;
+        little.max_khz = 2_013_000;
+        little.available_khz.push(little.max_khz);
+        assert!(!caps.turbo_available());
+        caps.compatibles
+            .insert(0, "google,steelix-sku393218".into());
+        assert!(caps.turbo_available());
+        assert_eq!(
+            value_of(&plan(Profile::Turbo, &config, &caps), path),
+            Some("2013000")
+        );
+        assert_eq!(
+            value_of(&plan(Profile::Normal, &config, &caps), path),
+            Some("2000000")
+        );
+        assert_eq!(
+            value_of(&plan(Profile::Extreme, &config, &caps), path),
+            Some("1375000")
+        );
+        let big_path = "policy6/scaling_max_freq";
+        assert!(value_of(&plan(Profile::Turbo, &config, &caps), big_path).is_none());
+        for p in &mut caps.policies {
+            if p.has(0) {
+                p.max_khz = 2_000_000;
+                p.available_khz.pop();
+            }
+            if p.has(6) {
+                p.max_khz = 2_063_000;
+                p.available_khz.push(p.max_khz);
+            }
+        }
+        assert!(caps.turbo_available());
+        assert_eq!(
+            value_of(&plan(Profile::Turbo, &config, &caps), big_path),
+            Some("2063000")
+        );
+        assert_eq!(
+            value_of(&plan(Profile::Normal, &config, &caps), big_path),
+            Some("2050000")
+        );
+        caps.policies.retain(|p| p.has(6));
+        assert!(!caps.turbo_available());
+        assert_eq!(
+            value_of(&plan(Profile::Turbo, &config, &caps), big_path),
+            Some("2050000")
         );
         Ok(())
     }

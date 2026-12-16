@@ -361,6 +361,7 @@ fn show_power(window: &AppWindow, outcome: ApplyState, detail: String) {
 fn refresh_power(window: &AppWindow) {
     let state = window.global::<PowerState>();
     let (profile, last) = power::current();
+    state.set_turbo_available(power::turbo_available());
     let defaults = power::Defaults::current();
     state.set_charging(profile_to_ui(defaults.charging));
     state.set_battery(profile_to_ui(defaults.battery));
@@ -382,6 +383,7 @@ fn refresh_power(window: &AppWindow) {
 fn profile_from_ui(profile: PowerProfile) -> Option<Profile> {
     Some(match profile {
         PowerProfile::Automatic => return None,
+        PowerProfile::Turbo => Profile::Turbo,
         PowerProfile::Normal => Profile::Normal,
         PowerProfile::Balanced => Profile::Balanced,
         PowerProfile::Extreme => Profile::Extreme,
@@ -390,6 +392,7 @@ fn profile_from_ui(profile: PowerProfile) -> Option<Profile> {
 
 fn profile_to_ui(profile: Profile) -> PowerProfile {
     match profile {
+        Profile::Turbo => PowerProfile::Turbo,
         Profile::Normal => PowerProfile::Normal,
         Profile::Balanced => PowerProfile::Balanced,
         Profile::Extreme => PowerProfile::Extreme,

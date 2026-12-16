@@ -110,7 +110,7 @@ fn usage() -> Error {
         "usage: tillyos-settings [keyboard top-row media|function | \
          keyboard search-key search|caps-lock | \
          firmware external-boot on|off | firmware default-boot internal|external | \
-         firmware-status | power set automatic|normal|balanced|extreme | \
+         firmware-status | power set automatic|turbo|normal|balanced|extreme | \
          power boot | power restore | power sync | power reset]",
     )
 }
