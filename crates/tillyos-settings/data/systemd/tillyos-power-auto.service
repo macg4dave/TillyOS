@@ -2,6 +2,9 @@
 Description=Adjust the TillyOS power profile to battery and workload
 After=tillyos-power.service power-profiles-daemon.service
 PartOf=tillyos-power.service
+# Each manual return to Automatic starts the monitor again.
+StartLimitIntervalSec=1s
+StartLimitBurst=32
 
 [Service]
 Type=simple

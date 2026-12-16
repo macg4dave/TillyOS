@@ -239,7 +239,7 @@ pub(crate) fn monitor() -> Result<()> {
     let events = events();
     let mut first = true;
     loop {
-        let wait = {
+        {
             let _lock = crate::privileged::lock_at(Path::new(LOCK))?;
             let saved = Saved::load(&store.saved);
             if !saved.automatic {
@@ -283,13 +283,10 @@ pub(crate) fn monitor() -> Result<()> {
                 eprintln!("tillyos-settings: {error}");
             }
             first = false;
-            if power.battery {
-                SAMPLE
-            } else {
-                Duration::from_secs(30)
-            }
-        };
-        if let Err(std::sync::mpsc::RecvTimeoutError::Disconnected) = events.recv_timeout(wait) {
+        }
+        // A charger event can arrive before sysfs reflects the new supply.
+        // Recheck on the same cadence even when the last sample showed AC.
+        if let Err(std::sync::mpsc::RecvTimeoutError::Disconnected) = events.recv_timeout(SAMPLE) {
             std::thread::sleep(SAMPLE);
         }
     }
