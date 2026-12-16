@@ -124,7 +124,7 @@ export component PowerPage inherits PageClamp {
 
     if root.editing: PreferencesGroup {
         title: @tr("On battery");
-        description: @tr("At 10% battery or less, Automatic uses Extreme.");
+        description: @tr("Automatic uses Extreme at 10%. At 2%, the computer shuts down in any mode.");
         BoxedList {
             ModeRow { label: @tr("Default mode"); setting: "battery"; mode: PowerState.battery; }
             ModeRow { label: @tr("Light use after one minute"); setting: "quiet"; mode: PowerState.quiet; }

@@ -39,10 +39,9 @@ Open **Automatic settings** to choose the modes for **Plugged in** and
 **Restore defaults** resets these choices for the whole computer. It
 keeps your selected power mode.
 
-At 2%, UPower requests hibernation where supported. Magneton uses hybrid
-sleep with its current [USB driver](https://github.com/macg4dave/TillyOS/issues/97).
-Save work early and connect the charger. If the battery runs out, your
-session may be lost ([#63](https://github.com/macg4dave/TillyOS/issues/63)).
+At **2% battery**, Magneton requests an orderly shutdown in every power mode.
+Save your work and plug in before then. [Hibernation is unreliable on Magneton](https://github.com/macg4dave/TillyOS/issues/97)
+and may leave the screen black when you turn it back on.
 
 In GNOME's power menu, Extreme shows as **Power Saver** and Normal and Balanced
 as **Balanced**. Changing the mode there leaves Automatic. Picking Power

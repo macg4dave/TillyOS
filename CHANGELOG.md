@@ -8,8 +8,8 @@
 - **Automatic power mode** adjusts to charging, battery level and workload.
   It is the default in TillyOS Settings unless you already chose a mode.
   Choose modes for plugged-in and battery use in **Automatic settings**.
-  Automatic switches to Extreme at 10%. At 2%, Magneton requests
-  hibernation when supported, with hybrid sleep as the fallback.
+  Automatic switches to Extreme at 10%. At 2%, Magneton requests an
+  orderly shutdown by default in every power mode.
 
 - Restore the selected power limits at boot on Debian systems where
   power-profiles-daemon starts after multi-user.target.
@@ -73,6 +73,9 @@ Restart afterwards. `apt policy tillyos-basesystem` should then show
 were on the USB image only, so nothing changes on the installed system.
 
 ### Known issues in 1.0.0
+
+- **Hibernation can leave Magneton with a black screen.** Save your work
+  and shut down before the battery runs out. See [#97](https://github.com/macg4dave/TillyOS/issues/97).
 
 - **Kernel update fallback is untested on the Chromebook.** A kernel update
   boots the new kernel once from the other slot before keeping it. This works
