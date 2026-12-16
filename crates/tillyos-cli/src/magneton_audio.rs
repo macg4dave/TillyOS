@@ -261,8 +261,10 @@ pub(crate) fn run() -> Result<String> {
     let mut bytes = Vec::new();
     capture.read_to_end(&mut bytes).at(&path)?;
     let samples: Vec<_> = bytes
-        .chunks_exact(2)
-        .map(|pair| i16::from_le_bytes([pair[0], pair[1]]))
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|pair| i16::from_le_bytes(*pair))
         .collect();
     let heard = tone_windows(&samples);
     ensure(heard >= 4, || {

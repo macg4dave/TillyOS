@@ -587,7 +587,8 @@ impl Report {
             (self.profile_changed, "power profile changed"),
         ]
         .into_iter()
-        .filter_map(|(hit, why)| hit.then(|| why.to_owned()))
+        .filter(|(hit, _)| *hit)
+        .map(|(_, why)| why.to_owned())
         .collect()
     }
 

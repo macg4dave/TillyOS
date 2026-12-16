@@ -328,8 +328,8 @@ fn status(share: &Path) -> Result<()> {
         return Ok(());
     }
     let apps: BTreeSet<_> = collections
-        .iter()
-        .flat_map(|(_, package)| names(package.recommends))
+        .values()
+        .flat_map(|package| names(package.recommends))
         .filter(|app| !installed.names.contains(app))
         .collect();
     let policy = if apps.is_empty() {
