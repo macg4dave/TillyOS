@@ -6,9 +6,45 @@ import { BoxedList } from "../components/boxed-list.slint";
 import { ChoiceRow } from "../components/choice-row.slint";
 import { ApplyStatus } from "../components/apply-status.slint";
 
+import { ComboBox } from "std-widgets.slint";
+import { AdwButton } from "../components/adw-button.slint";
+
+component ModeRow inherits HorizontalLayout {
+    in property <string> label;
+    in property <string> setting;
+    in property <PowerProfile> mode;
+    padding-left: Theme.row-padding;
+    padding-right: Theme.row-padding;
+    height: 48px;
+    spacing: Theme.spacing;
+    Text {
+        text: root.label;
+        color: Theme.foreground;
+        font-size: Theme.body-font-size;
+        vertical-alignment: center;
+        horizontal-stretch: 1;
+        wrap: word-wrap;
+    }
+    VerticalLayout {
+        alignment: center;
+        ComboBox {
+            accessible-label: root.label;
+            min-width: 140px;
+            enabled: PowerState.apply-state != ApplyState.applying;
+            model: [@tr("Normal"), @tr("Balanced"), @tr("Extreme")];
+            current-index: root.mode == PowerProfile.normal ? 0 : root.mode == PowerProfile.balanced ? 1 : 2;
+            selected(value) => {
+                PowerState.default-requested(root.setting, self.current-index == 0 ? PowerProfile.normal
+                    : self.current-index == 1 ? PowerProfile.balanced : PowerProfile.extreme);
+            }
+        }
+    }
+}
+
 // Power profiles. A change applies at once and is kept after a restart;
 // the desktop's power menu shows Extreme as Power Saver.
 export component PowerPage inherits PageClamp {
+    property <bool> editing;
     property <bool> busy: PowerState.apply-state == ApplyState.applying;
     Timer {
         interval: 2s;
@@ -21,7 +57,7 @@ export component PowerPage inherits PageClamp {
         description: @tr("Power modes are unavailable on this computer.");
     }
 
-    if PowerState.available: PreferencesGroup {
+    if PowerState.available && !root.editing: PreferencesGroup {
         title: @tr("Power Mode");
         description: @tr("Changes apply at once and are kept after a restart.");
 
@@ -31,7 +67,7 @@ export component PowerPage inherits PageClamp {
                     : PowerState.active-profile == PowerProfile.normal ? @tr("Automatic · Normal")
                     : PowerState.active-profile == PowerProfile.extreme ? @tr("Automatic · Extreme")
                     : @tr("Automatic · Balanced");
-                subtitle: @tr("Adjusts to your battery and what you’re doing.");
+                subtitle: @tr("Adjusts to your battery.");
                 selected: PowerState.profile == PowerProfile.automatic;
                 enabled: !root.busy;
                 separator: true;
@@ -60,6 +96,40 @@ export component PowerPage inherits PageClamp {
                 enabled: !root.busy;
                 chosen => { PowerState.profile-requested(PowerProfile.extreme); }
             }
+        }
+    }
+
+    if PowerState.available: HorizontalLayout {
+        spacing: Theme.spacing;
+        AdwButton {
+            text: root.editing ? @tr("Back to power modes") : @tr("Automatic settings");
+            enabled: !root.busy;
+            clicked => { root.editing = !root.editing; }
+        }
+        Rectangle { horizontal-stretch: 1; }
+        if root.editing: AdwButton {
+            text: @tr("Restore defaults");
+            enabled: !root.busy;
+            clicked => { PowerState.default-requested("reset", PowerProfile.automatic); }
+        }
+    }
+
+    if root.editing: PreferencesGroup {
+        title: @tr("Plugged in");
+        description: @tr("These choices apply to everyone using Automatic on this computer.");
+        BoxedList {
+            ModeRow { label: @tr("Power mode"); setting: "charging"; mode: PowerState.charging; }
+        }
+    }
+
+    if root.editing: PreferencesGroup {
+        title: @tr("On battery");
+        description: @tr("At 10% battery or less, Automatic uses Extreme.");
+        BoxedList {
+            ModeRow { label: @tr("Default mode"); setting: "battery"; mode: PowerState.battery; }
+            ModeRow { label: @tr("Light use after one minute"); setting: "quiet"; mode: PowerState.quiet; }
+            ModeRow { label: @tr("Audio playback"); setting: "playback"; mode: PowerState.playback; }
+            ModeRow { label: @tr("Demanding work"); setting: "busy"; mode: PowerState.busy; }
         }
     }
 

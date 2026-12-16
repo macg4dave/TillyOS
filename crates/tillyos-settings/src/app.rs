@@ -299,6 +299,26 @@ fn connect_power(window: &AppWindow) {
         }
     });
     let weak = window.as_weak();
+    state.on_default_requested(move |key, requested| {
+        let Some(window) = weak.upgrade() else {
+            return;
+        };
+        let state = window.global::<PowerState>();
+        if state.get_apply_state() == ApplyState::Applying {
+            return;
+        }
+        let change = if key == "reset" {
+            Change::ResetDefaults
+        } else {
+            let Some(profile) = profile_from_ui(requested) else {
+                return;
+            };
+            Change::PowerDefault(key.to_string(), profile)
+        };
+        state.set_apply_state(ApplyState::Applying);
+        apply_in_background(&weak, move || privileged::request(change), show_power);
+    });
+    let weak = window.as_weak();
     state.on_profile_requested(move |requested| {
         let Some(window) = weak.upgrade() else {
             return;
@@ -341,6 +361,12 @@ fn show_power(window: &AppWindow, outcome: ApplyState, detail: String) {
 fn refresh_power(window: &AppWindow) {
     let state = window.global::<PowerState>();
     let (profile, last) = power::current();
+    let defaults = power::Defaults::current();
+    state.set_charging(profile_to_ui(defaults.charging));
+    state.set_battery(profile_to_ui(defaults.battery));
+    state.set_quiet(profile_to_ui(defaults.quiet));
+    state.set_playback(profile_to_ui(defaults.playback));
+    state.set_busy(profile_to_ui(defaults.busy));
     state.set_active_profile(profile_to_ui(profile));
     state.set_profile(if power::is_automatic() {
         PowerProfile::Automatic

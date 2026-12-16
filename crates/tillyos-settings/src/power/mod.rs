@@ -17,6 +17,10 @@
 pub(crate) mod automatic;
 pub(crate) mod caps;
 pub(crate) mod config;
+#[cfg(target_os = "linux")]
+pub(crate) mod critical;
+mod defaults;
+pub(crate) use defaults::Defaults;
 pub(crate) mod engine;
 pub(crate) mod measure;
 pub(crate) mod plan;
@@ -146,6 +150,9 @@ pub(crate) fn run_root(args: &[String]) -> Result<()> {
     let _lock = crate::privileged::lock_at(Path::new(LOCK))?;
     let context = Context::system();
     match args {
+        [command, key, value] if command == "defaults" => {
+            Defaults::update(&context.store, key, value)
+        }
         [command, profile] if command == "set" => {
             if profile == "automatic" {
                 return automatic::select(&context, &SystemKernel);
@@ -163,7 +170,7 @@ pub(crate) fn run_root(args: &[String]) -> Result<()> {
 
 pub(crate) fn usage() -> Error {
     Error::invalid(
-        "usage: tillyos-settings power set automatic|normal|balanced|extreme | power boot | power restore | power sync | power reset",
+        "usage: tillyos-settings power set automatic|normal|balanced|extreme | power defaults <setting> <mode> | power boot | power restore | power sync | power reset",
     )
 }
 
@@ -203,7 +210,7 @@ fn set(context: &Context, kernel: &dyn Kernel, profile: Profile, tell_ppd: bool)
 fn restore(context: &Context, kernel: &dyn Kernel, notify_desktop: bool) -> Result<()> {
     let saved = Saved::load(&context.store.saved);
     let profile = if saved.automatic {
-        automatic::initial(&context.root)
+        automatic::initial(context)
     } else {
         saved.profile
     };
@@ -248,7 +255,7 @@ fn sync(context: &Context, kernel: &dyn Kernel) -> Result<()> {
         saved.profile = effective(&context.store, saved);
         if ppd::agrees(&active, saved.profile)
             || ppd::held()
-            || (active == "power-saver" && automatic::initial(&context.root) == Profile::Extreme)
+            || (active == "power-saver" && automatic::initial(context) == Profile::Extreme)
         {
             return Ok(());
         }

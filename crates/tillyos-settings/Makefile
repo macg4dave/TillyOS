@@ -25,6 +25,7 @@ install:
 	install -D -m0755 $(BINARY) $(DESTDIR)$(PREFIX)/bin/tillyos-settings
 	install -D -m0644 data/org.tillyos.settings.policy $(DESTDIR)$(PREFIX)/share/polkit-1/actions/org.tillyos.settings.policy
 	install -D -m0644 -t $(SYSTEMD) $(addprefix data/systemd/,$(POWER_UNITS))
+	install -D -m0644 data/systemd/tillyos-critical.conf $(SYSTEMD)/upower.service.d/tillyos-critical.conf
 	install -D -m0644 data/90-tillyos-power.rules $(UDEV)/90-tillyos-power.rules
 	install -D -m0644 data/org.tillyos.Settings.desktop $(DESTDIR)$(PREFIX)/share/applications/org.tillyos.Settings.desktop
 	install -D -m0644 data/org.tillyos.Keyboard.desktop $(DESTDIR)$(PREFIX)/share/tillyos-settings/org.tillyos.Keyboard.desktop
@@ -47,6 +48,7 @@ uninstall:
 	  $(DESTDIR)$(PREFIX)/share/tillyos-settings/org.tillyos.Keyboard.desktop \
 	  $(AUTOSTART) \
 	  $(DESTDIR)$(PREFIX)/share/icons/hicolor/scalable/apps/org.tillyos.Settings.svg \
+	  $(SYSTEMD)/upower.service.d/tillyos-critical.conf \
 	  $(addprefix $(SYSTEMD)/,$(POWER_UNITS)) $(UDEV)/90-tillyos-power.rules
 	rm -rf $(EXTENSIONS)/$(EXTENSION)
 	rm -rf $(PLASMOIDS)/$(PLASMOID)

@@ -9,6 +9,8 @@ use tillyos::process::Cmd;
 use super::engine::{Kernel, Saved, Store, SystemKernel, Verdict};
 use super::{Context, LOCK, Profile, effective, last_change, measure::Battery, ppd, session};
 
+use super::Defaults;
+
 const SERVICE: &str = "tillyos-power-auto.service";
 const SAMPLE: Duration = Duration::from_secs(3);
 
@@ -23,14 +25,18 @@ fn supply(root: &Path) -> Supply {
     Supply { battery, percent }
 }
 
-pub(super) fn initial(root: &Path) -> Profile {
-    Policy::default()
-        .decide(supply(root), None, false, Duration::ZERO)
-        .0
+pub(super) fn initial(context: &Context) -> Profile {
+    Policy {
+        defaults: Defaults::load(&context.store),
+        ..Policy::default()
+    }
+    .decide(supply(&context.root), None, false, Duration::ZERO)
+    .0
 }
 
 #[derive(Default)]
 struct Policy {
+    defaults: Defaults,
     low: bool,
     // Start unarmed. Booting or restarting the service on a nearly empty
     // battery must not dim a panel the user already adjusted.
@@ -55,12 +61,13 @@ impl Policy {
         if !power.battery {
             *self = Self {
                 armed: self.armed,
+                defaults: self.defaults,
                 ..Self::default()
             };
-            return (Profile::Normal, false);
+            return (self.defaults.charging, false);
         }
         if let Some(percent) = power.percent {
-            self.low = percent <= 20 || (self.low && percent < 24);
+            self.low = percent <= 10 || (self.low && percent < 13);
         }
         if self.low {
             let dim = self.armed && power.percent.is_some_and(|p| p <= 10);
@@ -76,7 +83,7 @@ impl Policy {
             self.quiet = Duration::ZERO;
             self.busy = Duration::ZERO;
             self.boost_left = Duration::ZERO;
-            return (Profile::Balanced, false);
+            return (self.defaults.playback, false);
         }
         if let Some(load) = load {
             if load >= 55 {
@@ -99,11 +106,11 @@ impl Policy {
             }
         }
         let target = if !self.boost_left.is_zero() {
-            Profile::Normal
+            self.defaults.busy
         } else if self.reading {
-            Profile::Extreme
+            self.defaults.quiet
         } else {
-            Profile::Balanced
+            self.defaults.battery
         };
         (target, false)
     }
@@ -164,7 +171,7 @@ fn apply(context: &Context, kernel: &dyn Kernel, target: Profile, previous: Prof
 pub(super) fn select(context: &Context, kernel: &dyn Kernel) -> Result<()> {
     let saved = Saved::load(&context.store.saved);
     let previous = effective(&context.store, saved);
-    let target = initial(&context.root);
+    let target = initial(context);
     // The service waits on the same transaction lock before reading the
     // choice. Type=simple means start returns before that first read.
     Cmd::new("systemctl").args(["start", SERVICE]).run()?;
@@ -246,6 +253,7 @@ pub(crate) fn monitor() -> Result<()> {
                 return Ok(());
             }
             let root = Path::new("/");
+            policy.defaults = Defaults::load(&store);
             let power = supply(root);
             let now = Instant::now();
             let elapsed = now.duration_since(sampled);
@@ -306,6 +314,47 @@ mod tests {
     }
 
     #[test]
+    fn custom_modes_persist_and_reset_independently() -> Result<()> {
+        let dir = TempDir::new("tillyos-defaults-")?;
+        let ctx = context(dir.path())?;
+        let store = &ctx.store;
+        Saved::default()
+            .choose(Profile::Extreme)
+            .save(&store.saved)?;
+        for (key, value) in [
+            ("charging", "balanced"),
+            ("battery", "normal"),
+            ("quiet", "balanced"),
+            ("playback", "normal"),
+            ("busy", "extreme"),
+        ] {
+            Defaults::update(store, key, value)?;
+        }
+        assert!(Defaults::update(store, "unknown", "normal").is_err());
+        assert!(Defaults::update(store, "battery", "automatic").is_err());
+        assert_eq!(initial(&ctx), Profile::Balanced);
+        let mut policy = Policy {
+            defaults: Defaults::load(store),
+            ..Policy::default()
+        };
+        let mut step =
+            |charge, load, media| policy.decide(battery(charge), Some(load), media, SAMPLE).0;
+        assert_eq!(step(50, 20, false), Profile::Normal);
+        for _ in 0..20 {
+            step(50, 1, false);
+        }
+        assert_eq!(step(50, 1, false), Profile::Balanced);
+        assert_eq!(step(50, 1, true), Profile::Normal);
+        step(50, 90, false);
+        assert_eq!(step(50, 90, false), Profile::Extreme);
+        assert_eq!(step(10, 1, true), Profile::Extreme);
+        Defaults::update(store, "reset", "all")?;
+        assert_eq!(Defaults::load(store), Defaults::default());
+        assert_eq!(Saved::load(&store.saved).profile, Profile::Extreme);
+        Ok(())
+    }
+
+    #[test]
     fn boost_requires_sustained_load_and_expires() {
         let mut policy = Policy::default();
         let mut sample = |level| policy.decide(battery(75), Some(level), false, SAMPLE).0;
@@ -341,7 +390,7 @@ mod tests {
             Profile::Balanced
         );
         assert_eq!(
-            policy.decide(battery(20), Some(95), true, SAMPLE).0,
+            policy.decide(battery(10), Some(95), true, SAMPLE).0,
             Profile::Extreme
         );
         assert_eq!(
@@ -359,9 +408,9 @@ mod tests {
         let mut policy = Policy::default();
         let mut step = |percent| policy.decide(battery(percent), Some(30), false, SAMPLE);
         assert_eq!(step(9), (Profile::Extreme, false));
-        assert_eq!(step(22), (Profile::Extreme, false));
-        assert_eq!(step(24), (Profile::Balanced, false));
-        assert_eq!(step(20), (Profile::Extreme, false));
+        assert_eq!(step(12), (Profile::Extreme, false));
+        assert_eq!(step(13), (Profile::Balanced, false));
+        assert_eq!(step(20), (Profile::Balanced, false));
         assert_eq!(step(10), (Profile::Extreme, true));
         for percent in [10, 9, 11, 10, 8] {
             assert!(!step(percent).1);
@@ -400,11 +449,11 @@ mod tests {
         let context = context(root)?;
         let path = &context.store.saved;
         assert!(Saved::load(path).automatic);
-        assert_eq!(initial(root), Profile::Normal);
+        assert_eq!(initial(&context), Profile::Normal);
         fake::file(root, "sys/class/power_supply/BAT0/type", "Battery")?;
         fake::file(root, "sys/class/power_supply/BAT0/status", "Discharging")?;
         fake::file(root, "sys/class/power_supply/BAT0/capacity", "76")?;
-        assert_eq!(initial(root), Profile::Balanced);
+        assert_eq!(initial(&context), Profile::Balanced);
         Saved::default().save(path)?;
         restore(&context, &SystemKernel, false)?;
         assert_eq!(
@@ -425,7 +474,7 @@ mod tests {
         restore(&context, &SystemKernel, false)?;
         assert_eq!(SystemKernel.read(&panel)?, "360");
         fake::file(root, "sys/class/power_supply/AC/online", "1")?;
-        assert_eq!(initial(root), Profile::Normal);
+        assert_eq!(initial(&context), Profile::Normal);
         fsutil::replace_file(path, "profile=balanced\nprevious=normal\n")?;
         assert!(!Saved::load(path).automatic);
         restore(&context, &SystemKernel, false)?;

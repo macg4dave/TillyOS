@@ -30,12 +30,14 @@ const FIRMWARE_STATUS: &str = "firmware-status";
 const POWER: &str = "power";
 
 /// A change the window can ask for.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Change {
     Keyboard(KeyboardChange),
     Firmware(FirmwareChange),
     Power(Profile),
     Automatic,
+    PowerDefault(String, Profile),
+    ResetDefaults,
 }
 
 /// Ask polkit to apply `change` as root. Blocks until it finishes (including
@@ -45,6 +47,12 @@ pub(crate) fn request(change: Change) -> Result<()> {
         Change::Keyboard(change) => (KEYBOARD, change.as_args()),
         Change::Firmware(change) => (FIRMWARE, change.as_args()),
         Change::Power(profile) => (POWER, ["set", profile.as_str()]),
+        Change::PowerDefault(key, profile) => {
+            return pkexec()?
+                .args([POWER, "defaults", &key, profile.as_str()])
+                .run();
+        }
+        Change::ResetDefaults => return pkexec()?.args([POWER, "defaults", "reset", "all"]).run(),
         Change::Automatic => (POWER, ["set", "automatic"]),
     };
     pkexec()?.arg(area).args(args).run()

@@ -29,10 +29,20 @@ Actual battery life varies with screen brightness, apps and battery health.*
 Choose a mode in **TillyOS Settings → Power**. It takes effect immediately
 and stays selected after sleep or a restart.
 
-Automatic shows the profile in use. On battery it starts in Balanced,
+Automatic shows the profile in use. By default it starts in Balanced on battery,
 switches to Extreme after a minute of light use and favours Balanced
-during audio playback. At 20% it switches to Extreme. When the battery
-falls to 10%, it dims the screen once. Adjust it whenever you like.
+during audio playback. At 10% it switches to Extreme and dims the screen
+once. Adjust the brightness whenever you like.
+
+Open **Automatic settings** to choose the modes for **Plugged in** and
+**On battery**, including light use, audio playback and demanding work.
+**Restore defaults** resets these choices for the whole computer. It
+keeps your selected power mode.
+
+At 2%, UPower requests hibernation where supported. Magneton uses hybrid
+sleep with its current [USB driver](https://github.com/macg4dave/TillyOS/issues/97).
+Save work early and connect the charger. If the battery runs out, your
+session may be lost ([#63](https://github.com/macg4dave/TillyOS/issues/63)).
 
 In GNOME's power menu, Extreme shows as **Power Saver** and Normal and Balanced
 as **Balanced**. Changing the mode there leaves Automatic. Picking Power
@@ -65,8 +75,8 @@ defaults. Extreme also turns off GNOME animations when chosen in Settings.
   the mode is changed from the desktop.
 - Only Automatic runs `tillyos-power-auto.service`. It listens for UPower
   events and samples CPU load and audio playback every three seconds on
-  battery. Six seconds of high CPU use unlocks Normal until demand has
-  eased for 15 seconds. Low battery takes priority until charging or 24%.
+  battery. Six seconds of high CPU use selects the demanding work mode until demand has
+  eased for 15 seconds. Low battery takes priority until charging or 13%.
   Automatic only dims on a battery drop, never just because it starts.
 - Every mode is one transaction. Before TillyOS first changes a file in a
   boot it records the kernel's value in `/run/tillyos/power-baseline`, so

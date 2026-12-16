@@ -93,6 +93,12 @@ export global PowerState {
     // The profile in force.
     in-out property <PowerProfile> profile;
     in property <PowerProfile> active-profile;
+    in property <PowerProfile> charging;
+    in property <PowerProfile> battery;
+    in property <PowerProfile> quiet;
+    in property <PowerProfile> playback;
+    in property <PowerProfile> busy;
+    callback default-requested(setting: string, mode: PowerProfile);
     callback refresh();
     in property <ApplyState> apply-state;
     in property <string> error-detail;

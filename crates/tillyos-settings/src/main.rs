@@ -31,6 +31,10 @@ fn main() -> ExitCode {
         [] => app::run_settings(),
         [command] if command == "first-run" => app::run_first_run(),
         #[cfg(target_os = "linux")]
+        [command] if command == "power-upower" => {
+            power::critical::prepare().map_err(|error| error.to_string())
+        }
+        #[cfg(target_os = "linux")]
         [command] if command == "power-monitor" => {
             power::automatic::monitor().map_err(|error| error.to_string())
         }

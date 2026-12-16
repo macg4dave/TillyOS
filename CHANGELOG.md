@@ -4,6 +4,9 @@
 
 - **Automatic power mode** adjusts to charging, battery level and workload.
   It is the default in TillyOS Settings unless you already chose a mode.
+  Choose modes for plugged-in and battery use in **Automatic settings**.
+  Automatic switches to Extreme at 10%. At 2%, Magneton requests
+  hibernation when supported, with hybrid sleep as the fallback.
 
 - Restore the selected power limits at boot on Debian systems where
   power-profiles-daemon starts after multi-user.target.
