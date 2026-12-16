@@ -305,8 +305,9 @@ fn pressure_budget(mib: u64, meminfo: &str, zram: Option<(u64, &str)>) -> Result
         None => field("SwapFree:")?,
     };
     let want = mib * 1024;
-    if want > total / 4 * 3 {
-        return Err("more than three quarters of RAM".into());
+    // Room for the kernel and the desktop's own working set.
+    if want + 1024 * 1024 > total {
+        return Err("would leave less than 1 GiB of RAM".into());
     }
     let displaced = want.saturating_sub(available);
     if displaced + 512 * 1024 > room / 2 {
@@ -470,7 +471,9 @@ mod tests {
         assert_eq!(pressure_budget(4500, mem, zram), Ok(608000));
         // 5500 MiB would need more than half of the free zram.
         assert!(pressure_budget(5500, mem, zram).is_err());
-        assert!(pressure_budget(6100, mem, None).is_err());
+        assert!(pressure_budget(6900, mem, None).is_err());
+        // A light 8 GB desktop can still be put under pressure.
+        assert!(pressure_budget(6100, mem, None).is_ok());
         assert_eq!(pressure_budget(1000, mem, None), Ok(0));
         assert!(pressure_budget(1000, "MemTotal: 1 kB", None).is_err());
         assert!(pressure_scope("16").is_err());

@@ -329,9 +329,9 @@ allocator overhead.
 The pressure workload pushes the rest of the desktop into swap. It holds the
 given number of MiB in a user scope whose own pages cannot be swapped, keeps
 them in use for 10 s, then exits, and the recovery phase records how quickly
-the desktop answers again. It refuses a size above three quarters of RAM, or
-one that would fill more than half of the free zram (or, without zram, of the
-free swap), so it never reaches the eMMC overflow swap. Choose the size from
+the desktop answers again. It refuses a size that would leave less than
+1 GiB of RAM, or one that would fill more than half of the free zram (or,
+without zram, of the free swap), so it never reaches the eMMC overflow swap. Choose the size from
 MemAvailable just before the run: 512 MiB above it gives moderate pressure.
 Compare `workingset_refault_anon` and `pswpin` in the recovery phase, and the
 `step_16m` allocation times, which include direct reclaim. The metadata line's
