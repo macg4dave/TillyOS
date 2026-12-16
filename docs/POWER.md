@@ -157,9 +157,19 @@ from the start and end of the window. Missing or decreasing counters are omitted
   whole MMC disk. These host requests cannot establish flash wear or
   internal write amplification.
 
-For fixed-brightness comparisons, repeat any run with `brightness_changed`
-set to true. If any sample cannot confirm battery discharge, the report
+Each sample also checks the conditions a comparison needs. `discard` lists
+why a window should be repeated: the battery stopped discharging, the
+brightness changed, or the power profile changed (Automatic can switch it
+mid-window). If any sample cannot confirm battery discharge, the report
 omits power, energy and runtime estimates.
+
+`temperature_start_c` is the hottest sensor when the window starts.
+`--start-below DEGREES` waits, for up to 20 minutes, until every sensor is
+at or below that temperature before starting, so matched windows begin at
+comparable temperatures. `cpu_limit_mhz` gives each CPU group's frequency
+limit at the start and the lowest seen, and `gpu_limit_mhz` the same for the
+GPU. A lower second value means thermal throttling or a profile limit capped
+the hardware during the window.
 
 Measurements of each mode on Magneton are recorded on
 [#86](https://github.com/macg4dave/TillyOS/issues/86).

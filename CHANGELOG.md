@@ -20,7 +20,9 @@
   Preserve Battery Health ([#108](https://github.com/macg4dave/TillyOS/issues/108)).
 
 - Show CPU, memory and I/O stalls, per-core interrupt rates and MMC traffic
-  in `tillyos-settings power measure`.
+  in `tillyos-settings power measure`. It also reports the starting
+  temperature and any thermal or profile limit on the CPU and GPU, and lists
+  why a window should be repeated (charger, brightness or profile changes).
 
 - Stop Magneton powering off under sustained heavy CPU load. The temperature
   sensors now use their factory calibration, and the CPU uses MediaTek's

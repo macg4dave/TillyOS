@@ -26,8 +26,15 @@ pub(crate) struct Options {
     pub(crate) label: String,
     /// Threads and millions of rounds per thread.
     pub(crate) work: Option<(usize, u64)>,
+    /// Wait until every temperature sensor is at or below this many °C
+    /// before the window starts.
+    pub(crate) start_below: Option<u64>,
     pub(crate) json: bool,
 }
+
+/// How long `--start-below` waits for the machine to cool.
+const COOL_TIMEOUT: Duration = Duration::from_secs(20 * 60);
+const COOL_POLL: Duration = Duration::from_secs(5);
 
 impl Options {
     pub(crate) fn parse(args: &[String]) -> Result<Self> {
@@ -36,6 +43,7 @@ impl Options {
             interval: Duration::from_secs(1),
             label: String::new(),
             work: None,
+            start_below: None,
             json: false,
         };
         let mut args = args.iter();
@@ -59,6 +67,7 @@ impl Options {
                         .map_err(|_| Error::invalid("too many threads"))?;
                     options.work = Some((threads, number(rounds, 1, 1_000_000)?));
                 }
+                "--start-below" => options.start_below = Some(number(value()?, 30, 90)?),
                 "--json" => options.json = true,
                 other => return Err(Error::invalid(format!("unknown option {other}"))),
             }
@@ -90,6 +99,10 @@ pub(crate) struct Report {
     pub(crate) runtime_hours_full: Option<f64>,
     pub(crate) brightness: Option<String>,
     pub(crate) brightness_changed: bool,
+    pub(crate) profile_changed: bool,
+    /// Why this window should not be compared with others: the charger,
+    /// brightness or profile changed. Empty when it can be compared.
+    pub(crate) discard: Vec<String>,
     pub(crate) core_busy_percent: BTreeMap<u32, f64>,
     pub(crate) work_seconds: Option<f64>,
     pub(crate) cpu_busy_percent: BTreeMap<String, f64>,
@@ -102,8 +115,15 @@ pub(crate) struct Report {
     pub(crate) mmc_io_bytes: BTreeMap<String, [u64; 2]>,
     pub(crate) context_switches_per_second: f64,
     pub(crate) gpu_mean_mhz: Option<f64>,
+    pub(crate) temperature_start_c: Option<f64>,
     pub(crate) temperature_max_c: Option<f64>,
     pub(crate) temperature_mean_c: Option<f64>,
+    /// Per CPU policy: the frequency limit at the start and the lowest seen,
+    /// in MHz. A lower second value means thermal throttling or a profile
+    /// change capped the CPUs during the window.
+    pub(crate) cpu_limit_mhz: BTreeMap<String, [f64; 2]>,
+    /// The GPU's frequency limit at the start and the lowest seen, in MHz.
+    pub(crate) gpu_limit_mhz: Option<[f64; 2]>,
 }
 
 /// The counters read at each end of the window.
@@ -425,7 +445,22 @@ pub(crate) fn run(options: &Options) -> Result<String> {
     let caps = Capabilities::discover(root);
     let battery = Battery::find(root);
     let zones = thermal_zones(root);
+    if let Some(limit) = options.start_below {
+        wait_until_cool(&zones, limit as f64)?;
+    }
     let gpu_freq = caps.gpu.as_ref().map(|gpu| gpu.dir.join("cur_freq"));
+    let gpu_limit = caps.gpu.as_ref().map(|gpu| gpu.dir.join("max_freq"));
+    let cpu_limits: Vec<(String, PathBuf)> = caps
+        .policies
+        .iter()
+        .map(|p| {
+            (
+                super::plan::cpu_range(&p.cpus),
+                p.dir.join("scaling_max_freq"),
+            )
+        })
+        .collect();
+    let profile = || super::current().profile.as_str();
 
     let brightness = || {
         caps.backlight.as_ref().and_then(|b| {
@@ -438,8 +473,9 @@ pub(crate) fn run(options: &Options) -> Result<String> {
     };
     let mut report = Report {
         label: options.label.clone(),
-        profile: super::current().0.as_str().to_owned(),
+        profile: profile().to_owned(),
         brightness: brightness(),
+        temperature_start_c: zone_temperatures(&zones).into_iter().reduce(f64::max),
         on_battery: battery.as_ref().is_some_and(Battery::discharging),
         ..Report::default()
     };
@@ -461,22 +497,31 @@ pub(crate) fn run(options: &Options) -> Result<String> {
         report.observe(
             battery.as_ref().is_some_and(Battery::discharging),
             brightness(),
+            profile(),
         );
         if let Some(w) = battery.as_ref().and_then(Battery::watts) {
             watts.push(w);
         }
-        for zone in &zones {
-            if let Some(t) = read_trim(zone).and_then(|t| t.parse::<f64>().ok()) {
-                let c = t / 1000.0;
-                temps.push(c);
-                temp_max = Some(temp_max.map_or(c, |m: f64| m.max(c)));
+        for c in zone_temperatures(&zones) {
+            temps.push(c);
+            temp_max = Some(temp_max.map_or(c, |m: f64| m.max(c)));
+        }
+        if let Some(freq) = gpu_freq.as_ref().and_then(|p| mhz(p, 1e6)) {
+            gpu.push(freq);
+        }
+        for (cpus, path) in &cpu_limits {
+            if let Some(limit) = mhz(path, 1e3) {
+                lowest(
+                    report
+                        .cpu_limit_mhz
+                        .entry(cpus.clone())
+                        .or_insert([limit; 2]),
+                    limit,
+                );
             }
         }
-        if let Some(hz) = gpu_freq
-            .as_ref()
-            .and_then(|p| read_trim(p)?.parse::<f64>().ok())
-        {
-            gpu.push(hz / 1e6);
+        if let Some(limit) = gpu_limit.as_ref().and_then(|p| mhz(p, 1e6)) {
+            lowest(report.gpu_limit_mhz.get_or_insert([limit; 2]), limit);
         }
         next += options.interval;
         thread::sleep(
@@ -488,7 +533,9 @@ pub(crate) fn run(options: &Options) -> Result<String> {
     report.observe(
         battery.as_ref().is_some_and(Battery::discharging),
         brightness(),
+        profile(),
     );
+    report.discard = report.discard_reasons();
     let end = Counters::read(root, &caps);
     if let Some(handle) = workload {
         // Report the time even when the work outlasted the window.
@@ -527,10 +574,80 @@ pub(crate) fn run(options: &Options) -> Result<String> {
 }
 
 impl Report {
-    fn observe(&mut self, discharging: bool, brightness: Option<String>) {
+    fn observe(&mut self, discharging: bool, brightness: Option<String>, profile: &str) {
         self.on_battery &= discharging;
         self.brightness_changed |= self.brightness != brightness;
+        self.profile_changed |= self.profile != profile;
     }
+
+    fn discard_reasons(&self) -> Vec<String> {
+        [
+            (!self.on_battery, "not discharging on battery throughout"),
+            (self.brightness_changed, "brightness changed"),
+            (self.profile_changed, "power profile changed"),
+        ]
+        .into_iter()
+        .filter_map(|(hit, why)| hit.then(|| why.to_owned()))
+        .collect()
+    }
+
+    /// The CPU policies, and the GPU, whose limit fell during the window.
+    fn limited(&self) -> Vec<String> {
+        let fell = |[start, low]: [f64; 2]| low < start;
+        let mut out: Vec<String> = self
+            .cpu_limit_mhz
+            .iter()
+            .filter(|(_, range)| fell(**range))
+            .map(|(cpus, [start, low])| format!("CPUs {cpus} {start:.0}→{low:.0} MHz"))
+            .collect();
+        if let Some([start, low]) = self.gpu_limit_mhz.filter(|r| fell(*r)) {
+            out.push(format!("GPU {start:.0}→{low:.0} MHz"));
+        }
+        out
+    }
+}
+
+/// Wait until the hottest sensor is at or below `limit` °C, so windows
+/// start from comparable temperatures. Gives up after [`COOL_TIMEOUT`].
+fn wait_until_cool(zones: &[PathBuf], limit: f64) -> Result<()> {
+    let started = Instant::now();
+    let mut told = false;
+    loop {
+        let Some(hottest) = zone_temperatures(zones).into_iter().reduce(f64::max) else {
+            return Err(Error::invalid("--start-below: no temperature sensors"));
+        };
+        if hottest <= limit {
+            return Ok(());
+        }
+        if started.elapsed() >= COOL_TIMEOUT {
+            return Err(Error::invalid(format!(
+                "--start-below: still {hottest:.1} °C after {} minutes",
+                COOL_TIMEOUT.as_secs() / 60
+            )));
+        }
+        if !told {
+            eprintln!("Waiting for the hottest sensor ({hottest:.1} °C) to reach {limit:.0} °C…");
+            told = true;
+        }
+        thread::sleep(COOL_POLL);
+    }
+}
+
+fn zone_temperatures(zones: &[PathBuf]) -> Vec<f64> {
+    zones
+        .iter()
+        .filter_map(|zone| read_trim(zone)?.parse::<f64>().ok())
+        .map(|t| t / 1000.0)
+        .collect()
+}
+
+/// A frequency file's value in MHz, given the file's units per MHz.
+fn mhz(path: &Path, per_mhz: f64) -> Option<f64> {
+    read_trim(path)?.parse::<f64>().ok().map(|v| v / per_mhz)
+}
+
+fn lowest(range: &mut [f64; 2], value: f64) {
+    range[1] = range[1].min(value);
 }
 
 fn summarize(
@@ -673,10 +790,18 @@ fn text(report: &Report) -> String {
         opt(report.runtime_hours_remaining, 1),
         opt(report.runtime_hours_full, 1),
     ));
-    if report.brightness_changed {
-        out.push_str(
-            "Brightness changed during sampling. Repeat for a fixed-brightness comparison.\n",
-        );
+    if !report.discard.is_empty() {
+        out.push_str(&format!(
+            "Not comparable: {}. Repeat the window.\n",
+            report.discard.join(", ")
+        ));
+    }
+    let limited = report.limited();
+    if !limited.is_empty() {
+        out.push_str(&format!(
+            "Frequency limit fell during the window (thermal or profile): {}\n",
+            limited.join(", ")
+        ));
     }
     if let Some(seconds) = report.work_seconds {
         out.push_str(&format!("workload finished in {seconds:.2} s\n"));
@@ -701,10 +826,11 @@ fn text(report: &Report) -> String {
         out.push('\n');
     }
     out.push_str(&format!(
-        "interrupts {:.0}/s, context switches {:.0}/s, GPU mean {} MHz, temperature mean {} °C, max {} °C\n",
+        "interrupts {:.0}/s, context switches {:.0}/s, GPU mean {} MHz, temperature start {} °C, mean {} °C, max {} °C\n",
         report.interrupts_per_second,
         report.context_switches_per_second,
         opt(report.gpu_mean_mhz, 0),
+        opt(report.temperature_start_c, 1),
         opt(report.temperature_mean_c, 1),
         opt(report.temperature_max_c, 1),
     ));
@@ -732,12 +858,17 @@ mod tests {
 
     #[test]
     fn options_are_checked() -> Result<()> {
-        let options = Options::parse(&args("--seconds 120 --work 2:500 --label idle --json"))?;
+        let options = Options::parse(&args(
+            "--seconds 120 --work 2:500 --label idle --start-below 45 --json",
+        ))?;
         assert_eq!(options.seconds, 120);
         assert_eq!(options.work, Some((2, 500)));
+        assert_eq!(options.start_below, Some(45));
         assert!(options.json);
         for bad in [
             "--seconds 1",
+            "--start-below 20",
+            "--start-below 95",
             "--work 2",
             "--work 0:5",
             "--bogus",
@@ -752,14 +883,41 @@ mod tests {
     fn transient_changes_remain_visible() {
         let mut report = Report {
             on_battery: true,
+            profile: "balanced".into(),
             brightness: Some("314/1023".into()),
             ..Report::default()
         };
-        report.observe(true, Some("314/1023".into()));
-        assert!(report.on_battery && !report.brightness_changed);
-        report.observe(false, Some("577/1023".into()));
-        report.observe(true, Some("314/1023".into()));
-        assert!(!report.on_battery && report.brightness_changed);
+        report.observe(true, Some("314/1023".into()), "balanced");
+        assert!(report.on_battery && !report.brightness_changed && !report.profile_changed);
+        assert!(report.discard_reasons().is_empty());
+        report.observe(false, Some("577/1023".into()), "extreme");
+        report.observe(true, Some("314/1023".into()), "balanced");
+        assert!(!report.on_battery && report.brightness_changed && report.profile_changed);
+        assert_eq!(
+            report.discard_reasons(),
+            [
+                "not discharging on battery throughout",
+                "brightness changed",
+                "power profile changed"
+            ]
+        );
+    }
+
+    #[test]
+    fn falling_limits_are_reported() {
+        let mut range = [2050.0; 2];
+        lowest(&mut range, 1923.0);
+        lowest(&mut range, 2050.0);
+        assert_eq!(range, [2050.0, 1923.0]);
+        let report = Report {
+            cpu_limit_mhz: BTreeMap::from([
+                ("0–5".into(), [2000.0, 2000.0]),
+                ("6–7".into(), range),
+            ]),
+            gpu_limit_mhz: Some([1000.0, 1000.0]),
+            ..Report::default()
+        };
+        assert_eq!(report.limited(), ["CPUs 6–7 2050→1923 MHz"]);
     }
 
     #[test]
