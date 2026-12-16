@@ -13,6 +13,10 @@ use super::Defaults;
 
 const SERVICE: &str = "tillyos-power-auto.service";
 const SAMPLE: Duration = Duration::from_secs(3);
+/// The longest a battery reading is reused.
+const STALE: Duration = Duration::from_secs(30);
+/// Samples that read the battery again after a UPower event.
+const RECHECKS: u8 = 3;
 
 #[derive(Clone, Copy, Default)]
 struct Supply {
@@ -23,6 +27,34 @@ struct Supply {
 fn supply(root: &Path) -> Supply {
     let (battery, percent) = Battery::find(root).map_or((false, None), |b| b.supply());
     Supply { battery, percent }
+}
+
+/// The supply as last read. Reading the battery's status and charge costs a
+/// few milliseconds of Smart Battery traffic through the embedded controller,
+/// and the charge changes by about 1% in minutes. So read it again only
+/// after a UPower event (charger changes), for the next few samples after
+/// one (sysfs can lag the signal), or when the last reading is `STALE`.
+#[derive(Default)]
+struct SupplyCache {
+    last: Option<(Instant, Supply)>,
+    recheck: u8,
+}
+
+impl SupplyCache {
+    fn get(&mut self, now: Instant, event: bool, read: impl FnOnce() -> Supply) -> Supply {
+        if event {
+            self.recheck = RECHECKS;
+        }
+        match self.last {
+            Some((at, supply)) if self.recheck == 0 && now.duration_since(at) < STALE => supply,
+            _ => {
+                self.recheck = self.recheck.saturating_sub(1);
+                let supply = read();
+                self.last = Some((now, supply));
+                supply
+            }
+        }
+    }
 }
 
 pub(super) fn initial(context: &Context) -> Profile {
@@ -245,6 +277,8 @@ pub(crate) fn monitor() -> Result<()> {
     let mut sampled = Instant::now();
     let events = events();
     let mut first = true;
+    let mut cache = SupplyCache::default();
+    let mut event = false;
     loop {
         {
             let _lock = crate::privileged::lock_at(Path::new(LOCK))?;
@@ -254,8 +288,8 @@ pub(crate) fn monitor() -> Result<()> {
             }
             let root = Path::new("/");
             policy.defaults = Defaults::load(&store);
-            let power = supply(root);
             let now = Instant::now();
+            let power = cache.get(now, event, || supply(root));
             let elapsed = now.duration_since(sampled);
             let next = if power.battery {
                 std::fs::read_to_string("/proc/stat")
@@ -294,9 +328,15 @@ pub(crate) fn monitor() -> Result<()> {
         }
         // A charger event can arrive before sysfs reflects the new supply.
         // Recheck on the same cadence even when the last sample showed AC.
-        if let Err(std::sync::mpsc::RecvTimeoutError::Disconnected) = events.recv_timeout(SAMPLE) {
-            std::thread::sleep(SAMPLE);
-        }
+        event = match events.recv_timeout(SAMPLE) {
+            Ok(()) => true,
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => false,
+            // No UPower signals: read the battery at every sample, as before.
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                std::thread::sleep(SAMPLE);
+                true
+            }
+        };
     }
 }
 
@@ -417,6 +457,33 @@ mod tests {
         }
         assert!(!step(13).1);
         assert!(step(9).1);
+    }
+
+    #[test]
+    fn the_battery_is_read_after_events_and_when_stale() {
+        let mut cache = SupplyCache::default();
+        let start = Instant::now();
+        let mut reads = 0;
+        let mut at = |cache: &mut SupplyCache, seconds, event, percent| {
+            cache
+                .get(start + Duration::from_secs(seconds), event, || {
+                    reads += 1;
+                    battery(percent)
+                })
+                .percent
+        };
+        assert_eq!(at(&mut cache, 0, false, 50), Some(50));
+        // Reused until stale.
+        assert_eq!(at(&mut cache, 3, false, 49), Some(50));
+        assert_eq!(at(&mut cache, 27, false, 49), Some(50));
+        assert_eq!(at(&mut cache, 30, false, 49), Some(49));
+        // An event reads now and at the next samples, in case sysfs lags.
+        assert_eq!(at(&mut cache, 33, true, 48), Some(48));
+        assert_eq!(at(&mut cache, 36, false, 47), Some(47));
+        assert_eq!(at(&mut cache, 39, false, 46), Some(46));
+        assert_eq!(at(&mut cache, 42, false, 45), Some(46));
+        drop(at);
+        assert_eq!(reads, 5);
     }
 
     #[test]

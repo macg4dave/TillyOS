@@ -90,7 +90,9 @@ defaults. Extreme also turns off GNOME animations when chosen in Settings.
   the mode is changed from the desktop.
 - Only Automatic runs `tillyos-power-auto.service`. It listens for UPower
   events and samples CPU load and audio playback every three seconds on
-  battery. Six seconds of high CPU use selects the demanding work mode until demand has
+  battery. Each battery reading goes through the embedded controller, so it
+  reads the charge every 30 seconds, and for a few samples after UPower
+  reports a charger change. Six seconds of high CPU use selects the demanding work mode until demand has
   eased for 15 seconds. Low battery takes priority until charging or 13%.
   Automatic only dims on a battery drop, never just because it starts.
 - Every mode is one transaction. Before TillyOS first changes a file in a
