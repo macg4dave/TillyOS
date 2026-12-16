@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Install the GStreamer V4L2 decoders with Magneton hardware support on
+  every desktop. GNOME Videos selects hardware H.264 decoding automatically.
+
+- Run `tillyos-panvk PROGRAM [ARGUMENT ...]` on Magneton to try experimental
+  Vulkan acceleration for one application. Mesa warns that this driver is
+  non-conformant. Launch the program normally to use the default drivers.
+
 - Show CPU, memory and I/O stalls, per-core interrupt rates and MMC traffic
   in `tillyos-settings power measure`.
 

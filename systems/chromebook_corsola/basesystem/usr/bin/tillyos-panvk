@@ -1,0 +1,9 @@
+#!/bin/sh
+# Keep the Mesa opt-in local to this command and its children.
+if [ "$#" -eq 0 ] || [ "${1#-}" != "$1" ]; then
+    echo 'Usage: tillyos-panvk PROGRAM [ARGUMENT ...]' >&2
+    exit 2
+fi
+echo 'TillyOS: enabling experimental PanVK for this command.' >&2
+export PAN_I_WANT_A_BROKEN_VULKAN_DRIVER=1
+exec "$@"

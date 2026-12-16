@@ -1143,6 +1143,52 @@ fn keyboard_hook_copies_the_installer_rule_and_rejects_a_missing_source() -> Res
 }
 
 #[test]
+fn basesystem_installs_the_offline_stateless_video_decoder() -> Result<()> {
+    let control = read_text(&repo().root.join("debian/control"))?.replace("\n ", " ");
+    let decoder = "gstreamer1.0-plugins-bad";
+    let depends = control
+        .split("\n\n")
+        .find(|p| p.starts_with("Package: tillyos-basesystem\n"))
+        .and_then(|p| p.lines().find_map(|l| l.strip_prefix("Depends: ")))
+        .unwrap_or_default();
+    assert!(depends.split(',').any(|dep| dep.trim() == decoder));
+    let lock = repo().dvd_packages_lock()?;
+    assert!(lock.packages.iter().any(|p| p.package == decoder));
+    let config = repo()
+        .basesystem()
+        .join("usr/lib/environment.d/40-tillyos-magneton-totem.conf");
+    assert!(
+        read_text(&config)?
+            .lines()
+            .any(|line| line == "TOTEM_USE_GST_GTKSINK=1")
+    );
+    Ok(())
+}
+
+#[test]
+fn panvk_opt_in_preserves_arguments_and_exit_status() -> Result<()> {
+    let launcher = repo().basesystem().join("usr/bin/tillyos-panvk");
+    let output = Command::new(&launcher)
+        .env_remove("PAN_I_WANT_A_BROKEN_VULKAN_DRIVER")
+        .args([
+            "sh",
+            "-c",
+            r#"printf '%s\n' "$PAN_I_WANT_A_BROKEN_VULKAN_DRIVER" "$@"; exit 37"#,
+            "probe",
+            "one argument",
+            "--flag",
+            "",
+        ])
+        .output()
+        .map_err(io(&launcher))?;
+    assert_eq!(output.status.code(), Some(37));
+    assert_eq!(output.stdout, b"1\none argument\n--flag\n\n");
+    let missing = Command::new(&launcher).output().map_err(io(&launcher))?;
+    assert_eq!(missing.status.code(), Some(2));
+    Ok(())
+}
+
+#[test]
 fn basesystem_loads_cpufreq_and_suspends_to_idle() -> Result<()> {
     let base = repo().basesystem();
     let settings = |text: &str| -> Vec<String> {
