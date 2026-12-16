@@ -1,0 +1,5 @@
+# The postinst disables docker.io's and containerd's boot units once, so the
+# daemons start from docker.socket on demand. deb-systemd-helper manages only
+# a package's own units, and clearing its state would make docker.io enable
+# them again on its next upgrade; systemctl disable keeps that state.
+maintainer-script-calls-systemctl [postinst:*]
