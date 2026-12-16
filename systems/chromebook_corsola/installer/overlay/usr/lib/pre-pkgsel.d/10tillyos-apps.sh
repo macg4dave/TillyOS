@@ -55,8 +55,9 @@ keep_task() {
 }
 # Xfce's useful additions instead of the whole xfce4-goodies bundle
 # (held-back.pref). dvd.rs puts the same ones on the medium. d-i reruns this
-# step when the user goes back: add them once.
-xfce_extras='mate-polkit ristretto simple-scan thunar-archive-plugin xfce4-clipman-plugin xfce4-screenshooter xfce4-taskmanager xfce4-whiskermenu-plugin xfce4-xkb-plugin'
+# step when the user goes back: add them once. labwc is the compositor of the
+# Xfce (Wayland) session, which fails without it.
+xfce_extras='labwc mate-polkit ristretto simple-scan thunar-archive-plugin xfce4-clipman-plugin xfce4-screenshooter xfce4-taskmanager xfce4-whiskermenu-plugin xfce4-xkb-plugin'
 if grep -q '^  xfce4-whiskermenu-plugin' "$tasks"; then
     xfce_extras=
 fi

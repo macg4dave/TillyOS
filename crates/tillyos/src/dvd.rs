@@ -39,7 +39,10 @@ const BASE_PRIORITIES: [&str; 3] = ["required", "important", "standard"];
 /// The pre-pkgsel hook applies the same file, so the medium leaves them out.
 const HELD_BACK: &str = "usr/share/tillyos/installer/held-back.pref";
 /// What the pre-pkgsel hook adds to the Xfce task instead of xfce4-goodies.
-pub const XFCE_EXTRAS: [&str; 9] = [
+/// labwc is the compositor `startxfce4 --wayland` runs: without it the
+/// Xfce (Wayland) session in the login screen fails (issue #110).
+pub const XFCE_EXTRAS: [&str; 10] = [
+    "labwc",
     "mate-polkit",
     "ristretto",
     "simple-scan",

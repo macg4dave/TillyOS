@@ -1267,6 +1267,18 @@ fn basesystem_stops_damon_stat() -> Result<()> {
     // Equal swap and file cost: zram is cheaper, eMMC swap the same.
     let swap = read_text(&base.join("usr/lib/sysctl.d/60-tillyos-magneton-swap.conf"))?;
     assert_eq!(settings(&swap), ["vm.swappiness = 100"]);
+    // systemd-oomd also ends a leak by swap use; Debian leaves that off.
+    let oomd = read_text(&base.join("usr/lib/systemd/oomd.conf.d/50-tillyos-magneton.conf"))?;
+    assert_eq!(settings(&oomd), ["[OOM]", "SwapUsedLimit=50%"]);
+    let root =
+        read_text(&base.join("usr/lib/systemd/system/-.slice.d/50-tillyos-magneton-oomd.conf"))?;
+    assert_eq!(settings(&root), ["[Slice]", "ManagedOOMSwap=kill"]);
+    // Sorted after Debian's 10-oomd-root-slice-defaults.conf, so it wins.
+    let control = read_text(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../debian/control"))?;
+    assert!(
+        control.contains(" systemd-oomd,"),
+        "tillyos-basesystem must depend on systemd-oomd"
+    );
     Ok(())
 }
 

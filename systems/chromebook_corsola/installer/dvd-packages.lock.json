@@ -2,7 +2,7 @@
   "base_url": "https://deb.debian.org/debian/",
   "inrelease_sha256": {
     "trixie": "bfacad4ca61899ce20d4a0d439f29339f66541561b67506364efb88e27dee870",
-    "trixie-backports": "aed8150a3694c527bae213c6238c3652a4230220a90baaaa99a73307124bff6b"
+    "trixie-backports": "556442aef328f7352faeaa51d7810b650e2f9b292058d24d00005350c06fff45"
   },
   "packages": [
     {
@@ -3118,6 +3118,15 @@
       "filename": "pool/main/k/krb5/krb5-locales_1.21.3-5+deb13u1_all.deb",
       "size": 101092,
       "sha256": "fb25cd5389c65e6ef6e1d40cc091e53c8499a2ac4576c9e2addbe7fd8b550e98"
+    },
+    {
+      "package": "labwc",
+      "version": "0.8.3-1",
+      "priority": "optional",
+      "section": "x11",
+      "filename": "pool/main/l/labwc/labwc_0.8.3-1_arm64.deb",
+      "size": 248456,
+      "sha256": "0ba20e68137573abf11531818f40e5dd01dc2938a44b6a46d7c959e4c3190ac3"
     },
     {
       "package": "laptop-detect",
@@ -7080,6 +7089,15 @@
       "sha256": "db015dc1888371e490594f8aaaaa55356313478d744fa69e242e034e4c2a0019"
     },
     {
+      "package": "libliftoff0",
+      "version": "0.5.0-1.1",
+      "priority": "optional",
+      "section": "libs",
+      "filename": "pool/main/libl/libliftoff/libliftoff0_0.5.0-1.1_arm64.deb",
+      "size": 15008,
+      "sha256": "80009cc94d8deacf419c23d53d6b6764d4a9ad118639bbfad8b695879dc50249"
+    },
+    {
       "package": "liblightdm-gobject-1-0",
       "version": "1.32.0-6+b2",
       "priority": "optional",
@@ -9051,6 +9069,15 @@
       "sha256": "6312ccbc29645ac5cc9dde9f9ed8bd5c85a0233690c270c83c963b49f8cd49d5"
     },
     {
+      "package": "libseat1",
+      "version": "0.9.1-1",
+      "priority": "optional",
+      "section": "libs",
+      "filename": "pool/main/s/seatd/libseat1_0.9.1-1_arm64.deb",
+      "size": 26500,
+      "sha256": "1e079a0d7f31220014abb24717d29e54f829d3c057a34647ca0ee9368922c63b"
+    },
+    {
       "package": "libseccomp2",
       "version": "2.6.0-2",
       "priority": "optional",
@@ -9139,6 +9166,15 @@
       "filename": "pool/main/s/serd/libserd-0-0_0.32.4-1_arm64.deb",
       "size": 45596,
       "sha256": "01205ff5c346ae395ec3066034e151e8100e46f596afc65d9bba7a80cce129ae"
+    },
+    {
+      "package": "libsfdo0",
+      "version": "0.1.3-1+b1",
+      "priority": "optional",
+      "section": "libs",
+      "filename": "pool/main/libs/libsfdo/libsfdo0_0.1.3-1+b1_arm64.deb",
+      "size": 31464,
+      "sha256": "10fcc42d2b4cf03450c69ebd94b69f62e87b15af8fb8e50fd6d60410e3de63a6"
     },
     {
       "package": "libsframe1",
@@ -10518,6 +10554,15 @@
       "sha256": "708fc6cc892f44ca723969908ab90b174ef1850e1b09713a8892e2f4e3b5cbdc"
     },
     {
+      "package": "libwlroots-0.18",
+      "version": "0.18.2-3",
+      "priority": "optional",
+      "section": "libs",
+      "filename": "pool/main/w/wlroots/libwlroots-0.18_0.18.2-3_arm64.deb",
+      "size": 346976,
+      "sha256": "86384acb38bf7667639abe21756eced004c7bf23d132eb1d0033e84b7514c91f"
+    },
+    {
       "package": "libwmflite-0.2-7",
       "version": "0.2.13-1.1+b3",
       "priority": "optional",
@@ -10653,6 +10698,15 @@
       "sha256": "93a4df735b3986c3688bb24fe05add09eba807fca2d885ab280e48d093699337"
     },
     {
+      "package": "libxcb-composite0",
+      "version": "1.17.0-2+b1",
+      "priority": "optional",
+      "section": "libs",
+      "filename": "pool/main/libx/libxcb/libxcb-composite0_1.17.0-2+b1_arm64.deb",
+      "size": 105060,
+      "sha256": "d37523c77b7d7786286dd466f876d6310c6c35e9eb12fcb36c70c4732118eb0e"
+    },
+    {
       "package": "libxcb-damage0",
       "version": "1.17.0-2+b1",
       "priority": "optional",
@@ -10671,6 +10725,24 @@
       "sha256": "247bf758dd78d6c285fdd47942ddacf4a3189fd50de4f0891c9bd9aea12da3a1"
     },
     {
+      "package": "libxcb-errors0",
+      "version": "1.0.1-4",
+      "priority": "optional",
+      "section": "libs",
+      "filename": "pool/main/x/xcb-util-errors/libxcb-errors0_1.0.1-4_arm64.deb",
+      "size": 17360,
+      "sha256": "8b2830241364a6ad18f05e0f32cb0c3942b08cd666f2d5961d323a97237f67f9"
+    },
+    {
+      "package": "libxcb-ewmh2",
+      "version": "0.4.2-1",
+      "priority": "optional",
+      "section": "libs",
+      "filename": "pool/main/x/xcb-util-wm/libxcb-ewmh2_0.4.2-1_arm64.deb",
+      "size": 32456,
+      "sha256": "ccd6969a3bee33c4cfdf2302123936a8d9176e205e3b9badad386ef914e61a10"
+    },
+    {
       "package": "libxcb-glx0",
       "version": "1.17.0-2+b1",
       "priority": "optional",
@@ -10678,6 +10750,15 @@
       "filename": "pool/main/libx/libxcb/libxcb-glx0_1.17.0-2+b1_arm64.deb",
       "size": 122608,
       "sha256": "a0d96ab5faea8fa1f3e095d6236597622a6b763f061f8f9fa23b77733608fdbc"
+    },
+    {
+      "package": "libxcb-icccm4",
+      "version": "0.4.2-1",
+      "priority": "optional",
+      "section": "libs",
+      "filename": "pool/main/x/xcb-util-wm/libxcb-icccm4_0.4.2-1_arm64.deb",
+      "size": 27208,
+      "sha256": "4f9b048b98cd9cd7b0a553c8eff05bcd25cfc4fbfddbe4f83e9d6a9c82e2d876"
     },
     {
       "package": "libxcb-present0",
@@ -10696,6 +10777,15 @@
       "filename": "pool/main/libx/libxcb/libxcb-randr0_1.17.0-2+b1_arm64.deb",
       "size": 116736,
       "sha256": "dbeb78d1d032959fe65548758ab12bfc6bb5919ec2984c3d871496b52aef929a"
+    },
+    {
+      "package": "libxcb-render-util0",
+      "version": "0.3.10-1",
+      "priority": "optional",
+      "section": "libs",
+      "filename": "pool/main/x/xcb-util-renderutil/libxcb-render-util0_0.3.10-1_arm64.deb",
+      "size": 18456,
+      "sha256": "f4a33bcc7780f404623a608823b48b91d9ac776a1396d56e9916cbfee49b182c"
     },
     {
       "package": "libxcb-render0",
@@ -10759,6 +10849,15 @@
       "filename": "pool/main/libx/libxcb/libxcb-xfixes0_1.17.0-2+b1_arm64.deb",
       "size": 109644,
       "sha256": "19cdb8502827bc010993e69eaba09c670024976f7edd35b2b504bd646b141b0a"
+    },
+    {
+      "package": "libxcb-xinput0",
+      "version": "1.17.0-2+b1",
+      "priority": "optional",
+      "section": "libs",
+      "filename": "pool/main/libx/libxcb/libxcb-xinput0_1.17.0-2+b1_arm64.deb",
+      "size": 129924,
+      "sha256": "ebc39f2f1940a03963b0c1db916b19178e8078132adb669a27cfa8dd38c5d3c3"
     },
     {
       "package": "libxcb-xkb1",
@@ -12946,6 +13045,15 @@
       "filename": "pool/main/s/systemd/systemd-cryptsetup_257.13-1~deb13u1_arm64.deb",
       "size": 164260,
       "sha256": "bc4668d49f25f306ae47d6072cb63ec603567a238677e42cd496ca4c4fbd1c75"
+    },
+    {
+      "package": "systemd-oomd",
+      "version": "257.13-1~deb13u1",
+      "priority": "optional",
+      "section": "admin",
+      "filename": "pool/main/s/systemd/systemd-oomd_257.13-1~deb13u1_arm64.deb",
+      "size": 91268,
+      "sha256": "8d5de1a5c4618f573ef0f96e6bff284ae5af5711bcf21c16604e54f8a5f9ed70"
     },
     {
       "package": "systemd-sysv",

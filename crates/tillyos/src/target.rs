@@ -141,6 +141,9 @@ pub fn inspect(repo: &Repo, test_dir: &Path, reports: &Path) -> Result<()> {
     ensure(packages.contains_key("systemd-zram-generator"), || {
         "target is missing the generator for compressed RAM swap".into()
     })?;
+    ensure(packages.contains_key("systemd-oomd"), || {
+        "target is missing systemd-oomd, which ends runaway memory use".into()
+    })?;
     ensure(packages.contains_key("alsa-ucm-conf"), || {
         "target is missing the shared ALSA UCM configuration package".into()
     })?;

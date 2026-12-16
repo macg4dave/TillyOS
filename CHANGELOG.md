@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- End runaway applications before they freeze the desktop. TillyOS now
+  installs systemd-oomd. It ends an application that keeps the desktop
+  waiting on memory for 20 s, and one that leaks until half of all swap is in
+  use. On Magneton a leaking test program was ended with zram full and at
+  most 2 GiB on the eMMC, and the desktop kept responding throughout.
+
+- Make the Xfce (Wayland) session work. The installer adds its compositor,
+  labwc, with Xfce. Before, choosing that session in the login screen fell
+  back to GNOME. Existing installations with Xfce can run
+  `sudo apt install labwc`
+  ([#110](https://github.com/macg4dave/TillyOS/issues/110)).
+
 - Keep more of the file cache that applications start from on Magneton:
   swappiness is now 100 instead of 60, because swap goes to compressed RAM
   first and after that costs no more than reading files from the eMMC.
