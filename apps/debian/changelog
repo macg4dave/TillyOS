@@ -1,3 +1,9 @@
+tillyos-apps (0.4.5) trixie; urgency=medium
+
+  * Add micro, eza, duf and tealdeer to the optional Terminal toolkit.
+
+ -- TillyOS contributors <noreply@github.com>  Thu, 17 Dec 2026 22:45:00 +0000
+
 tillyos-apps (0.4.4) trixie; urgency=medium
 
   * Replace the Recommended introduction with artwork of Tilly and Dusty.

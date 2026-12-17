@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Terminal toolkit adds Micro for editing, eza for file listings, duf for
+  free disk space and tldr (tealdeer) for command examples.
+
 - Tilly and Dusty appear above the Recommended apps in Software Centre.
   Screen readers announce size estimates on the install buttons.
 

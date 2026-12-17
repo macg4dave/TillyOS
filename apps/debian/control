@@ -577,10 +577,10 @@ Description: TillyOS System - KDE Plasma
 Package: tillyos-apps-tools
 Architecture: all
 Depends: tillyos-apps-common (>= 0.4.0), ${misc:Depends}
-Recommends: vim, tmux, bash-completion, jq, yq, fzf, ripgrep, fd-find, bat, tree
+Recommends: vim, tmux, bash-completion, jq, yq, fzf, ripgrep, fd-find, bat, tree, micro, eza, duf, tealdeer
 Description: TillyOS System - Terminal toolkit
- Vim, tmux, ripgrep, fzf, jq and more for the command line. Install or
- remove it in TillyOS Software Centre.
+ Micro, Vim, tmux, ripgrep, eza, duf, tldr and more. Install or remove it
+ in TillyOS Software Centre.
 
 Package: tillyos-apps-files
 Architecture: all

@@ -624,8 +624,8 @@ id = "tools"
 recommended = true
 category = "system"
 name = "Terminal toolkit"
-summary = "Vim, tmux, ripgrep, fzf, jq and more for the command line"
-packages = ["vim", "tmux", "bash-completion", "jq", "yq", "fzf", "ripgrep", "fd-find", "bat", "tree"]
+summary = "Micro, Vim, tmux, ripgrep, eza, duf, tldr and more"
+packages = ["vim", "tmux", "bash-completion", "jq", "yq", "fzf", "ripgrep", "fd-find", "bat", "tree", "micro", "eza", "duf", "tealdeer"]
 
 [[app]]
 id = "files"
