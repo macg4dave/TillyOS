@@ -257,13 +257,13 @@ static gboolean attach_panel(gpointer data)
     gtk_widget_set_size_request(scroll, -1, MIN(180, gdk_screen_height() / 4));
     gtk_container_add(GTK_CONTAINER(scroll), view);
     gtk_container_add(GTK_CONTAINER(panel), scroll);
-    GtkWidget *label = gtk_label_new(NULL);
-    gtk_misc_set_alignment(GTK_MISC(label), 0, 0.5);
-    gtk_label_set_ellipsize(GTK_LABEL(label), PANGO_ELLIPSIZE_END);
+    GtkWidget *step = gtk_label_new(NULL);
+    gtk_misc_set_alignment(GTK_MISC(step), 0, 0.5);
+    gtk_label_set_ellipsize(GTK_LABEL(step), PANGO_ELLIPSIZE_END);
     /* The view keeps the label alive until its timer stops. */
-    g_object_set_data_full(G_OBJECT(view), "activity", g_object_ref(label), g_object_unref);
+    g_object_set_data_full(G_OBJECT(view), "activity", g_object_ref(step), g_object_unref);
     g_object_set_data_full(G_OBJECT(view), "steps", g_new0(struct activity, 1), free_activity);
-    gtk_box_pack_start(GTK_BOX(box), label, FALSE, FALSE, 2);
+    gtk_box_pack_start(GTK_BOX(box), step, FALSE, FALSE, 2);
     gtk_box_pack_start(GTK_BOX(box), panel, FALSE, TRUE, 4);
     GtkWidget *space = space_box(box);
     if (space) {
@@ -275,7 +275,7 @@ static gboolean attach_panel(gpointer data)
     g_signal_connect(panel, "notify::expanded", G_CALLBACK(toggle), NULL);
     guint timer = gdk_threads_add_timeout(1000, refresh, view);
     g_signal_connect(view, "destroy", G_CALLBACK(stop_refresh), GUINT_TO_POINTER(timer));
-    gtk_widget_show_all(label);
+    gtk_widget_show_all(step);
     gtk_widget_show_all(panel);
     return FALSE;
 }
