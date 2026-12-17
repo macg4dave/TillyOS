@@ -52,6 +52,7 @@ pub(crate) struct Job {
     download: f32,
     install: f32,
     pub(crate) step: Option<Step>,
+    transfers: std::collections::BTreeMap<String, String>,
     pub(crate) log: String,
 }
 
@@ -73,8 +74,17 @@ impl Job {
             download: 0.0,
             install: 0.0,
             step: None,
+            transfers: Default::default(),
             log: String::new(),
         }
+    }
+
+    pub(crate) fn transfers(&self) -> String {
+        self.transfers
+            .values()
+            .cloned()
+            .collect::<Vec<_>>()
+            .join("\n")
     }
 
     pub(crate) fn item(&self, id: &str) -> Option<&Item> {
@@ -103,6 +113,52 @@ impl Job {
                 if let Some(item) = self.items.get_mut(index) {
                     item.state = ItemState::Working;
                 }
+                true
+            }
+            Event::Transfer {
+                package,
+                bytes,
+                total,
+                rate,
+            } => {
+                let mb = bytes as f64 / 1e6;
+                let mut text = format!("{package}  {mb:.1} MB");
+                if total > 0 {
+                    let fraction = bytes.min(total) as f32 / total as f32;
+                    text = format!(
+                        "{package}  {:.0}%  ·  {mb:.1} / {:.1} MB",
+                        fraction * 100.0,
+                        total as f64 / 1e6
+                    );
+                    if matches!(&self.step, Some(Step::DownloadRelease(name)) if name == &package)
+                        && let Some(item) = self.current_mut()
+                    {
+                        item.fraction = item.fraction.max(DOWNLOAD_SHARE * fraction);
+                    }
+                }
+                if rate > 0 {
+                    let speed = if rate >= 1_000_000 {
+                        format!("{:.1} MB/s", rate as f64 / 1e6)
+                    } else {
+                        format!("{:.1} KB/s", rate as f64 / 1e3)
+                    };
+                    text.push_str(&format!("  ·  {speed}"));
+                    if total > bytes {
+                        let seconds = (total - bytes).div_ceil(rate);
+                        text.push_str(&format!(
+                            "  ·  ~{}m {:02}s left",
+                            seconds / 60,
+                            seconds % 60
+                        ));
+                    }
+                } else if bytes > 0 {
+                    text.push_str("  ·  0 KB/s");
+                }
+                self.transfers.insert(package, text);
+                true
+            }
+            Event::TransferEnded { package } => {
+                self.transfers.remove(&package);
                 true
             }
             Event::Step { step } => {
@@ -236,6 +292,35 @@ mod tests {
 
     fn job() -> Job {
         Job::new(Action::Install, &["tools".to_owned(), "media".to_owned()])
+    }
+
+    #[test]
+    fn concurrent_transfers_have_separate_rates_and_clear_on_finish() {
+        let mut run = job();
+        run.apply(Event::App { index: 0 });
+        run.apply(Event::Step {
+            step: Step::DownloadRelease("mail".into()),
+        });
+        for (package, rate) in [("mail", 100_000), ("other", 0)] {
+            let event = Event::Transfer {
+                package: package.into(),
+                bytes: 6_000_000,
+                total: 12_000_000,
+                rate,
+            };
+            run.apply(Event::from_line(&event.to_line()));
+        }
+        assert_eq!(run.transfers().lines().count(), 2);
+        assert!(
+            run.transfers()
+                .contains("50%  ·  6.0 / 12.0 MB  ·  100.0 KB/s  ·  ~1m 00s left")
+        );
+        assert!((run.items[0].fraction - 0.2).abs() < 0.001);
+        run.apply(Event::TransferEnded {
+            package: "mail".into(),
+        });
+        assert!(run.transfers().starts_with("other"));
+        assert!(!run.transfers().contains("left"));
     }
 
     #[test]

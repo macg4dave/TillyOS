@@ -1,3 +1,15 @@
+tillyos-apps (0.4.9) trixie; urgency=medium
+
+  * Download up to two upstream releases in parallel and show live progress.
+
+ -- TillyOS contributors <noreply@github.com>  Thu, 17 Dec 2026 23:52:00 +0000
+
+tillyos-apps (0.4.8) trixie; urgency=medium
+
+  * Restore the Software Centre launcher icon.
+
+ -- TillyOS contributors <noreply@github.com>  Thu, 17 Dec 2026 23:22:00 +0000
+
 tillyos-apps (0.4.7) trixie; urgency=medium
 
   * Fit the updated Software Centre banner to its image dimensions.

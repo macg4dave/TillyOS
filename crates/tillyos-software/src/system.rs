@@ -13,14 +13,19 @@ use tillyos::process::Cmd;
 use crate::install::{Command, System};
 use crate::protocol::{self, Event};
 
+mod downloads;
 pub(crate) struct Host {
+    downloads: downloads::Pool,
     /// Report events on stdout for the window, instead of plain output.
     report: bool,
 }
 
 impl Host {
     pub(crate) fn new(report: bool) -> Self {
-        Host { report }
+        Host {
+            report,
+            downloads: downloads::Pool::default(),
+        }
     }
 }
 
@@ -197,8 +202,12 @@ impl System for Host {
         Ok(())
     }
 
-    fn download_dir(&mut self) -> Result<TempDir> {
-        TempDir::new("tillyos-software-")
+    fn prefetch(&mut self, releases: Vec<tillyos::apps::Release>) {
+        self.downloads = downloads::Pool::start(releases, self.report);
+    }
+
+    fn fetch(&mut self, release: &tillyos::apps::Release) -> Result<TempDir> {
+        self.downloads.take(release, self.report)
     }
 
     fn sources_dir(&mut self) -> Result<PathBuf> {

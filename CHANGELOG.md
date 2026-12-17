@@ -6,9 +6,16 @@
   and caused subsequent APT and Software Centre installs to fail
   ([#115](https://github.com/macg4dave/TillyOS/issues/115)).
 
+- Software Centre downloads up to two upstream release files at once.
+  Each download shows the percentage, size, speed and estimated time left.
+
 - Software Centre fits the updated banner to its original proportions.
   The catalogue drops Education, Games, Blender, FreeCAD and PrusaSlicer.
   Applications already installed stay on the computer.
+
+- Restore the Software Centre icon. GNOME and Xfce now default to keeping
+  the screen awake and unlocked when idle on battery and mains power.
+  GNOME no longer switches to Power Saver automatically on low battery.
 
 - Terminal toolkit adds Micro, eza, duf, tldr (tealdeer), Lazygit, Midnight
   Commander, zoxide, ShellCheck and Broot.

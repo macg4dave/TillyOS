@@ -443,6 +443,13 @@ impl Controller {
             },
         };
         store.set_activity(activity);
+        store.set_transfers(
+            self.job
+                .as_ref()
+                .map(Job::transfers)
+                .unwrap_or_default()
+                .into(),
+        );
         let current = self.job.as_ref().and_then(Job::current);
         let name = current
             .and_then(|item| self.browser.catalogue.app(&item.id))

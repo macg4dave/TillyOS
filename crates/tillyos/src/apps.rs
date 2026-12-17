@@ -119,6 +119,9 @@ pub struct Release {
     pub package: String,
     pub version: String,
     pub url: String,
+    /// Expected size for display only. SHA-256 authenticates the file.
+    #[serde(default)]
+    pub bytes: u64,
     pub sha256: String,
     #[serde(default)]
     pub environment: BTreeMap<String, String>,

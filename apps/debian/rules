@@ -9,6 +9,8 @@ export GNUPGHOME = $(CURDIR)/build/gnupg
 	dh $@
 
 override_dh_auto_build:
+	# Reject text-mode checkouts that stripped the PNG signature's CR.
+	test "$$(od -An -tx1 -N8 icons/tillyos-software.png | tr -d ' ')" = 89504e470d0a1a0a
 	mkdir -p build/bin build/keys $(GNUPGHOME)
 	install -m 0755 "$(TILLYOS_APPS_BINARY)" build/bin/tillyos-apps
 	install -m 0755 "$(TILLYOS_SOFTWARE_BINARY)" build/bin/tillyos-software

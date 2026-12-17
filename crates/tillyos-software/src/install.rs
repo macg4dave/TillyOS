@@ -45,6 +45,20 @@ impl Command {
         }
     }
 
+    pub(crate) fn download(release: &Release, file: &Path) -> Self {
+        Self::new(
+            "/usr/lib/apt/apt-helper",
+            &[
+                "download-file",
+                &release.url,
+                &file.to_string_lossy(),
+                &format!("SHA256:{}", release.sha256),
+                "-o",
+                "Acquire::https::Timeout=30",
+            ],
+        )
+    }
+
     /// apt-get, unattended and quick to give up on an unreachable server.
     fn apt(args: &[&str]) -> Self {
         let mut command = Command::new(
@@ -91,8 +105,8 @@ pub(crate) trait System {
     fn read(&self, path: &Path) -> Result<Option<String>>;
     /// Replace `path` atomically with a world-readable file.
     fn write(&mut self, path: &Path, contents: &str) -> Result<()>;
-    /// A new private directory for downloads, removed when the value drops.
-    fn download_dir(&mut self) -> Result<tillyos::fsutil::TempDir>;
+    fn prefetch(&mut self, releases: Vec<Release>);
+    fn fetch(&mut self, release: &Release) -> Result<tillyos::fsutil::TempDir>;
     /// Where APT keeps `.sources` files.
     fn sources_dir(&mut self) -> Result<PathBuf>;
     fn report(&mut self, event: Event);
@@ -154,6 +168,17 @@ pub(crate) fn run(
                 line: error.to_string(),
             });
         }
+    }
+    if request.action == Action::Install {
+        let mut seen = BTreeSet::new();
+        let releases = apps
+            .iter()
+            .flat_map(|app| catalogue.releases_for(app))
+            .filter(|release| seen.insert(&release.package))
+            .filter(|release| matches!(up_to_date(system, release), Ok(false)))
+            .cloned()
+            .collect();
+        system.prefetch(releases);
     }
     let mut all_complete = true;
     for (index, app) in apps.into_iter().enumerate() {
@@ -280,6 +305,13 @@ fn remove_new_orphans(system: &mut dyn System, before: &BTreeSet<String>) {
     }
 }
 
+fn up_to_date(system: &mut dyn System, release: &Release) -> Result<bool> {
+    match system.version(&release.package)? {
+        Some(version) => system.version_at_least(&version, &release.version),
+        None => Ok(false),
+    }
+}
+
 struct AppInstall<'a> {
     system: &'a mut dyn System,
     catalogue: &'a Catalogue,
@@ -392,26 +424,18 @@ impl AppInstall<'_> {
     /// Download and install a pinned release file, unless the installed
     /// version is the same or newer.
     fn release(&mut self, release: &Release) -> Result<()> {
-        if let Some(version) = self.system.version(&release.package)?
-            && self.system.version_at_least(&version, &release.version)?
-        {
+        if up_to_date(self.system, release)? {
             return Ok(());
         }
         self.system.report(Event::Step {
             step: Step::DownloadRelease(release.package.clone()),
         });
-        let directory = self.system.download_dir()?;
+        let directory = self.system.fetch(release)?;
         let file = directory.path().join(format!("{}.deb", release.package));
         let file = file.display().to_string();
-        self.system.run(Command::new(
-            "/usr/lib/apt/apt-helper",
-            &[
-                "download-file",
-                &release.url,
-                &file,
-                &format!("SHA256:{}", release.sha256),
-            ],
-        ))?;
+        self.system.report(Event::Step {
+            step: Step::InstallPackages,
+        });
         let mut install = Command::apt(&["install", &file]);
         install.env = release
             .environment

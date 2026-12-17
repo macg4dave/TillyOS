@@ -667,12 +667,14 @@ packages = ["webmin"]
 package = "localsend"
 version = "1.19.1"
 url = "https://github.com/localsend/localsend/releases/download/v1.19.1/LocalSend-1.19.1-linux-arm-64.deb"
+bytes = 24645086
 sha256 = "de0d03fa5d00d2769009cb9f5457e25bb5268b4ba721cb55327ba965184d6095"
 
 [[release]]
 package = "mailspring"
 version = "2.0.2"
 url = "https://github.com/Foundry376/Mailspring/releases/download/2.0.2/mailspring-2.0.2-arm64.deb"
+bytes = 187884416
 sha256 = "50500ba39dc3239c24e82cd4f78f427fa6591d8419d1df5660f84def46c48874"
 
 # Webmin's setup.sh honours these on a fresh installation: administration
@@ -681,5 +683,6 @@ sha256 = "50500ba39dc3239c24e82cd4f78f427fa6591d8419d1df5660f84def46c48874"
 package = "webmin"
 version = "2.680"
 url = "https://github.com/webmin/webmin/releases/download/2.680/webmin_2.680_all.deb"
+bytes = 25644358
 sha256 = "70ef66513dc8fb073f6971f0cb7c26219487aacf5d5ac0da074b047f8f021a17"
 environment = { allow = "127.0.0.1 ::1", listen = "0" }

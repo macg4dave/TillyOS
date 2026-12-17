@@ -10,6 +10,7 @@ use crate::protocol::Event;
 /// and then keeps the last one.
 #[derive(Default)]
 struct Fake {
+    prefetched: Vec<String>,
     states: Vec<BTreeSet<String>>,
     versions: BTreeMap<String, String>,
     commands: Vec<Command>,
@@ -82,8 +83,16 @@ impl System for Fake {
         self.files.insert(path.to_owned(), contents.to_owned());
         Ok(())
     }
-    fn download_dir(&mut self) -> Result<TempDir> {
-        TempDir::new("tillyos-software-test-")
+    fn prefetch(&mut self, releases: Vec<Release>) {
+        self.prefetched = releases.into_iter().map(|r| r.package).collect();
+    }
+    fn fetch(&mut self, release: &Release) -> Result<TempDir> {
+        let dir = TempDir::new("tillyos-software-test-")?;
+        self.run(Command::download(
+            release,
+            &dir.path().join(format!("{}.deb", release.package)),
+        ))?;
+        Ok(dir)
     }
     fn sources_dir(&mut self) -> Result<PathBuf> {
         Ok(PathBuf::from("/etc/apt/sources.list.d"))
@@ -223,6 +232,7 @@ fn a_newer_release_is_kept() -> Result<()> {
         ..Fake::default()
     };
     assert!(run(&mut fake, &["localsend"])?);
+    assert!(fake.prefetched.is_empty());
     assert!(!fake.ran("download-file"));
     Ok(())
 }
@@ -247,6 +257,18 @@ fn releases_install_with_their_environment() -> Result<()> {
             .iter()
             .any(|command| command.env.contains(&local_only))
     );
+    Ok(())
+}
+
+#[test]
+fn prefetch_deduplicates_and_a_failed_download_skips_local_install() -> Result<()> {
+    let mut fake = Fake {
+        failing: vec!["download-file"],
+        ..Fake::default()
+    };
+    assert!(!run(&mut fake, &["mailspring", "localsend", "mailspring"])?);
+    assert_eq!(fake.prefetched, ["mailspring", "localsend"]);
+    assert!(!fake.commands.iter().any(|cmd| cmd.program=="apt-get" && cmd.args.iter().any(|arg| arg.ends_with(".deb"))));
     Ok(())
 }
 

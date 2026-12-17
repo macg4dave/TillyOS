@@ -10,9 +10,22 @@ pub(crate) enum Event {
     /// Authorised: work on the requested apps has begun.
     Started,
     /// The requested app at `index` is next.
-    App { index: usize },
+    App {
+        index: usize,
+    },
     /// A step of the current app (or, before the first, of the whole run).
-    Step { step: Step },
+    Step {
+        step: Step,
+    },
+    Transfer {
+        package: String,
+        bytes: u64,
+        total: u64,
+        rate: u64,
+    },
+    TransferEnded {
+        package: String,
+    },
     /// APT's progress through its current command.
     Progress {
         stage: Stage,
@@ -20,13 +33,21 @@ pub(crate) enum Event {
         text: String,
     },
     /// A line of command output, for the details view.
-    Output { line: String },
+    Output {
+        line: String,
+    },
     /// Removing the app at `index` would also remove these other packages,
     /// so it was not removed.
-    Blocked { index: usize, packages: Vec<String> },
+    Blocked {
+        index: usize,
+        packages: Vec<String>,
+    },
     /// The app at `index` is done; `complete` if all of it is installed (or,
     /// when removing, all of it is gone).
-    Finished { index: usize, complete: bool },
+    Finished {
+        index: usize,
+        complete: bool,
+    },
 }
 
 /// The steps the installer reports. The window words them.
