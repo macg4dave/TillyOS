@@ -293,6 +293,7 @@ fn packages_hook_installs_every_listed_tillyos_package() -> Result<()> {
 fn shellmate_hook_updates_a_selected_shellmate_and_never_fails_the_installation() -> Result<()> {
     let hook = overlay_file("usr/lib/finish-install.d/08tillyos-shellmate.sh")?;
     for (case, selected, update, install, calls) in [
+        ("skip", true, 0, 0, ""),
         (
             "ok",
             true,
@@ -328,7 +329,17 @@ fn shellmate_hook_updates_a_selected_shellmate_and_never_fails_the_installation(
         if selected {
             write(&root.join("target/var/lib/dpkg/info/shellmate.list"), "")?;
         }
-        let script = hook.replace("/target", &format!("{}/target", root.display()));
+        let script = hook
+            .replace("/target", &format!("{}/target", root.display()))
+            .replace(
+                ". /usr/share/debconf/confmodule",
+                if case == "skip" {
+                    r#"db_get() { RET=false; [ "$1" = netcfg/enable ]; }"#
+                } else {
+                    "db_get() { RET=true; }"
+                },
+            );
+        write(&root.join("calls"), "")?;
         for (name, status) in [
             ("log-output", update.to_string()),
             ("apt-install", install.to_string()),
@@ -2327,6 +2338,39 @@ fn task_stanzas(desc: &str) -> Vec<(String, String, Vec<String>, Vec<String>)> {
             (field("Task: "), field("Section: "), tests, keys)
         })
         .collect()
+}
+
+#[test]
+fn returning_to_skip_disables_the_archive_until_finish_install() -> Result<()> {
+    let dir = TempDir::new("tillyos-network-retry-")?;
+    let root = dir.path();
+    mkdirs(root, &["target/usr/share/tasksel/descs"])?;
+    let tasks = root.join("target/usr/share/tasksel/descs/debian-tasks.desc");
+    write(&tasks, fixture("debian-tasks.desc")?)?;
+    mock_bin(root, "apt-install", "exit 0")?;
+    mock_bin(root, "in-target", CONNECTED_TARGET)?;
+    let (code, stderr) = run_pre_pkgsel(root, true, "Recommended")?;
+    assert_eq!(code, 0, "{stderr}");
+    let sources = root.join("target/etc/apt/sources.list.d/debian.sources");
+    let defaults = read_text(&sources)?;
+    assert!(read_text(&tasks)?.contains("Task: kde-desktop"));
+
+    write(&root.join("skip"), "1")?;
+    mock_bin(
+        root,
+        "apt-install",
+        r#"test ! -e "$TEST_ROOT/target/etc/apt/sources.list.d/debian.sources""#,
+    )?;
+    let (code, stderr) = run_pre_pkgsel(root, true, "Recommended")?;
+    assert_eq!(code, 0, "{stderr}");
+    assert!(!sources.exists());
+    assert!(!read_text(&tasks)?.contains("Task: kde-desktop"));
+    let finish = with_debian_sources("usr/lib/finish-install.d/09tillyos-debian-sources.sh")?
+        .replace("/target", &format!("{}/target", root.display()));
+    let (code, stderr) = run("sh", &finish, &path_env(root))?;
+    assert_eq!(code, 0, "{stderr}");
+    assert_eq!(read_text(&sources)?, defaults);
+    Ok(())
 }
 
 #[test]

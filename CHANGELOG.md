@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Skipping network setup keeps ShellMate on the DVD version. Going back
+  and choosing Skip also removes the installer's Debian mirror during
+  software selection and restores it for first boot.
+
 - Installer validation checks that the DVD and diagnostic filesystems fit
   their partitions. The image checksum command requires a verified raw or
   compressed installer image even when other files pass verification.

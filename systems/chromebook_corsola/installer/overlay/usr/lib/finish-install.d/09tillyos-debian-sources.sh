@@ -7,3 +7,4 @@
 set -eu
 # shellcheck source=systems/chromebook_corsola/installer/overlay/usr/lib/tillyos/debian-sources.sh
 . /usr/lib/tillyos/debian-sources.sh
+enable_debian_sources

@@ -12,6 +12,11 @@ if [ ! -e /target/var/lib/dpkg/info/shellmate.list ]; then
     logger -t tillyos "shellmate was not selected; later: sudo apt install shellmate"
     exit 0
 fi
+# Skip is an explicit choice to use the medium, even if an interface is up.
+. /usr/share/debconf/confmodule
+if db_get netcfg/enable && [ "$RET" = false ]; then
+    exit 0
+fi
 # Keep the indexes for the other sources, including the DVD used by apt-install.
 log-output -t tillyos in-target apt-get \
     -o Dir::Etc::sourcelist=sources.list.d/tillyos.sources \

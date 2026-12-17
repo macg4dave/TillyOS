@@ -8,13 +8,18 @@ rm -f "$selection"
 db_get pkgsel/run_tasksel
 [ "$RET" = true ] || exit 0
 
-apt-install tasksel
-
 # Skip uses only the medium. For other installations, offer KDE and
 # optional downloads only if Debian is reachable. The finish hook adds
 # the normal sources for first boot in either case.
-online=false
-if ! db_get netcfg/enable || [ "$RET" != false ]; then
+# shellcheck source=systems/chromebook_corsola/installer/overlay/usr/lib/tillyos/debian-sources.sh
+. /usr/lib/tillyos/debian-sources.sh
+online=true
+if db_get netcfg/enable && [ "$RET" = false ]; then
+    online=false
+    disable_default_debian_sources
+fi
+apt-install tasksel
+if [ "$online" = true ]; then
     # The wireless driver can reset power saving when it associates.
     for radio in /sys/class/net/*/phy80211; do
         [ -e "$radio" ] || continue
@@ -22,9 +27,7 @@ if ! db_get netcfg/enable || [ "$RET" != false ]; then
         /usr/lib/tillyos/iw dev "${interface##*/}" set power_save off ||
             logger -t tillyos "Could not disable Wi-Fi power saving"
     done
-    # shellcheck source=systems/chromebook_corsola/installer/overlay/usr/lib/tillyos/debian-sources.sh
-    . /usr/lib/tillyos/debian-sources.sh
-    online=true
+    enable_debian_sources
     if [ -e "$debian_sources" ] &&
        ! log-output -t tillyos in-target apt-get \
            -o Dir::Etc::sourcelist=sources.list.d/debian.sources \
@@ -32,11 +35,7 @@ if ! db_get netcfg/enable || [ "$RET" != false ]; then
            -o Acquire::Retries=1 -o Acquire::https::Timeout=20 \
            -o APT::Update::Error-Mode=any update; then
         online=false
-        # A retry may see our previous file. The finish hook can recreate
-        # only the defaults, never a custom preseeded archive.
-        if [ "$(cat "$debian_sources")" = "$(default_debian_sources)" ]; then
-            rm -f "$debian_sources"
-        fi
+        disable_default_debian_sources
         logger -t tillyos "Debian's archive is not reachable: offering only the software on the medium"
     fi
 fi
