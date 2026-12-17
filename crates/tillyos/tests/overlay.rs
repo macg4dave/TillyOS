@@ -1107,18 +1107,29 @@ fn partman_discards_only_the_readonly_medium() -> Result<()> {
 #[test]
 fn target_hook_installs_pinned_local_firmware() -> Result<()> {
     let original = overlay_file("usr/lib/post-base-installer.d/05tillyos-firmware.sh")?;
-    for fail in [false, true] {
+    for case in ["ok", "apt-fails", "missing", "ambiguous", "symlink"] {
         let dir = TempDir::new("tillyos-target-hook-")?;
         let root = dir.path();
         mkdirs(root, &["target/tmp", "firmware", "bin"])?;
-        write(
-            &root.join("firmware/firmware-mediatek_fixture_all.deb"),
-            "pinned package fixture",
-        )?;
+        let package = root.join("firmware/firmware-mediatek_fixture_all.deb");
+        if case != "missing" {
+            write(&package, "pinned package fixture")?;
+        }
+        if case == "ambiguous" {
+            write(
+                &root.join("firmware/firmware-mediatek_other_all.deb"),
+                "other",
+            )?;
+        } else if case == "symlink" {
+            let source = root.join("other.deb");
+            fs::rename(&package, &source).map_err(io(&source))?;
+            symlink(&source, &package).map_err(io(&package))?;
+        }
+        mock_bin(root, "logger", "exit 0")?;
         let apt = root.join("bin/apt-install");
         write(
             &apt,
-            "#!/bin/sh\ncase \"$1\" in /tmp/*/firmware-mediatek.deb) ;; *) exit 100 ;; esac\n\
+            "#!/bin/sh\ntouch \"$TEST_ROOT/attempted\"\ncase \"$1\" in /tmp/*/firmware-mediatek.deb) ;; *) exit 100 ;; esac\n\
              test \"$(cat \"$TEST_ROOT/target$1\")\" = 'pinned package fixture' || exit 101\n\
              exit \"$TEST_APT_STATUS\"\n",
         )?;
@@ -1134,10 +1145,23 @@ fn target_hook_installs_pinned_local_firmware() -> Result<()> {
             &[
                 ("PATH", path),
                 ("TEST_ROOT", r.clone()),
-                ("TEST_APT_STATUS", if fail { "9" } else { "0" }.into()),
+                (
+                    "TEST_APT_STATUS",
+                    if case == "apt-fails" { "9" } else { "0" }.into(),
+                ),
             ],
         )?;
-        assert_eq!(code, if fail { 9 } else { 0 }, "{stderr}");
+        let expected = match case {
+            "ok" => 0,
+            "apt-fails" => 9,
+            _ => 1,
+        };
+        assert_eq!(code, expected, "{case}: {stderr}");
+        assert_eq!(
+            root.join("attempted").exists(),
+            matches!(case, "ok" | "apt-fails"),
+            "{case}"
+        );
         assert!(!root.join("target/etc/modprobe.d").exists());
         let leftovers = fs::read_dir(root.join("target/tmp"))
             .map_err(io(root))?

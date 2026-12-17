@@ -17,7 +17,7 @@ use crate::media::diagnostic_preseed;
 use crate::newc::{self, Entry};
 use crate::policy::{DVD_VOLUME_ID, LOG_LABEL, REQUIRED_INSTALLER_PARAMS, Variant, missing_params};
 use crate::process::Cmd;
-use crate::repo::{PoolFile, Repo, to_json};
+use crate::repo::{PackageLock, PoolFile, Repo, to_json};
 
 const DVD_UDEB_INDEX: &str = "main/debian-installer/binary-arm64/Packages.gz";
 const DVD_MAIN_INDEX: &str = "main/binary-arm64/Packages.gz";
@@ -119,6 +119,7 @@ pub fn validate(repo: &Repo, image: &Path, reports: &Path) -> Result<Summary> {
     check_usrmerge(&entries)?;
     check_frontends(&entries)?;
     check_overlay(&repo.overlay(), &entries, variant)?;
+    check_target_firmware_package(&entries, &repo.firmware_lock()?)?;
     let writer = entries.get(crate::policy::LOG_WRITER);
     ensure(
         if variant.has_log_volume() {
@@ -522,6 +523,31 @@ fn check_module_group(
     Ok(required_firmware)
 }
 
+/// The installed system gets a local .deb from 05tillyos-firmware.sh.
+/// The driver's unpacked firmware files alone only cover the installer.
+fn check_target_firmware_package(
+    entries: &BTreeMap<String, Entry>,
+    pin: &PackageLock,
+) -> Result<()> {
+    let expected = format!("firmware/{}", pin.file_name()?);
+    let mut candidates = entries.iter().filter(|(path, _)| {
+        path.strip_prefix("firmware/firmware-mediatek_")
+            .is_some_and(|name| !name.contains('/') && name.ends_with("_all.deb"))
+    });
+    let Some((path, entry)) = candidates.next() else {
+        return Err(Error::invalid(format!(
+            "missing target firmware package {expected}"
+        )));
+    };
+    ensure(
+        path == &expected && candidates.next().is_none() && entry.is_regular_file(),
+        || format!("expected exactly one regular target firmware package {expected}"),
+    )?;
+    ensure(fsutil::sha256_bytes(&entry.data) == pin.sha256, || {
+        format!("target firmware package {expected} SHA256 mismatch")
+    })
+}
+
 fn check_firmware(entries: &BTreeMap<String, Entry>, required: &BTreeSet<String>) -> Result<()> {
     for firmware in required {
         // The pinned MediaTek package supplies regular files here. A suffix
@@ -850,6 +876,43 @@ mod tests {
             .to_string();
         assert!(error.contains(path), "{error}");
         assert!(error.contains("xz"), "{error}");
+        Ok(())
+    }
+
+    #[test]
+    fn target_firmware_archive_must_be_unique_and_match_the_pin() -> Result<()> {
+        let repo = Repo::new(Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."));
+        let mut pin = repo.firmware_lock()?;
+        let name = format!("firmware/{}", pin.file_name()?);
+        let package = Entry {
+            mode: 0o100644,
+            data: b"pinned package".to_vec(),
+        };
+        pin.sha256 = fsutil::sha256_bytes(&package.data);
+        let mut entries = BTreeMap::new();
+        assert!(check_target_firmware_package(&entries, &pin).is_err());
+        entries.insert(name.clone(), package.clone());
+        check_target_firmware_package(&entries, &pin)?;
+        let extra = "firmware/firmware-mediatek_other_all.deb";
+        entries.insert(extra.into(), package.clone());
+        assert!(check_target_firmware_package(&entries, &pin).is_err());
+        entries.remove(extra);
+        entries.insert(
+            name.clone(),
+            Entry {
+                mode: 0o120777,
+                ..package.clone()
+            },
+        );
+        assert!(check_target_firmware_package(&entries, &pin).is_err());
+        entries.insert(
+            name,
+            Entry {
+                data: b"wrong".to_vec(),
+                ..package
+            },
+        );
+        assert!(check_target_firmware_package(&entries, &pin).is_err());
         Ok(())
     }
 

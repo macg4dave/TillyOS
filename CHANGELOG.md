@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Image validation verifies the MediaTek firmware package for the installed
+  system against its pinned checksum. The installer rejects ambiguous copies.
+
 - The installer checks the DVD and log partition numbers against the boot
   disk before mounting them. Diagnostic logging recognises the exact kernel
   parameter and skips the shutdown delay if the writer has already exited.
