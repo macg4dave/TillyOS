@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Software Centre downloads a verified set of 128 px Papirus icons once
+  per user and reuses it offline.
+
 - Software Centre opens once after initial desktop setup. Its Recommended
   page offers the former installer selection. Install all ten, choose a
   subset or close the window and return later.

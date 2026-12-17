@@ -1,0 +1,3 @@
+# watch_dpkg only stats the status file for its modification time to
+# detect external changes. All package records come from dpkg-query.
+uses-dpkg-database-directly [usr/bin/tillyos-software]

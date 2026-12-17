@@ -1,3 +1,10 @@
+tillyos-apps (0.4.3) trixie; urgency=medium
+
+  * Cache verified 128 px catalogue icons after the first online launch.
+  * Document the dpkg timestamp watcher for Lintian.
+
+ -- TillyOS contributors <noreply@github.com>  Thu, 17 Dec 2026 22:15:00 +0000
+
 tillyos-apps (0.4.2) trixie; urgency=medium
 
   * Offer the previous ten recommendations together in Software Centre.

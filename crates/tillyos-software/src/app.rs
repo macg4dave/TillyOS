@@ -98,6 +98,16 @@ pub(crate) fn run() -> Result<(), String> {
             });
         }
     });
+    let weak = window.as_weak();
+    thread::spawn(move || {
+        if let Some(path) = crate::icons::prepare() {
+            let _ = weak.upgrade_in_event_loop(move |window| {
+                window
+                    .global::<ui::Store>()
+                    .invoke_icons_ready(path.to_string_lossy().as_ref().into());
+            });
+        }
+    });
     follow_appearance(&window);
     connect(&window, &controller);
     {
@@ -223,6 +233,10 @@ fn connect(window: &ui::AppWindow, controller: &Rc<RefCell<Controller>>) {
     });
     state.on_search(handler(window, controller, |c, _, text: SharedString| {
         c.browser.search(&text);
+    }));
+    state.on_icons_ready(handler(window, controller, |c, _, path: SharedString| {
+        c.icons.pack = Some(std::path::PathBuf::from(path.as_str()));
+        c.icons.images.get_mut().clear();
     }));
     state.on_sizes(handler(window, controller, |c, _, data: SharedString| {
         c.sizes = package_sizes(&data);
@@ -598,6 +612,7 @@ fn follow(weak: &Weak<ui::AppWindow>, shared: &Shared, action: Action, ids: &[St
 /// Icons, loaded once each. An app whose icon was missing is looked up
 /// again after a job, since installing it may have brought one.
 struct Icons {
+    pack: Option<std::path::PathBuf>,
     finder: Finder,
     images: RefCell<HashMap<String, Option<Image>>>,
 }
@@ -605,6 +620,7 @@ struct Icons {
 impl Icons {
     fn new(root: &Path) -> Self {
         Icons {
+            pack: None,
             finder: Finder::new(root),
             images: RefCell::new(HashMap::new()),
         }
@@ -615,6 +631,11 @@ impl Icons {
         images
             .entry(app.id.clone())
             .or_insert_with(|| {
+                if let Some(dir) = &self.pack
+                    && let Ok(icon) = Image::load_from_path(&dir.join(format!("{}.png", app.id)))
+                {
+                    return Some(icon);
+                }
                 let package = app.packages.first().map_or("", String::as_str);
                 self.finder
                     .find(app.icon.as_deref(), package)

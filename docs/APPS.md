@@ -16,8 +16,14 @@ menu. On **Recommended**, untick unwanted apps and choose **Install selected**.
 apps and ask for one password. Nothing installs automatically. To change
 the list, set `recommended = true` on the relevant catalogue entries.
 
-**All apps**
-shows each application as a card with its icon, name and what it is for,
+Software Centre downloads the 128 × 128 Papirus icons from this repository
+in the background. It verifies the archive against the SHA-256 built into
+the program and caches the icons under `$XDG_CACHE_HOME/tillyos-software`
+(default `~/.cache/tillyos-software`). Until then it uses installed icons
+and AppStream. The archive in `images/software-centre` includes the SVG
+sources, mapping, rendering script and GPLv3 licence. It stays off the DVD.
+
+**All apps** shows each application as a card with its icon, name and what it is for,
 under eight categories, with an Install or Remove button. Installed
 applications have a green check, and **Installed** in the sidebar lists
 them. You can keep browsing while it works. Several clicks wait in a queue

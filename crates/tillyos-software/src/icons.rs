@@ -85,12 +85,85 @@ impl Finder {
     }
 }
 
+const PACK: &str = "db33e611aec7bd6d6f37fab0bbae67c501501e90a2e0ddeb447252fd987bee0f";
+
+fn cache_path() -> Option<PathBuf> {
+    let absolute = |key| {
+        std::env::var_os(key)
+            .map(PathBuf::from)
+            .filter(|p| p.is_absolute())
+    };
+    let base = absolute("XDG_CACHE_HOME").or_else(|| absolute("HOME").map(|p| p.join(".cache")))?;
+    Some(base.join("tillyos-software").join(PACK))
+}
+
+/// Run on a worker. Publish the whole pack atomically so concurrent windows
+/// never see an incomplete download. No network request on a cache hit.
+pub(crate) fn prepare() -> Option<PathBuf> {
+    use tillyos::fsutil::{TempDir, sha256_file};
+    use tillyos::process::Cmd;
+
+    let dest = cache_path()?;
+    if dest.is_dir() {
+        return Some(dest);
+    }
+    let stage = TempDir::new_in(dest.parent()?, "download-").ok()?;
+    let archive = stage.path().join("icons.tar.gz");
+    let url = format!(
+        "https://raw.githubusercontent.com/macg4dave/TillyOS/main/images/software-centre/{PACK}.tar.gz"
+    );
+    Cmd::new("/usr/lib/apt/apt-helper")
+        .args(["-o", "Acquire::https::Timeout=15", "download-file", &url])
+        .arg(&archive)
+        .arg(format!("SHA256:{PACK}"))
+        .run()
+        .ok()?;
+    if sha256_file(&archive).ok()? != PACK {
+        return None;
+    }
+    let images = stage.path().join("icons");
+    std::fs::create_dir(&images).ok()?;
+    Cmd::new("tar")
+        .arg("-xzf")
+        .arg(&archive)
+        .arg("-C")
+        .arg(&images)
+        .args([
+            "--no-same-owner",
+            "--wildcards",
+            "--no-wildcards-match-slash",
+            "*.png",
+        ])
+        .run()
+        .ok()?;
+    if std::fs::rename(&images, &dest).is_err() && !dest.is_dir() {
+        return None;
+    }
+    Some(dest)
+}
+
 #[cfg(test)]
 mod tests {
     use tillyos::error::{IoContext, Result};
     use tillyos::fsutil::{TempDir, write};
 
     use super::*;
+
+    #[test]
+    fn pinned_catalogue_pack() -> Result<()> {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let pack = root.join(format!("images/software-centre/{PACK}.tar.gz"));
+        assert_eq!(tillyos::fsutil::sha256_file(&pack)?, PACK);
+        let list = tillyos::process::Cmd::new("tar")
+            .arg("-tzf")
+            .arg(pack)
+            .text()?;
+        for app in tillyos::apps::Catalogue::load(&root.join("apps/catalogue.toml"))?.apps {
+            let name = format!("{}.png", app.id);
+            assert!(list.lines().any(|line| line == name), "{name}");
+        }
+        Ok(())
+    }
 
     fn touch(root: &Path, path: &str) -> Result<()> {
         let path = root.join(path);

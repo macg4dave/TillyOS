@@ -95,6 +95,7 @@ export struct Estimate {
 export global Store {
     in property <Estimate> selected-sizes;
     in property <Estimate> all-sizes;
+    callback icons-ready(string);
     callback sizes(string);
     in property <[string]> categories;
     in property <View> view: View.all;
