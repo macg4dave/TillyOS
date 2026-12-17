@@ -16,11 +16,22 @@ int main(int argc, char **argv)
 {
     gtk_init(&argc, &argv);
     for (int stage = 0; stage < 2; stage++) {
+        /* window > outer box > expanding target box > centred progress box */
         GtkWidget *window = gtk_window_new(GTK_WINDOW_TOPLEVEL);
+        gtk_window_set_default_size(GTK_WINDOW(window), 800, 600);
+        GtkWidget *outer = gtk_vbox_new(FALSE, 0);
+        GtkWidget *target = gtk_vbox_new(FALSE, 0);
+        GtkWidget *centre = gtk_hbox_new(FALSE, 0);
+        GtkWidget *column = gtk_vbox_new(FALSE, 0);
         GtkWidget *box = gtk_vbox_new(FALSE, 0);
         GtkWidget *label = gtk_entry_new();
         gtk_editable_set_editable(GTK_EDITABLE(label), FALSE);
-        gtk_container_add(GTK_CONTAINER(window), box);
+        gtk_container_add(GTK_CONTAINER(window), outer);
+        gtk_box_pack_start(GTK_BOX(outer), target, TRUE, TRUE, 6);
+        gtk_box_pack_start(GTK_BOX(outer), gtk_button_new_with_label("Continue"), FALSE, FALSE, 6);
+        gtk_box_pack_start(GTK_BOX(target), centre, FALSE, FALSE, 6);
+        gtk_box_pack_start(GTK_BOX(centre), column, TRUE, TRUE, 12);
+        gtk_box_pack_start(GTK_BOX(column), box, TRUE, TRUE, 0);
         gtk_box_pack_start(GTK_BOX(box), gtk_progress_bar_new(), FALSE, FALSE, 0);
         gtk_box_pack_start(GTK_BOX(box), label, FALSE, FALSE, 0);
         gtk_widget_show_all(window);
@@ -35,6 +46,15 @@ int main(int argc, char **argv)
         GtkTextView *view = GTK_TEXT_VIEW(gtk_bin_get_child(GTK_BIN(scroll)));
         GtkTextBuffer *buffer = gtk_text_view_get_buffer(view);
         g_assert(!gtk_text_view_get_editable(view));
+        pump(200);
+        /* The open panel takes the target box's spare height, down to the buttons. */
+        GtkRequisition wanted;
+        GtkAllocation have, details;
+        gtk_widget_size_request(target, &wanted);
+        gtk_widget_get_allocation(target, &have);
+        gtk_widget_get_allocation(scroll, &details);
+        g_assert_cmpint(details.height, >, 300);
+        g_assert_cmpint(ABS(have.height - wanted.height), <=, 2);
         g_file_set_contents("syslog",
             "Dec 17 07:42:01 in-target: Setting up chrome:arm64 (123) ...\n"
             "Dec 17 07:42:02 in-target: Get:2 https://private.example/secret\n"

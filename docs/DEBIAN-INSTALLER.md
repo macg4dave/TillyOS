@@ -269,9 +269,10 @@ frontends in every medium.
 ### Installation details
 
 Select **Show installation details** below the graphical progress bar to
-follow package operations. Scroll up to pause following and back down to
-resume. The panel remembers its open state across stages in the same
-frontend. **Hide installation details** collapses it.
+follow package operations. The open panel uses the free height below the
+progress bar, down to the buttons. Scroll up to pause following and back
+down to resume. The panel remembers its open state across stages in the
+same frontend. **Hide installation details** collapses it.
 
 The build compiles [a GTK 2 module](../systems/chromebook_corsola/installer/progress-log.c)
 for ARM64. It recognises the progress bar and read-only entry in Debian's

@@ -106,12 +106,68 @@ static void stop_refresh(GtkWidget *widget, gpointer id)
     g_source_remove(GPOINTER_TO_UINT(id));
 }
 
+/* cdebconf packs the progress box without expanding it in a target box that
+ * fills the window. Find that box: the first vertical box ancestor in which
+ * the chain from the progress widgets is packed without expanding. */
+static GtkWidget *space_box(GtkWidget *widget)
+{
+    for (GtkWidget *parent; (parent = gtk_widget_get_parent(widget)); widget = parent) {
+        if (GTK_IS_VBOX(parent)) {
+            gboolean expand;
+            gtk_box_query_child_packing(GTK_BOX(parent), widget, &expand, NULL, NULL, NULL);
+            if (!expand)
+                return parent;
+        }
+    }
+    return NULL;
+}
+
+/* Grow or shrink the open panel by the target box's unused height so the
+ * details fill the screen down to the buttons. Converges in one step. */
+static gboolean fit(gpointer data)
+{
+    GtkWidget *panel = data;
+    g_object_set_data(G_OBJECT(panel), "fit-pending", NULL);
+    GtkWidget *scroll = gtk_bin_get_child(GTK_BIN(panel));
+    GtkWidget *space = g_object_get_data(G_OBJECT(panel), "space");
+    if (!space || !gtk_expander_get_expanded(GTK_EXPANDER(panel)) ||
+        !gtk_widget_get_mapped(scroll))
+        return FALSE;
+    GtkRequisition wanted;
+    GtkAllocation have;
+    gtk_widget_size_request(space, &wanted);
+    gtk_widget_get_allocation(space, &have);
+    int height;
+    gtk_widget_get_size_request(scroll, NULL, &height);
+    int fitted = MAX(96, height + have.height - wanted.height);
+    if (ABS(fitted - height) > 2)
+        gtk_widget_set_size_request(scroll, -1, fitted);
+    return FALSE;
+}
+
+static void queue_fit(GtkWidget *panel)
+{
+    if (g_object_get_data(G_OBJECT(panel), "fit-pending"))
+        return;
+    g_object_set_data(G_OBJECT(panel), "fit-pending", GINT_TO_POINTER(1));
+    gdk_threads_add_idle_full(G_PRIORITY_DEFAULT_IDLE, fit, g_object_ref(panel), g_object_unref);
+}
+
+static void space_allocated(GtkWidget *space, GtkAllocation *allocation, gpointer panel)
+{
+    (void)space;
+    (void)allocation;
+    queue_fit(panel);
+}
+
 static void toggle(GtkExpander *panel, GParamSpec *spec, gpointer unused)
 {
     (void)spec;
     (void)unused;
     expanded = gtk_expander_get_expanded(panel);
     gtk_expander_set_label(panel, expanded ? "Hide installation details" : "Show installation details");
+    if (expanded)
+        queue_fit(GTK_WIDGET(panel));
 }
 
 static gboolean attach_panel(gpointer data)
@@ -148,6 +204,11 @@ static gboolean attach_panel(gpointer data)
     gtk_container_add(GTK_CONTAINER(scroll), view);
     gtk_container_add(GTK_CONTAINER(panel), scroll);
     gtk_box_pack_start(GTK_BOX(box), panel, FALSE, TRUE, 4);
+    GtkWidget *space = space_box(box);
+    if (space) {
+        g_object_set_data(G_OBJECT(panel), "space", space);
+        g_signal_connect_object(space, "size-allocate", G_CALLBACK(space_allocated), panel, 0);
+    }
     gtk_expander_set_expanded(GTK_EXPANDER(panel), expanded);
     toggle(GTK_EXPANDER(panel), NULL, NULL);
     g_signal_connect(panel, "notify::expanded", G_CALLBACK(toggle), NULL);

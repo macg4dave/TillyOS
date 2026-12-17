@@ -7,7 +7,8 @@
   USB stick, and the latest stable release stays the default download.
 
 - Expand **Show installation details** to follow recent package activity
-  inside the graphical installer.
+  inside the graphical installer. The open panel fills the screen down to
+  the buttons.
 - The online installer keeps the editable TillyOS hostname suggestion and
   sets up separate, preselected GNOME and Xfce choices before optional apps.
 - During installation Magneton requests performance mode when CPU cooling
