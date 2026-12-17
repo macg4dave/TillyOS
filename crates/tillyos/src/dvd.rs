@@ -411,6 +411,18 @@ pub struct Extra<'a> {
     pub local: &'a [PathBuf],
 }
 
+/// Debian Snapshot inserts a timestamp before the unchanged pool path.
+fn firmware_pool_path(url: &str) -> Result<&str> {
+    let path =
+        if let Some(snapshot) = url.strip_prefix("https://snapshot.debian.org/archive/debian/") {
+            snapshot.split_once('/').map(|(_, path)| path)
+        } else {
+            url.split_once("/debian/").map(|(_, path)| path)
+        };
+    path.filter(|path| path.starts_with("pool/non-free-firmware/") && !path.contains(".."))
+        .ok_or_else(|| Error::invalid("firmware URL is not a Debian pool path"))
+}
+
 /// Download the pinned archive and pack it as an ISO 9660 image in `work`.
 pub fn stage(
     repo: &Repo,
@@ -454,13 +466,7 @@ pub fn stage(
     for (udeb, path) in extra.kernel.udebs.iter().zip(extra.kernel_udebs) {
         place(path, &tree.join(&udeb.filename))?;
     }
-    let firmware_path = extra
-        .firmware
-        .url
-        .split_once("/debian/")
-        .map(|(_, path)| path)
-        .filter(|path| path.starts_with("pool/non-free-firmware/") && !path.contains(".."))
-        .ok_or_else(|| Error::invalid("firmware URL is not a Debian pool path"))?;
+    let firmware_path = firmware_pool_path(&extra.firmware.url)?;
     place(extra.firmware_deb, &tree.join(firmware_path))?;
     note(format!(
         "adding the kernel, firmware and {} TillyOS packages",
@@ -1104,6 +1110,20 @@ mod tests {
         assert_eq!(only_with_extension(&index, ".udeb"), anna);
         assert_eq!(only_with_extension(&index, ".deb"), adduser);
         assert_eq!(only_with_extension("", ".deb"), "");
+    }
+
+    #[test]
+    fn firmware_keeps_its_dvd_path_across_mirrors() -> Result<()> {
+        let pool = "pool/non-free-firmware/f/firmware-nonfree/firmware-mediatek.deb";
+        for base in [
+            "https://deb.debian.org/debian/",
+            "https://snapshot.debian.org/archive/debian/20261206T000000Z/",
+        ] {
+            assert_eq!(firmware_pool_path(&format!("{base}{pool}"))?, pool);
+            assert!(firmware_pool_path(&format!("{base}{pool}/../other")).is_err());
+            assert!(firmware_pool_path(&format!("{base}pool/main/other.deb")).is_err());
+        }
+        Ok(())
     }
 
     #[test]
