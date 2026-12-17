@@ -42,9 +42,12 @@ installation and recovery media until it passes.
 | `/tmp` on disk | TillyOS hook (`systemctl mask` link) | Masks Debian 13's tmpfs `tmp.mount` in the target, so `/tmp` lives on the root filesystem instead of taking RAM. Undo with `systemctl unmask tmp.mount` and a reboot |
 | Medium protection | TillyOS overlay (two partman hooks) | Installation medium is made read-only and hidden from partitioning |
 
-Nothing else is preseeded: language, keyboard, network, hostname, user account
-and password, time zone, disk, partitioning and desktop/task selection are all
-standard d-i prompts. There are no predefined users, passwords or autologin.
+The hostname prompt offers an editable `tillyos-<digits>` suggestion even
+when DHCP or DNS supplies a name. An explicit hostname takes precedence.
+The software screen lists GNOME and Xfce as separate checked choices.
+The shared desktop task runs automatically. The installer applies these
+defaults before asking about optional applications. There are no predefined
+users, passwords or autologin.
 
 Media layout: GPT; partition 1 is a 256 MiB ChromeOS kernel partition (priority 1,
 tries 1, successful 1) holding Debian's signed FIT with the TillyOS initrd;
@@ -196,9 +199,11 @@ Native ARM64 CI builds and tests the same way; see [DEVELOPMENT.md](DEVELOPMENT.
 
 ### Signed kernel command line
 
-`kern_guid=%U console=tty0 --- quiet`
+`kern_guid=%U console=tty0 dpms=false consoleblank=0 --- quiet`
 (defined once in [policy.rs](../crates/tillyos/src/policy.rs)).
 
+- `dpms=false` disables Xorg display power management and `consoleblank=0`
+  keeps text consoles awake. Both apply only during installation.
 - `console=tty0` is required. Magneton's DTB sets `stdout-path = "serial0:115200n8"`;
   without an explicit console Linux makes that internal UART the system console,
   d-i runs there, and the screen shows only a blinking cursor. This was seen on
@@ -208,6 +213,17 @@ Native ARM64 CI builds and tests the same way; see [DEVELOPMENT.md](DEVELOPMENT.
   that file. It provides the internal console and quiet logging. The boot tools add the root and slot identifiers.
 - The validator rejects media whose signed command line lacks any required
   parameter.
+
+### Installer power settings
+
+The installer loads the LVTS thermal driver from the pinned kernel package.
+On Magneton it uses the same 58 °C and 82 °C passive trips as the installed
+system and keeps Debian's 100 °C critical shutdown. Both CPU clusters request
+the highest frequency allowed by thermal throttling only when all five CPU
+zones have sensors below 82 °C, cooling devices and the power allocator.
+Otherwise the kernel keeps its default CPU governors. Before the online
+package checks, the installer uses the DVD's `iw` to turn off wireless power
+saving. These choices expire on reboot.
 
 ### Graphical installer and text fallback
 
@@ -249,6 +265,19 @@ reader) is included.
 
 The validator requires the graphical frontend, Xorg, `S62Xorg` and both text
 frontends in every medium.
+
+### Installation details
+
+Select **Show installation details** below the graphical progress bar to
+follow package operations. Scroll up to pause following and back down to
+resume. The panel remembers its open state across stages in the same
+frontend. **Hide installation details** collapses it.
+
+The build compiles [a GTK 2 module](../systems/chromebook_corsola/installer/progress-log.c)
+for ARM64. It recognises the progress bar and read-only entry in Debian's
+cdebconf frontend. It displays selected events from the last 64 KiB of
+syslog, omitting raw messages, repository URLs and credentials. Use the
+console for the full log.
 
 ### Text consoles
 

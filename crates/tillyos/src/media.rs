@@ -131,7 +131,40 @@ pub fn build(
     fsutil::copy_tree(&repo.overlay(), &overlay)?;
     let overlay_sha256 = file_hashes(&overlay)?;
     stage_firmware(&archive, &overlay, w)?;
+    // netcfg's wpasupplicant-udeb supplies libnl. Use the same iw as the DVD.
+    let iw = dvd_lock
+        .packages
+        .iter()
+        .find(|p| p.package == "iw")
+        .ok_or_else(|| Error::invalid("DVD lacks iw"))?;
+    let package = crate::fetch::cached(
+        &dependencies.join("dvd-pool"),
+        iw.file_name()?,
+        &format!("{}{}", dvd_lock.base_url, iw.filename),
+        &iw.sha256,
+        Some(iw.size),
+        fetch,
+    )?;
+    let unpacked = w.join("iw");
+    Cmd::new("dpkg-deb")
+        .arg("-x")
+        .arg(package)
+        .arg(&unpacked)
+        .run()?;
+    for (source, target) in [
+        ("usr/sbin/iw", "usr/lib/tillyos/iw"),
+        (
+            "usr/share/doc/iw/copyright",
+            "usr/share/doc/tillyos-installer/iw-copyright",
+        ),
+    ] {
+        fs::copy(unpacked.join(source), overlay.join(target)).at(&unpacked)?;
+    }
     stage_banner(repo, &overlay)?;
+    Cmd::new("sh")
+        .arg(repo.policy().join("build-panel.sh"))
+        .arg(overlay.join("usr/lib/tillyos/progress-log.so"))
+        .run()?;
     stage_cursors(&cursor_package, &overlay, w)?;
     let tillyos_packages = crate::packages::stage(repo, &overlay)?;
     stage_installer_ssh(&overlay, variant)?;

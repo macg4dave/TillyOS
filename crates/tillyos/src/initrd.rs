@@ -63,6 +63,7 @@ pub fn assemble(
     fs::rename(modules.join("vmlinuz"), &vmlinuz).at(&vmlinuz)?;
     let fdtdir = work.join("dtb");
     fs::rename(modules.join("dtb"), &fdtdir).at(&fdtdir)?;
+    crate::magneton_dtb::prepare_installer_trees(&fdtdir.join("mediatek"))?;
     let full = work.join("modules-package");
     Cmd::new("dpkg-deb")
         .arg("-x")

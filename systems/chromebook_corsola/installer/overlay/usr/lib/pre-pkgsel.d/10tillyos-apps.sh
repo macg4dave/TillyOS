@@ -15,6 +15,13 @@ apt-install tasksel
 # the normal sources for first boot in either case.
 online=false
 if ! db_get netcfg/enable || [ "$RET" != false ]; then
+    # The wireless driver can reset power saving when it associates.
+    for radio in /sys/class/net/*/phy80211; do
+        [ -e "$radio" ] || continue
+        interface=${radio%/*}
+        /usr/lib/tillyos/iw dev "${interface##*/}" set power_save off ||
+            logger -t tillyos "Could not disable Wi-Fi power saving"
+    done
     . /usr/lib/tillyos/debian-sources.sh
     online=true
     if [ -e "$debian_sources" ] &&
@@ -134,6 +141,16 @@ awk -v online="$online" '
                (online != "true" || seen["kde-desktop"]))
     }
 ' "$filtered"
+# pkgsel continues to tasksel even if a hook fails. Publish the verified
+# desktop choices before any optional application questions can fail.
+mv "$filtered" "$tasks"
+
+# Hold back recommendations the desktops do without, while tasksel runs.
+# 03tillyos-online-apps.sh removes this and completes the chosen collections.
+preferences=/target/etc/apt/preferences.d
+mkdir -p "$preferences"
+cp /usr/share/tillyos/installer/held-back.pref "$preferences/tillyos-installer-held-back.pref"
+
 if [ "$online" = true ]; then
     # Keep optional downloads out of tasksel's desktop transaction. The
     # finish hook can retry each group independently after a mirror outage.
@@ -175,10 +192,3 @@ else
     mkdir -p "${selection%/*}"
     printf '%s\n' tools files monitor >"$selection"
 fi
-mv "$filtered" "$tasks"
-
-# Hold back recommendations the desktops do without, while tasksel runs.
-# 03tillyos-online-apps.sh removes this and completes the chosen collections.
-preferences=/target/etc/apt/preferences.d
-mkdir -p "$preferences"
-cp /usr/share/tillyos/installer/held-back.pref "$preferences/tillyos-installer-held-back.pref"

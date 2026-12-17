@@ -1,0 +1,58 @@
+/* Exercise the actual GTK module loader and cdebconf's progress layout. */
+#include <gtk/gtk.h>
+#include <string.h>
+
+static void pump(int milliseconds)
+{
+    gint64 until = g_get_monotonic_time() + milliseconds * 1000;
+    while (g_get_monotonic_time() < until) {
+        while (gtk_events_pending())
+            gtk_main_iteration();
+        g_usleep(1000);
+    }
+}
+
+int main(int argc, char **argv)
+{
+    gtk_init(&argc, &argv);
+    for (int stage = 0; stage < 2; stage++) {
+        GtkWidget *window = gtk_window_new(GTK_WINDOW_TOPLEVEL);
+        GtkWidget *box = gtk_vbox_new(FALSE, 0);
+        GtkWidget *label = gtk_entry_new();
+        gtk_editable_set_editable(GTK_EDITABLE(label), FALSE);
+        gtk_container_add(GTK_CONTAINER(window), box);
+        gtk_box_pack_start(GTK_BOX(box), gtk_progress_bar_new(), FALSE, FALSE, 0);
+        gtk_box_pack_start(GTK_BOX(box), label, FALSE, FALSE, 0);
+        gtk_widget_show_all(window);
+        pump(100);
+        GList *children = gtk_container_get_children(GTK_CONTAINER(box));
+        g_assert_cmpuint(g_list_length(children), ==, 3);
+        GtkExpander *panel = GTK_EXPANDER(g_list_last(children)->data);
+        g_list_free(children);
+        g_assert_cmpint(gtk_expander_get_expanded(panel), ==, stage);
+        gtk_expander_set_expanded(panel, TRUE);
+        GtkWidget *scroll = gtk_bin_get_child(GTK_BIN(panel));
+        GtkTextView *view = GTK_TEXT_VIEW(gtk_bin_get_child(GTK_BIN(scroll)));
+        GtkTextBuffer *buffer = gtk_text_view_get_buffer(view);
+        g_assert(!gtk_text_view_get_editable(view));
+        g_file_set_contents("syslog",
+            "Dec 17 07:42:01 in-target: Setting up chrome:arm64 (123) ...\n"
+            "Dec 17 07:42:02 in-target: Get:2 https://private.example/secret\n"
+            "Dec 17 07:42:03 netcfg: secret\n"
+            "Dec 17 07:42:04 in-target: Unpacking secret@host\n"
+            "Dec 17 07:42:05 in-target: Unpacking incomplete", -1, NULL);
+        pump(1150);
+        char *text;
+        g_object_get(buffer, "text", &text, NULL);
+        g_assert_cmpstr(text, ==, "07:42:01   Setting up chrome\n07:42:02   Downloading #2");
+        g_free(text);
+        g_file_set_contents("syslog", "Dec 17 07:42:06 in-target: Fetched 142 MB in 5min 18s (300 kB/s)\n", -1, NULL);
+        pump(1150);
+        g_object_get(buffer, "text", &text, NULL);
+        g_assert_cmpstr(text, ==, "07:42:06   Fetched 142 MB in 5min 18s");
+        g_free(text);
+        gtk_widget_destroy(window);
+    }
+    pump(1050); /* No timer should still reference either destroyed view. */
+    return 0;
+}

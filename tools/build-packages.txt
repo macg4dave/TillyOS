@@ -12,11 +12,14 @@ dosfstools
 e2fsprogs
 file
 findutils
+gcc-aarch64-linux-gnu
 git
 gpgv
 initramfs-tools
 jq
 kmod
+libc6-dev-arm64-cross
+libgtk2.0-dev
 librsvg2-bin
 make
 openssl
@@ -28,6 +31,8 @@ tar
 u-boot-tools
 util-linux
 vboot-kernel-utils
+xauth
 xorriso
+xvfb
 xz-utils
 zstd

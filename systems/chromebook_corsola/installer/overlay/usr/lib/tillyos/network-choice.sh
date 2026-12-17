@@ -5,6 +5,13 @@
 set -eu
 . /usr/share/debconf/confmodule
 
+# anna has now installed netcfg's templates. Its DHCP and static paths
+# overwrite get_hostname from the network unless hostname has a value.
+# Keep an explicit hostname and leave the editable question's seen flag alone.
+if db_get netcfg/hostname && [ -z "$RET" ] && db_get netcfg/get_hostname && [ -n "$RET" ]; then
+    db_set netcfg/hostname "$RET" || true
+fi
+
 # Respect unattended installations, including the QEMU interface preseed.
 if db_fget netcfg/choose_interface seen && [ "$RET" = true ]; then
     exit 0

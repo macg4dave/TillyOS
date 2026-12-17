@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Expand **Show installation details** to follow recent package activity
+  inside the graphical installer.
+- The online installer keeps the editable TillyOS hostname suggestion and
+  sets up separate, preselected GNOME and Xfce choices before optional apps.
+- During installation Magneton requests performance mode when CPU cooling
+  is ready, disables Wi-Fi power saving for software downloads and keeps
+  the display awake. Installed power settings are unchanged.
+
 - The installer names each TillyOS setup step and shows which optional
   application it is installing. Press Ctrl+Alt+F4 in the graphical installer
   or Alt+F4 in the text installer to follow the live log.

@@ -96,19 +96,19 @@ pub const SOURCE_DATE_EPOCH: u64 = 1_754_179_200;
 /// - `kern_guid=%U`: Depthcharge substitutes the booted partition's PARTUUID.
 ///   It comes first because Debian's `mkdepthcharge` always prepends it.
 /// - No module is blocked: Magneton audio problems are fixed, not hidden.
-pub const SIGNED_CMDLINE: &str = "kern_guid=%U console=tty0 --- quiet";
+pub const SIGNED_CMDLINE: &str = "kern_guid=%U console=tty0 dpms=false consoleblank=0 --- quiet";
 
 /// Diagnostic variant: every kernel message is printed over the installer
 /// screen, and `tillyos.log` starts the overlay's log writer, which copies
 /// installer and kernel state to the medium's FAT partition (`LOG_LABEL`).
-pub const DIAGNOSTIC_CMDLINE: &str =
-    "kern_guid=%U console=tty0 tillyos.log --- loglevel=7 ignore_loglevel";
+pub const DIAGNOSTIC_CMDLINE: &str = "kern_guid=%U console=tty0 dpms=false consoleblank=0 tillyos.log --- loglevel=7 ignore_loglevel";
 
 /// Text-only variant: the same graphical medium, but `DEBIAN_FRONTEND=newt`
 /// (before `---`, so it reaches the installer environment and not the
 /// installed system) makes d-i skip X and use the newt text frontend. It is
 /// the manual fallback when the graphical frontend does not work on a device.
-pub const TEXT_CMDLINE: &str = "kern_guid=%U console=tty0 DEBIAN_FRONTEND=newt --- quiet";
+pub const TEXT_CMDLINE: &str =
+    "kern_guid=%U console=tty0 dpms=false consoleblank=0 DEBIAN_FRONTEND=newt --- quiet";
 
 /// FAT volume label of the diagnostic log partition (read by Windows and by
 /// the diagnostic volume hook).
@@ -135,9 +135,11 @@ impl Variant {
             Variant::Standard => SIGNED_CMDLINE,
             Variant::Diagnostic => DIAGNOSTIC_CMDLINE,
             Variant::Text => TEXT_CMDLINE,
-            Variant::DebugVol => "kern_guid=%U console=tty0 tillyos.log --- quiet",
+            Variant::DebugVol => {
+                "kern_guid=%U console=tty0 dpms=false consoleblank=0 tillyos.log --- quiet"
+            }
             Variant::TextDebugVol => {
-                "kern_guid=%U console=tty0 DEBIAN_FRONTEND=newt tillyos.log --- quiet"
+                "kern_guid=%U console=tty0 dpms=false consoleblank=0 DEBIAN_FRONTEND=newt tillyos.log --- quiet"
             }
         }
     }
@@ -240,7 +242,9 @@ pub const KERNEL_MODULES_PACKAGE: &str = "linux-modules";
 ///   Wi-Fi at about 80 KB/s (Magneton, 2026-12-05). Neither has module
 ///   dependencies; the PMIC regulators they use are already in the
 ///   installer.
-pub const EXTRA_INSTALLER_MODULES: [&str; 3] = [
+/// - LVTS supplies the CPU temperature readings needed for thermal throttling.
+pub const EXTRA_INSTALLER_MODULES: [&str; 4] = [
+    "kernel/drivers/thermal/mediatek/lvts_thermal.ko.xz",
     "kernel/drivers/reset/reset-gpio.ko.xz",
     "kernel/drivers/cpufreq/mediatek-cpufreq.ko.xz",
     "kernel/drivers/devfreq/mtk-cci-devfreq.ko.xz",

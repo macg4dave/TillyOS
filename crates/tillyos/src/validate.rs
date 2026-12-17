@@ -335,6 +335,7 @@ fn check_usrmerge(entries: &BTreeMap<String, Entry>) -> Result<()> {
 fn check_frontends(entries: &BTreeMap<String, Entry>) -> Result<()> {
     for name in [
         "usr/lib/cdebconf/frontend/gtk.so",
+        "usr/lib/tillyos/progress-log.so",
         "usr/lib/cdebconf/frontend/newt.so",
         "usr/lib/cdebconf/frontend/text.so",
         "usr/lib/debian-installer.d/S62Xorg",
@@ -583,6 +584,7 @@ mod tests {
     fn media_need_the_graphical_and_both_text_frontends() {
         let names = [
             "usr/lib/cdebconf/frontend/gtk.so",
+            "usr/lib/tillyos/progress-log.so",
             "usr/lib/cdebconf/frontend/newt.so",
             "usr/lib/cdebconf/frontend/text.so",
             "usr/lib/debian-installer.d/S62Xorg",

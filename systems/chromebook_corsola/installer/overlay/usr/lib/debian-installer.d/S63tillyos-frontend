@@ -24,6 +24,10 @@ if [ "${DEBIAN_FRONTEND:-}" = gtk ]; then
 	XCURSOR_THEME=Adwaita
 	XCURSOR_SIZE=48
 	export XCURSOR_THEME XCURSOR_SIZE
+	if [ -z "${LIVE_INSTALLER_MODE:-}" ]; then
+		GTK_MODULES=/usr/lib/tillyos/progress-log.so${GTK_MODULES:+:$GTK_MODULES}
+		export GTK_MODULES
+	fi
 fi
 # The kernel log reaches the serial console, the diagnostic log partition and
 # dmesg. Logging is best effort: a missing /dev/kmsg must not stop the

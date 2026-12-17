@@ -140,6 +140,37 @@ fn require_mut<'a>(fdt: &'a mut Fdt, path: &str) -> Result<&'a mut Node> {
 /// Apply MediaTek's thermal limits to every CPU zone that still has the
 /// upstream trips. Returns notes about zones left unchanged.
 pub fn patch_thermal(fdt: &mut Fdt) -> Result<Vec<String>> {
+    configure_thermal(fdt, 103_000)
+}
+
+/// The installer lacks per-device calibration. Keep Debian's original
+/// critical shutdown temperature while enabling the earlier passive trips.
+pub fn prepare_installer_trees(dir: &Path) -> Result<()> {
+    let mut count = 0;
+    for entry in fs::read_dir(dir).at(dir)? {
+        let entry = entry.at(dir)?;
+        if !is_magneton(&entry.file_name().to_string_lossy()) {
+            continue;
+        }
+        let path = entry.path();
+        let mut tree = Fdt::parse(&fs::read(&path).at(&path)?)?;
+        let notes = configure_thermal(&mut tree, 100_000)?;
+        ensure(notes.is_empty(), || {
+            format!("{}: {notes:?}", path.display())
+        })?;
+        let bytes = tree.to_bytes()?;
+        ensure(Fdt::parse(&bytes)? == tree, || {
+            "installer DTB failed readback".into()
+        })?;
+        fs::write(&path, bytes).at(&path)?;
+        count += 1;
+    }
+    ensure(count == 3, || {
+        format!("expected three Magneton installer trees, found {count}")
+    })
+}
+
+fn configure_thermal(fdt: &mut Fdt, critical: u32) -> Result<Vec<String>> {
     let mut notes = Vec::new();
     let mut next = max_phandle(&fdt.root) + 1;
     for zone in ZONES {
@@ -173,7 +204,7 @@ pub fn patch_thermal(fdt: &mut Fdt) -> Result<Vec<String>> {
         require_mut(fdt, &format!("{z}/trips/trip-alert0"))?
             .set_prop("temperature", be_cells(&[58_000]));
         require_mut(fdt, &format!("{z}/trips/trip-crit"))?
-            .set_prop("temperature", be_cells(&[103_000]));
+            .set_prop("temperature", be_cells(&[critical]));
         require_mut(fdt, &format!("{z}/cooling-maps/map0"))?.set_prop("trip", be_cells(&[handle]));
         require_mut(fdt, &z)?.set_prop("sustainable-power", be_cells(&[1500]));
     }
@@ -624,6 +655,33 @@ mod tests {
         assert!(!valid_calibration(&block(zero_count)));
         assert!(!valid_calibration(&block(BLOCK)[..39]));
         assert!(!valid_calibration(&[0; 40]));
+    }
+
+    #[test]
+    fn installer_keeps_the_original_critical_trip() -> Result<()> {
+        let dir = TempDir::new("tillyos-installer-dtb-")?;
+        assert!(prepare_installer_trees(dir.path()).is_err());
+        for sku in 393216..=393218 {
+            let file = dir
+                .path()
+                .join(format!("mt8186-corsola-magneton-sku{sku}.dtb"));
+            fs::write(&file, fixture().to_bytes()?).at(&file)?;
+        }
+        prepare_installer_trees(dir.path())?;
+        let file = dir.path().join("mt8186-corsola-magneton-sku393216.dtb");
+        let tree = Fdt::parse(&fs::read(&file).at(&file)?)?;
+        for zone in ZONES {
+            let path = format!("/thermal-zones/{zone}-thermal/trips");
+            assert_eq!(
+                get(&tree, &format!("{path}/trip-crit"), "temperature"),
+                [100_000]
+            );
+            assert_eq!(
+                get(&tree, &format!("{path}/trip-alert1"), "temperature"),
+                [82_000]
+            );
+        }
+        Ok(())
     }
 
     #[test]

@@ -110,6 +110,8 @@ fn network_choice_skips_dhcp_and_ntp_only_on_explicit_skip() -> Result<()> {
 db_fget() { RET=$PRESEEDED; }
 db_get() {
     case "$1" in
+        netcfg/hostname) RET=; if [ "$PRESEEDED" = true ]; then RET=custom; fi ;;
+        netcfg/get_hostname) RET=tillyos-42 ;;
         netcfg/enable) RET=true ;;
         tillyos/network-choice) RET=$CHOICE ;;
     esac
@@ -142,12 +144,13 @@ db_fset() { echo "fset $*" >&2; }
         ]);
         let (code, log) = run("sh", &script, &env)?;
         assert_eq!(code, 0, "{log}");
+        assert_eq!(log.contains("set netcfg/hostname tillyos-42"), !preseeded);
         if preseeded {
             assert!(log.is_empty(), "{log}");
         } else if frontend == "text" {
             assert!(log.contains("input critical tillyos/network-choice"));
         } else {
-            assert!(log.starts_with("register tillyos/skip debconf/button-goback\n"));
+            assert!(log.contains("register tillyos/skip debconf/button-goback\n"));
             assert!(log.ends_with("register debconf/button-goback debconf/button-goback\n"));
         }
         assert_eq!(log.contains("set netcfg/enable false"), skip);
@@ -883,9 +886,11 @@ logger() { printf '%s\n' "$*" >>"$LOG"; }
 modprobe() {
     printf '%s\n' "$1" >>"$LOG.modules"
     [ "$LOADS" = true ] || return 1
-    policy="$CPUFREQ/policy0"
-    mkdir -p "$policy"
-    echo mtk-cpufreq >"$policy/scaling_driver"
+    for policy in "$CPUFREQ/policy0" "$CPUFREQ/policy6"; do
+        mkdir -p "$policy"
+        echo mtk-cpufreq >"$policy/scaling_driver"
+        echo schedutil >"$policy/scaling_governor"
+    done
 }
 "#;
         let env = [
@@ -906,7 +911,37 @@ modprobe() {
         if board == "linux,dummy-virt" {
             assert!(modules.is_empty() && log.is_empty(), "{log}");
         } else {
-            assert_eq!(modules, "mtk-cci-devfreq\nmediatek-cpufreq\n");
+            assert_eq!(modules, "mtk-cci-devfreq\nmediatek-cpufreq\nlvts_thermal\n");
+            if loads {
+                let governor = root.join("sys/devices/system/cpu/cpufreq/policy6/scaling_governor");
+                assert_eq!(read_text(&governor)?, "schedutil\n");
+                for i in 0..5 {
+                    let zone = root.join(format!("sys/class/thermal/thermal_zone{i}"));
+                    mkdirs(&zone, &["cdev0"])?;
+                    let name = if i < 3 {
+                        format!("little{i}")
+                    } else {
+                        format!("big{}", i - 3)
+                    };
+                    write(&zone.join("type"), format!("cpu-{name}-thermal\n"))?;
+                    write(&zone.join("sustainable_power"), "1500\n")?;
+                    write(&zone.join("cdev0/cur_state"), "0\n")?;
+                    write(&zone.join("temp"), "55000\n")?;
+                }
+                let sensor = root.join("sys/class/thermal/thermal_zone4/temp");
+                for (temp, expected) in [("85000", "schedutil"), ("55000", "performance")] {
+                    write(&sensor, format!("{temp}\n"))?;
+                    let (code, stderr) =
+                        run_with_installer_grep(&format!("{mocks}\n{script}\n"), &env)?;
+                    assert_eq!(code, 0, "{stderr}");
+                    for cpu in [0, 6] {
+                        let path = root.join(format!(
+                            "sys/devices/system/cpu/cpufreq/policy{cpu}/scaling_governor"
+                        ));
+                        assert_eq!(read_text(&path)?.trim(), expected);
+                    }
+                }
+            }
             assert_eq!(
                 log.contains("CPU frequency scaling: mtk-cpufreq"),
                 loads,
@@ -1746,8 +1781,8 @@ fn run_frontend_hook(
     write(&root.join("hook"), hook)?;
     let script = format!(
         "set -e\npidof() {{ [ \"$1\" = Xorg ] && [ \"$XORG\" = 1 ]; }}\n{extra}\n\
-         DEBIAN_FRONTEND={frontend}; export DEBIAN_FRONTEND; DISPLAY=:0; export DISPLAY\n\
-         . \"$ROOT/hook\"\necho \"$DEBIAN_FRONTEND|${{DISPLAY-unset}}\" >&2"
+         unset GTK_MODULES; DEBIAN_FRONTEND={frontend}; export DEBIAN_FRONTEND; DISPLAY=:0; export DISPLAY\n\
+         . \"$ROOT/hook\"\necho \"$DEBIAN_FRONTEND|${{DISPLAY-unset}}|${{GTK_MODULES-}}\" >&2"
     );
     run(
         "sh",
@@ -1775,23 +1810,23 @@ fn frontend_hook_falls_back_to_text_only_when_x_is_not_running() -> Result<()> {
     // X running with its socket: the graphical installer is kept.
     assert_eq!(
         run_frontend_hook(root, "gtk", true, "")?,
-        (0, "gtk|:0\n".into())
+        (0, "gtk|:0|/usr/lib/tillyos/progress-log.so\n".into())
     );
     assert_eq!(read_text(&kmsg)?, "tillyos: installer frontend gtk\n");
     // X exited: newt, and no stale DISPLAY for the text frontend.
     assert_eq!(
         run_frontend_hook(root, "gtk", false, "")?,
-        (0, "newt|unset\n".into())
+        (0, "newt|unset|\n".into())
     );
     // An already chosen text frontend and the live installer are left alone.
     assert_eq!(
         run_frontend_hook(root, "newt", false, "")?,
-        (0, "newt|:0\n".into())
+        (0, "newt|:0|\n".into())
     );
     let live = "LIVE_INSTALLER_MODE=1";
     assert_eq!(
         run_frontend_hook(root, "gtk", false, live)?,
-        (0, "gtk|:0\n".into())
+        (0, "gtk|:0|\n".into())
     );
 
     // X process present but no display socket.
@@ -1799,21 +1834,21 @@ fn frontend_hook_falls_back_to_text_only_when_x_is_not_running() -> Result<()> {
     fs::remove_file(&socket).map_err(io(&socket))?;
     assert_eq!(
         run_frontend_hook(root, "gtk", true, "")?,
-        (0, "newt|unset\n".into())
+        (0, "newt|unset|\n".into())
     );
     // Without newt the plain text frontend is used.
     let newt = root.join("usr/lib/cdebconf/frontend/newt.so");
     fs::remove_file(&newt).map_err(io(&newt))?;
     assert_eq!(
         run_frontend_hook(root, "gtk", false, "")?,
-        (0, "text|unset\n".into())
+        (0, "text|unset|\n".into())
     );
     // Logging is best effort under set -e.
     fs::remove_file(&kmsg).map_err(io(&kmsg))?;
     fs::remove_dir(root.join("dev")).map_err(io(root))?;
     assert_eq!(
         run_frontend_hook(root, "gtk", true, "")?,
-        (0, "text|unset\n".into())
+        (0, "text|unset|\n".into())
     );
     Ok(())
 }
@@ -2001,7 +2036,11 @@ fn run_pre_pkgsel(root: &Path, run_tasksel: bool, profile: &str) -> Result<(i32,
     let installer = repo().overlay().join("usr/share/tillyos/installer");
     mock_bin(root, "logger", "exit 0")?;
     mock_bin(root, "log-output", "shift 2; exec \"$@\"")?;
+    mock_bin(root, "iw", "exit 1")?;
+    mkdirs(root, &["sys/class/net/wlan0/phy80211"])?;
     let script = with_debian_sources("usr/lib/pre-pkgsel.d/10tillyos-apps.sh")?
+        .replace("/sys/class/net/", &format!("{r}/sys/class/net/"))
+        .replace("/usr/lib/tillyos/iw", "iw")
         .replace("/target", &format!("{r}/target"))
         .replace(
             ". /usr/share/debconf/confmodule",
@@ -2023,7 +2062,11 @@ db_get() {
             &installer.display().to_string(),
         );
     let mut env = path_env(root);
-    mock_bin(root, "debconf-loadtemplate", "test -s \"$2\"")?;
+    mock_bin(
+        root,
+        "debconf-loadtemplate",
+        "test -s \"$2\" && test ! -e \"$TEST_ROOT/fail-profile\"",
+    )?;
     env.push(("TEST_PROFILE", profile.to_owned()));
     env.push(("TEST_RUN_TASKSEL", run_tasksel.to_string()));
     run_with_installer_grep(&script, &env)
@@ -2087,6 +2130,39 @@ fn skipped_network_never_probes_the_archive_or_offers_downloads() -> Result<()> 
     let menu = read_text(&tasks)?;
     assert!(menu.contains("Task: gnome-desktop") && menu.contains("Task: xfce-desktop"));
     assert!(!menu.contains("Task: kde-desktop"));
+    Ok(())
+}
+
+#[test]
+fn online_desktop_defaults_survive_failed_application_questions() -> Result<()> {
+    let dir = TempDir::new("tillyos-desktops-")?;
+    let root = dir.path();
+    mkdirs(root, &["target/usr/share/tasksel/descs"])?;
+    let tasks = root.join("target/usr/share/tasksel/descs/debian-tasks.desc");
+    write(&tasks, fixture("debian-tasks.desc")?)?;
+    write(&root.join("fail-profile"), "")?;
+    mock_bin(root, "apt-install", "exit 0")?;
+    mock_bin(root, "in-target", "exit 0")?;
+    let (code, _) = run_pre_pkgsel(root, true, "Recommended")?;
+    assert_ne!(code, 0);
+    assert!(
+        calls(root)
+            .iter()
+            .any(|s| s == "iw dev wlan0 set power_save off")
+    );
+    let menu = read_text(&tasks)?;
+    assert!(!menu.contains("Parent: desktop"));
+    for (task, test) in [
+        ("desktop", "install skip"),
+        ("gnome-desktop", "mark show"),
+        ("xfce-desktop", "mark show"),
+    ] {
+        assert!(
+            menu.split("\n\n")
+                .any(|s| s.starts_with(&format!("Task: {task}\n"))
+                    && s.contains(&format!("Test-new-install: {test}")))
+        );
+    }
     Ok(())
 }
 
@@ -2163,7 +2239,7 @@ fn software_selection_offers_online_software_only_with_a_network() -> Result<()>
         if online {
             assert_eq!(
                 read_text(&selection)?,
-                "chrome\nmailspring\nlocalsend\neditor\ndrawing\nmedia\nvscode\ntools\nfiles\nmonitor\n"
+                "chrome\nmailspring\nlocalsend\neditor\nmedia\ndrawing\nvscode\ntools\nfiles\nmonitor\n"
             );
             for (profile, selected) in [("Custom", "office\nwebmin\n"), ("Minimal", "")] {
                 let (code, stderr) = run_pre_pkgsel(root, true, profile)?;
