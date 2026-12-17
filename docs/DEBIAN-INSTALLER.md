@@ -90,8 +90,13 @@ exclude selected extras such as LibreOffice. The builder checks each desktop
 against the finished archive. While tasksel runs, a
 [second preference](../systems/chromebook_corsola/installer/overlay/usr/share/tillyos/installer/prefer-medium.pref)
 takes every package the DVD has from it, even when Debian's archive has a
-newer update, so only packages missing from the medium are downloaded. The
-installer removes both preferences after tasksel. It installs each selected application separately so failed downloads can
+newer update, so only packages missing from the medium are downloaded.
+Before tasksel, the installer has APT plan every offered task in the
+installation language, KDE Plasma included, with and without that
+preference. It keeps the preference only when both plans install the same
+packages, so a package only Debian's archive has never fails or is left out
+for want of a newer version than the DVD has. The installer removes both
+preferences after tasksel. It installs each selected application separately so failed downloads can
 be retried in TillyOS Software Centre.
 
 ### Wireless validation

@@ -151,7 +151,83 @@ mv "$filtered" "$tasks"
 preferences=/target/etc/apt/preferences.d
 mkdir -p "$preferences"
 cp /usr/share/tillyos/installer/held-back.pref "$preferences/tillyos-installer-held-back.pref"
-cp /usr/share/tillyos/installer/prefer-medium.pref "$preferences/tillyos-installer-prefer-medium.pref"
+medium_pin=$preferences/tillyos-installer-prefer-medium.pref
+cp /usr/share/tillyos/installer/prefer-medium.pref "$medium_pin"
+
+# With the medium preferred, a package only Debian's archive has (KDE Plasma)
+# could need a newer version of one the medium has. APT would then refuse
+# it, or silently skip it as a recommendation. So resolve every offered
+# task's key packages together, as tasksel would, with and without the
+# preference. Keep it only if both install the same packages; otherwise the
+# desktop takes Debian's updates, as without it.
+planned_packages() {
+    # shellcheck disable=SC2086 # one argument per package
+    in-target --pass-stdout apt-get -s -q -o APT::Install-Recommends=true install $keys |
+        awk '$1 == "Inst" { print $2 }' >"$1"
+}
+medium_pin_is_safe() {
+    plan=/tmp/tillyos-medium-plan
+    in-target --pass-stdout apt-cache pkgnames >"$plan.names" || return 1
+    locale=
+    if db_get debian-installer/locale; then locale=$RET; fi
+    # Every task except other languages': tasksel offers language tasks
+    # (Test-lang) for the installer's language, and their desktop variants
+    # when they enhance only tasks that are offered.
+    keys=$(awk -v locale="${locale%%.*}" '
+        FNR == NR { known[$0] = 1; next }
+        function flush() {
+            if (task != "") {
+                n++; name[n] = task; l10n[n] = section == "l10n"
+                lang[n] = testlang; enhances[n] = enh; packages[n] = keys
+            }
+            task = section = testlang = enh = keys = ""; key = 0
+        }
+        /^$/ { flush(); next }
+        /^Task: / { task = $2 }
+        /^Section: / { section = $2 }
+        /^Test-lang: / { testlang = $2 }
+        /^Enhances: / { enh = substr($0, 11) }
+        /^Key:/ { key = 1; next }
+        /^[^ ]/ { key = 0 }
+        key && /^ / { keys = keys " " $1 }
+        END {
+            flush()
+            split(locale, parts, "_")
+            for (i = 1; i <= n; i++)
+                if (!l10n[i] || (lang[i] != "" && (lang[i] == locale || lang[i] == parts[1])))
+                    offered[name[i]] = 1
+            for (i = 1; i <= n; i++) {
+                if (!l10n[i] || lang[i] != "" || enhances[i] == "") continue
+                ok = 1
+                m = split(enhances[i], list, /, */)
+                for (j = 1; j <= m; j++) if (!(list[j] in offered)) ok = 0
+                if (ok) offered[name[i]] = 1
+            }
+            for (i = 1; i <= n; i++) {
+                if (!(name[i] in offered)) continue
+                m = split(packages[i], list, " ")
+                for (j = 1; j <= m; j++)
+                    if ((list[j] in known) && !seen[list[j]]++) print list[j]
+            }
+        }
+    ' "$plan.names" "$tasks")
+    [ -n "$keys" ] || return 1
+    planned_packages "$plan.with"
+    mv "$medium_pin" "$plan.pref"
+    planned_packages "$plan.without"
+    mv "$plan.pref" "$medium_pin"
+    # The same, nonempty set of packages either way.
+    awk '
+        FNR == NR { with[$0] = 1; n++; next }
+        { m++; if (!($0 in with)) differ = 1 }
+        END { exit !(n > 0 && n == m && !differ) }
+    ' "$plan.with" "$plan.without"
+}
+if [ "$online" = true ] && ! medium_pin_is_safe; then
+    rm -f "$medium_pin"
+    logger -t tillyos "The medium's versions do not suit every offered task: the desktop takes Debian's updates"
+fi
+rm -f /tmp/tillyos-medium-plan*
 
 if [ "$online" = true ]; then
     # Keep optional downloads out of tasksel's desktop transaction. The

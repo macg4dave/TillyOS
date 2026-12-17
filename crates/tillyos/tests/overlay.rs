@@ -2030,6 +2030,19 @@ fn with_debian_sources(hook: &str) -> Result<String> {
     Ok(script.replace(line, &overlay_file("usr/lib/tillyos/debian-sources.sh")?))
 }
 
+/// `in-target` for a reachable archive: every package name is known, and a
+/// simulated install plans the same packages with or without the medium's
+/// preference, unless `medium-drops-a-package` exists.
+const CONNECTED_TARGET: &str = r#"case "$*" in
+    "--pass-stdout apt-cache pkgnames")
+        awk '/^  / { print $1 }' "$TEST_ROOT/target/usr/share/tasksel/descs/debian-tasks.desc.tillyos-original" ;;
+    "--pass-stdout apt-get -s"*)
+        echo "Inst task-gnome-desktop (3 Debian)"
+        pin="$TEST_ROOT/target/etc/apt/preferences.d/tillyos-installer-prefer-medium.pref"
+        [ -f "$pin" ] && [ -e "$TEST_ROOT/medium-drops-a-package" ] || echo "Inst kde-plasma-desktop (5 Debian)" ;;
+esac
+exit 0"#;
+
 /// Runs the pre-pkgsel hook against Debian's real task list (fixture).
 fn run_pre_pkgsel(root: &Path, run_tasksel: bool, profile: &str) -> Result<(i32, String)> {
     let r = root.display().to_string();
@@ -2041,6 +2054,7 @@ fn run_pre_pkgsel(root: &Path, run_tasksel: bool, profile: &str) -> Result<(i32,
     let script = with_debian_sources("usr/lib/pre-pkgsel.d/10tillyos-apps.sh")?
         .replace("/sys/class/net/", &format!("{r}/sys/class/net/"))
         .replace("/usr/lib/tillyos/iw", "iw")
+        .replace("/tmp/tillyos-medium-plan", &format!("{r}/medium-plan"))
         .replace("/target", &format!("{r}/target"))
         .replace(
             ". /usr/share/debconf/confmodule",
@@ -2051,6 +2065,7 @@ db_get() {
         pkgsel/run_tasksel) RET=$TEST_RUN_TASKSEL ;;
         netcfg/enable) RET=true; [ ! -f "$TEST_ROOT/skip" ] || RET=false ;;
         tillyos/profile) RET=$TEST_PROFILE ;;
+        debian-installer/locale) RET=de_DE.UTF-8 ;;
     esac
 }"#,
         )
@@ -2197,7 +2212,7 @@ fn software_selection_offers_online_software_only_with_a_network() -> Result<()>
             mock_bin(
                 root,
                 "in-target",
-                if connected { "exit 0" } else { "exit 100" },
+                if connected { CONNECTED_TARGET } else { "exit 100" },
             )?;
             let (code, stderr) = run_pre_pkgsel(root, true, "Recommended")?;
             assert_eq!(code, 0, "{stderr}");
@@ -2226,6 +2241,30 @@ fn software_selection_offers_online_software_only_with_a_network() -> Result<()>
         )?;
         let rule = format!("Package: *\nPin: release l={}\nPin-Priority: 990\n", tillyos::dvd::LABEL);
         assert!(medium.contains(&rule), "{medium}");
+        if online {
+            // The check resolves the offered tasks in the installer's
+            // language, KDE Plasma included, and no other language's.
+            let plan = calls(root)
+                .into_iter()
+                .rfind(|call| call.starts_with("in-target --pass-stdout apt-get -s"))
+                .unwrap_or_default();
+            for key in ["task-gnome-desktop", "task-kde-desktop", "task-german-kde-desktop"] {
+                assert!(plan.split(' ').any(|word| word == key), "{key}: {plan}");
+            }
+            assert!(!plan.contains("task-french"), "{plan}");
+            // If the medium's versions would leave out a package, tasksel
+            // takes Debian's updates instead.
+            write(&root.join("medium-drops-a-package"), "")?;
+            let (code, stderr) = run_pre_pkgsel(root, true, "Recommended")?;
+            assert_eq!(code, 0, "{stderr}");
+            let pin = root.join("target/etc/apt/preferences.d/tillyos-installer-prefer-medium.pref");
+            assert!(!pin.exists());
+            fs::remove_file(root.join("medium-drops-a-package")).map_err(io(root))?;
+            let (code, stderr) = run_pre_pkgsel(root, true, "Recommended")?;
+            assert_eq!(code, 0, "{stderr}");
+            assert!(pin.exists());
+            assert!(!root.join("medium-plan.pref").exists());
+        }
 
         let result = task_stanzas(&read_text(&tasks)?);
         let mut offered: Vec<&str> = result

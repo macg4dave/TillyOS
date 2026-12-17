@@ -3,8 +3,10 @@
 ## Unreleased
 
 - The online installer installs the desktop from the DVD again instead of
-  downloading newer copies of about 1,350 packages from Debian. Debian's
-  updates arrive after installation, as before. Wi-Fi power saving is now
+  downloading newer copies of about 1,350 packages from Debian. It first
+  checks that every offered desktop, KDE Plasma included, installs the
+  same packages that way, and otherwise downloads Debian's updates as
+  before. Debian's updates arrive after installation. Wi-Fi power saving is now
   turned off during installation as intended: the installer's `iw` was
   missing its execute permission.
 

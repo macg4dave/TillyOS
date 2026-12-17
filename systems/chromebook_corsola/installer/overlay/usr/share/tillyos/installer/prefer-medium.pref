@@ -4,7 +4,8 @@
 # downloads most of the desktop over Wi-Fi. Packages only Debian's archive
 # has, such as KDE Plasma and optional applications, still come from it, and
 # the installed system takes Debian's updates after installation.
-# pre-pkgsel.d/10tillyos-apps.sh applies this while tasksel runs and
+# pre-pkgsel.d/10tillyos-apps.sh applies this while tasksel runs, after
+# checking that it changes no offered task's packages, only their versions;
 # finish-install.d/03tillyos-online-apps.sh removes it.
 Package: *
 Pin: release l=TillyOS DVD
