@@ -7,7 +7,7 @@ if [ "$1" = configure ]; then
     [ -n "$abi" ]
     state=/var/lib/tillyos/kernel
     # Name each long step: the installer shows "TillyOS:" lines as progress.
-    # Count without "set --": #DEBHELPER# below still reads "$1".
+    # Keep the original arguments for the generated debhelper code.
     total=0
     for tree in /usr/share/tillyos/dkms/*; do
         total=$((total + 1))

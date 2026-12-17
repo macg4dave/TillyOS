@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Fix a Magneton kernel setup error that left the base system unconfigured
+  and caused subsequent APT and Software Centre installs to fail
+  ([#115](https://github.com/macg4dave/TillyOS/issues/115)).
+
 - Software Centre fits the updated banner to its original proportions.
   The catalogue drops Education, Games, Blender, FreeCAD and PrusaSlicer.
   Applications already installed stay on the computer.
