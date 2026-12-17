@@ -30,6 +30,14 @@ class CentreTests(unittest.TestCase):
             version = centre["DOWNLOADS"]["localsend"][1].split("/download/v")[1].split("/")[0]
             call.assert_called_once_with(["dpkg", "--compare-versions", "1.19.1+66", "ge", version])
 
+    def test_every_row_has_a_group_and_applications(self):
+        self.assertLessEqual(centre["COLUMN_NAMES"].keys(), groups.keys())
+        for key, (_, title, *_) in groups.items():
+            with self.subTest(group=key):
+                purpose, software = centre["columns"](key, title)
+                self.assertTrue(purpose.strip() and software.strip())
+                self.assertNotIn(" — ", purpose + software)
+
     def test_desktop_integration(self):
         choose = centre["desktop_packages"]
         self.assertEqual(choose("phone", ["kdeconnect"], {"gnome-shell"}),
