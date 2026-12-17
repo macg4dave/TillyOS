@@ -2229,6 +2229,32 @@ const CONNECTED_TARGET: &str = r#"case "$*" in
 esac
 exit 0"#;
 
+#[test]
+fn archive_outage_preserves_preseeded_debian_sources() -> Result<()> {
+    let dir = TempDir::new("tillyos-custom-mirror-")?;
+    let root = dir.path();
+    mkdirs(
+        root,
+        &[
+            "target/usr/share/tasksel/descs",
+            "target/etc/apt/sources.list.d",
+        ],
+    )?;
+    write(
+        &root.join("target/usr/share/tasksel/descs/debian-tasks.desc"),
+        &fixture("debian-tasks.desc")?,
+    )?;
+    let sources = root.join("target/etc/apt/sources.list.d/debian.sources");
+    let custom = "Types: deb\nURIs: https://mirror.example/\nSuites: trixie\nComponents: main\n";
+    write(&sources, custom)?;
+    mock_bin(root, "apt-install", "exit 0")?;
+    mock_bin(root, "in-target", "exit 100")?;
+    let (code, stderr) = run_pre_pkgsel(root, true, "Recommended")?;
+    assert_eq!(code, 0, "{stderr}");
+    assert_eq!(read_text(&sources)?, custom);
+    Ok(())
+}
+
 /// Runs the pre-pkgsel hook against Debian's real task list (fixture).
 fn run_pre_pkgsel(root: &Path, run_tasksel: bool, profile: &str) -> Result<(i32, String)> {
     let r = root.display().to_string();
@@ -2941,6 +2967,8 @@ fn installed_system_gets_debian_sources_once_and_never_fails() -> Result<()> {
         "ca-certificates-fails",
         "already-present",
         "network-mirror",
+        "mirror-options",
+        "disabled-mirror",
     ] {
         let dir = TempDir::new("tillyos-debian-sources-")?;
         let root = dir.path();
@@ -2948,10 +2976,13 @@ fn installed_system_gets_debian_sources_once_and_never_fails() -> Result<()> {
         let sources = root.join("target/etc/apt/sources.list.d/debian.sources");
         write(
             &root.join("target/etc/apt/sources.list"),
-            if case == "network-mirror" {
-                "deb http://deb.debian.org/debian/ trixie main\n"
-            } else {
-                "#deb cdrom:[TillyOS 13 Magneton DVD arm64 (Debian trixie)]/ trixie main\n"
+            match case {
+                "network-mirror" => "deb http://deb.debian.org/debian/ trixie main\n",
+                "mirror-options" => {
+                    "  deb\t[arch=arm64 signed-by=/k.gpg]  https://mirror.example/ trixie main\n"
+                }
+                "disabled-mirror" => "# deb [arch=arm64] https://mirror.example/ trixie main\n",
+                _ => "#deb cdrom:[TillyOS 13 Magneton DVD arm64 (Debian trixie)]/ trixie main\n",
             },
         )?;
         if case == "already-present" {
@@ -2973,7 +3004,7 @@ fn installed_system_gets_debian_sources_once_and_never_fails() -> Result<()> {
         assert_eq!(code, 0, "{case}: {stderr}");
         match case {
             "already-present" => assert_eq!(read_text(&sources)?, "kept\n"),
-            "network-mirror" => assert!(!sources.exists()),
+            "network-mirror" | "mirror-options" => assert!(!sources.exists(), "{case}"),
             _ => {
                 let text = read_text(&sources)?;
                 assert!(calls(root).contains(&"apt-install ca-certificates".to_owned()));

@@ -15,16 +15,20 @@ mkdir -p /target/etc/apt/apt.conf.d /target/etc/apt/sources.list.d
 } >/target/etc/apt/apt.conf.d/99tillyos-installer-no-appstream
 
 debian_sources=/target/etc/apt/sources.list.d/debian.sources
-# A preseeded network mirror already provides these.
-if [ ! -e "$debian_sources" ] &&
-   ! grep -Eq '^deb https?://' /target/etc/apt/sources.list 2>/dev/null; then
-    # HTTPS needs the CA bundle; it comes from the medium.
-    apt-install ca-certificates || logger -t tillyos "ca-certificates not installed"
+default_debian_sources() {
     keyring=/usr/share/keyrings/debian-archive-keyring.gpg
     printf '%s\n' \
         'Types: deb' 'URIs: https://deb.debian.org/debian/' 'Suites: trixie trixie-updates' \
         'Components: main non-free-firmware' "Signed-By: $keyring" '' \
         'Types: deb' 'URIs: https://security.debian.org/debian-security/' 'Suites: trixie-security' \
-        'Components: main non-free-firmware' "Signed-By: $keyring" >"$debian_sources"
+        'Components: main non-free-firmware' "Signed-By: $keyring"
+}
+# A preseeded network mirror already provides these.
+if [ ! -e "$debian_sources" ] &&
+   ! grep -Eq '^[[:space:]]*deb[[:space:]]+(\[[^]]*\][[:space:]]+)?https?://' \
+       /target/etc/apt/sources.list 2>/dev/null; then
+    # HTTPS needs the CA bundle; it comes from the medium.
+    apt-install ca-certificates || logger -t tillyos "ca-certificates not installed"
+    default_debian_sources >"$debian_sources"
     logger -t tillyos "Added Debian trixie, updates and security sources"
 fi

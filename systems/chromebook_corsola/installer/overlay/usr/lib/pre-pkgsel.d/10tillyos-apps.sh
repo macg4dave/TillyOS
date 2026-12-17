@@ -32,8 +32,11 @@ if ! db_get netcfg/enable || [ "$RET" != false ]; then
            -o Acquire::Retries=1 -o Acquire::https::Timeout=20 \
            -o APT::Update::Error-Mode=any update; then
         online=false
-        # Install from the medium only; 09tillyos-debian-sources.sh adds it again.
-        rm -f "$debian_sources"
+        # A retry may see our previous file. The finish hook can recreate
+        # only the defaults, never a custom preseeded archive.
+        if [ "$(cat "$debian_sources")" = "$(default_debian_sources)" ]; then
+            rm -f "$debian_sources"
+        fi
         logger -t tillyos "Debian's archive is not reachable: offering only the software on the medium"
     fi
 fi

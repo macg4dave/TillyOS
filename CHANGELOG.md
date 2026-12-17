@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The installer recognises preseeded Debian mirrors with APT options and
+  preserves custom Debian sources when an archive refresh fails.
+
 - Installed systems download translations and the AppStream software
   catalogue again. Every installer since 0.5.0 meant to restore them at the
   end of the installation but did so after the new system was unmounted;
