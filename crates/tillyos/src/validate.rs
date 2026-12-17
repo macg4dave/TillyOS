@@ -20,6 +20,28 @@ use crate::process::Cmd;
 use crate::repo::{PoolFile, Repo, to_json};
 
 const DVD_UDEB_INDEX: &str = "main/debian-installer/binary-arm64/Packages.gz";
+const DVD_MAIN_INDEX: &str = "main/binary-arm64/Packages.gz";
+
+/// Extract `path` (relative to its root) from the package partition. The
+/// partition is copied out once per `work` directory.
+fn dvd_file(image: &Path, part: &Partition, path: &str, work: &Path) -> Result<std::path::PathBuf> {
+    let iso = work.join("packages.iso");
+    if !iso.exists() {
+        fsutil::copy_sectors(image, part.first, part.sectors(), &iso)?;
+    }
+    let extracted = work.join("dvd-files").join(path);
+    if let Some(parent) = extracted.parent() {
+        fs::create_dir_all(parent).at(parent)?;
+    }
+    Cmd::new("xorriso")
+        .arg("-indev")
+        .arg(&iso)
+        .args(["-osirrox", "on", "-extract"])
+        .arg(format!("/{path}"))
+        .arg(&extracted)
+        .run()?;
+    Ok(extracted)
+}
 
 #[derive(Serialize)]
 struct Report<'a> {
@@ -104,14 +126,40 @@ pub fn validate(repo: &Repo, image: &Path, reports: &Path) -> Result<Summary> {
         },
         || "diagnostic writer does not match the installer logging policy".into(),
     )?;
+    ensure(
+        entries
+            .get(crate::media::IW)
+            .is_some_and(|entry| entry.is_regular_file() && entry.mode & 0o111 != 0),
+        || format!("{} is missing or not executable", crate::media::IW),
+    )?;
     let (package_names, package_version) = crate::packages::expected(repo)?;
-    crate::packages::check_staged(
+    ensure(
+        entries
+            .get(crate::packages::NAMES_FILE)
+            .is_some_and(|entry| {
+                entry.is_regular_file()
+                    && entry.data == crate::packages::names_file(&package_names).as_bytes()
+            }),
+        || {
+            format!(
+                "{} does not name the TillyOS packages",
+                crate::packages::NAMES_FILE
+            )
+        },
+    )?;
+    let main_index = dvd_file(
+        image,
+        &parts[1],
+        &format!("dists/{}/{DVD_MAIN_INDEX}", crate::dvd::SUITE),
+        work.path(),
+    )?;
+    crate::packages::check_indexed(
         &package_names,
         &package_version,
-        entries
-            .iter()
-            .filter(|(_, entry)| entry.is_regular_file())
-            .map(|(name, _)| name.as_str()),
+        &Cmd::new("gzip")
+            .args(["-dc", "--"])
+            .arg(&main_index)
+            .text()?,
     )?;
     let abi = repo.kernel_lock()?.abi;
     let modules = check_modules(&entries, &abi)?;
@@ -201,20 +249,13 @@ fn check_dvd_wpa_package(
     pin: &PoolFile,
     work: &Path,
 ) -> Result<()> {
-    let package = work.join(pin.file_name()?);
-    let index = work.join("Packages.gz");
-    let iso = work.join("packages.iso");
-    fsutil::copy_sectors(image, part.first, part.sectors(), &iso)?;
-    Cmd::new("xorriso")
-        .arg("-indev")
-        .arg(&iso)
-        .args(["-osirrox", "on", "-extract"])
-        .arg(format!("/{}", pin.filename))
-        .arg(&package)
-        .arg("-extract")
-        .arg(format!("/dists/{}/{DVD_UDEB_INDEX}", crate::dvd::SUITE))
-        .arg(&index)
-        .run()?;
+    let package = dvd_file(image, part, &pin.filename, work)?;
+    let index = dvd_file(
+        image,
+        part,
+        &format!("dists/{}/{DVD_UDEB_INDEX}", crate::dvd::SUITE),
+        work,
+    )?;
     let meta = fs::symlink_metadata(&package).at(&package)?;
     ensure(
         meta.is_file() && meta.len() == pin.size && sha256_file(&package)? == pin.sha256,

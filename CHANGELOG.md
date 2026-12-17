@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- Installed systems download translations and the AppStream software
+  catalogue again. Every installer since 0.5.0 meant to restore them at the
+  end of the installation but did so after the new system was unmounted;
+  updating `tillyos-basesystem` removes the leftover setting from existing
+  installations unless it was changed. The installer also restores Debian's
+  task list, which it filters for the Software selection.
+- The installer image no longer carries a second copy of the TillyOS
+  packages (about 50 MB, mostly wallpapers) in the installer's memory: they
+  are installed from the DVD partition, which already had them.
+- Installer tests now fail when the installer leaves installation-only APT
+  settings behind, when the offline command-line tools or Software Centre
+  are missing, when a hook logs that it skipped its work, or when a program
+  the installer runs is not executable.
+
 - The online installer installs the desktop from the DVD again instead of
   downloading newer copies of about 1,350 packages from Debian. It first
   checks that every offered desktop, KDE Plasma included, installs the

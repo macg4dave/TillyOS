@@ -233,68 +233,55 @@ fn overlay_does_not_replace_usrmerge_symlinks() {
     }
 }
 
+/// The hook installs exactly the listed packages, by name, from the medium.
+/// (They once rode in the initrd as well, about 50 MB of RAM and signed
+/// kernel slot for files the DVD already carries.)
 #[test]
-fn packages_hook_installs_every_staged_tillyos_package() -> Result<()> {
+fn packages_hook_installs_every_listed_tillyos_package() -> Result<()> {
     let original = overlay_file("usr/lib/finish-install.d/07tillyos-packages.sh")?;
-    for (case, expected) in [("ok", 0), ("apt-fails", 9), ("none-staged", 1)] {
+    let names: Vec<String> = ["tillyos-basesystem", "tillyos-branding", "tillyos-settings"]
+        .map(str::to_owned)
+        .to_vec();
+    for (case, list, expected) in [
+        ("ok", tillyos::packages::names_file(&names), 0),
+        // A list without its final newline still names every package.
+        (
+            "no-final-newline",
+            tillyos::packages::names_file(&names).trim_end().to_owned(),
+            0,
+        ),
+        ("apt-fails", tillyos::packages::names_file(&names), 9),
+        ("empty-list", "\n".to_owned(), 1),
+    ] {
         let dir = TempDir::new("tillyos-packages-hook-")?;
         let root = dir.path();
-        mkdirs(
-            root,
-            &[
-                "target/tmp",
-                "target/etc/apt/preferences.d",
-                "tillyos-packages",
-                "bin",
-            ],
-        )?;
+        mkdirs(root, &["target/etc/apt/preferences.d", "list"])?;
         let bootstrap_mesa = root.join("target/etc/apt/preferences.d/tillyos-installer-mesa.pref");
         write(&bootstrap_mesa, "temporary Mesa preference")?;
-        if case != "none-staged" {
-            for name in [
-                "tillyos-basesystem_1_arm64.deb",
-                "tillyos-branding_1_all.deb",
-                "tillyos-settings_1_arm64.deb",
-            ] {
-                write(&root.join("tillyos-packages").join(name), name)?;
-            }
-        }
-        // apt-install gets each package as a target path with its content.
-        let apt = root.join("bin/apt-install");
-        write(
-            &apt,
-            "#!/bin/sh\ntest \"$#\" -eq 3 || exit 100\nfor deb; do\n  \
-             case \"$deb\" in /tmp/tillyos-packages.*/*.deb) ;; *) exit 101 ;; esac\n  \
-             test \"$(cat \"$TEST_ROOT/target$deb\")\" = \"$(basename \"$deb\")\" || exit 102\n\
-             done\nexit \"$TEST_APT_STATUS\"\n",
-        )?;
-        fs::set_permissions(&apt, fs::Permissions::from_mode(0o755)).map_err(io(&apt))?;
+        write(&root.join("list/packages"), &list)?;
+        mock_bin(root, "apt-install", "exit \"$TEST_APT_STATUS\"")?;
         let r = root.display().to_string();
-        let script = original
-            .replace("/target", &format!("{r}/target"))
-            .replace("/tillyos-packages/", &format!("{r}/tillyos-packages/"));
-        let path = format!("{r}/bin:{}", std::env::var("PATH").unwrap_or_default());
-        let (code, stderr) = run(
-            "sh",
-            &script,
-            &[
-                ("PATH", path),
-                ("TEST_ROOT", r.clone()),
-                (
-                    "TEST_APT_STATUS",
-                    if case == "apt-fails" { "9" } else { "0" }.into(),
-                ),
-            ],
-        )?;
-        assert_eq!(code, expected, "{case}: {stderr}");
-        assert_eq!(bootstrap_mesa.exists(), case != "ok", "{case}");
-        let leftovers = fs::read_dir(root.join("target/tmp"))
-            .map_err(io(root))?
-            .count();
-        assert_eq!(
-            leftovers, 0,
-            "{case}: temporary package copies left in target"
+        let script = original.replace("/target", &format!("{r}/target")).replace(
+            "/usr/share/tillyos/installer/packages",
+            &format!("{r}/list/packages"),
         );
+        let mut env = path_env(root);
+        env.push((
+            "TEST_APT_STATUS",
+            if case == "apt-fails" { "9" } else { "0" }.into(),
+        ));
+        let (code, stderr) = run("sh", &script, &env)?;
+        assert_eq!(code, expected, "{case}: {stderr}");
+        assert_eq!(bootstrap_mesa.exists(), expected != 0, "{case}");
+        let installs: Vec<String> = calls(root)
+            .into_iter()
+            .filter(|call| call.starts_with("apt-install"))
+            .collect();
+        if case == "empty-list" {
+            assert!(installs.is_empty(), "{installs:?}");
+        } else {
+            assert_eq!(installs, [format!("apt-install {}", names.join(" "))]);
+        }
     }
     Ok(())
 }
@@ -1490,12 +1477,32 @@ fn basesystem_postinst_removes_only_unmodified_installer_copies() -> Result<()> 
             "etc/wireplumber/wireplumber.conf.d",
             "usr/local/share/wireplumber/scripts",
             "etc/X11/xorg.conf.d",
+            "etc/apt/apt.conf.d",
         ],
     )?;
     for (old, packaged) in unchanged {
         let path = root.join(old);
         write(&path, read_text(&base.join(packaged))?)?;
     }
+    // The APT setting every released installer left behind, byte for byte
+    // as lib/tillyos/debian-sources.sh writes it.
+    let no_appstream = root.join("etc/apt/apt.conf.d/99tillyos-installer-no-appstream");
+    let mut deferred = String::from("Acquire::Languages \"none\";\n");
+    for target in [
+        "DEP-11",
+        "DEP-11-icons-small",
+        "DEP-11-icons",
+        "DEP-11-icons-large",
+        "DEP-11-icons-hidpi",
+        "DEP-11-icons-large-hidpi",
+    ] {
+        deferred.push_str(&format!(
+            "Acquire::IndexTargets::deb::{target}::DefaultEnabled \"false\";\n"
+        ));
+    }
+    write(&no_appstream, &deferred)?;
+    let local_apt = root.join("etc/apt/apt.conf.d/99local");
+    write(&local_apt, "Acquire::Languages \"none\";\n")?;
     // A locally changed copy stays.
     let changed = root.join("etc/X11/xorg.conf.d/10-tillyos-magneton-display.conf");
     write(&changed, "# local\n")?;
@@ -1518,6 +1525,7 @@ fn basesystem_postinst_removes_only_unmodified_installer_copies() -> Result<()> 
             assert!(!root.join(old).exists(), "{old} was kept");
         }
         assert_eq!(read_text(&changed)?, "# local\n");
+        assert!(!no_appstream.exists() && local_apt.exists());
         assert!(fs::symlink_metadata(&link).is_err(), "dangling link kept");
         assert!(!requires.exists() && !root.join("usr/local/share/wireplumber").exists());
     }
@@ -1997,6 +2005,144 @@ fn finish_hooks_install_packages_only_while_the_medium_is_a_source() -> Result<(
     Ok(())
 }
 
+/// Every package a hook installs by name must be guaranteed on the medium:
+/// listed in `policy::DVD_PACKAGES`, which the repository check holds the DVD
+/// lock to, or a TillyOS package the medium carries. A package that is there
+/// only as another package's dependency can drop out at the next re-pin, and
+/// its offline `apt-install` then fails (the pre-pkgsel hook would stop
+/// before publishing the Software selection).
+#[test]
+fn hook_packages_are_guaranteed_on_the_medium() -> Result<()> {
+    let lib = repo().overlay().join("usr/lib");
+    let medium_tillyos = ["tillyos-apps-common", "shellmate"];
+    let mut named = Vec::new();
+    for relative in tillyos::fsutil::walk(&lib)? {
+        let path = lib.join(&relative);
+        if !path.is_file() {
+            continue;
+        }
+        for line in read_text(&path)?.lines() {
+            let code = line.split('#').next().unwrap_or_default();
+            let Some((_, rest)) = code.split_once("apt-install ") else {
+                continue;
+            };
+            for word in rest.split_whitespace() {
+                if word.starts_with("--") {
+                    continue;
+                }
+                let ends_command = word.ends_with(';');
+                let word = word.trim_end_matches(';');
+                let is_name = word
+                    .starts_with(|c: char| c.is_ascii_lowercase() || c.is_ascii_digit())
+                    && word
+                        .chars()
+                        .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || "+-.".contains(c));
+                if !is_name {
+                    break;
+                }
+                named.push(word.to_owned());
+                if ends_command {
+                    break;
+                }
+            }
+        }
+    }
+    for expected in ["tasksel", "gpg", "dkms", "alsa-ucm-conf", "shellmate"] {
+        assert!(named.iter().any(|name| name == expected), "{named:?}");
+    }
+    let missing: Vec<_> = named
+        .iter()
+        .filter(|name| {
+            !tillyos::policy::DVD_PACKAGES.contains(&name.as_str())
+                && !medium_tillyos.contains(&name.as_str())
+        })
+        .collect();
+    assert!(
+        missing.is_empty(),
+        "hooks install packages policy::DVD_PACKAGES does not guarantee: {missing:?}"
+    );
+    Ok(())
+}
+
+/// Debian's finish-install.d/95umount unmounts /target, and 94save-logs
+/// copies the installer logs into it. A hook that changes /target after them
+/// changes nothing on the installed system and fails silently: the AppStream
+/// cleanup did that in 0.5.0 and 1.0.0. The cleanup must also follow
+/// 10apt-cdrom-setup, whose APT refresh it is there to keep small.
+#[test]
+fn finish_hooks_change_the_target_only_while_it_is_mounted() -> Result<()> {
+    let dir = repo().overlay().join("usr/lib/finish-install.d");
+    for entry in fs::read_dir(&dir).map_err(io(&dir))? {
+        let path = entry.map_err(io(&dir))?.path();
+        let name = path
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        if read_text(&path)?.contains("/target") {
+            assert!(
+                name.as_str() < "94save-logs",
+                "{name} changes /target after Debian saves the logs and unmounts it"
+            );
+        }
+    }
+    let cleanup = "93tillyos-cleanup.sh";
+    assert!(dir.join(cleanup).is_file());
+    assert!(cleanup > "10apt-cdrom-setup" && cleanup < "94save-logs");
+    Ok(())
+}
+
+#[test]
+fn cleanup_hook_removes_installation_only_settings_and_restores_debians_tasks() -> Result<()> {
+    for with_original in [true, false] {
+        let dir = TempDir::new("tillyos-cleanup-")?;
+        let root = dir.path();
+        mkdirs(
+            root,
+            &[
+                "target/etc/apt/apt.conf.d",
+                "target/usr/share/tasksel/descs",
+                "target/var/lib/tillyos-apps",
+            ],
+        )?;
+        let conf = root.join("target/etc/apt/apt.conf.d/99tillyos-installer-no-appstream");
+        write(&conf, "Acquire::Languages \"none\";\n")?;
+        let kept = root.join("target/etc/apt/apt.conf.d/20auto-upgrades");
+        write(&kept, "APT::Periodic::Unattended-Upgrade \"1\";\n")?;
+        let tasks = root.join("target/usr/share/tasksel/descs/debian-tasks.desc");
+        write(&tasks, "Task: shellmate\n")?;
+        if with_original {
+            write(
+                &root.join("target/usr/share/tasksel/descs/debian-tasks.desc.tillyos-original"),
+                "Task: gnome-desktop\n",
+            )?;
+        }
+        write(
+            &root.join("target/var/lib/tillyos-apps/selection"),
+            "tools\n",
+        )?;
+        mock_bin(root, "logger", "exit 0")?;
+        let script = overlay_file("usr/lib/finish-install.d/93tillyos-cleanup.sh")?
+            .replace("/target", &format!("{}/target", root.display()));
+        let (code, stderr) = run("sh", &script, &path_env(root))?;
+        assert_eq!(code, 0, "{stderr}");
+        assert!(!conf.exists() && kept.exists());
+        let descs: Vec<_> = fs::read_dir(tasks.parent().unwrap_or(root))
+            .map_err(io(root))?
+            .filter_map(|entry| entry.ok())
+            .map(|entry| entry.file_name().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(descs, ["debian-tasks.desc"]);
+        let expected = if with_original {
+            "Task: gnome-desktop\n"
+        } else {
+            "Task: shellmate\n"
+        };
+        assert_eq!(read_text(&tasks)?, expected);
+        assert!(!root.join("target/var/lib/tillyos-apps").exists());
+    }
+    Ok(())
+}
+
 #[test]
 fn installer_preseeds_security_updates_and_skips_package_usage_reporting() -> Result<()> {
     let preseed = overlay_file("preseed.cfg")?;
@@ -2032,13 +2178,20 @@ fn with_debian_sources(hook: &str) -> Result<String> {
 
 /// `in-target` for a reachable archive: every package name is known, and a
 /// simulated install plans the same packages with or without the medium's
-/// preference, unless `medium-drops-a-package` exists.
+/// preference, unless `medium-drops-a-package` exists. With
+/// `unresolvable-with-medium` or `unresolvable-from-debian`, APT cannot plan
+/// the installation with or without the preference.
 const CONNECTED_TARGET: &str = r#"case "$*" in
     "--pass-stdout apt-cache pkgnames")
         awk '/^  / { print $1 }' "$TEST_ROOT/target/usr/share/tasksel/descs/debian-tasks.desc.tillyos-original" ;;
     "--pass-stdout apt-get -s"*)
-        echo "Inst task-gnome-desktop (3 Debian)"
         pin="$TEST_ROOT/target/etc/apt/preferences.d/tillyos-installer-prefer-medium.pref"
+        if [ -f "$pin" ]; then
+            [ ! -e "$TEST_ROOT/unresolvable-with-medium" ] || exit 100
+        else
+            [ ! -e "$TEST_ROOT/unresolvable-from-debian" ] || exit 100
+        fi
+        echo "Inst task-gnome-desktop (3 Debian)"
         [ -f "$pin" ] && [ -e "$TEST_ROOT/medium-drops-a-package" ] || echo "Inst kde-plasma-desktop (5 Debian)" ;;
 esac
 exit 0"#;
@@ -2272,10 +2425,30 @@ fn software_selection_offers_online_software_only_with_a_network() -> Result<()>
                 root.join("target/etc/apt/preferences.d/tillyos-installer-prefer-medium.pref");
             assert!(!pin.exists());
             fs::remove_file(root.join("medium-drops-a-package")).map_err(io(root))?;
+            // APT failing to plan with the medium's versions drops them;
+            // failing only with Debian's keeps them, the only plan that works.
+            for (marker, kept) in [
+                ("unresolvable-with-medium", false),
+                ("unresolvable-from-debian", true),
+            ] {
+                write(&root.join(marker), "")?;
+                let (code, stderr) = run_pre_pkgsel(root, true, "Recommended")?;
+                assert_eq!(code, 0, "{stderr}");
+                assert_eq!(pin.exists(), kept, "{marker}");
+                assert!(!root.join("medium-plan.pref").exists());
+                fs::remove_file(root.join(marker)).map_err(io(root))?;
+            }
             let (code, stderr) = run_pre_pkgsel(root, true, "Recommended")?;
             assert_eq!(code, 0, "{stderr}");
             assert!(pin.exists());
             assert!(!root.join("medium-plan.pref").exists());
+            let leftovers: Vec<_> = fs::read_dir(root)
+                .map_err(io(root))?
+                .filter_map(|entry| entry.ok())
+                .map(|entry| entry.file_name().to_string_lossy().into_owned())
+                .filter(|name| name.starts_with("medium-plan"))
+                .collect();
+            assert!(leftovers.is_empty(), "{leftovers:?}");
         }
 
         let result = task_stanzas(&read_text(&tasks)?);
@@ -2803,7 +2976,7 @@ fn installed_system_gets_debian_sources_once_and_never_fails() -> Result<()> {
                 "{text}"
             );
         }
-        let remove = overlay_file("usr/lib/finish-install.d/98tillyos-appstream.sh")?
+        let remove = overlay_file("usr/lib/finish-install.d/93tillyos-cleanup.sh")?
             .replace("/target", &format!("{r}/target"));
         let (code, stderr) = run("sh", &remove, &path_env(root))?;
         assert_eq!(code, 0, "{stderr}");

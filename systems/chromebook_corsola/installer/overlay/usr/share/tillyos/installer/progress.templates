@@ -66,9 +66,9 @@ Template: finish-install/progress/tillyos-xfce-keyboard.sh
 Type: text
 Description: Configuring Xfce keyboard shortcuts...
 
-Template: finish-install/progress/tillyos-appstream.sh
+Template: finish-install/progress/tillyos-cleanup.sh
 Type: text
-Description: Restoring software catalogue updates...
+Description: Removing installation-only settings...
 
 Template: finish-install/progress/tillyos-log.sh
 Type: text

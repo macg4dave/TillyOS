@@ -31,7 +31,7 @@ pub const DVD_VOLUME_ID: &str = "TILLYOS_13_ARM64";
 /// recommendations (other languages, server software), except for the
 /// desktops: each offered desktop goes on the medium with every
 /// recommendation an online installation installs (dvd::pin).
-pub const DVD_PACKAGES: [&str; 42] = [
+pub const DVD_PACKAGES: [&str; 43] = [
     "task-desktop",
     "task-gnome-desktop",
     "task-xfce-desktop",
@@ -71,6 +71,9 @@ pub const DVD_PACKAGES: [&str; 42] = [
     "iw",
     "wireless-regdb",
     "ca-certificates",
+    // The pre-pkgsel hook installs it on every installation, for Visual
+    // Studio Code's repository key.
+    "gpg",
     "laptop-detect",
     // base-installer installs it when hw-detect finds a USB bus.
     "usbutils",

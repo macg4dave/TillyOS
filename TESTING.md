@@ -187,8 +187,12 @@ of each previous package outside the update.
   were loaded, that installer SSH was enabled only on media with the
   diagnostic log volume, and that `apt-cdrom-setup` set up the medium in
   the target's `sources.list` and disabled it again at the end, that
-  tasksel ran, that the chosen tasks, including all six TillyOS
-  collections, are installed, and that no package is half-installed.
+  tasksel ran, that the chosen tasks are installed, that no package is
+  half-installed and that no TillyOS hook logged that it skipped its work.
+  The guest network reaches nothing, so this is always the offline path:
+  the online Software selection (KDE Plasma, the Recommended/Minimal
+  question, optional downloads), Xfce and Wi-Fi are covered only by the
+  hook tests and the physical test plan.
   A failure lists every problem found.
   Debian continues after an optional pre-pkgsel hook fails, so the test
   also rejects that warning for the TillyOS software-selection hook.
@@ -222,7 +226,10 @@ of each previous package outside the update.
   kernel slot whose command line names the new root and carries the installed
   command-line policy, including `console=tty0` and quiet logging. It also verifies
   the swap partition and its UUID entry in fstab, the on-disk `/tmp` policy,
-  and the absence of inherited diagnostic arguments.
+  the absence of inherited diagnostic arguments, Software Centre with the
+  offline command-line collections, and that no installation-only file is
+  left (the APT index and package preferences, the filtered task list, the
+  app selection, the Visual Studio Code placeholder source).
 - `tillyos test kernel-update <test dir>`: requires a regular-file target from
   the emulated installation and boots a copy of the installed system
   (QEMU virt) from the slot the firmware would choose, with that slot's signed

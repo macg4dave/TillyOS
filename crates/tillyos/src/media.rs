@@ -483,24 +483,38 @@ fn stage_log_writer(packages: &[PathBuf], overlay: &Path, work: &Path) -> Result
 }
 
 /// The installer's copy of Debian's iw, run by the pre-pkgsel hook.
-const IW: &str = "usr/lib/tillyos/iw";
+pub(crate) const IW: &str = "usr/lib/tillyos/iw";
+
+/// Staged programs the installer runs by path; hooks are `*.sh`.
+const PROGRAMS: [&str; 2] = [LOG_WRITER, IW];
+
+/// The initrd mode of a file or directory the build adds. Modes come from
+/// these rules, not the checkout: a Windows bind mount marks every file
+/// executable, and a program missing from them fails only on the device.
+pub(crate) fn initrd_mode(relative: &Path, is_dir: bool) -> u32 {
+    if is_dir
+        || relative.extension().is_some_and(|e| e == "sh")
+        || PROGRAMS
+            .iter()
+            .any(|program| relative == Path::new(program))
+    {
+        0o755
+    } else {
+        0o644
+    }
+}
 
 /// Append `overlay` to an existing newc archive reproducibly.
 pub fn append_cpio(overlay: &Path, archive: &Path) -> Result<()> {
     let paths = fsutil::walk(overlay)?;
     for relative in &paths {
         let path = overlay.join(relative);
-        // Modes come from these rules, not the checkout: a Windows bind
-        // mount marks every file executable.
-        let mode = if fs::metadata(&path).at(&path)?.is_dir()
-            || relative.extension().is_some_and(|e| e == "sh")
-            || relative == Path::new(LOG_WRITER)
-            || relative == Path::new(IW)
-        {
-            0o755
-        } else {
-            0o644
-        };
+        // cpio stores a symlink as a link; chmod would follow it.
+        let metadata = fs::symlink_metadata(&path).at(&path)?;
+        if metadata.file_type().is_symlink() {
+            continue;
+        }
+        let mode = initrd_mode(relative, metadata.is_dir());
         fs::set_permissions(&path, fs::Permissions::from_mode(mode)).at(&path)?;
     }
     // Checkout/copy times would otherwise make every build's initrd unique.
@@ -666,6 +680,59 @@ fn publish(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Every program the installer runs by its /usr/lib/tillyos path must be
+    /// executable in the initrd. A staged iw without the execute bit only
+    /// logged "Could not disable Wi-Fi power saving" on the Chromebook.
+    #[test]
+    fn programs_the_installer_runs_are_executable() -> Result<()> {
+        let repo = Repo::new(Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."));
+        let overlay = repo.overlay();
+        let mut texts = vec![include_str!("initrd.rs").to_owned()];
+        for relative in fsutil::walk(&overlay)? {
+            let path = overlay.join(&relative);
+            if !path.is_file() {
+                continue;
+            }
+            let text = fs::read(&path).at(&path)?;
+            if !text.contains(&0) {
+                texts.push(String::from_utf8_lossy(&text).into_owned());
+            }
+        }
+        let mut programs = BTreeMap::new();
+        for text in &texts {
+            for line in text.lines() {
+                for (index, _) in line.match_indices("/usr/lib/tillyos/") {
+                    let name: String = line[index + 1..]
+                        .chars()
+                        .take_while(|c| c.is_ascii_alphanumeric() || "/._-".contains(*c))
+                        .collect();
+                    // A shared library (dlopen) or a sourced script.
+                    let sourced =
+                        line[..index].trim_end().ends_with(" .") || line[..index].trim_end() == ".";
+                    if !name.ends_with(".so") && !sourced && !line[..index].ends_with("overlay") {
+                        programs.insert(name, line.trim().to_owned());
+                    }
+                }
+            }
+        }
+        for program in [IW, LOG_WRITER, "usr/lib/tillyos/network-choice.sh"] {
+            assert!(programs.contains_key(program), "{programs:?}");
+        }
+        for (program, line) in &programs {
+            assert_eq!(
+                initrd_mode(Path::new(program), false),
+                0o755,
+                "{program} is run by `{line}` but would not be executable"
+            );
+        }
+        assert_eq!(
+            initrd_mode(Path::new("usr/lib/tillyos/progress-log.so"), false),
+            0o644
+        );
+        assert_eq!(initrd_mode(Path::new("etc/policy"), false), 0o644);
+        Ok(())
+    }
 
     #[test]
     fn diagnostic_preseed_enables_ssh_without_replacing_installer_modules() -> Result<()> {

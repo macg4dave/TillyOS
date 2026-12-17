@@ -22,6 +22,7 @@ if ! db_get netcfg/enable || [ "$RET" != false ]; then
         /usr/lib/tillyos/iw dev "${interface##*/}" set power_save off ||
             logger -t tillyos "Could not disable Wi-Fi power saving"
     done
+    # shellcheck source=systems/chromebook_corsola/installer/overlay/usr/lib/tillyos/debian-sources.sh
     . /usr/lib/tillyos/debian-sources.sh
     online=true
     if [ -e "$debian_sources" ] &&
@@ -162,8 +163,9 @@ cp /usr/share/tillyos/installer/prefer-medium.pref "$medium_pin"
 # desktop takes Debian's updates, as without it.
 planned_packages() {
     # shellcheck disable=SC2086 # one argument per package
-    in-target --pass-stdout apt-get -s -q -o APT::Install-Recommends=true install $keys |
-        awk '$1 == "Inst" { print $2 }' >"$1"
+    in-target --pass-stdout apt-get -s -q -o APT::Install-Recommends=true install $keys \
+        >"$1.simulated" || return 1
+    awk '$1 == "Inst" { print $2 }' "$1.simulated" >"$1"
 }
 medium_pin_is_safe() {
     plan=/tmp/tillyos-medium-plan
@@ -211,17 +213,31 @@ medium_pin_is_safe() {
             }
         }
     ' "$plan.names" "$tasks")
-    [ -n "$keys" ] || return 1
-    planned_packages "$plan.with"
+    if [ -z "$keys" ]; then
+        logger -t tillyos "No offered task has a known key package"
+        return 1
+    fi
+    if ! planned_packages "$plan.with"; then
+        logger -t tillyos "APT cannot install the offered tasks with the medium's versions"
+        return 1
+    fi
     mv "$medium_pin" "$plan.pref"
-    planned_packages "$plan.without"
+    without=0
+    planned_packages "$plan.without" || without=$?
     mv "$plan.pref" "$medium_pin"
+    if [ "$without" -ne 0 ]; then
+        # Debian's newer versions do not install together; the medium's do.
+        logger -t tillyos "APT cannot install the offered tasks with Debian's versions; keeping the medium's"
+        return 0
+    fi
     # The same, nonempty set of packages either way.
     awk '
         FNR == NR { with[$0] = 1; n++; next }
         { m++; if (!($0 in with)) differ = 1 }
         END { exit !(n > 0 && n == m && !differ) }
-    ' "$plan.with" "$plan.without"
+    ' "$plan.with" "$plan.without" && return 0
+    logger -t tillyos "The medium's versions would change which packages the offered tasks install"
+    return 1
 }
 if [ "$online" = true ] && ! medium_pin_is_safe; then
     rm -f "$medium_pin"

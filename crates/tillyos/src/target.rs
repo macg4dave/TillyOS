@@ -27,6 +27,19 @@ struct TargetReport<'a> {
     kernel_upgrade_and_rollback: &'a str,
 }
 
+/// Files the installer hooks create for the installation alone. Each is
+/// removed (or handed to a package) before the installed system first boots.
+const INSTALLATION_ONLY: [&str; 8] = [
+    "/etc/apt/apt.conf.d/99tillyos-installer-no-appstream",
+    "/etc/apt/preferences.d/tillyos-installer-held-back.pref",
+    "/etc/apt/preferences.d/tillyos-installer-prefer-medium.pref",
+    "/etc/apt/preferences.d/tillyos-installer-mesa.pref",
+    "/etc/apt/preferences.d/tillyos-kernel-backports",
+    "/usr/share/tasksel/descs/debian-tasks.desc.tillyos-original",
+    "/usr/share/tasksel/descs/debian-tasks.desc.tillyos",
+    "/var/lib/tillyos-apps/selection",
+];
+
 /// Locate the root partition in the current guided layout or its pre-swap form.
 pub(crate) fn guided_root(parts: &[gpt::Partition]) -> Result<&gpt::Partition> {
     match parts {
@@ -73,6 +86,37 @@ pub fn inspect(repo: &Repo, test_dir: &Path, reports: &Path) -> Result<()> {
         })?;
         String::from_utf8(data).map_err(|_| Error::invalid(format!("{path} is not UTF-8")))
     };
+
+    let exists = |path: &str| -> Result<bool> {
+        let stat = Cmd::new("debugfs")
+            .arg("-R")
+            .arg(format!("stat {path}"))
+            .arg(&root)
+            .text()?;
+        Ok(stat.lines().any(|line| line.starts_with("Inode:")))
+    };
+    // The unmounted-target cleanup went unnoticed in 0.5.0 and 1.0.0 because
+    // nothing looked for what the installer must not leave behind.
+    ensure(exists("/etc/apt/sources.list")?, || {
+        "cannot read the target's /etc/apt/sources.list".into()
+    })?;
+    let leftovers: Vec<&str> = INSTALLATION_ONLY
+        .iter()
+        .copied()
+        .filter_map(|path| exists(path).map(|found| found.then_some(path)).transpose())
+        .collect::<Result<_>>()?;
+    ensure(leftovers.is_empty(), || {
+        format!(
+            "the installer left installation-only files on the target: {}",
+            leftovers.join(", ")
+        )
+    })?;
+    if let Ok(vscode) = read("/etc/apt/sources.list.d/vscode.sources") {
+        ensure(
+            !vscode.starts_with("# Added by the TillyOS installer"),
+            || "the installer left its Visual Studio Code placeholder source".into(),
+        )?;
+    }
 
     let personal = check_accounts(&read("/etc/passwd")?, &read("/etc/shadow")?, test_dir)?;
     let overlay = repo.overlay();
@@ -218,6 +262,18 @@ pub fn inspect(repo: &Repo, test_dir: &Path, reports: &Path) -> Result<()> {
     for name in &tillyos_names {
         ensure(packages.get(name) == Some(&tillyos_version), || {
             format!("TillyOS package {name} {tillyos_version} was not installed")
+        })?;
+    }
+    // Software Centre and the command-line collections every offline
+    // installation gets (pre-pkgsel.d/10tillyos-apps.sh). Their hook only
+    // logs a failure, so check the result.
+    for name in std::iter::once("tillyos-apps-common".to_owned()).chain(
+        crate::policy::OFFLINE_COLLECTIONS
+            .iter()
+            .map(|group| format!("tillyos-apps-{group}")),
+    ) {
+        ensure(packages.contains_key(&name), || {
+            format!("{name} was not installed; offline installations include it")
         })?;
     }
     // ShellMate comes from the DVD medium (or, with a network, the newest one

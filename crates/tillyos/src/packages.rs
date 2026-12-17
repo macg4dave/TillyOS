@@ -3,8 +3,9 @@
 //! Every binary package in `debian/control` is installed by default, with
 //! no opt-out: TillyOS always ships its branding and apps. `make packages`
 //! builds them into `build/packages`; the installer build checks that each
-//! is there exactly once at the version in `debian/changelog`, then stages
-//! them for the `finish-install.d` hook that installs them into the target.
+//! is there exactly once at the version in `debian/changelog`. The packages
+//! go into the DVD pool (`dvd::local_packages`); the initrd carries only
+//! their names, which the `finish-install.d` hook installs from the medium.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -15,9 +16,9 @@ use crate::fsutil::{self, sha256_file};
 use crate::process::Cmd;
 use crate::repo::Repo;
 
-/// Where the packages are staged in the installer overlay; the hook reads
-/// `/tillyos-packages/*.deb`.
-pub const OVERLAY_DIR: &str = "tillyos-packages";
+/// The initrd file naming the packages, one per line; read by
+/// finish-install.d/07tillyos-packages.sh.
+pub const NAMES_FILE: &str = "usr/share/tillyos/installer/packages";
 
 /// Debian architectures a package for an ARM64 Chromebook may have.
 const ARCHITECTURES: [&str; 2] = ["arm64", "all"];
@@ -147,43 +148,58 @@ pub fn built(repo: &Repo) -> Result<Vec<PathBuf>> {
     Ok(paths)
 }
 
-/// The packages in installer initrd `entries` (paths), checked against
-/// `names` at `version`: each exactly once under `tillyos-packages/`.
-pub fn check_staged<'a>(
-    names: &[String],
-    version: &str,
-    entries: impl IntoIterator<Item = &'a str>,
-) -> Result<()> {
-    let prefix = format!("{OVERLAY_DIR}/");
-    let staged: Vec<String> = entries
-        .into_iter()
-        .filter_map(|entry| entry.strip_prefix(prefix.as_str()))
-        .map(str::to_owned)
-        .collect();
-    let chosen = select(names, version, &staged)?;
-    ensure(chosen.len() == staged.len(), || {
-        format!("unexpected files in {OVERLAY_DIR}: {staged:?}")
-    })
+/// The `NAMES_FILE` contents for `names`.
+pub fn names_file(names: &[String]) -> String {
+    names.iter().map(|name| format!("{name}\n")).collect()
 }
 
-/// Copy every TillyOS package from `repo.packages()` into
-/// `overlay/tillyos-packages`. Returns file name -> SHA-256 for the build report.
+/// Check the built packages and write their names to `overlay`'s
+/// `NAMES_FILE`. Returns file name -> SHA-256 of the files the DVD pool
+/// carries, for the build report.
 pub fn stage(repo: &Repo, overlay: &Path) -> Result<BTreeMap<String, String>> {
     let (names, version) = expected(repo)?;
-    let source = repo.packages();
-    let files = deb_files(&source)?;
-    let chosen = select(&names, &version, &files)?;
-    let destination = overlay.join(OVERLAY_DIR);
-    fs::create_dir(&destination).at(&destination)?;
     let mut hashes = BTreeMap::new();
-    for (name, file) in names.iter().zip(chosen) {
-        let from = source.join(file);
-        let to = destination.join(file);
-        fs::copy(&from, &to).at(&from)?;
-        check_metadata(&to, file, name, &version)?;
-        hashes.insert(file.to_owned(), sha256_file(&to)?);
+    for path in built(repo)? {
+        let file = path
+            .file_name()
+            .ok_or_else(|| Error::invalid("package has no file name"))?
+            .to_string_lossy()
+            .into_owned();
+        hashes.insert(file, sha256_file(&path)?);
     }
+    ensure(hashes.len() == names.len(), || {
+        format!("expected {} TillyOS packages at {version}", names.len())
+    })?;
+    fsutil::write(&overlay.join(NAMES_FILE), names_file(&names))?;
     Ok(hashes)
+}
+
+/// `name version` of every package in an APT `Packages` index.
+pub fn indexed_versions(index: &str) -> Vec<(String, String)> {
+    crate::pin::parse_packages(index)
+        .into_iter()
+        .filter_map(|(name, stanza)| Some((name, stanza.get("Version")?.clone())))
+        .collect()
+}
+
+/// Every expected package at `version` in the medium's `index`.
+pub fn check_indexed(names: &[String], version: &str, index: &str) -> Result<()> {
+    let indexed = indexed_versions(index);
+    let missing: Vec<&str> = names
+        .iter()
+        .filter(|name| {
+            !indexed
+                .iter()
+                .any(|(package, indexed)| package == *name && indexed == version)
+        })
+        .map(String::as_str)
+        .collect();
+    ensure(missing.is_empty(), || {
+        format!(
+            "the DVD medium does not offer TillyOS {version} packages: {}",
+            missing.join(", ")
+        )
+    })
 }
 
 fn deb_files(dir: &Path) -> Result<Vec<String>> {
@@ -278,21 +294,15 @@ mod tests {
     }
 
     #[test]
-    fn the_initrd_must_hold_exactly_the_expected_packages() -> Result<()> {
+    fn the_medium_must_offer_every_package_at_the_version() -> Result<()> {
         let names = control_packages(CONTROL);
-        let good = [
-            "usr/bin/udevadm",
-            "tillyos-packages/tillyos-tools_1_arm64.deb",
-            "tillyos-packages/tillyos-branding_1_all.deb",
-        ];
-        check_staged(&names, "1", good)?;
-        assert!(check_staged(&names, "1", good[..2].iter().copied()).is_err());
-        let extra = [
-            good[1],
-            good[2],
-            "tillyos-packages/something-else_1_all.deb",
-        ];
-        assert!(check_staged(&names, "1", extra).is_err());
+        assert_eq!(names_file(&names), "tillyos-tools\ntillyos-branding\n");
+        let index = "Package: tillyos-tools\nVersion: 1\nArchitecture: arm64\n\n\
+                     Package: tillyos-branding\nVersion: 1\nArchitecture: all\n";
+        check_indexed(&names, "1", index)?;
+        assert!(check_indexed(&names, "2", index).is_err());
+        let partial = "Package: tillyos-tools\nVersion: 1\n";
+        assert!(check_indexed(&names, "1", partial).is_err());
         Ok(())
     }
 

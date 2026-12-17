@@ -41,6 +41,16 @@ const ACCEPT_HOSTNAME: &[u8] = b"#!/bin/sh\n\
     . /usr/share/debconf/confmodule\n\
     db_fset netcfg/get_hostname seen true\n";
 const PROGRESS_HOOK: &str = "usr/lib/debian-installer-startup.d/S13tillyos-test-progress";
+/// What TillyOS hooks log when they carry on without finishing their work.
+/// None of these may happen in the emulated installation; each must still
+/// be logged by some hook (`degraded_messages_are_still_logged`).
+const DEGRADED: [&str; 5] = [
+    "Software Centre unavailable",
+    "incomplete; retry in TillyOS Software Centre",
+    "Unexpected Xfce default panel layout",
+    "Cannot queue",
+    "Could not restore Debian's task list",
+];
 /// Written by apt-cdrom-setup's finish-install.d/10apt-cdrom-setup when the
 /// medium is not a real CD.
 const CDROM_DISABLED_NOTE: &str = "# The matching \"deb cdrom\" entries were disabled at the end";
@@ -546,6 +556,9 @@ fn check_installer_run(run: &InstallerRun) -> Result<()> {
                 "a TillyOS hook could not install a package: {line}"
             ));
         }
+        if line.contains("tillyos: ") && DEGRADED.iter().any(|text| line.contains(text)) {
+            problems.push(format!("a TillyOS hook skipped part of its work: {line}"));
+        }
     }
     let packages = installed_packages(run.target_status);
     for package in [
@@ -869,6 +882,24 @@ fn check_update(run: &UpdateRun) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A reworded hook message would silently drop out of the check.
+    #[test]
+    fn degraded_messages_are_still_logged() -> Result<()> {
+        let repo = crate::repo::Repo::new(Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."));
+        let lib = repo.overlay().join("usr/lib");
+        let mut scripts = String::new();
+        for relative in crate::fsutil::walk(&lib)? {
+            let path = lib.join(relative);
+            if path.is_file() {
+                scripts.push_str(&crate::fsutil::read_text(&path)?);
+            }
+        }
+        for text in DEGRADED {
+            assert!(scripts.contains(text), "no hook logs {text:?}");
+        }
+        Ok(())
+    }
 
     /// The installation test must install the way the medium does: it may
     /// answer the personal and disk questions, but never one the medium's
@@ -1244,6 +1275,20 @@ mod tests {
             .map(|e| e.to_string())
             .unwrap_or_default();
         assert!(error.contains("08tillyos-kernel-policy.sh"), "{error}");
+    }
+
+    /// A hook that carries on without its packages still exits 0.
+    #[test]
+    fn a_hook_that_skips_its_work_fails_the_installation_test() {
+        assert!(check_installer_run(&run(SYSLOG, UDEBS, &target_status())).is_ok());
+        let skipped = format!(
+            "{SYSLOG}Dec  5 00:40:00 tillyos: Software Centre unavailable; install tillyos-apps-common later\n"
+        );
+        let error = check_installer_run(&run(&skipped, UDEBS, &target_status()))
+            .err()
+            .map(|e| e.to_string())
+            .unwrap_or_default();
+        assert!(error.contains("skipped part of its work"), "{error}");
     }
 
     /// The medium must be found by the TillyOS hook, as on the Chromebook,

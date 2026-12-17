@@ -153,13 +153,14 @@ question: `tillyos-branding`, `tillyos-wallpapers`, `tillyos-plymouth-theme`,
 [debian/control](../debian/control). `make packages` builds them into
 `build/packages`. The installer build stops at once unless each is there
 exactly once at the `debian/changelog` version with matching Debian control
-metadata, stages them in the initrd under
-`/tillyos-packages` and records their SHA-256 in `reports/source.json`; the
-validator checks the initrd holds exactly that set.
+metadata, puts them in the DVD pool, lists their names in the initrd
+(`/usr/share/tillyos/installer/packages`) and records their SHA-256 in
+`reports/source.json`; the validator checks the list and that the medium's
+index offers each package at that version.
 [07tillyos-packages.sh](../systems/chromebook_corsola/installer/overlay/usr/lib/finish-install.d/07tillyos-packages.sh)
-installs them with `apt-install` at the end of the installation, after tasksel
-has installed the desktop; APT takes their Debian dependencies from the DVD
-medium. The app collections (`make apps-packages`) and ShellMate (`make
+installs them by name with `apt-install` at the end of the installation,
+after tasksel has installed the desktop, from the DVD medium with their Debian
+dependencies. The app collections (`make apps-packages`) and ShellMate (`make
 shellmate-package`) are also on the medium. ShellMate installs offline. The
 collection packages describe applications downloaded during online installation.
 The GNOME Keyboard menu is enabled at first login.

@@ -4,7 +4,7 @@
 # archive, updates and security updates.
 
 # Defer translations and AppStream indexes to the first installed-system
-# update. finish-install.d/98tillyos-appstream.sh removes this configuration.
+# update. finish-install.d/93tillyos-cleanup.sh removes this configuration.
 mkdir -p /target/etc/apt/apt.conf.d /target/etc/apt/sources.list.d
 {
     printf '%s\n' 'Acquire::Languages "none";'
