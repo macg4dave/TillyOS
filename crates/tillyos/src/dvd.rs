@@ -22,7 +22,7 @@ use crate::error::{Error, IoContext, Result, ensure};
 use crate::fetch::{self, Fetch};
 use crate::fsutil::{TempDir, read_text, sha256_file, write};
 use crate::pin::{self, ARCHIVE_KEYRING, MIRROR, Stanza};
-use crate::policy::{DVD_PACKAGES, DVD_VOLUME_ID, OFFLINE_COLLECTIONS, SOURCE_DATE_EPOCH};
+use crate::policy::{DVD_PACKAGES, DVD_VOLUME_ID, SOURCE_DATE_EPOCH};
 use crate::process::Cmd;
 use crate::repo::{DvdLock, KernelLock, PackageLock, PoolFile, Repo};
 
@@ -38,7 +38,7 @@ const BASE_PRIORITIES: [&str; 3] = ["required", "important", "standard"];
 /// Recommendations the desktops do without (APT preferences in the overlay).
 /// The pre-pkgsel hook applies the same file, so the medium leaves them out.
 const HELD_BACK: &str = "usr/share/tillyos/installer/held-back.pref";
-/// The Release file's Label: the installer's prefer-medium.pref pins it.
+/// The Release file's Label.
 pub const LABEL: &str = "TillyOS DVD";
 /// What the pre-pkgsel hook adds to the Xfce task instead of xfce4-goodies.
 /// labwc is the compositor `startxfce4 --wayland` runs: without it the
@@ -103,23 +103,14 @@ pub fn pin(repo: &Repo, fetch: &dyn Fetch) -> Result<DvdLock> {
         .collect();
     ensure(!chosen.is_empty(), || "APT selected no packages".into())?;
     // The installer takes packages only from the medium, and tasksel installs
-    // with recommendations, all the way down (kde-standard's plasma-nm,
-    // plasma-desktop's kio-extras, sddm's theme). Resolve each offered desktop
-    // as an online installation would, with TillyOS, so the medium carries
-    // the same desktop Debian's archive installs. Each desktop is resolved
-    // on its own: the three together could conflict.
+    // with recommendations, all the way down. Resolve each desktop with
+    // TillyOS, so the medium carries the same desktop Debian's archive
+    // installs. The union keeps every alternative either one picks; the
+    // build checks that both install together (check_offline_installs).
     note(format!(
         "resolved {} base and TillyOS packages",
         chosen.len()
     ));
-    let core_args: Vec<String> = local
-        .iter()
-        .filter(|deb| {
-            deb.file_name()
-                .is_none_or(|name| !is_collection(&name.to_string_lossy()))
-        })
-        .map(|deb| deb.to_string_lossy().into_owned())
-        .collect();
     for desktop in DESKTOP_TASKS {
         let mut args: Vec<String> = ["install", "-s", "-q", "-o", "APT::Install-Recommends=true"]
             .map(str::to_owned)
@@ -127,7 +118,7 @@ pub fn pin(repo: &Repo, fetch: &dyn Fetch) -> Result<DvdLock> {
         args.extend(DESKTOP_COMPANIONS.iter().map(|name| (*name).to_owned()));
         args.push(desktop.to_owned());
         args.extend(desktop_extras(desktop));
-        args.extend(core_args.iter().cloned());
+        args.extend(local_args.iter().cloned());
         note(format!("resolving {desktop} with recommendations"));
         let simulated = apt.text_owned("apt-get", &args).map_err(|error| {
             Error::invalid(format!(
@@ -358,34 +349,28 @@ impl Apt {
     }
 }
 
-/// Whether a package (or its file name) belongs to the app collections
-/// whose applications come from the network, not the medium. The
-/// command-line collections (`OFFLINE_COLLECTIONS`) and the Software Centre
-/// they need are installed offline, with their recommendations.
-fn is_collection(name: &str) -> bool {
-    let package = name.split('_').next().unwrap_or(name);
-    let offline = package == "tillyos-apps-common"
-        || package
-            .strip_prefix("tillyos-apps-")
-            .is_some_and(|group| OFFLINE_COLLECTIONS.contains(&group));
-    (package.starts_with("tillyos-apps") || package.starts_with("tillyos-repo-")) && !offline
-}
-
-/// Every TillyOS package the medium carries: the packages every installation
-/// gets (`make packages`), the small optional app collection packages (`make
-/// apps-packages`; their applications come from the network) and ShellMate (`make shellmate-package`).
+/// Every TillyOS package the medium carries, all of which every installation
+/// gets: the packages of `make packages`, Software Centre
+/// (`tillyos-apps-common` from `make apps-packages`) and ShellMate (`make
+/// shellmate-package`). The optional app collections are not on the medium:
+/// Software Centre installs them from the TillyOS archive.
 pub fn local_packages(repo: &Repo) -> Result<Vec<PathBuf>> {
     let mut debs = crate::packages::built(repo)?;
-    for (dir, target) in [
-        ("build/apps-packages", "apps-packages"),
-        ("build/shellmate-package", "shellmate-package"),
+    for (dir, target, prefix) in [
+        (
+            "build/apps-packages",
+            "apps-packages",
+            "tillyos-apps-common_",
+        ),
+        ("build/shellmate-package", "shellmate-package", ""),
     ] {
         let dir = repo.root.join(dir);
         let mut found = Vec::new();
         if dir.is_dir() {
             for entry in fs::read_dir(&dir).at(&dir)? {
                 let path = entry.at(&dir)?.path();
-                if path.extension().is_some_and(|e| e == "deb") {
+                let name = path.file_name().unwrap_or_default().to_string_lossy();
+                if name.starts_with(prefix) && path.extension().is_some_and(|e| e == "deb") {
                     found.push(path);
                 }
             }
@@ -670,9 +655,8 @@ fn prefetch(cache: &Path, lock: &DvdLock, fetch: &(dyn Fetch + Sync)) -> Result<
     }
 }
 
-/// The desktop tasks on the medium. The Software selection offers these
-/// without a network; with one it also offers KDE Plasma and the TillyOS
-/// collections from Debian's archive (see the pre-pkgsel hook).
+/// The desktop tasks every installation gets (pre-pkgsel.d/10tillyos-apps.sh
+/// installs both without a question). KDE Plasma comes from Software Centre.
 pub const DESKTOP_TASKS: [&str; 2] = ["task-gnome-desktop", "task-xfce-desktop"];
 
 /// The packages the pre-pkgsel hook adds to a desktop task.
@@ -716,7 +700,7 @@ const DESKTOP_COMPANIONS: [&str; 5] = [
 ];
 
 /// Recommendations Debian's trixie archive does not offer for arm64, so an
-/// online installation skips them too. Each needs a reason.
+/// installation from the archive skips them too. Each needs a reason.
 const ARCHIVE_LACKS: [&str; 1] = [
     // gvfs-backends (GNOME) recommends it, but trixie has no wsdd package at
     // all (only wsdd2, which provides nothing named wsdd).
@@ -768,12 +752,12 @@ fn missing_recommendations(
     missing
 }
 
-/// Install, with APT and the staged medium as the only source, what the
-/// installer can install: the base system, every TillyOS package and the
-/// hooks' packages with each offered desktop (recommendations on, as tasksel
-/// installs), then the recommendations of every TillyOS package but the app
-/// collections, which need a network. A package the medium lacks then stops the build, instead
-/// of an installation on the Chromebook.
+/// Install, with APT and the staged medium as the only source, what every
+/// installation installs: the base system, every TillyOS package and the
+/// hooks' packages with both desktops (recommendations on, as tasksel
+/// installs), then the recommendations of every TillyOS package. A package
+/// the medium lacks then stops the build, instead of an installation on the
+/// Chromebook.
 fn check_offline_installs(repo: &Repo, tree: &Path, local: &[String], work: &Path) -> Result<()> {
     fs::create_dir_all(work).at(work)?;
     note("checking offline installation with APT and only the medium");
@@ -800,58 +784,54 @@ fn check_offline_installs(repo: &Repo, tree: &Path, local: &[String], work: &Pat
         .chain(EXCLUDED.iter().map(|name| (*name).to_owned()))
         .chain(local.iter().cloned())
         .collect();
-    // The Software selection selects every desktop; each can be unselected.
-    let mut selections: Vec<Vec<&str>> = DESKTOP_TASKS.iter().map(|task| vec![*task]).collect();
-    selections.push(DESKTOP_TASKS.to_vec());
-    for selection in &selections {
-        let desktop = selection.join(" and ");
-        note(format!(
-            "checking {desktop} installs offline, recommendations included"
-        ));
-        let mut args: Vec<String> = ["install", "-s", "-q", "-o", "APT::Install-Recommends=true"]
-            .map(str::to_owned)
-            .to_vec();
-        for task in selection {
-            args.push((*task).to_owned());
-            args.extend(desktop_extras(task));
-        }
-        args.extend(common.iter().cloned());
-        apt.text_owned("apt-get", &args).map_err(|error| {
-            Error::invalid(format!(
-                "the DVD medium cannot install {desktop} offline: {error}"
-            ))
-        })?;
-        // APT skips a recommendation it cannot find without a word, so check
-        // that the desktop as the pin resolved it (with TillyOS and its
-        // companion tasks) has every recommendation on the medium.
-        let mut args: Vec<String> = ["install", "-s", "-q", "-o", "APT::Install-Recommends=true"]
-            .map(str::to_owned)
-            .to_vec();
-        args.extend(DESKTOP_COMPANIONS.iter().map(|name| (*name).to_owned()));
-        for task in selection {
-            args.push((*task).to_owned());
-            args.extend(desktop_extras(task));
-        }
-        args.extend(local.iter().filter(|name| !is_collection(name)).cloned());
-        let installed: Vec<String> = installs(&apt.text_owned("apt-get", &args)?)
-            .into_iter()
-            .map(|(name, _)| name)
-            .collect();
-        let missing = missing_recommendations(&packages, &installed, &held_back);
-        ensure(missing.is_empty(), || {
-            format!(
-                "the DVD medium lacks recommendations an online {desktop} installation \
-                 installs (re-pin with `tillyos installer pin-dvd`):\n{}",
-                missing.join("\n")
-            )
-        })?;
+    // Every installation gets both desktops.
+    let desktop = DESKTOP_TASKS.join(" and ");
+    note(format!(
+        "checking {desktop} installs offline, recommendations included"
+    ));
+    let mut args: Vec<String> = ["install", "-s", "-q", "-o", "APT::Install-Recommends=true"]
+        .map(str::to_owned)
+        .to_vec();
+    for task in DESKTOP_TASKS {
+        args.push((*task).to_owned());
+        args.extend(desktop_extras(task));
     }
+    args.extend(common.iter().cloned());
+    apt.text_owned("apt-get", &args).map_err(|error| {
+        Error::invalid(format!(
+            "the DVD medium cannot install {desktop} offline: {error}"
+        ))
+    })?;
+    // APT skips a recommendation it cannot find without a word, so check
+    // that the desktop as the pin resolved it (with TillyOS and its
+    // companion tasks) has every recommendation on the medium.
+    let mut args: Vec<String> = ["install", "-s", "-q", "-o", "APT::Install-Recommends=true"]
+        .map(str::to_owned)
+        .to_vec();
+    args.extend(DESKTOP_COMPANIONS.iter().map(|name| (*name).to_owned()));
+    for task in DESKTOP_TASKS {
+        args.push((*task).to_owned());
+        args.extend(desktop_extras(task));
+    }
+    args.extend(local.iter().cloned());
+    let installed: Vec<String> = installs(&apt.text_owned("apt-get", &args)?)
+        .into_iter()
+        .map(|(name, _)| name)
+        .collect();
+    let missing = missing_recommendations(&packages, &installed, &held_back);
+    ensure(missing.is_empty(), || {
+        format!(
+            "the DVD medium lacks recommendations a {desktop} installation from \
+             Debian's archive installs (re-pin with `tillyos installer pin-dvd`):\n{}",
+            missing.join("\n")
+        )
+    })?;
     for name in local {
         let recommends = packages
             .get(name)
             .and_then(|stanza| stanza.get("Recommends"))
             .map_or("", String::as_str);
-        if recommends.is_empty() || is_collection(name) {
+        if recommends.is_empty() {
             continue;
         }
         note(format!("checking the recommendations of {name}"));

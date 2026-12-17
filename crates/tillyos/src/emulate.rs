@@ -44,12 +44,23 @@ const PROGRESS_HOOK: &str = "usr/lib/debian-installer-startup.d/S13tillyos-test-
 /// What TillyOS hooks log when they carry on without finishing their work.
 /// None of these may happen in the emulated installation; each must still
 /// be logged by some hook (`degraded_messages_are_still_logged`).
-const DEGRADED: [&str; 5] = [
-    "Software Centre unavailable",
-    "incomplete; retry in TillyOS Software Centre",
+const DEGRADED: [&str; 3] = [
     "Unexpected Xfce default panel layout",
     "Cannot queue",
     "Could not restore Debian's task list",
+];
+/// What every installation gets without a question: both desktops with
+/// their login screens, the SSH server and ShellMate.
+const STANDARD_INSTALLATION: [&str; 9] = [
+    "tasksel",
+    "task-desktop",
+    "task-gnome-desktop",
+    "task-xfce-desktop",
+    "task-ssh-server",
+    "gdm3",
+    "lightdm",
+    "shellmate",
+    "tillyos-apps-common",
 ];
 /// Written by apt-cdrom-setup's finish-install.d/10apt-cdrom-setup when the
 /// medium is not a real CD.
@@ -171,8 +182,8 @@ pub(crate) fn drive_options(attachment: &str, path: &Path) -> OsString {
 ///
 /// Powering off is not success: the installer's own logs on the target must
 /// show that no step failed, that the medium was mounted by the TillyOS hook,
-/// that "Configure the package manager" and the Software selection ran, and
-/// that the chosen tasks were installed.
+/// that "Configure the package manager" and tasksel ran, and that the
+/// standard installation (both desktops, GDM and LightDM) was installed.
 pub fn install(media: &Path, test_dir: &Path) -> Result<()> {
     let timeout = install_timeout(std::env::var_os("TILLYOS_VM_INSTALL_TIMEOUT").as_deref())?;
     let image = media.join(IMAGE_NAME);
@@ -362,7 +373,6 @@ d-i passwd/username string vmtest
 d-i passwd/user-password-crypted password {hash}
 d-i clock-setup/utc boolean true
 d-i time/zone string Europe/London
-d-i clock-setup/ntp boolean false
 d-i partman-auto/disk string /dev/vdb
 d-i partman-auto/method string regular
 d-i partman-auto/choose_recipe select tillyos
@@ -372,8 +382,6 @@ d-i partman/confirm boolean true
 d-i partman/confirm_nooverwrite boolean true
 d-i partman-basicfilesystems/no_swap boolean false
 d-i depthcharge-tools-installer/board string magneton
-tasksel tasksel/first multiselect standard, desktop, gnome-desktop, ssh-server, shellmate
-shared shared/default-x-display-manager select gdm3
 d-i finish-install/reboot_in_progress note
 d-i debian-installer/exit/poweroff boolean true
 "
@@ -542,7 +550,7 @@ fn check_installer_run(run: &InstallerRun) -> Result<()> {
         ));
     }
     if !run.syslog.contains("pkgsel: starting tasksel") {
-        problems.push("the Software selection never ran".into());
+        problems.push("tasksel never installed the desktop".into());
     }
     // Debian's hook runners (pkgsel, finish-install, base-installer) only log
     // a failed hook and carry on, so a TillyOS hook can fail unnoticed.
@@ -561,15 +569,10 @@ fn check_installer_run(run: &InstallerRun) -> Result<()> {
         }
     }
     let packages = installed_packages(run.target_status);
-    for package in [
-        "tasksel",
-        "task-desktop",
-        "task-gnome-desktop",
-        "task-ssh-server",
-    ] {
+    for package in STANDARD_INSTALLATION {
         if !packages.contains_key(package) {
             problems.push(format!(
-                "{package} from the Software selection was not installed"
+                "{package} from the standard installation was not installed"
             ));
         }
     }
@@ -1126,16 +1129,11 @@ mod tests {
     }
 
     fn target_status() -> String {
-        [
-            "tasksel",
-            "task-desktop",
-            "task-gnome-desktop",
-            "task-ssh-server",
-        ]
-        .into_iter()
-        .map(|p| format!("Package: {p}\nStatus: install ok installed\nVersion: 3.81\n"))
-        .collect::<Vec<_>>()
-        .join("\n")
+        STANDARD_INSTALLATION
+            .into_iter()
+            .map(|p| format!("Package: {p}\nStatus: install ok installed\nVersion: 3.81\n"))
+            .collect::<Vec<_>>()
+            .join("\n")
     }
 
     #[test]
@@ -1198,7 +1196,7 @@ mod tests {
             .unwrap_or_default();
         for problem in [
             "network-console",
-            "Software selection never ran",
+            "tasksel never installed the desktop",
             "task-desktop from",
         ] {
             assert!(error.contains(problem), "{problem}: {error}");
@@ -1247,11 +1245,16 @@ mod tests {
     }
 
     #[test]
-    fn a_skipped_software_selection_fails_the_test() {
+    fn a_missing_standard_installation_fails_the_test() {
         let no_tasksel = SYSLOG.replace("pkgsel: starting tasksel", "pkgsel: finishing up");
         assert!(check_installer_run(&run(&no_tasksel, UDEBS, &target_status())).is_err());
-        let no_desktop = target_status().replace("Package: task-gnome-desktop", "Package: x");
-        assert!(check_installer_run(&run(SYSLOG, UDEBS, &no_desktop)).is_err());
+        for missing in ["task-gnome-desktop", "task-xfce-desktop", "gdm3", "lightdm"] {
+            let status = target_status().replace(&format!("Package: {missing}\n"), "Package: x\n");
+            assert!(
+                check_installer_run(&run(SYSLOG, UDEBS, &status)).is_err(),
+                "{missing}"
+            );
+        }
         let unpacked = target_status().replace(
             "Package: task-ssh-server\nStatus: install ok installed",
             "Package: task-ssh-server\nStatus: install ok unpacked",
@@ -1281,9 +1284,8 @@ mod tests {
     #[test]
     fn a_hook_that_skips_its_work_fails_the_installation_test() {
         assert!(check_installer_run(&run(SYSLOG, UDEBS, &target_status())).is_ok());
-        let skipped = format!(
-            "{SYSLOG}Dec  5 00:40:00 tillyos: Software Centre unavailable; install tillyos-apps-common later\n"
-        );
+        let skipped =
+            format!("{SYSLOG}Dec  5 00:40:00 tillyos: Could not restore Debian's task list\n");
         let error = check_installer_run(&run(&skipped, UDEBS, &target_status()))
             .err()
             .map(|e| e.to_string())

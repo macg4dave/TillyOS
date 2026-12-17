@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+- The installer works offline only. It no longer sets up Wi-Fi or Ethernet,
+  checks a Debian mirror or downloads software, so installations no longer
+  stall on a slow or dropped connection. It asks only what it needs: language,
+  keyboard, hostname, accounts, time zone and disks.
+- Every installation gets the same desktop, without a Software selection
+  screen: GNOME and Xfce, with GDM as the login screen (LightDM is installed
+  too), the SSH server, ShellMate and TillyOS Software Centre. The
+  Recommended and Minimal profiles are gone: install Chrome, VS Code and
+  other optional software in Software Centre after installation.
+- Install or remove KDE Plasma in TillyOS Software Centre. GDM stays the login
+  screen and lists the Plasma sessions.
+- The installation medium carries only the Software Centre package of the
+  app collections. The installer no longer runs a copy of `iw` and loads
+  Wi-Fi authentication only on diagnostic media, whose installer SSH still
+  needs a network.
+
 - The graphical installer keeps complete progress messages at the edge of
   the log window and skips damaged lines. Closing a stage during a panel
   resize no longer triggers a GTK error.

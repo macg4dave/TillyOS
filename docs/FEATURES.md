@@ -4,7 +4,7 @@
 
 ## Desktop environments
 
-Choose GNOME, Xfce or KDE Plasma during installation. Standard Debian settings and repositories are unchanged.
+Every installation includes GNOME and Xfce; choose either at the login screen. Install KDE Plasma in TillyOS Software Centre. Standard Debian settings and repositories are unchanged.
 
 ## TillyOS Settings
 

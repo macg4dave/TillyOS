@@ -66,11 +66,12 @@ DVDs are used. Because `/cdrom` is already mounted, Debian's `cdrom-detect`
 exits before queuing `apt-cdrom-setup`, `apt-mirror-setup`, `eject-udeb` and
 `trixie-support` for anna, so the hook queues them with `anna-install`.
 Without `apt-cdrom-setup`, "Configure the package manager" has no source for
-the medium and fails, and the Software selection cannot run.
+the medium and fails, and tasksel cannot install the desktop.
 
-The installer takes packages **only** from the medium, with or without a
-network: the preseed answers "Use a network mirror?" with no and selects no
-update services, so "Configure the package manager" adds just the medium.
+TillyOS installs **only** from the medium. The preseed turns off network
+setup (`netcfg/enable false`; netcfg still asks for the hostname) and the
+clock server, answers "Use a network mirror?" with no and selects no update
+services, so "Configure the package manager" adds just the medium.
 (On Magneton on 2026-12-04 this step quit to d-i's main menu and nothing
 could be installed afterwards: `apt-cdrom-setup` had not been loaded, see
 above.) Near the end,
@@ -84,20 +85,14 @@ The installer installs and enables `unattended-upgrades` from the DVD without
 prompting. The installed system can fetch Debian security updates once it is online.
 The installer declines Debian's package-usage survey.
 
-The builder resolves GNOME and Xfce separately with recommendations enabled.
-The [temporary APT preferences](../systems/chromebook_corsola/installer/overlay/usr/share/tillyos/installer/held-back.pref)
-exclude selected extras such as LibreOffice. The builder checks each desktop
-against the finished archive. While tasksel runs, a
-[second preference](../systems/chromebook_corsola/installer/overlay/usr/share/tillyos/installer/prefer-medium.pref)
-takes every package the DVD has from it, even when Debian's archive has a
-newer update, so only packages missing from the medium are downloaded.
-Before tasksel, the installer has APT plan every offered task in the
-installation language, KDE Plasma included, with and without that
-preference. It keeps the preference only when both plans install the same
-packages, so a package only Debian's archive has never fails or is left out
-for want of a newer version than the DVD has. The installer removes both
-preferences after tasksel. It installs each selected application separately so failed downloads can
-be retried in TillyOS Software Centre.
+The builder resolves GNOME and Xfce separately with recommendations enabled,
+then checks that both install together from the finished archive, as every
+installation installs them. The
+[temporary APT preferences](../systems/chromebook_corsola/installer/overlay/usr/share/tillyos/installer/held-back.pref)
+exclude selected extras such as LibreOffice while tasksel runs. The installer
+removes them afterwards, so each package can be installed normally later.
+Optional software, KDE Plasma included, comes from
+[TillyOS Software Centre](APPS.md) after installation.
 
 ### Wireless validation
 
@@ -114,13 +109,14 @@ Current wireless gate: validation requires the SDIO-specific `mt7921s`,
 `mtk-sd` and `reset-gpio` modules, uses Debian kmod with `--show-depends`
 against the image's indexes to check their complete dependency chains, and
 resolves the driver's supported SDIO alias and `auxiliary:reset.gpio`. It also
-checks nonempty `regulatory.db` and its signature. It verifies executable
-`wpa_supplicant` in the initrd or in the DVD's pinned `wpasupplicant-udeb`,
-including the installer package index entry on DVD. On DVD it also requires
-the preseed's `anna/choose_modules` to load `wpasupplicant-udeb`: without
-`wpa_supplicant`, netcfg offers only a WEP key, with no WPA/WPA2 choice and
-so no DHCP over Wi-Fi. Installer media with a diagnostic log volume
-enable Debian's `network-console`. Once the network is up,
+checks nonempty `regulatory.db` and its signature. Standard media set up no
+network, so they need nothing more. Installer media with a diagnostic log
+volume turn network setup on and enable Debian's `network-console`; for them
+the validator also verifies executable `wpa_supplicant` in the initrd or in
+the DVD's pinned `wpasupplicant-udeb`, including the installer package index
+entry on DVD, and that the preseed's `anna/choose_modules` loads
+`wpasupplicant-udeb`: without `wpa_supplicant`, netcfg offers only a WEP key,
+with no WPA/WPA2 choice and so no DHCP over Wi-Fi. Once the network is up,
 `ssh installer@<address>` (password `tillyos`) opens the running installer.
 Standard media without that volume leave installer SSH off. The installed
 system uses its own accounts and SSH settings.
@@ -160,31 +156,31 @@ index offers each package at that version.
 [07tillyos-packages.sh](../systems/chromebook_corsola/installer/overlay/usr/lib/finish-install.d/07tillyos-packages.sh)
 installs them by name with `apt-install` at the end of the installation,
 after tasksel has installed the desktop, from the DVD medium with their Debian
-dependencies. The app collections (`make apps-packages`) and ShellMate (`make
-shellmate-package`) are also on the medium. ShellMate installs offline. The
-collection packages describe applications downloaded during online installation.
+dependencies. TillyOS Software Centre (`tillyos-apps-common` from `make
+apps-packages`) and ShellMate (`make shellmate-package`) are also on the
+medium and installed on every installation. The optional app collections are
+not: Software Centre installs them from the TillyOS archive.
 The GNOME Keyboard menu is enabled at first login.
 The Plymouth theme is installed but not selected (its own gate is in the
 [roadmap](../ROADMAP.md)).
 
 `tillyos-archive` adds the signed [TillyOS archive](APPS.md#the-tillyos-apt-archive)
-to the target's APT sources. Then
-[08tillyos-shellmate.sh](../systems/chromebook_corsola/installer/overlay/usr/lib/finish-install.d/08tillyos-shellmate.sh)
-installs [ShellMate](SHELLMATE.md) from it at its current version. That step
-is not fatal: without the archive the installation finishes with plain Bash.
+to the target's APT sources, so [ShellMate](SHELLMATE.md), Software Centre
+and the other TillyOS packages update with APT once the system is online.
 Target inspection requires `shellmate` and its `/etc/bash.bashrc` diversion.
 
-Debian's **Software selection** screen offers only:
+There is no Software selection screen. The
+[pre-pkgsel hook](../systems/chromebook_corsola/installer/overlay/usr/lib/pre-pkgsel.d/10tillyos-apps.sh)
+keeps only the tasks on the medium in Debian's task list and marks each to
+install without being shown, so tasksel asks nothing. Every installation gets:
 
-- Debian desktop environment, with GNOME (the default) and Xfce;
-- SSH server (checked);
-- KDE Plasma when Debian is reachable.
+- the standard system utilities and the Debian desktop environment;
+- GNOME and Xfce, with both login managers: GDM, the default
+  (`shared/default-x-display-manager` in the preseed), and LightDM;
+- the SSH server;
+- ShellMate.
 
-With a connection, the [pre-pkgsel hook](../systems/chromebook_corsola/installer/overlay/usr/lib/pre-pkgsel.d/10tillyos-apps.sh)
-asks about [optional software](APPS.md) before desktop selection.
-Standard utilities, laptop and language tasks remain automatic.
-The installed system receives the TillyOS archive
-from the finish-install package hook.
+Laptop support and the language tasks keep Debian's own automatic tests.
 
 The `tillyos installer build` command ([crates/tillyos](../crates/tillyos/src/media.rs))
 acquires the pinned Debian image (see [input evidence](#input-evidence)), replaces
@@ -230,9 +226,8 @@ On Magneton it uses the same 58 °C and 82 °C passive trips as the installed
 system and keeps Debian's 100 °C critical shutdown. Both CPU clusters request
 the highest frequency allowed by thermal throttling only when all five CPU
 zones have sensors below 82 °C, cooling devices and the power allocator.
-Otherwise the kernel keeps its default CPU governors. Before the online
-package checks, the installer uses the DVD's `iw` to turn off wireless power
-saving. These choices expire on reboot.
+Otherwise the kernel keeps its default CPU governors. These choices expire on
+reboot.
 
 ### Graphical installer and text fallback
 
@@ -480,9 +475,8 @@ and open a [bug report](https://github.com/macg4dave/TillyOS/issues/new?template
    medium: Alt+F2 and Alt+F1). Record `dmesg | grep tillyos:`; expect
    `tillyos: installer frontend gtk`.
 3. Language, location and keyboard steps complete.
-4. At **Network setup**, choose **Continue** for Wi-Fi or Ethernet, or
-   **Skip** to install offline. Both paths ask for a hostname. You can
-   connect from Settings after installation.
+4. There is no network step: the installer asks only for a hostname. You
+   can connect from Settings after installation.
 5. Continue to "Partition disks" and choose manual partitioning. Confirm the
    external installation drive is **not** listed and the eMMC is. **Do not
    write anything.** Press Go Back, switch to a shell with Alt+F2, and run
@@ -494,9 +488,9 @@ and open a [bug report](https://github.com/macg4dave/TillyOS/issues/new?template
 6. Attach a *second* external USB disk. Run the full install with your own
    hostname, user, password and time zone. Choose guided partitioning on the
    spare disk with the recipe **"tillyos"** (two ChromeOS kernel partitions, an
-   ext4 root and an 8 GiB swap partition). Software selection lists only
-   GNOME, Xfce, SSH server and, online, KDE Plasma. Choose a
-   desktop (GNOME first; Xfce and KDE as alternatives).
+   ext4 root and an 8 GiB swap partition). No Software selection or login
+   manager question appears: GNOME and Xfce install, and GDM is the login
+   screen, with GNOME and Xfce sessions.
 7. The install finishes without a bootloader (`depthcharge-tools-installer`) error.
 8. Remove the installer drive. Ctrl+U boots the spare disk; you can log in with
    the account you created; NetworkManager connects over IPv4 and IPv6.

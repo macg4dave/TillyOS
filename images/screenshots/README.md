@@ -21,9 +21,7 @@ Capture these on the actual supported Magneton Chromebook using the release cand
 | rufus.png | Correct raw image and USB device selected before writing |
 | external-boot.png | Developer Mode screen and external boot choice |
 | installer-language.png | First real graphical Debian Installer screen |
-| installer-network.png | Network selection with private SSIDs hidden |
 | installer-partitioning.png | Guided tillyos recipe and clearly identified spare target before confirmation |
-| installer-desktop.png | Debian desktop/software selection |
 | first-login.png | Fresh desktop session after successful installation |
 | activities.png | GNOME overview showing installed applications (optional gallery) |
 | settings.png | TillyOS hardware settings, if present in the verified release (optional gallery) |

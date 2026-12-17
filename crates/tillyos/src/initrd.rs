@@ -45,9 +45,8 @@ pub fn assemble(
         .args(["-dc", "-T1"])
         .stdin(ramdisk_xz.to_vec())
         .output()?;
-    let mut records = newc::read(&cpio)?;
+    let records = newc::read(&cpio)?;
     drop(cpio);
-    add_network_choice(&mut records)?;
     let old_abi = installed_abi(&records)?;
     ensure(old_abi != abi, || {
         format!("the Debian initrd already has kernel {abi}")
@@ -105,24 +104,6 @@ pub fn assemble(
         initrd,
         fdtdir,
     })
-}
-
-/// load-cdrom (menu item 1600) loads the netcfg templates, then returns to
-/// main-menu for hardware detection (1700) and network configuration (1800).
-/// Keep Debian's component loading and its error handling intact.
-fn add_network_choice(records: &mut [Record]) -> Result<()> {
-    let loader = records
-        .iter_mut()
-        .find(|record| record.path() == "var/lib/dpkg/info/load-cdrom.postinst")
-        .ok_or_else(|| Error::invalid("installer is missing load-cdrom.postinst"))?;
-    ensure(
-        loader.data.ends_with(b"anna cdrom-retriever default\n"),
-        || "unexpected load-cdrom.postinst; check network prompt placement".into(),
-    )?;
-    loader
-        .data
-        .extend_from_slice(b"exec /usr/lib/tillyos/network-choice.sh\n");
-    Ok(())
 }
 
 /// Copy each of `wanted` (relative module paths) unchanged from Debian's full
@@ -250,24 +231,6 @@ mod tests {
             fields: [1, 0o100644, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0],
             data: data.to_vec(),
         }
-    }
-
-    #[test]
-    fn network_choice_follows_successful_component_loading() -> Result<()> {
-        let path = "var/lib/dpkg/info/load-cdrom.postinst";
-        let mut records = [record(
-            path,
-            b"#!/bin/sh\nset -e\nanna cdrom-retriever default\n",
-        )];
-        add_network_choice(&mut records)?;
-        assert!(
-            records[0].data.ends_with(
-                b"anna cdrom-retriever default\nexec /usr/lib/tillyos/network-choice.sh\n"
-            )
-        );
-        assert!(add_network_choice(&mut records).is_err());
-        assert!(add_network_choice(&mut []).is_err());
-        Ok(())
     }
 
     const OLD: &str = "6.12.117+deb13-arm64";

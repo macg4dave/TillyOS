@@ -566,6 +566,14 @@ Description: TillyOS Games - RetroArch
  Play classic console games. Install or remove it in TillyOS Software
  Centre.
 
+Package: tillyos-apps-kde
+Architecture: all
+Depends: tillyos-apps-common (>= 0.4.0), ${misc:Depends}
+Recommends: kde-standard
+Description: TillyOS System - KDE Plasma
+ Plasma desktop and KDE apps, chosen at the login screen. Install or remove
+ it in TillyOS Software Centre.
+
 Package: tillyos-apps-tools
 Architecture: all
 Depends: tillyos-apps-common (>= 0.4.0), ${misc:Depends}

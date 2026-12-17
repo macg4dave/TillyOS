@@ -59,11 +59,13 @@ CI runs the same test target.
 - Installer software and package sources (`crates/tillyos/tests/overlay.rs`):
   - `every_overlay_script_has_a_test` fails when a script under the overlay's
     `usr/lib` has no test that names it. Add the test with the script.
-  - The Software selection hook runs against Debian's real `tasksel-data`
-    task list (`crates/tillyos/tests/fixtures`). It must offer exactly GNOME,
-    Xfce, KDE Plasma, SSH server (checked), the TillyOS collections and the
-    automatic tasks, keep language support, survive a rerun, and offer only
-    packages on the DVD or built by TillyOS.
+  - The pre-pkgsel hook runs against Debian's real `tasksel-data` task list
+    (`crates/tillyos/tests/fixtures`). It must mark GNOME, Xfce, the common
+    desktop, standard, SSH server and ShellMate to install without being
+    shown (so tasksel asks nothing), keep laptop and language support
+    automatic, survive a rerun, and name only packages on the DVD or built by
+    TillyOS. The preseed must turn off network setup, NTP and the network
+    mirror, select GDM, and no overlay hook may ask a question of its own.
   - The Xfce panel hooks run against Debian's real `xfce4-panel` default
     panel; Debian's layout must be recognised and the result stay balanced.
   - `fixtures_match_the_pinned_debian_packages` fails when a re-pin changes
@@ -143,13 +145,13 @@ of each previous package outside the update.
   DTBs, every FIT hash, kernel/module ABI, driver-declared firmware and exact
   overlay content/modes. The validation report identifies the image by filename
   and SHA256 so it stays usable after the artifact is downloaded.
-- Building the DVD partition checks that everything the installer offers
-  installs from the medium alone (`check_offline_installs` in
+- Building the DVD partition checks that every installation installs from
+  the medium alone (`check_offline_installs` in
   [dvd.rs](crates/tillyos/src/dvd.rs)): with APT and only the staged archive
   as a source, it simulates the base system, every TillyOS package and the
-  hooks' packages with each of GNOME, Xfce and KDE Plasma (recommendations on,
-  as tasksel installs), then `apt-get satisfy` of each collection's
-  recommendations, as the Office hook does. A missing package stops the build.
+  hooks' packages with GNOME and Xfce together (recommendations on, as
+  tasksel installs), then `apt-get satisfy` of each TillyOS package's
+  recommendations. A missing package stops the build.
 - `tillyos test smoke <dir> <new test dir>` and `tillyos test install` verify
   the image's first signed ChromeOS kernel slot and extract the QEMU kernel
   and initramfs from it. A candidate directory containing the raw image is
@@ -178,8 +180,8 @@ of each previous package outside the update.
   `preseed.cfg`. The test's personal, host-name and disk answers (random
   credentials) are appended to that `preseed.cfg` in an extra initrd archive;
   a question that neither answers waits until the timeout, as on the device.
-  The guest has a DHCP network that reaches nothing. Powering off is not
-  enough: the test accepts the hostname suggested by the medium's own preseed
+  The guest has a network that reaches nothing; standard media never set it
+  up. Powering off is not enough: the test accepts the hostname suggested by the medium's own preseed
   and checks that the installed hostname has the generated numeric suffix.
   From the target's `/var/log/installer` (saved as
   `installer-syslog.log`) the test requires that `dvd-medium.sh` mounted the
@@ -187,15 +189,13 @@ of each previous package outside the update.
   were loaded, that installer SSH was enabled only on media with the
   diagnostic log volume, and that `apt-cdrom-setup` set up the medium in
   the target's `sources.list` and disabled it again at the end, that
-  tasksel ran, that the chosen tasks are installed, that no package is
-  half-installed and that no TillyOS hook logged that it skipped its work.
-  The guest network reaches nothing, so this is always the offline path:
-  the online Software selection (KDE Plasma, the Recommended/Minimal
-  question, optional downloads), Xfce and Wi-Fi are covered only by the
-  hook tests and the physical test plan.
+  tasksel ran, that the standard installation (GNOME and Xfce, GDM and
+  LightDM, SSH server, ShellMate and Software Centre) is installed, that no
+  package is half-installed and that no TillyOS hook logged that it skipped
+  its work. Wi-Fi is covered only by the physical test plan.
   A failure lists every problem found.
   Debian continues after an optional pre-pkgsel hook fails, so the test
-  also rejects that warning for the TillyOS software-selection hook.
+  also rejects that warning for the TillyOS pre-pkgsel hook.
   (The earlier version used `auto=true
   priority=critical` with a preseed server and only looked for the power-off,
   so it could not see "Configure the package manager" failing on Magneton.)
@@ -226,10 +226,10 @@ of each previous package outside the update.
   kernel slot whose command line names the new root and carries the installed
   command-line policy, including `console=tty0` and quiet logging. It also verifies
   the swap partition and its UUID entry in fstab, the on-disk `/tmp` policy,
-  the absence of inherited diagnostic arguments, Software Centre with the
-  offline command-line collections, and that no installation-only file is
-  left (the APT index and package preferences, the filtered task list, the
-  app selection, the Visual Studio Code placeholder source).
+  the absence of inherited diagnostic arguments, both desktops with GDM as
+  the default display manager, Software Centre with no optional collection,
+  and that no installation-only file is left (the package preferences and
+  the filtered task list).
 - `tillyos test kernel-update <test dir>`: requires a regular-file target from
   the emulated installation and boots a copy of the installed system
   (QEMU virt) from the slot the firmware would choose, with that slot's signed

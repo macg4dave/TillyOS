@@ -129,12 +129,6 @@ pub fn validate(repo: &Repo, image: &Path, reports: &Path) -> Result<Summary> {
         },
         || "diagnostic writer does not match the installer logging policy".into(),
     )?;
-    ensure(
-        entries
-            .get(crate::media::IW)
-            .is_some_and(|entry| entry.is_regular_file() && entry.mode & 0o111 != 0),
-        || format!("{} is missing or not executable", crate::media::IW),
-    )?;
     let (package_names, package_version) = crate::packages::expected(repo)?;
     ensure(
         entries

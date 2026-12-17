@@ -20,18 +20,16 @@ pub const DVD_MAX_BYTES: u64 = 15_000_000_000;
 /// ISO 9660 volume ID of the DVD package partition (at most 32 characters).
 pub const DVD_VOLUME_ID: &str = "TILLYOS_13_ARM64";
 
-/// What an installation can install, besides every package of Priority
+/// What an installation installs, besides every package of Priority
 /// required, important or standard (debootstrap's base and tasksel's standard
-/// task) without a network: GNOME, Xfce (pre-pkgsel.d/10tillyos-apps.sh offers
-/// KDE Plasma and the app collections from the network), the SSH server and client, the TillyOS
-/// hooks' packages and what d-i's
-/// own components install for common answers (encryption, LVM, file systems).
-/// `firmware-mediatek` is not listed: the pinned backports package goes on the
-/// medium instead. Only their dependencies go on the medium, not their
-/// recommendations (other languages, server software), except for the
-/// desktops: each offered desktop goes on the medium with every
-/// recommendation an online installation installs (dvd::pin).
-pub const DVD_PACKAGES: [&str; 43] = [
+/// task): GNOME and Xfce with their login screens, the SSH server and client,
+/// the TillyOS hooks' packages and what d-i's own components install for
+/// common answers (encryption, LVM, file systems). `firmware-mediatek` is not
+/// listed: the pinned backports package goes on the medium instead. Only
+/// their dependencies go on the medium, not their recommendations (other
+/// languages, server software), except for the desktops: both go on the
+/// medium with every recommendation tasksel installs (dvd::pin).
+pub const DVD_PACKAGES: [&str; 42] = [
     "task-desktop",
     "task-gnome-desktop",
     "task-xfce-desktop",
@@ -71,9 +69,6 @@ pub const DVD_PACKAGES: [&str; 43] = [
     "iw",
     "wireless-regdb",
     "ca-certificates",
-    // The pre-pkgsel hook installs it on every installation, for Visual
-    // Studio Code's repository key.
-    "gpg",
     "laptop-detect",
     // base-installer installs it when hw-detect finds a USB bus.
     "usbutils",
@@ -81,11 +76,6 @@ pub const DVD_PACKAGES: [&str; 43] = [
     "apt-transport-https",
     "systemd-timesyncd",
 ];
-
-/// App collections whose applications go on the medium with every
-/// recommendation: the command-line groups of the Recommended profile. The
-/// pre-pkgsel hook selects them for every installation without a network.
-pub const OFFLINE_COLLECTIONS: [&str; 3] = ["tools", "files", "monitor"];
 
 /// Debian d-i 20250803 release date; fixed timestamps keep builds reproducible.
 pub const SOURCE_DATE_EPOCH: u64 = 1_754_179_200;

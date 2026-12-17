@@ -29,15 +29,12 @@ struct TargetReport<'a> {
 
 /// Files the installer hooks create for the installation alone. Each is
 /// removed (or handed to a package) before the installed system first boots.
-const INSTALLATION_ONLY: [&str; 8] = [
-    "/etc/apt/apt.conf.d/99tillyos-installer-no-appstream",
+const INSTALLATION_ONLY: [&str; 5] = [
     "/etc/apt/preferences.d/tillyos-installer-held-back.pref",
-    "/etc/apt/preferences.d/tillyos-installer-prefer-medium.pref",
     "/etc/apt/preferences.d/tillyos-installer-mesa.pref",
     "/etc/apt/preferences.d/tillyos-kernel-backports",
     "/usr/share/tasksel/descs/debian-tasks.desc.tillyos-original",
     "/usr/share/tasksel/descs/debian-tasks.desc.tillyos",
-    "/var/lib/tillyos-apps/selection",
 ];
 
 /// Locate the root partition in the current guided layout or its pre-swap form.
@@ -264,20 +261,35 @@ pub fn inspect(repo: &Repo, test_dir: &Path, reports: &Path) -> Result<()> {
             format!("TillyOS package {name} {tillyos_version} was not installed")
         })?;
     }
-    // Software Centre and the command-line collections every offline
-    // installation gets (pre-pkgsel.d/10tillyos-apps.sh). Their hook only
-    // logs a failure, so check the result.
-    for name in std::iter::once("tillyos-apps-common".to_owned()).chain(
-        crate::policy::OFFLINE_COLLECTIONS
-            .iter()
-            .map(|group| format!("tillyos-apps-{group}")),
-    ) {
-        ensure(packages.contains_key(&name), || {
-            format!("{name} was not installed; offline installations include it")
+    // The standard installation: both desktops with both login screens, GDM
+    // the default, and Software Centre for everything optional.
+    for name in [
+        "task-gnome-desktop",
+        "task-xfce-desktop",
+        "gdm3",
+        "lightdm",
+        "tillyos-apps-common",
+    ] {
+        ensure(packages.contains_key(name), || {
+            format!("{name} was not installed; every installation includes it")
         })?;
     }
-    // ShellMate comes from the DVD medium (or, with a network, the newest one
-    // from the TillyOS archive) and loads through Debian's diverted
+    ensure(
+        read("/etc/X11/default-display-manager")?.trim() == "/usr/sbin/gdm3",
+        || "GDM is not the default display manager".into(),
+    )?;
+    let optional: Vec<&str> = packages
+        .keys()
+        .map(String::as_str)
+        .filter(|name| {
+            (name.starts_with("tillyos-apps-") && *name != "tillyos-apps-common")
+                || name.starts_with("tillyos-repo-")
+        })
+        .collect();
+    ensure(optional.is_empty(), || {
+        format!("the installer added optional software: {optional:?}")
+    })?;
+    // ShellMate comes from the medium and loads through Debian's diverted
     // /etc/bash.bashrc.
     ensure(packages.contains_key("shellmate"), || {
         "shellmate was not installed".into()

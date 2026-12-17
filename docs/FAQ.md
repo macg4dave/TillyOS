@@ -40,7 +40,7 @@ No. Connect after installation for updates.
 <details>
 <summary>Which desktop can I choose?</summary>
 
-GNOME, Xfce or KDE Plasma.
+Every installation includes GNOME and Xfce; choose either at the login screen. Install KDE Plasma in TillyOS Software Centre.
 
 </details>
 

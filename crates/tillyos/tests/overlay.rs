@@ -101,61 +101,52 @@ fn preseed_has_no_account_disk_or_confirmation_answers() -> Result<()> {
 }
 
 #[test]
-fn network_choice_skips_dhcp_and_ntp_only_on_explicit_skip() -> Result<()> {
-    let templates = overlay_file("usr/share/tillyos/installer/network.templates")?;
-    assert!(templates.contains("Template: tillyos/skip\nType: text\nDescription: Skip\n"));
-    let script = overlay_file("usr/lib/tillyos/network-choice.sh")?.replace(
-        ". /usr/share/debconf/confmodule",
-        r#"
-db_fget() { RET=$PRESEEDED; }
-db_get() {
-    case "$1" in
-        netcfg/hostname) RET=; if [ "$PRESEEDED" = true ]; then RET=custom; fi ;;
-        netcfg/get_hostname) RET=tillyos-42 ;;
-        netcfg/enable) RET=true ;;
-        tillyos/network-choice) RET=$CHOICE ;;
-    esac
-}
-db_capb() { :; }
-db_settitle() { :; }
-db_register() { echo "register $*" >&2; }
-db_input() { echo "input $*" >&2; }
-db_go() { return "$GO"; }
-db_set() { echo "set $*" >&2; }
-db_fset() { echo "fset $*" >&2; }
-"#,
-    );
-    let dir = TempDir::new("tillyos-network-")?;
-    mock_bin(dir.path(), "debconf-loadtemplate", "exit 0")?;
-    for (frontend, go, choice, preseeded, skip) in [
-        ("gtk", 0, "", false, false),
-        ("gtk", 30, "", false, true),
-        ("newt", 30, "", false, true),
-        ("text", 0, "Skip", false, true),
-        ("text", 0, "Continue", false, false),
-        ("gtk", 30, "", true, false),
+fn installation_is_offline_and_asks_only_essential_questions() -> Result<()> {
+    let preseed = overlay_file("preseed.cfg")?;
+    for answer in [
+        // No network setup, clock server or network mirror.
+        "d-i netcfg/enable boolean false",
+        "d-i clock-setup/ntp boolean false",
+        "d-i apt-setup/use_mirror boolean false",
+        "d-i apt-setup/services-select multiselect",
+        // Software questions answered: GDM is the login screen.
+        "shared shared/default-x-display-manager select gdm3",
+        "d-i pkgsel/update-policy select unattended-upgrades",
+        "popularity-contest popularity-contest/participate boolean false",
+        // The hostname is still asked.
+        "d-i netcfg/get_hostname seen false",
     ] {
-        let mut env = path_env(dir.path());
-        env.extend([
-            ("DEBIAN_FRONTEND", frontend.into()),
-            ("GO", go.to_string()),
-            ("CHOICE", choice.into()),
-            ("PRESEEDED", preseeded.to_string()),
-        ]);
-        let (code, log) = run("sh", &script, &env)?;
-        assert_eq!(code, 0, "{log}");
-        assert_eq!(log.contains("set netcfg/hostname tillyos-42"), !preseeded);
-        if preseeded {
-            assert!(log.is_empty(), "{log}");
-        } else if frontend == "text" {
-            assert!(log.contains("input critical tillyos/network-choice"));
-        } else {
-            assert!(log.contains("register tillyos/skip debconf/button-goback\n"));
-            assert!(log.ends_with("register debconf/button-goback debconf/button-goback\n"));
+        assert!(preseed.lines().any(|line| line == answer), "{answer}");
+    }
+    // Only diagnostic media load Wi-Fi authentication (media::diagnostic_preseed).
+    assert!(!preseed.contains("wpasupplicant-udeb"));
+    // No hook asks a question of its own: debconf questions come from Debian.
+    let overlay = repo().overlay();
+    for relative in tillyos::fsutil::walk(&overlay)? {
+        let path = overlay.join(&relative);
+        if !path.is_file() {
+            continue;
         }
-        assert_eq!(log.contains("set netcfg/enable false"), skip);
-        assert_eq!(log.contains("set clock-setup/ntp false"), skip);
-        assert_eq!(log.contains("fset clock-setup/ntp seen true"), skip);
+        let text = String::from_utf8_lossy(&fs::read(&path).map_err(io(&path))?).into_owned();
+        assert!(
+            !text.contains("db_input"),
+            "{} asks a question",
+            relative.display()
+        );
+    }
+    let templates = repo().overlay().join("usr/share/tillyos/installer");
+    for entry in fs::read_dir(&templates).map_err(io(&templates))? {
+        let path = entry.map_err(io(&templates))?.path();
+        if path.extension().is_some_and(|e| e == "templates") {
+            let text = read_text(&path)?;
+            assert!(
+                text.lines()
+                    .filter_map(|line| line.strip_prefix("Type: "))
+                    .all(|kind| kind == "text"),
+                "{} defines a question",
+                path.display()
+            );
+        }
     }
     Ok(())
 }
@@ -282,81 +273,6 @@ fn packages_hook_installs_every_listed_tillyos_package() -> Result<()> {
         } else {
             assert_eq!(installs, [format!("apt-install {}", names.join(" "))]);
         }
-    }
-    Ok(())
-}
-
-/// ShellMate is selected on the Software selection screen and installed from
-/// the medium; the hook updates it from the TillyOS archive. An unreachable
-/// archive is logged, never fatal, and an unselected ShellMate stays out.
-#[test]
-fn shellmate_hook_updates_a_selected_shellmate_and_never_fails_the_installation() -> Result<()> {
-    let hook = overlay_file("usr/lib/finish-install.d/08tillyos-shellmate.sh")?;
-    for (case, selected, update, install, calls) in [
-        ("skip", true, 0, 0, ""),
-        (
-            "ok",
-            true,
-            0,
-            0,
-            "log-output -t tillyos in-target apt-get -o Dir::Etc::sourcelist=sources.list.d/tillyos.sources -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=false -o APT::Update::Error-Mode=any update\napt-install shellmate\n",
-        ),
-        (
-            "offline",
-            true,
-            100,
-            0,
-            "log-output -t tillyos in-target apt-get -o Dir::Etc::sourcelist=sources.list.d/tillyos.sources -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=false -o APT::Update::Error-Mode=any update\nlogger -t tillyos TillyOS archive refresh failed; keeping shellmate from the medium\napt-install shellmate\n",
-        ),
-        (
-            "update-fails",
-            true,
-            0,
-            100,
-            "log-output -t tillyos in-target apt-get -o Dir::Etc::sourcelist=sources.list.d/tillyos.sources -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=false -o APT::Update::Error-Mode=any update\napt-install shellmate\nlogger -t tillyos shellmate was not updated; later: sudo apt upgrade\n",
-        ),
-        (
-            "not-selected",
-            false,
-            0,
-            0,
-            "logger -t tillyos shellmate was not selected; later: sudo apt install shellmate\n",
-        ),
-    ] {
-        let dir = TempDir::new("tillyos-shellmate-hook-")?;
-        let root = dir.path();
-        mkdirs(root, &["bin", "target/var/lib/dpkg/info"])?;
-        if selected {
-            write(&root.join("target/var/lib/dpkg/info/shellmate.list"), "")?;
-        }
-        let script = hook
-            .replace("/target", &format!("{}/target", root.display()))
-            .replace(
-                ". /usr/share/debconf/confmodule",
-                if case == "skip" {
-                    r#"db_get() { RET=false; [ "$1" = netcfg/enable ]; }"#
-                } else {
-                    "db_get() { RET=true; }"
-                },
-            );
-        write(&root.join("calls"), "")?;
-        for (name, status) in [
-            ("log-output", update.to_string()),
-            ("apt-install", install.to_string()),
-            ("logger", "0".into()),
-        ] {
-            let path = root.join("bin").join(name);
-            write(
-                &path,
-                format!("#!/bin/sh\necho \"{name} $*\" >>\"$TEST_ROOT/calls\"\nexit {status}\n"),
-            )?;
-            fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).map_err(io(&path))?;
-        }
-        let r = root.display().to_string();
-        let path = format!("{r}/bin:{}", std::env::var("PATH").unwrap_or_default());
-        let (code, stderr) = run("sh", &script, &[("PATH", path), ("TEST_ROOT", r)])?;
-        assert_eq!(code, 0, "{case}: {stderr}");
-        assert_eq!(read_text(&root.join("calls"))?, calls, "{case}");
     }
     Ok(())
 }
@@ -1172,70 +1088,32 @@ fn target_hook_installs_pinned_local_firmware() -> Result<()> {
 }
 
 #[test]
-fn target_kernel_hook_configures_backports_and_propagates_failures() -> Result<()> {
+fn target_kernel_hook_pins_backports_without_contacting_a_mirror() -> Result<()> {
     let original = overlay_file("usr/lib/post-base-installer.d/07tillyos-kernel.sh")?;
-    // The DVD path stages preferences without contacting the mirror.
-    // The kernel comes from the medium and finish-install adds backports.
-    for (mirror, apt_status, expected) in [
-        ("https://deb.debian.org/debian", 0, 0),
-        ("http://mirror.example/debian", 9, 9),
-        ("file:///cdrom/", 0, 0),
-        ("cdrom:[TillyOS]/", 0, 0),
-        ("", 0, 0),
-        // The URI follows any options.
-        ("[signed-by=/k.gpg] https://mirror.example/debian", 0, 0),
-        ("[arch=arm64 trusted=yes] cdrom:[TillyOS]/", 0, 0),
-        // base-installer wrote no list: the kernel comes from the medium.
-        ("no list", 0, 0),
-    ] {
-        let dir = TempDir::new("tillyos-kernel-hook-")?;
-        let root = dir.path();
-        mkdirs(root, &["target/etc/apt"])?;
-        if mirror != "no list" {
-            write(
-                &root.join("target/etc/apt/sources.list"),
-                format!(
-                    "# ignored\ndeb-src https://source.example/debian trixie main\ndeb {mirror} trixie main\n"
-                ),
-            )?;
-        }
-        let uri = mirror.rsplit("] ").next().unwrap_or(mirror);
-        let r = root.display().to_string();
-        let script = original.replace("/target", &format!("{r}/target")).replace(
-            "/usr/share/tillyos/",
-            &repo()
-                .overlay()
-                .join("usr/share/tillyos/")
-                .display()
-                .to_string(),
-        );
-        let script = script
-            .replace("log-output", "log_output")
-            .replace("in-target", "in_target");
-        let harness = format!(
-            "logger() {{ :; }}\nlog_output() {{ test \"$1 $2\" = '-t tillyos' || return 88; shift 2; \"$@\"; }}\n\
-             in_target() {{ test \"$*\" = 'apt-get update' || return 89; echo update >\"$RECORD\"; return {apt_status}; }}\n{script}"
-        );
-        let (code, stderr) = run("sh", &harness, &[("RECORD", format!("{r}/updated"))])?;
-        assert_eq!(code, expected, "{mirror}: {stderr}");
-        let network = uri.starts_with("http");
-        assert_eq!(root.join("updated").exists(), network);
-        assert_eq!(
-            read_text(&root.join("target/etc/apt/preferences.d/tillyos-kernel-backports"))?,
-            overlay_file("usr/share/tillyos/kernel-backports.pref")?
-        );
-        assert_eq!(
-            read_text(&root.join("target/etc/apt/preferences.d/tillyos-installer-mesa.pref"))?,
-            overlay_file("usr/share/tillyos/mesa-backports.pref")?
-        );
-        let sources = root.join("target/etc/apt/sources.list.d/tillyos-kernel-backports.sources");
-        assert_eq!(sources.exists(), network, "{mirror}");
-        if network {
-            let source = read_text(&sources)?;
-            assert!(source.contains(&format!("URIs: {uri}\n")), "{source}");
-            assert!(source.contains("Suites: trixie-backports\n"));
-        }
-    }
+    // The kernel comes from the medium; finish-install adds the source.
+    assert!(!original.contains("apt-get") && !original.contains("sources.list"));
+    let dir = TempDir::new("tillyos-kernel-hook-")?;
+    let root = dir.path();
+    let r = root.display().to_string();
+    let script = original.replace("/target", &format!("{r}/target")).replace(
+        "/usr/share/tillyos/",
+        &repo()
+            .overlay()
+            .join("usr/share/tillyos/")
+            .display()
+            .to_string(),
+    );
+    let (code, stderr) = run("sh", &script, &[])?;
+    assert_eq!(code, 0, "{stderr}");
+    assert_eq!(
+        read_text(&root.join("target/etc/apt/preferences.d/tillyos-kernel-backports"))?,
+        overlay_file("usr/share/tillyos/kernel-backports.pref")?
+    );
+    assert_eq!(
+        read_text(&root.join("target/etc/apt/preferences.d/tillyos-installer-mesa.pref"))?,
+        overlay_file("usr/share/tillyos/mesa-backports.pref")?
+    );
+    assert!(!root.join("target/etc/apt/sources.list.d").exists());
     Ok(())
 }
 
@@ -1279,7 +1157,7 @@ fn finish_hook_adds_backports_on_the_configured_mirror_once() -> Result<()> {
         let source = read_text(&sources)?;
         assert!(source.contains(&format!("URIs: {expected}\n")), "{source}");
         assert!(source.contains("Suites: trixie-backports\n"));
-        // An existing source (added by the network path) is kept as it is.
+        // An existing source is kept as it is.
         write(&sources, "kept\n")?;
         let (code, stderr) = run("sh", &script, &[])?;
         assert_eq!(code, 0, "{stderr}");
@@ -1612,8 +1490,8 @@ fn basesystem_postinst_removes_only_unmodified_installer_copies() -> Result<()> 
         let path = root.join(old);
         write(&path, read_text(&base.join(packaged))?)?;
     }
-    // The APT setting every released installer left behind, byte for byte
-    // as lib/tillyos/debian-sources.sh writes it.
+    // The APT setting every installer up to 0.5.x left behind, byte for
+    // byte as it wrote it.
     let no_appstream = root.join("etc/apt/apt.conf.d/99tillyos-installer-no-appstream");
     let mut deferred = String::from("Acquire::Languages \"none\";\n");
     for target in [
@@ -2065,7 +1943,7 @@ fn fixture(name: &str) -> Result<String> {
 }
 
 /// Every script the overlay adds to d-i is exercised here: a hook without a
-/// test is how the package-manager step and the Software selection could
+/// test is how the package-manager step and the desktop installation could
 /// break without any test noticing.
 #[test]
 fn every_overlay_script_has_a_test() -> Result<()> {
@@ -2153,7 +2031,7 @@ fn finish_hooks_install_packages_only_while_the_medium_is_a_source() -> Result<(
 /// lock to, or a TillyOS package the medium carries. A package that is there
 /// only as another package's dependency can drop out at the next re-pin, and
 /// its offline `apt-install` then fails (the pre-pkgsel hook would stop
-/// before publishing the Software selection).
+/// before publishing the task list).
 #[test]
 fn hook_packages_are_guaranteed_on_the_medium() -> Result<()> {
     let lib = repo().overlay().join("usr/lib");
@@ -2190,7 +2068,7 @@ fn hook_packages_are_guaranteed_on_the_medium() -> Result<()> {
             }
         }
     }
-    for expected in ["tasksel", "gpg", "dkms", "alsa-ucm-conf", "shellmate"] {
+    for expected in ["tasksel", "tillyos-apps-common", "dkms", "alsa-ucm-conf"] {
         assert!(named.iter().any(|name| name == expected), "{named:?}");
     }
     let missing: Vec<_> = named
@@ -2210,8 +2088,7 @@ fn hook_packages_are_guaranteed_on_the_medium() -> Result<()> {
 /// Debian's finish-install.d/95umount unmounts /target, and 94save-logs
 /// copies the installer logs into it. A hook that changes /target after them
 /// changes nothing on the installed system and fails silently: the AppStream
-/// cleanup did that in 0.5.0 and 1.0.0. The cleanup must also follow
-/// 10apt-cdrom-setup, whose APT refresh it is there to keep small.
+/// cleanup did that in 0.5.0 and 1.0.0.
 #[test]
 fn finish_hooks_change_the_target_only_while_it_is_mounted() -> Result<()> {
     let dir = repo().overlay().join("usr/lib/finish-install.d");
@@ -2230,12 +2107,12 @@ fn finish_hooks_change_the_target_only_while_it_is_mounted() -> Result<()> {
     }
     let cleanup = "93tillyos-cleanup.sh";
     assert!(dir.join(cleanup).is_file());
-    assert!(cleanup > "10apt-cdrom-setup" && cleanup < "94save-logs");
+    assert!(cleanup < "94save-logs");
     Ok(())
 }
 
 #[test]
-fn cleanup_hook_removes_installation_only_settings_and_restores_debians_tasks() -> Result<()> {
+fn cleanup_hook_restores_debians_tasks() -> Result<()> {
     for with_original in [true, false] {
         let dir = TempDir::new("tillyos-cleanup-")?;
         let root = dir.path();
@@ -2244,11 +2121,8 @@ fn cleanup_hook_removes_installation_only_settings_and_restores_debians_tasks() 
             &[
                 "target/etc/apt/apt.conf.d",
                 "target/usr/share/tasksel/descs",
-                "target/var/lib/tillyos-apps",
             ],
         )?;
-        let conf = root.join("target/etc/apt/apt.conf.d/99tillyos-installer-no-appstream");
-        write(&conf, "Acquire::Languages \"none\";\n")?;
         let kept = root.join("target/etc/apt/apt.conf.d/20auto-upgrades");
         write(&kept, "APT::Periodic::Unattended-Upgrade \"1\";\n")?;
         let tasks = root.join("target/usr/share/tasksel/descs/debian-tasks.desc");
@@ -2259,16 +2133,12 @@ fn cleanup_hook_removes_installation_only_settings_and_restores_debians_tasks() 
                 "Task: gnome-desktop\n",
             )?;
         }
-        write(
-            &root.join("target/var/lib/tillyos-apps/selection"),
-            "tools\n",
-        )?;
         mock_bin(root, "logger", "exit 0")?;
         let script = overlay_file("usr/lib/finish-install.d/93tillyos-cleanup.sh")?
             .replace("/target", &format!("{}/target", root.display()));
         let (code, stderr) = run("sh", &script, &path_env(root))?;
         assert_eq!(code, 0, "{stderr}");
-        assert!(!conf.exists() && kept.exists());
+        assert!(kept.exists());
         let descs: Vec<_> = fs::read_dir(tasks.parent().unwrap_or(root))
             .map_err(io(root))?
             .filter_map(|entry| entry.ok())
@@ -2281,7 +2151,6 @@ fn cleanup_hook_removes_installation_only_settings_and_restores_debians_tasks() 
             "Task: shellmate\n"
         };
         assert_eq!(read_text(&tasks)?, expected);
-        assert!(!root.join("target/var/lib/tillyos-apps").exists());
     }
     Ok(())
 }
@@ -2311,97 +2180,21 @@ fn installer_preseeds_security_updates_and_skips_package_usage_reporting() -> Re
     Ok(())
 }
 
-/// The hook with the shared Debian sources script in place of its `.` line.
-fn with_debian_sources(hook: &str) -> Result<String> {
-    let line = ". /usr/lib/tillyos/debian-sources.sh\n";
-    let script = overlay_file(hook)?;
-    assert!(script.contains(line), "{hook}");
-    Ok(script.replace(line, &overlay_file("usr/lib/tillyos/debian-sources.sh")?))
-}
-
-/// `in-target` for a reachable archive: every package name is known, and a
-/// simulated install plans the same packages with or without the medium's
-/// preference, unless `medium-drops-a-package` exists. With
-/// `unresolvable-with-medium` or `unresolvable-from-debian`, APT cannot plan
-/// the installation with or without the preference.
-const CONNECTED_TARGET: &str = r#"case "$*" in
-    "--pass-stdout apt-cache pkgnames")
-        awk '/^  / { print $1 }' "$TEST_ROOT/target/usr/share/tasksel/descs/debian-tasks.desc.tillyos-original" ;;
-    "--pass-stdout apt-get -s"*)
-        pin="$TEST_ROOT/target/etc/apt/preferences.d/tillyos-installer-prefer-medium.pref"
-        if [ -f "$pin" ]; then
-            [ ! -e "$TEST_ROOT/unresolvable-with-medium" ] || exit 100
-        else
-            [ ! -e "$TEST_ROOT/unresolvable-from-debian" ] || exit 100
-        fi
-        echo "Inst task-gnome-desktop (3 Debian)"
-        [ -f "$pin" ] && [ -e "$TEST_ROOT/medium-drops-a-package" ] || echo "Inst kde-plasma-desktop (5 Debian)" ;;
-esac
-exit 0"#;
-
-#[test]
-fn archive_outage_preserves_preseeded_debian_sources() -> Result<()> {
-    let dir = TempDir::new("tillyos-custom-mirror-")?;
-    let root = dir.path();
-    mkdirs(
-        root,
-        &[
-            "target/usr/share/tasksel/descs",
-            "target/etc/apt/sources.list.d",
-        ],
-    )?;
-    write(
-        &root.join("target/usr/share/tasksel/descs/debian-tasks.desc"),
-        &fixture("debian-tasks.desc")?,
-    )?;
-    let sources = root.join("target/etc/apt/sources.list.d/debian.sources");
-    let custom = "Types: deb\nURIs: https://mirror.example/\nSuites: trixie\nComponents: main\n";
-    write(&sources, custom)?;
-    mock_bin(root, "apt-install", "exit 0")?;
-    mock_bin(root, "in-target", "exit 100")?;
-    let (code, stderr) = run_pre_pkgsel(root, true, "Recommended")?;
-    assert_eq!(code, 0, "{stderr}");
-    assert_eq!(read_text(&sources)?, custom);
-    Ok(())
-}
-
 /// Runs the pre-pkgsel hook against Debian's real task list (fixture).
-fn run_pre_pkgsel(root: &Path, run_tasksel: bool, profile: &str) -> Result<(i32, String)> {
+fn run_pre_pkgsel(root: &Path, run_tasksel: bool) -> Result<(i32, String)> {
     let r = root.display().to_string();
     let installer = repo().overlay().join("usr/share/tillyos/installer");
-    mock_bin(root, "logger", "exit 0")?;
-    mock_bin(root, "log-output", "shift 2; exec \"$@\"")?;
-    mock_bin(root, "iw", "exit 1")?;
-    mkdirs(root, &["sys/class/net/wlan0/phy80211"])?;
-    let script = with_debian_sources("usr/lib/pre-pkgsel.d/10tillyos-apps.sh")?
-        .replace("/sys/class/net/", &format!("{r}/sys/class/net/"))
-        .replace("/usr/lib/tillyos/iw", "iw")
-        .replace("/tmp/tillyos-medium-plan", &format!("{r}/medium-plan"))
+    let script = overlay_file("usr/lib/pre-pkgsel.d/10tillyos-apps.sh")?
         .replace("/target", &format!("{r}/target"))
         .replace(
             ". /usr/share/debconf/confmodule",
-            r#"db_input() { :; }
-db_go() { :; }
-db_get() {
-    case "$1" in
-        pkgsel/run_tasksel) RET=$TEST_RUN_TASKSEL ;;
-        netcfg/enable) RET=true; [ ! -f "$TEST_ROOT/skip" ] || RET=false ;;
-        tillyos/profile) RET=$TEST_PROFILE ;;
-        debian-installer/locale) RET=de_DE.UTF-8 ;;
-    esac
-}"#,
+            r#"db_get() { test "$1" = pkgsel/run_tasksel && RET=$TEST_RUN_TASKSEL; }"#,
         )
         .replace(
             "/usr/share/tillyos/installer",
             &installer.display().to_string(),
         );
     let mut env = path_env(root);
-    mock_bin(
-        root,
-        "debconf-loadtemplate",
-        "test -s \"$2\" && test ! -e \"$TEST_ROOT/fail-profile\"",
-    )?;
-    env.push(("TEST_PROFILE", profile.to_owned()));
     env.push(("TEST_RUN_TASKSEL", run_tasksel.to_string()));
     run_with_installer_grep(&script, &env)
 }
@@ -2440,102 +2233,8 @@ fn task_stanzas(desc: &str) -> Vec<(String, String, Vec<String>, Vec<String>)> {
 }
 
 #[test]
-fn returning_to_skip_disables_the_archive_until_finish_install() -> Result<()> {
-    let dir = TempDir::new("tillyos-network-retry-")?;
-    let root = dir.path();
-    mkdirs(root, &["target/usr/share/tasksel/descs"])?;
-    let tasks = root.join("target/usr/share/tasksel/descs/debian-tasks.desc");
-    write(&tasks, fixture("debian-tasks.desc")?)?;
-    mock_bin(root, "apt-install", "exit 0")?;
-    mock_bin(root, "in-target", CONNECTED_TARGET)?;
-    let (code, stderr) = run_pre_pkgsel(root, true, "Recommended")?;
-    assert_eq!(code, 0, "{stderr}");
-    let sources = root.join("target/etc/apt/sources.list.d/debian.sources");
-    let defaults = read_text(&sources)?;
-    assert!(read_text(&tasks)?.contains("Task: kde-desktop"));
-
-    write(&root.join("skip"), "1")?;
-    mock_bin(
-        root,
-        "apt-install",
-        r#"test ! -e "$TEST_ROOT/target/etc/apt/sources.list.d/debian.sources""#,
-    )?;
-    let (code, stderr) = run_pre_pkgsel(root, true, "Recommended")?;
-    assert_eq!(code, 0, "{stderr}");
-    assert!(!sources.exists());
-    assert!(!read_text(&tasks)?.contains("Task: kde-desktop"));
-    let finish = with_debian_sources("usr/lib/finish-install.d/09tillyos-debian-sources.sh")?
-        .replace("/target", &format!("{}/target", root.display()));
-    let (code, stderr) = run("sh", &finish, &path_env(root))?;
-    assert_eq!(code, 0, "{stderr}");
-    assert_eq!(read_text(&sources)?, defaults);
-    Ok(())
-}
-
-#[test]
-fn skipped_network_never_probes_the_archive_or_offers_downloads() -> Result<()> {
-    let dir = TempDir::new("tillyos-network-skip-")?;
-    let root = dir.path();
-    mkdirs(root, &["target/usr/share/tasksel/descs"])?;
-    let tasks = root.join("target/usr/share/tasksel/descs/debian-tasks.desc");
-    write(&tasks, fixture("debian-tasks.desc")?)?;
-    write(&root.join("skip"), "1")?;
-    mock_bin(root, "apt-install", "exit 0")?;
-    mock_bin(root, "in-target", "exit 0")?;
-    let (code, stderr) = run_pre_pkgsel(root, true, "Recommended")?;
-    assert_eq!(code, 0, "{stderr}");
-    assert!(
-        !calls(root)
-            .iter()
-            .any(|call| call.starts_with("in-target "))
-    );
-    // Without a network only the command-line groups on the medium.
-    assert_eq!(
-        read_text(&root.join("target/var/lib/tillyos-apps/selection"))?,
-        "tools\nfiles\nmonitor\n"
-    );
-    let menu = read_text(&tasks)?;
-    assert!(menu.contains("Task: gnome-desktop") && menu.contains("Task: xfce-desktop"));
-    assert!(!menu.contains("Task: kde-desktop"));
-    Ok(())
-}
-
-#[test]
-fn online_desktop_defaults_survive_failed_application_questions() -> Result<()> {
-    let dir = TempDir::new("tillyos-desktops-")?;
-    let root = dir.path();
-    mkdirs(root, &["target/usr/share/tasksel/descs"])?;
-    let tasks = root.join("target/usr/share/tasksel/descs/debian-tasks.desc");
-    write(&tasks, fixture("debian-tasks.desc")?)?;
-    write(&root.join("fail-profile"), "")?;
-    mock_bin(root, "apt-install", "exit 0")?;
-    mock_bin(root, "in-target", "exit 0")?;
-    let (code, _) = run_pre_pkgsel(root, true, "Recommended")?;
-    assert_ne!(code, 0);
-    assert!(
-        calls(root)
-            .iter()
-            .any(|s| s == "iw dev wlan0 set power_save off")
-    );
-    let menu = read_text(&tasks)?;
-    assert!(!menu.contains("Parent: desktop"));
-    for (task, test) in [
-        ("desktop", "install skip"),
-        ("gnome-desktop", "mark show"),
-        ("xfce-desktop", "mark show"),
-    ] {
-        assert!(
-            menu.split("\n\n")
-                .any(|s| s.starts_with(&format!("Task: {task}\n"))
-                    && s.contains(&format!("Test-new-install: {test}")))
-        );
-    }
-    Ok(())
-}
-
-#[test]
-fn software_selection_offers_online_software_only_with_a_network() -> Result<()> {
-    const OFFLINE: [&str; 7] = [
+fn tasksel_installs_the_standard_desktop_without_a_question() -> Result<()> {
+    const KEPT: [&str; 7] = [
         "desktop",
         "gnome-desktop",
         "laptop",
@@ -2548,7 +2247,7 @@ fn software_selection_offers_online_software_only_with_a_network() -> Result<()>
     let lock = repo().dvd_packages_lock()?;
     let apps = read_text(&repo().root.join("apps/debian/control"))?
         + &read_text(&repo().root.join("shellmate/debian/control"))?;
-    for online in [true, false] {
+    {
         let dir = TempDir::new("tillyos-pkgsel-")?;
         let root = dir.path();
         mkdirs(root, &["target/usr/share/tasksel/descs"])?;
@@ -2556,103 +2255,26 @@ fn software_selection_offers_online_software_only_with_a_network() -> Result<()>
         write(&tasks, &debian)?;
         mock_bin(root, "apt-install", "exit 0")?;
 
-        // Without the Software selection the hook changes nothing.
-        let (code, stderr) = run_pre_pkgsel(root, false, "Recommended")?;
+        // Without tasksel the hook changes nothing.
+        let (code, stderr) = run_pre_pkgsel(root, false)?;
         assert_eq!(code, 0, "{stderr}");
         assert_eq!(read_text(&tasks)?, debian);
         assert!(calls(root).is_empty());
 
-        // Go back after connectivity changes, then repeat the same selection.
-        for connected in [!online, online, online] {
-            mock_bin(
-                root,
-                "in-target",
-                if connected {
-                    CONNECTED_TARGET
-                } else {
-                    "exit 100"
-                },
-            )?;
-            let (code, stderr) = run_pre_pkgsel(root, true, "Recommended")?;
+        mock_bin(root, "in-target", "exit 100")?;
+        for _ in 0..2 {
+            let (code, stderr) = run_pre_pkgsel(root, true)?;
             assert_eq!(code, 0, "{stderr}");
         }
+        assert_eq!(calls(root), ["apt-install tasksel", "apt-install tasksel"]);
         assert!(
-            calls(root)
-                .iter()
-                .any(|call| call.starts_with("in-target apt-get") && call.ends_with(" update")),
-            "{:?}",
-            calls(root)
+            !root
+                .join("target/etc/apt/sources.list.d/debian.sources")
+                .exists()
         );
-        // An unreachable archive does not stay a source during the installation.
-        let sources = root.join("target/etc/apt/sources.list.d/debian.sources");
-        assert_eq!(sources.exists(), online);
-        // code adds Microsoft's repository without asking when its source file
-        // exists, so long as no source names the repository yet.
-        let vscode = read_text(&root.join("target/etc/apt/sources.list.d/vscode.sources"))?;
-        assert_eq!(vscode, format!("{VSCODE_PLACEHOLDER}\n"));
-        assert!(!vscode.contains("packages.microsoft.com"));
         let pin =
             read_text(&root.join("target/etc/apt/preferences.d/tillyos-installer-held-back.pref"))?;
         assert!(pin.contains("Package: libreoffice*") && pin.contains("Pin-Priority: -1"));
-        // tasksel takes what the medium has from it, not newer Debian updates.
-        let medium = read_text(
-            &root.join("target/etc/apt/preferences.d/tillyos-installer-prefer-medium.pref"),
-        )?;
-        let rule = format!(
-            "Package: *\nPin: release l={}\nPin-Priority: 990\n",
-            tillyos::dvd::LABEL
-        );
-        assert!(medium.contains(&rule), "{medium}");
-        if online {
-            // The check resolves the offered tasks in the installer's
-            // language, KDE Plasma included, and no other language's.
-            let plan = calls(root)
-                .into_iter()
-                .rfind(|call| call.starts_with("in-target --pass-stdout apt-get -s"))
-                .unwrap_or_default();
-            for key in [
-                "task-gnome-desktop",
-                "task-kde-desktop",
-                "task-german-kde-desktop",
-            ] {
-                assert!(plan.split(' ').any(|word| word == key), "{key}: {plan}");
-            }
-            assert!(!plan.contains("task-french"), "{plan}");
-            // If the medium's versions would leave out a package, tasksel
-            // takes Debian's updates instead.
-            write(&root.join("medium-drops-a-package"), "")?;
-            let (code, stderr) = run_pre_pkgsel(root, true, "Recommended")?;
-            assert_eq!(code, 0, "{stderr}");
-            let pin =
-                root.join("target/etc/apt/preferences.d/tillyos-installer-prefer-medium.pref");
-            assert!(!pin.exists());
-            fs::remove_file(root.join("medium-drops-a-package")).map_err(io(root))?;
-            // APT failing to plan with the medium's versions drops them;
-            // failing only with Debian's keeps them, the only plan that works.
-            for (marker, kept) in [
-                ("unresolvable-with-medium", false),
-                ("unresolvable-from-debian", true),
-            ] {
-                write(&root.join(marker), "")?;
-                let (code, stderr) = run_pre_pkgsel(root, true, "Recommended")?;
-                assert_eq!(code, 0, "{stderr}");
-                assert_eq!(pin.exists(), kept, "{marker}");
-                assert!(!root.join("medium-plan.pref").exists());
-                fs::remove_file(root.join(marker)).map_err(io(root))?;
-            }
-            let (code, stderr) = run_pre_pkgsel(root, true, "Recommended")?;
-            assert_eq!(code, 0, "{stderr}");
-            assert!(pin.exists());
-            assert!(!root.join("medium-plan.pref").exists());
-            let leftovers: Vec<_> = fs::read_dir(root)
-                .map_err(io(root))?
-                .filter_map(|entry| entry.ok())
-                .map(|entry| entry.file_name().to_string_lossy().into_owned())
-                .filter(|name| name.starts_with("medium-plan"))
-                .collect();
-            assert!(leftovers.is_empty(), "{leftovers:?}");
-        }
-
         let result = task_stanzas(&read_text(&tasks)?);
         let mut offered: Vec<&str> = result
             .iter()
@@ -2660,27 +2282,7 @@ fn software_selection_offers_online_software_only_with_a_network() -> Result<()>
             .map(|(task, _, _, _)| task.as_str())
             .collect();
         offered.sort_unstable();
-        let mut expected = OFFLINE.to_vec();
-        if online {
-            expected.push("kde-desktop");
-        }
-        let selection = root.join("target/var/lib/tillyos-apps/selection");
-        if online {
-            assert_eq!(
-                read_text(&selection)?,
-                "chrome\nmailspring\nlocalsend\neditor\nmedia\ndrawing\nvscode\ntools\nfiles\nmonitor\n"
-            );
-            // Minimal, the only other choice, selects no optional applications.
-            let (code, stderr) = run_pre_pkgsel(root, true, "Minimal")?;
-            assert_eq!(code, 0, "{stderr}");
-            assert_eq!(fs::read_to_string(&selection).unwrap_or_default(), "");
-        } else {
-            // The command-line groups are on the medium and always installed.
-            let offline = tillyos::policy::OFFLINE_COLLECTIONS.map(|group| format!("{group}\n"));
-            assert_eq!(read_text(&selection)?, offline.concat());
-        }
-        expected.sort_unstable();
-        assert_eq!(offered, expected, "online={online}");
+        assert_eq!(offered, KEPT);
         // Language support is kept as Debian has it.
         let l10n = |stanzas: &[(String, String, Vec<String>, Vec<String>)]| {
             stanzas
@@ -2696,26 +2298,39 @@ fn software_selection_offers_online_software_only_with_a_network() -> Result<()>
                 .map(|(_, _, tests, _)| tests.clone())
                 .unwrap_or_default()
         };
-        assert_eq!(tests_of("ssh-server"), ["Test-new-install: mark show"]);
-        assert_eq!(tests_of("standard"), ["Test-new-install: install skip"]);
-        assert_eq!(tests_of("shellmate"), ["Test-new-install: mark show"]);
-        // The common desktop task is installed without a checkbox (language
-        // tasks enhance it) and both desktops are selected, without the
-        // "..." prefix tasksel gives a task with a Parent.
-        assert_eq!(tests_of("desktop"), ["Test-new-install: install skip"]);
-        assert_eq!(tests_of("gnome-desktop"), ["Test-new-install: mark show"]);
-        assert_eq!(tests_of("xfce-desktop"), ["Test-new-install: mark show"]);
+        // tasksel shows no task, so it asks nothing, and installs these.
+        // The common desktop task carries the language tasks that enhance it.
+        for task in [
+            "standard",
+            "desktop",
+            "gnome-desktop",
+            "xfce-desktop",
+            "ssh-server",
+            "shellmate",
+        ] {
+            assert_eq!(tests_of(task), ["Test-new-install: install skip"], "{task}");
+        }
+        // Laptop and language support keep Debian's automatic tests.
+        assert_eq!(tests_of("laptop"), ["Test-laptop: 1"]);
+        for (task, section, tests, _) in &result {
+            if section == "l10n" {
+                assert!(
+                    tests.iter().all(|test| test.starts_with("Test-lang: ")),
+                    "{task}"
+                );
+            }
+        }
         assert!(!read_text(&tasks)?.contains("Parent: "));
 
-        // The build checks exactly the desktops offered offline, and all that
-        // is offered offline is on the medium. Collections are always TillyOS's.
+        // The build checks exactly these desktops, and every task's packages
+        // are on the medium.
         for (task, section, _, keys) in &result {
             if task == "xfce-desktop" {
                 // Once each, although the hook ran twice.
                 assert_eq!(keys[0], "task-xfce-desktop");
                 assert_eq!(keys[1..], tillyos::dvd::XFCE_EXTRAS);
             }
-            if section == "l10n" || task == "kde-desktop" {
+            if section == "l10n" {
                 continue;
             }
             for key in keys {
@@ -2725,7 +2340,7 @@ fn software_selection_offers_online_software_only_with_a_network() -> Result<()>
             }
         }
     }
-    let mut desktops: Vec<String> = OFFLINE
+    let mut desktops: Vec<String> = KEPT
         .iter()
         .filter(|task| task.ends_with("-desktop"))
         .map(|task| format!("task-{task}"))
@@ -2854,64 +2469,6 @@ fn hooks_capture_in_target_output_only_with_pass_stdout() -> Result<()> {
     Ok(())
 }
 
-/// The first line of the placeholder VS Code source that
-/// pre-pkgsel.d/10tillyos-apps.sh writes and code replaces.
-const VSCODE_PLACEHOLDER: &str =
-    "# Added by the TillyOS installer: code replaces this file with its repository.";
-
-#[test]
-fn vscode_placeholder_never_replaces_an_existing_source() -> Result<()> {
-    let dir = TempDir::new("tillyos-pkgsel-vscode-")?;
-    let root = dir.path();
-    mkdirs(
-        root,
-        &[
-            "target/usr/share/tasksel/descs",
-            "target/etc/apt/sources.list.d",
-        ],
-    )?;
-    write(
-        &root.join("target/usr/share/tasksel/descs/debian-tasks.desc"),
-        fixture("debian-tasks.desc")?,
-    )?;
-    let vscode = root.join("target/etc/apt/sources.list.d/vscode.sources");
-    write(&vscode, "Types: deb\n")?;
-    mock_bin(root, "apt-install", "exit 0")?;
-    mock_bin(root, "in-target", "exit 0")?;
-    let (code, stderr) = run_pre_pkgsel(root, true, "Recommended")?;
-    assert_eq!(code, 0, "{stderr}");
-    assert_eq!(read_text(&vscode)?, "Types: deb\n");
-    Ok(())
-}
-
-#[test]
-fn vscode_hook_removes_only_the_unused_placeholder() -> Result<()> {
-    let original = overlay_file("usr/lib/finish-install.d/04tillyos-vscode.sh")?;
-    let written = "Types: deb\nURIs: https://packages.microsoft.com/repos/code\n";
-    for (content, kept) in [
-        (Some(format!("{VSCODE_PLACEHOLDER}\n")), false),
-        (Some(written.to_owned()), true),
-        (None, false),
-    ] {
-        let dir = TempDir::new("tillyos-vscode-")?;
-        let root = dir.path();
-        mkdirs(root, &["target/etc/apt/sources.list.d"])?;
-        let vscode = root.join("target/etc/apt/sources.list.d/vscode.sources");
-        if let Some(content) = &content {
-            write(&vscode, content)?;
-        }
-        let r = root.display().to_string();
-        let script = original.replace("/target", &format!("{r}/target"));
-        let (code, stderr) = run_with_installer_grep(&script, &path_env(root))?;
-        assert_eq!(code, 0, "{content:?}: {stderr}");
-        assert_eq!(vscode.exists(), kept, "{content:?}");
-        if kept {
-            assert_eq!(read_text(&vscode)?, written);
-        }
-    }
-    Ok(())
-}
-
 #[test]
 fn installer_has_progress_messages_for_each_setup_hook() -> Result<()> {
     let templates = overlay_file("usr/share/tillyos/installer/progress.templates")?;
@@ -2937,69 +2494,19 @@ fn installer_has_progress_messages_for_each_setup_hook() -> Result<()> {
 }
 
 #[test]
-fn online_apps_hook_isolates_failures_and_skips_unselected_downloads() -> Result<()> {
-    let original = overlay_file("usr/lib/finish-install.d/03tillyos-online-apps.sh")?;
-    for selected in ["", "chrome\nmedia\n"] {
-        let dir = TempDir::new("tillyos-online-apps-")?;
-        let root = dir.path();
-        mkdirs(
-            root,
-            &[
-                "target/etc/apt/preferences.d",
-                "target/var/lib/tillyos-apps",
-            ],
-        )?;
-        let pin = root.join("target/etc/apt/preferences.d/tillyos-installer-held-back.pref");
-        write(&pin, "Package: libreoffice*\n")?;
-        let medium = root.join("target/etc/apt/preferences.d/tillyos-installer-prefer-medium.pref");
-        write(&medium, "Package: *\n")?;
-        let selection = root.join("target/var/lib/tillyos-apps/selection");
-        write(&selection, selected)?;
-        mock_bin(root, "apt-install", "exit 0")?;
-        mock_bin(root, "in-target", "exit 100")?;
-        mock_bin(root, "log-output", "shift 2; exec \"$@\"")?;
-        mock_bin(root, "logger", "exit 0")?;
-        mock_bin(root, "db_subst", "exit 0")?;
-        mock_bin(root, "db_progress", "exit 1")?;
-        let script = original
-            .replace("/target", &format!("{}/target", root.display()))
-            .replace(". /usr/share/debconf/confmodule", ":")
-            .replace("/usr/share/tillyos", r#""$CATALOGUE""#);
-        let mut env = path_env(root);
-        env.push((
-            "CATALOGUE",
-            repo()
-                .overlay()
-                .join("usr/share/tillyos")
-                .display()
-                .to_string(),
-        ));
-        let (code, stderr) = run("sh", &script, &env)?;
-        assert_eq!(code, 0, "{stderr}");
-        assert!(!pin.exists() && !medium.exists());
-        let calls = calls(root);
-        let actual: Vec<_> = calls
-            .iter()
-            .filter_map(|call| call.strip_prefix("in-target tillyos-software install "))
-            .collect();
-        assert_eq!(actual, selected.lines().collect::<Vec<_>>());
-        let names: Vec<_> = calls
-            .iter()
-            .filter_map(|call| call.strip_prefix("db_subst tillyos/progress/application APP "))
-            .collect();
-        if selected.is_empty() {
-            assert!(names.is_empty());
-        } else {
-            assert_eq!(names, ["Google Chrome", "VLC"]);
-            assert_eq!(
-                calls
-                    .iter()
-                    .filter(|call| *call == "db_progress INFO tillyos/progress/application")
-                    .count(),
-                2
-            );
-        }
-    }
+fn finish_installs_only_software_centre_from_the_medium() -> Result<()> {
+    let dir = TempDir::new("tillyos-apps-")?;
+    let root = dir.path();
+    mkdirs(root, &["target/etc/apt/preferences.d"])?;
+    let pref = root.join("target/etc/apt/preferences.d/tillyos-installer-held-back.pref");
+    write(&pref, "temporary")?;
+    let script = overlay_file("usr/lib/finish-install.d/03tillyos-apps.sh")?
+        .replace("/target", &format!("{}/target", root.display()));
+    mock_bin(root, "apt-install", "exit 0")?;
+    let (code, stderr) = run("sh", &script, &path_env(root))?;
+    assert_eq!(code, 0, "{stderr}");
+    assert!(!pref.exists());
+    assert_eq!(calls(root), ["apt-install tillyos-apps-common"]);
     Ok(())
 }
 
@@ -3104,7 +2611,7 @@ fn touchpad_hook_keeps_the_installer_touchpad_settings() -> Result<()> {
 
 #[test]
 fn installed_system_gets_debian_sources_once_and_never_fails() -> Result<()> {
-    let original = with_debian_sources("usr/lib/finish-install.d/09tillyos-debian-sources.sh")?;
+    let original = overlay_file("usr/lib/finish-install.d/09tillyos-debian-sources.sh")?;
     for case in [
         "offline",
         "ca-certificates-fails",
@@ -3169,25 +2676,6 @@ fn installed_system_gets_debian_sources_once_and_never_fails() -> Result<()> {
                 );
             }
         }
-        // The installer defers these indexes even with a preconfigured mirror.
-        let conf = root.join("target/etc/apt/apt.conf.d/99tillyos-installer-no-appstream");
-        let text = read_text(&conf)?;
-        assert!(
-            text.lines()
-                .any(|line| line == r#"Acquire::Languages "none";"#)
-        );
-        for target in ["DEP-11", "DEP-11-icons", "DEP-11-icons-large"] {
-            assert!(
-                text.lines().any(|line| line
-                    == format!("Acquire::IndexTargets::deb::{target}::DefaultEnabled \"false\";")),
-                "{text}"
-            );
-        }
-        let remove = overlay_file("usr/lib/finish-install.d/93tillyos-cleanup.sh")?
-            .replace("/target", &format!("{r}/target"));
-        let (code, stderr) = run("sh", &remove, &path_env(root))?;
-        assert_eq!(code, 0, "{stderr}");
-        assert!(!conf.exists());
     }
     Ok(())
 }

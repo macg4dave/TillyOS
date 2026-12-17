@@ -149,6 +149,11 @@ fn prerequisites(
             format!("wireless prerequisite is not a populated regular file: {name}")
         })?;
     }
+    // Standard media install without a network: netcfg only asks for the
+    // hostname. Diagnostic media turn it on for their SSH console.
+    if !preseed_enables_network(entries) {
+        return Ok("not used: these media install without a network (netcfg/enable false)");
+    }
     if let Some(entry) = entries.get("usr/sbin/wpa_supplicant") {
         ensure(
             entry.is_regular_file() && !entry.data.is_empty() && entry.mode & 0o111 != 0,
@@ -166,17 +171,31 @@ fn prerequisites(
     Ok("Debian wpa_supplicant from the pinned DVD udeb, loaded by anna/choose_modules")
 }
 
+fn preseed_lines(entries: &BTreeMap<String, Entry>) -> Vec<String> {
+    entries.get("preseed.cfg").map_or_else(Vec::new, |entry| {
+        String::from_utf8_lossy(&entry.data)
+            .lines()
+            .map(str::to_owned)
+            .collect()
+    })
+}
+
+/// Whether d-i configures a network: unless the preseed turns netcfg off.
+fn preseed_enables_network(entries: &BTreeMap<String, Entry>) -> bool {
+    !preseed_lines(entries).iter().any(|line| {
+        line.split_whitespace().collect::<Vec<_>>() == ["d-i", "netcfg/enable", "boolean", "false"]
+    })
+}
+
 fn preseed_loads_wpa(entries: &BTreeMap<String, Entry>) -> bool {
-    entries.get("preseed.cfg").is_some_and(|entry| {
-        String::from_utf8_lossy(&entry.data).lines().any(|line| {
-            let mut fields = line.split_whitespace();
-            fields.next() == Some("d-i")
-                && fields.next() == Some("anna/choose_modules")
-                && fields.next() == Some("string")
-                && fields
-                    .flat_map(|f| f.split(','))
-                    .any(|module| module.trim() == "wpasupplicant-udeb")
-        })
+    preseed_lines(entries).iter().any(|line| {
+        let mut fields = line.split_whitespace();
+        fields.next() == Some("d-i")
+            && fields.next() == Some("anna/choose_modules")
+            && fields.next() == Some("string")
+            && fields
+                .flat_map(|f| f.split(','))
+                .any(|module| module.trim() == "wpasupplicant-udeb")
     })
 }
 
@@ -317,6 +336,23 @@ mod tests {
             prerequisites(&dvd, "test", || Ok(()))?,
             "Debian wpa_supplicant from the pinned DVD udeb, loaded by anna/choose_modules"
         );
+        // Standard media set up no network, so they need no wpa_supplicant;
+        // the driver, firmware and regulatory data are still checked.
+        let mut offline = dvd.clone();
+        offline.insert(
+            "preseed.cfg".into(),
+            entry(
+                b"d-i netcfg/enable boolean false
+d-i anna/choose_modules string netcfg
+",
+            ),
+        );
+        assert_eq!(
+            prerequisites(&offline, "test", no_dvd)?,
+            "not used: these media install without a network (netcfg/enable false)"
+        );
+        offline.remove("usr/lib/firmware/regulatory.db");
+        assert!(prerequisites(&offline, "test", no_dvd).is_err());
         let mut no_exec = all.clone();
         if let Some(wpa) = no_exec.get_mut("usr/sbin/wpa_supplicant") {
             wpa.mode = 0o100644;

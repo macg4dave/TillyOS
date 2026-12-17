@@ -1,7 +1,6 @@
 # TillyOS application catalogue: the software TillyOS recommends, one entry
-# per application. TillyOS Software Centre, `tillyos-apps status`, the
-# installer's software questions and the tillyos-apps-* packages all come
-# from it. After editing, run `tillyos apps generate` (see docs/APPS.md); CI
+# per application. TillyOS Software Centre, `tillyos-apps status` and the
+# tillyos-apps-* packages all come from it. After editing, run `tillyos apps generate` (see docs/APPS.md); CI
 # checks that the generated files match. No program needs changing to add,
 # change or remove an application.
 #
@@ -19,7 +18,6 @@
 #                       Software Centre looks for it in the installed icons,
 #                       then in Debian's AppStream icon cache, and otherwise
 #                       draws the name's first letter.
-#   recommended         Selected by the installer's Recommended profile.
 #   architectures       Debian architectures it is offered on; all if absent.
 #   repository          The tillyos-repo-NAME vendor repository to add first.
 #   includes            Other apps this one depends on.
@@ -36,10 +34,6 @@
 # [[release]]   A package from an upstream release file rather than an APT
 #               archive, pinned by SHA-256. A newer installed version is kept.
 #               `environment` is passed to its maintainer scripts.
-
-[installer]
-# The Recommended profile, in the installer's words.
-recommended-summary = "Chrome, Mailspring, LocalSend, Geany, Drawing, VLC, Microsoft Visual Studio Code and command-line tools including Vim, jq and wget"
 
 [[category]]
 id = "internet"
@@ -82,7 +76,6 @@ name = "Google Chrome"
 summary = "Fast web browser from Google"
 icon = "google-chrome"
 packages = ["google-chrome-stable"]
-recommended = true
 architectures = ["amd64", "arm64"]
 repository = "google-chrome"
 
@@ -98,7 +91,6 @@ name = "Mailspring"
 summary = "Email with one inbox for all your accounts"
 icon = "mailspring"
 packages = ["mailspring"]
-recommended = true
 architectures = ["arm64"]
 
 [[app.default-app]]
@@ -121,7 +113,6 @@ name = "LocalSend"
 summary = "Send files to nearby phones and computers"
 icon = "localsend"
 packages = ["localsend"]
-recommended = true
 architectures = ["arm64"]
 
 [[app]]
@@ -197,7 +188,6 @@ name = "Geany"
 summary = "Lightweight text and code editor"
 icon = "geany"
 packages = ["geany"]
-recommended = true
 
 [[app.default-app]]
 package = "geany"
@@ -277,7 +267,6 @@ name = "VLC"
 summary = "Play almost any video or music file"
 icon = "vlc"
 packages = ["vlc"]
-recommended = true
 
 [[app.default-app]]
 package = "vlc"
@@ -352,7 +341,6 @@ name = "Drawing"
 summary = "Quick sketches and simple image edits"
 icon = "com.github.maoschanz.drawing"
 packages = ["drawing"]
-recommended = true
 
 [[app]]
 id = "photo"
@@ -427,7 +415,6 @@ name = "Visual Studio Code"
 summary = "Microsoft's code editor"
 icon = "vscode"
 packages = ["code"]
-recommended = true
 architectures = ["amd64", "arm64", "armhf"]
 repository = "vscode"
 
@@ -615,13 +602,21 @@ packages = ["retroarch"]
 
 # System
 
+# GDM stays the login screen; it lists the Plasma sessions.
+[[app]]
+id = "kde"
+category = "system"
+name = "KDE Plasma"
+summary = "Plasma desktop and KDE apps, chosen at the login screen"
+icon = "start-here-kde"
+packages = ["kde-standard"]
+
 [[app]]
 id = "tools"
 category = "system"
 name = "Terminal toolkit"
 summary = "Vim, tmux, ripgrep, fzf, jq and more for the command line"
 packages = ["vim", "tmux", "bash-completion", "jq", "yq", "fzf", "ripgrep", "fd-find", "bat", "tree"]
-recommended = true
 
 [[app]]
 id = "files"
@@ -629,7 +624,6 @@ category = "system"
 name = "Download and archive tools"
 summary = "wget, curl, rsync and 7-Zip for the command line"
 packages = ["wget", "curl", "rsync", "pv", "file", "zip", "unzip", "7zip"]
-recommended = true
 
 [[app]]
 id = "monitor"
@@ -638,7 +632,6 @@ name = "System monitor tools"
 summary = "btop, ncdu, lsof and Fastfetch for the command line"
 icon = "btop"
 packages = ["btop", "ncdu", "lsof", "fastfetch"]
-recommended = true
 
 [[app]]
 id = "flatpak"

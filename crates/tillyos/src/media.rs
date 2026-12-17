@@ -131,35 +131,6 @@ pub fn build(
     fsutil::copy_tree(&repo.overlay(), &overlay)?;
     let overlay_sha256 = file_hashes(&overlay)?;
     stage_firmware(&archive, &overlay, w)?;
-    // netcfg's wpasupplicant-udeb supplies libnl. Use the same iw as the DVD.
-    let iw = dvd_lock
-        .packages
-        .iter()
-        .find(|p| p.package == "iw")
-        .ok_or_else(|| Error::invalid("DVD lacks iw"))?;
-    let package = crate::fetch::cached(
-        &dependencies.join("dvd-pool"),
-        iw.file_name()?,
-        &format!("{}{}", dvd_lock.base_url, iw.filename),
-        &iw.sha256,
-        Some(iw.size),
-        fetch,
-    )?;
-    let unpacked = w.join("iw");
-    Cmd::new("dpkg-deb")
-        .arg("-x")
-        .arg(package)
-        .arg(&unpacked)
-        .run()?;
-    for (source, target) in [
-        ("usr/sbin/iw", IW),
-        (
-            "usr/share/doc/iw/copyright",
-            "usr/share/doc/tillyos-installer/iw-copyright",
-        ),
-    ] {
-        fs::copy(unpacked.join(source), overlay.join(target)).at(&unpacked)?;
-    }
     stage_banner(repo, &overlay)?;
     Cmd::new("sh")
         .arg(repo.policy().join("build-panel.sh"))
@@ -356,7 +327,19 @@ pub(crate) fn diagnostic_preseed(source: &str) -> Result<String> {
         .lines()
         .find(|line| line.starts_with("d-i anna/choose_modules string "))
         .ok_or_else(|| Error::invalid("installer preseed is missing anna/choose_modules"))?;
-    let source = source.replacen(modules, &format!("{modules}, network-console"), 1);
+    // The diagnostic console needs a link, over Wi-Fi with WPA (without
+    // wpa_supplicant netcfg offers only a WEP key). Packages still come only
+    // from the medium.
+    let source = source
+        .replacen(
+            modules,
+            &format!("{modules}, wpasupplicant-udeb, network-console"),
+            1,
+        )
+        .replace(
+            "d-i netcfg/enable boolean false",
+            "d-i netcfg/enable boolean true",
+        );
     // Answer both password questions and mark the start note seen so that the
     // local installation can carry on without an SSH client.
     Ok(format!(
@@ -482,11 +465,8 @@ fn stage_log_writer(packages: &[PathBuf], overlay: &Path, work: &Path) -> Result
     Ok(())
 }
 
-/// The installer's copy of Debian's iw, run by the pre-pkgsel hook.
-pub(crate) const IW: &str = "usr/lib/tillyos/iw";
-
 /// Staged programs the installer runs by path; hooks are `*.sh`.
-const PROGRAMS: [&str; 2] = [LOG_WRITER, IW];
+const PROGRAMS: [&str; 1] = [LOG_WRITER];
 
 /// The initrd mode of a file or directory the build adds. Modes come from
 /// these rules, not the checkout: a Windows bind mount marks every file
@@ -713,7 +693,7 @@ mod tests {
                 }
             }
         }
-        for program in [IW, LOG_WRITER, "usr/lib/tillyos/network-choice.sh"] {
+        for program in [LOG_WRITER, "usr/lib/tillyos/dvd-medium.sh"] {
             assert!(programs.contains_key(program), "{programs:?}");
         }
         for (program, line) in &programs {
@@ -736,6 +716,8 @@ mod tests {
         let repo = Repo::new(Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."));
         let original = fsutil::read_text(&repo.overlay().join("preseed.cfg"))?;
         assert!(!original.contains("network-console"));
+        assert!(!original.contains("wpasupplicant-udeb"));
+        assert!(original.contains("d-i netcfg/enable boolean false"));
         let modules = original
             .lines()
             .find(|line| line.starts_with("d-i anna/choose_modules string "))
@@ -749,12 +731,13 @@ mod tests {
         }
         stage_installer_ssh(dir.path(), Variant::DebugVol)?;
         let staged = fsutil::read_text(&preseed)?;
+        assert!(staged.contains("d-i netcfg/enable boolean true"));
         assert_eq!(
             staged
                 .lines()
                 .filter(|line| line.starts_with("d-i anna/choose_modules "))
                 .collect::<Vec<_>>(),
-            [format!("{modules}, network-console")]
+            [format!("{modules}, wpasupplicant-udeb, network-console")]
         );
         let answers: Vec<_> = staged
             .lines()
@@ -784,7 +767,7 @@ mod tests {
             write(&policy, b"policy\n")?;
             fs::set_permissions(&policy, fs::Permissions::from_mode(0o755)).at(&policy)?;
             write(&overlay.join("etc/hook.sh"), b"#!/bin/sh\n")?;
-            write(&overlay.join(IW), b"\x7fELF")?;
+            write(&overlay.join(LOG_WRITER), b"\x7fELF")?;
             Cmd::new("touch")
                 .args([
                     "--date",
@@ -795,7 +778,7 @@ mod tests {
                     "usr",
                     "usr/lib",
                     "usr/lib/tillyos",
-                    IW,
+                    LOG_WRITER,
                 ])
                 .cwd(&overlay)
                 .run()?;
@@ -819,10 +802,10 @@ mod tests {
             .get("etc/policy")
             .ok_or_else(|| Error::invalid("policy missing"))?;
         assert_eq!(policy.mode & 0o777, 0o644);
-        let iw = entries
-            .get(IW)
-            .ok_or_else(|| Error::invalid("iw missing"))?;
-        assert_eq!(iw.mode & 0o777, 0o755);
+        let writer = entries
+            .get(LOG_WRITER)
+            .ok_or_else(|| Error::invalid("log writer missing"))?;
+        assert_eq!(writer.mode & 0o777, 0o755);
         Ok(())
     }
 }

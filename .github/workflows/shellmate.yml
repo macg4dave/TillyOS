@@ -112,8 +112,7 @@ jobs:
                 build-essential ca-certificates cargo-web rustc-web curl debhelper dpkg-dev jq lintian shellcheck >/dev/null
               cd /src
               shellcheck shellmate/debian/shellmate.preinst \
-                shellmate/debian/shellmate.postrm \
-                systems/chromebook_corsola/installer/overlay/usr/lib/finish-install.d/08tillyos-shellmate.sh
+                shellmate/debian/shellmate.postrm
               shellcheck -s bash shellmate/debian/tillyos/session.bash shellmate/debian/tillyos/bash.bashrc
               CARGO_TARGET_DIR=/tmp/tillyos-target cargo run --locked --bin tillyos -- package shellmate build /out
               lintian --fail-on error,warning /out/*.deb'

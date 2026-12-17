@@ -1,5 +1,5 @@
 # Recommendations the desktops do without. pre-pkgsel.d/10tillyos-apps.sh
-# applies this while tasksel runs and 03tillyos-online-apps.sh removes it, so
+# applies this while tasksel runs and 03tillyos-apps.sh removes it, so
 # each package can be installed normally afterwards. `tillyos installer
 # pin-dvd` leaves the same packages off the medium. Only packages that
 # nothing on the medium depends on may be listed.

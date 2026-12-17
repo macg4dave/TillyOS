@@ -44,7 +44,7 @@
 
 **A proper Debian desktop**
 
-Choose GNOME, Xfce or KDE Plasma. Install normal Debian software, use your own account and receive updates through APT.
+GNOME and Xfce out of the box, with KDE Plasma one click away in TillyOS Software Centre. Install normal Debian software, use your own account and receive updates through APT.
 
 </td>
 <td width="50%" valign="top">

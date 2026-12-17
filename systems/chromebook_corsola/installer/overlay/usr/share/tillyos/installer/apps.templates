@@ -1,9 +1,0 @@
-Template: tillyos/profile
-Type: select
-Choices: Recommended, Minimal
-Default: Recommended
-Description: Additional TillyOS software
- Recommended adds Chrome, Mailspring, LocalSend, Geany, Drawing, VLC,
- Microsoft Visual Studio Code and command-line tools including Vim, jq and
- wget. Minimal adds no optional applications. Add or remove applications
- later in TillyOS Software Centre. Desktop selection follows separately.

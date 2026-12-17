@@ -46,7 +46,7 @@ You will need:
 - Your Chromebook and its charger.
 - A 16 GB or larger USB stick, USB SSD or microSD card. Writing the installer erases it.
 - A ChromeOS recovery USB drive, in case you need to restore the original system. Use a different drive from the installer.
-- Internet access is optional. The image contains the packages needed for a standard installation. Update the installed system once online.
+- No internet access. TillyOS installs entirely from the installation drive. Connect after installation to get updates and optional software.
 
 > [!WARNING]
 > Turning on Developer Mode deletes local ChromeOS data. Installing TillyOS on the internal drive replaces ChromeOS and deletes its contents.
@@ -126,16 +126,14 @@ The graphical installer is intended to open automatically; it can fall back to a
 ## 6. Install TillyOS
 
 1. Choose your language, location and keyboard layout.
-2. Connect to your network if you have one. Everything for a standard installation is on the installation drive, so this step is optional; apply Debian security updates after installation.
-3. Follow the prompts for your computer name, account, password and time zone.
-4. At **Partition disks**, check the destination by its size and identity.
-5. Choose guided partitioning on that disk and the **tillyos** recipe.
-6. Select your choice of software.
-7. Let the installer copy and install the software.
+2. Follow the prompts for your computer name, account, password and time zone.
+3. At **Partition disks**, check the destination by its size and identity.
+4. Choose guided partitioning on that disk and the **tillyos** recipe.
+5. Let the installer copy and install the software. It asks no software questions.
 
-<!-- SCREENSHOT: ../images/screenshots/installer-network.png — Wi-Fi network selection. -->
+Every installation gets the GNOME and Xfce desktops. The login screen lets you choose either. Once you are connected, install other software, including the KDE Plasma desktop, in **TillyOS Software Centre**.
+
 <!-- SCREENSHOT: ../images/screenshots/installer-partitioning.png — guided partitioning showing the tillyos recipe and clearly identified target. -->
-<!-- SCREENSHOT: ../images/screenshots/installer-desktop.png — Debian software selection screen. -->
 
 ## Need help?
 
@@ -143,7 +141,7 @@ The graphical installer is intended to open automatically; it can fall back to a
 | --- | --- |
 | USB will not boot | Check Developer Mode, external boot, the correct image and its checksum. |
 | Rufus reports Access is denied | Close applications using the drive and use standalone Rufus. See the [image-writing notes](DEBIAN-INSTALLER.md#write-the-image-windows-rufus). |
-| No Wi-Fi | Skip the network step: a standard installation works offline. After installing, try again or use a compatible USB Ethernet adapter. |
+| No Wi-Fi after installing | The installation does not need a network. Connect from Settings, or use a compatible USB Ethernet adapter. |
 | Installer does not appear | Stop before changing disks; consult the [installer documentation](DEBIAN-INSTALLER.md). |
 | Want to return to ChromeOS | Follow [Google's recovery instructions](https://support.google.com/chromebook/answer/1080595). Recovery erases the internal drive. |
 

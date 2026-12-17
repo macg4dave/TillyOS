@@ -1,8 +1,8 @@
 //! The application catalogue (`apps/catalogue.toml`, installed as
 //! `/usr/share/tillyos-apps/catalogue.toml`) and the vendor repository
-//! descriptions next to it. TillyOS Software Centre, `tillyos-apps`, the
-//! installer's Recommended profile and the `tillyos-apps-*` packages all
-//! read it, so what an application is and how it installs is written down once.
+//! descriptions next to it. TillyOS Software Centre, `tillyos-apps` and the
+//! `tillyos-apps-*` packages all read it, so what an application is and how
+//! it installs is written down once.
 //! The file's own header describes each field.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -27,21 +27,12 @@ pub const CATALOGUE: &str = "catalogue.toml";
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "kebab-case")]
 pub struct Catalogue {
-    pub installer: InstallerText,
     #[serde(rename = "category")]
     pub categories: Vec<Category>,
     #[serde(rename = "app")]
     pub apps: Vec<App>,
     #[serde(rename = "release", default)]
     pub releases: Vec<Release>,
-}
-
-/// Wording the installer's software question takes from the catalogue.
-#[derive(Debug, Clone, Deserialize)]
-#[serde(deny_unknown_fields, rename_all = "kebab-case")]
-pub struct InstallerText {
-    /// What the Recommended profile adds, as one phrase.
-    pub recommended_summary: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -65,8 +56,6 @@ pub struct App {
     #[serde(default)]
     pub icon: Option<String>,
     pub packages: Vec<String>,
-    #[serde(default)]
-    pub recommended: bool,
     /// Debian architectures it is offered on; empty for all.
     #[serde(default)]
     pub architectures: Vec<String>,
@@ -464,8 +453,6 @@ mod tests {
     use crate::error::IoContext;
 
     const MINIMAL: &str = r#"
-[installer]
-recommended-summary = "Geany"
 
 [[category]]
 id = "internet"
@@ -478,7 +465,6 @@ name = "Dino"
 summary = "Encrypted messaging over XMPP"
 icon = "im.dino.Dino"
 packages = ["dino-im"]
-recommended = true
 
 [[app.desktop]]
 when = "gnome-shell"
@@ -515,29 +501,10 @@ sha256 = "de0d03fa5d00d2769009cb9f5457e25bb5268b4ba721cb55327ba965184d6095"
     #[test]
     fn the_shipped_catalogue_is_valid() -> Result<()> {
         let catalogue = shipped()?;
-        let recommended: BTreeSet<&str> = catalogue
-            .apps
-            .iter()
-            .filter(|app| app.recommended)
-            .map(|app| app.id.as_str())
-            .collect();
-        assert_eq!(
-            recommended,
-            BTreeSet::from([
-                "chrome",
-                "mailspring",
-                "localsend",
-                "editor",
-                "drawing",
-                "media",
-                "vscode",
-                "tools",
-                "files",
-                "monitor"
-            ])
-        );
-        // The upstream releases are what Recommended relies on for mail and
-        // file sharing; their files are arm64 builds.
+        let kde = catalogue
+            .app("kde")
+            .ok_or_else(|| Error::invalid("missing KDE".to_owned()))?;
+        assert_eq!(kde.packages, ["kde-standard"]);
         for package in ["localsend", "mailspring", "webmin"] {
             assert!(catalogue.release(package).is_some(), "{package}");
         }
@@ -546,10 +513,6 @@ sha256 = "de0d03fa5d00d2769009cb9f5457e25bb5268b4ba721cb55327ba965184d6095"
                 .app(id)
                 .ok_or_else(|| Error::invalid(id.to_owned()))?;
             assert!(app.supports("arm64") && !app.supports("amd64"), "{id}");
-        }
-        // The offline installation's command-line apps are in the catalogue.
-        for id in crate::policy::OFFLINE_COLLECTIONS {
-            assert!(catalogue.app(id).is_some(), "{id}");
         }
         Ok(())
     }
@@ -598,7 +561,7 @@ sha256 = "de0d03fa5d00d2769009cb9f5457e25bb5268b4ba721cb55327ba965184d6095"
             (MINIMAL.replace("[\"arm64\"]", "[\"ARM 64\"]"), "architecture"),
             (MINIMAL.replace("https://example.org", "http://example.org"), "plain http"),
             (MINIMAL.replace("add = [\"plasma-extra\"]", "instead = [\"x\"]"), "instead"),
-            (MINIMAL.replace("recommended = true\n", "recommended = true\ncolour = 1\n"), "unknown key"),
+            (MINIMAL.replace("id = \"chat\"", "id = \"chat\"\ncolour = 1"), "unknown key"),
             (
                 MINIMAL.replace(
                     "includes = [\"chat\"]",

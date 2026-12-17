@@ -274,7 +274,7 @@ fn dispatch(args: &[String]) -> Result<String> {
         ["test", "install", media_dir, test_dir] => {
             emulate::install(&absolute(media_dir)?, &absolute(test_dir)?)?;
             "PASS: emulated d-i installation from the medium's own preseed: no step failed, \
-             package manager and Software selection ran, chosen tasks installed; medium unchanged"
+             package manager and tasksel ran, standard installation installed; medium unchanged"
                 .into()
         }
         #[cfg(unix)]

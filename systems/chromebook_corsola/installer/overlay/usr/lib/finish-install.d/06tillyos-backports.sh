@@ -1,8 +1,8 @@
 #!/bin/sh
 # The kernel came from the DVD medium. Keep the Debian trixie-backports suite
-# available on the mirror apt-setup configured (or Debian's
-# default mirror if the installation had no network). Not refreshed here:
-# the network may be absent; APT reads it at the first update.
+# available for kernel updates, on a preseeded network mirror if there is one
+# and otherwise on Debian's default mirror. Not refreshed here: APT reads it
+# once the installed system is online.
 set -eu
 sources=/target/etc/apt/sources.list.d/tillyos-kernel-backports.sources
 [ ! -e "$sources" ] || exit 0

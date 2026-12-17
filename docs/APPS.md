@@ -1,16 +1,13 @@
 # Applications
 
 TillyOS recommends a curated set of applications, described in one
-[catalogue](../apps/catalogue.toml). The installer and TillyOS Software
-Centre both offer them, each in its own way.
+[catalogue](../apps/catalogue.toml). TillyOS Software Centre offers them.
 
-With Debian reachable, the installer offers two software profiles before
-desktop selection. **Recommended** selects Google Chrome, Mailspring,
-LocalSend, Geany, Drawing, VLC, Microsoft Visual Studio Code and three sets
-of command-line tools for terminal work, transfers and system inspection.
-**Minimal** keeps the desktop and system tools. Install any other
-application, such as LibreOffice, Cockpit or Webmin, in Software Centre
-after login. Offline installations skip optional downloads.
+The installer installs no optional software and asks no software
+questions: every installation gets the GNOME and Xfce desktops, ShellMate
+and Software Centre from the installation medium. Install everything else,
+such as Google Chrome, LibreOffice, Visual Studio Code or the KDE Plasma
+desktop, in Software Centre once the computer is online.
 
 Open **TillyOS Software Centre** after login to install or remove them. It
 shows each application as a card with its icon, name and what it is for,
@@ -187,8 +184,7 @@ program changes.
    when renaming it: it names its package. When updating a release pin, set
    its `version`, `url` and `sha256` together.
 2. Run `tillyos apps generate` to rebuild the `tillyos-apps-*` stanzas of
-   [apps/debian/control](../apps/debian/control) and the installer's
-   software question and Recommended list. Bump
+   [apps/debian/control](../apps/debian/control). Bump
    [apps/debian/changelog](../apps/debian/changelog).
 3. Build with `make apps-packages`. Run the test in a disposable ARM64
    container: native ARM64, or on an x86-64 host with

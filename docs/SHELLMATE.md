@@ -114,12 +114,10 @@ SHELLMATE_TAG=v3.1.0 make shellmate-package  # a particular release
 
 ## On new installations
 
-`tillyos-archive`, one of the [TillyOS packages](DEBIAN-INSTALLER.md#tillyos-packages)
+Every installation gets ShellMate from the installation medium, without a
+question. `tillyos-archive`, one of the [TillyOS packages](DEBIAN-INSTALLER.md#tillyos-packages)
 every installation gets, adds the TillyOS archive to APT, with its key
-trusted for that source only. Then
-[08tillyos-shellmate.sh](../systems/chromebook_corsola/installer/overlay/usr/lib/finish-install.d/08tillyos-shellmate.sh)
-installs `shellmate` from it. If the archive cannot be reached, the
-installation still finishes, with plain Bash and a note in the installer
-syslog, and `sudo apt install shellmate` adds ShellMate later. Target
+trusted for that source only, so APT updates ShellMate from it once the
+system is online. Target
 inspection after the emulated installation requires `shellmate` and its
 diversion.

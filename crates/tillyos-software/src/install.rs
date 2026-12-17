@@ -1,8 +1,7 @@
 //! `tillyos-software install|remove [--report] APP...`: install or remove
 //! catalogue apps, as root. The window runs it through pkexec with
 //! `--report` (progress events on stdout; when installing, package lists
-//! refreshed first); the installer's finish hook runs `install` for each app
-//! chosen during installation. Only catalogue app ids are accepted, so the
+//! refreshed first). Only catalogue app ids are accepted, so the
 //! root side does nothing the catalogue (a root-owned file) does not
 //! describe.
 //!
