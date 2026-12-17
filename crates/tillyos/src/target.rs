@@ -65,7 +65,7 @@ pub fn inspect(repo: &Repo, test_dir: &Path, reports: &Path) -> Result<()> {
     ensure(fs::metadata(&image).at(&image)?.is_file(), || {
         "expected the owned regular-file virtual target".into()
     })?;
-    let parts = gpt::read(&image)?;
+    let parts = gpt::read_contiguous(&image)?;
     let root_part = guided_root(&parts)?;
     ensure(parts.len() == 4, || {
         "expected a swap partition on the freshly installed target".into()

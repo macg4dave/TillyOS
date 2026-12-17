@@ -69,7 +69,7 @@ pub struct Summary {
 pub fn validate(repo: &Repo, image: &Path, reports: &Path) -> Result<Summary> {
     let meta = fs::metadata(image).at(image)?;
     ensure(meta.is_file(), || "expected a regular image file".into())?;
-    let parts = gpt::read(image)?;
+    let parts = gpt::read_contiguous(image)?;
     ensure(parts.len() >= 2 && parts[0].is_chromeos_kernel(), || {
         "expected a ChromeOS kernel partition followed by a data partition".into()
     })?;

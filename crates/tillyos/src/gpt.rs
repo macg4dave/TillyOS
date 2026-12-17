@@ -116,6 +116,16 @@ fn sector(lba: u64) -> Result<u64> {
 /// Verify the protective MBR, primary/backup headers and tables, bounds and
 /// overlaps; return the used partition entries in table order.
 pub fn read(path: &Path) -> Result<Vec<Partition>> {
+    read_table(path, false)
+}
+
+/// TillyOS installer and guided target layouts use fixed partition numbers.
+/// Only for these layouts may callers use a vector index as the GPT slot.
+pub fn read_contiguous(path: &Path) -> Result<Vec<Partition>> {
+    read_table(path, true)
+}
+
+fn read_table(path: &Path, require_contiguous: bool) -> Result<Vec<Partition>> {
     ensure(std::fs::metadata(path).at(path)?.is_file(), || {
         format!("expected a regular GPT image: {}", path.display())
     })?;
@@ -148,10 +158,17 @@ pub fn read(path: &Path) -> Result<Vec<Partition>> {
     )?;
     let mut parts = Vec::new();
     let mut ids = std::collections::BTreeSet::new();
-    for entry in table.chunks_exact(width) {
+    for (index, entry) in table.chunks_exact(width).enumerate() {
         if entry[..16] == [0; 16] {
             continue;
         }
+        ensure(!require_contiguous || index == parts.len(), || {
+            format!(
+                "missing GPT partition {} before partition {}",
+                parts.len() + 1,
+                index + 1
+            )
+        })?;
         let (first, last) = (u64_at(entry, 32), u64_at(entry, 40));
         ensure(
             first_usable <= first
@@ -234,8 +251,12 @@ mod tests {
     }
 
     fn fixture_with_id(second_start: u64, second_id: u8) -> Vec<u8> {
+        fixture_with_slot(second_start, second_id, 1)
+    }
+
+    fn fixture_with_slot(second_start: u64, second_id: u8, slot: usize) -> Vec<u8> {
         let mut table = vec![0u8; 128 * 128];
-        for (index, first, last) in [(0usize, 64u64, 127u64), (1, second_start, 255)] {
+        for (index, first, last) in [(0usize, 64u64, 127u64), (slot, second_start, 255)] {
             let e = index * 128;
             table[e..e + 16].copy_from_slice(&CHROMEOS_KERNEL);
             table[e + 16] = if index == 0 { 1 } else { second_id };
@@ -281,6 +302,21 @@ mod tests {
             guid_string(&LINUX_SWAP),
             "0657fd6d-a4ab-43c4-84e5-0933c84b4f4f"
         );
+    }
+
+    #[test]
+    fn fixed_layouts_do_not_renumber_partitions_across_unused_entries() -> Result<()> {
+        let dir = TempDir::new("tillyos-gpt-")?;
+        let path = dir.path().join("disk.img");
+        write(&path, fixture_with_slot(128, 2, 2))?;
+        assert_eq!(read(&path)?.len(), 2);
+        assert!(
+            read_contiguous(&path)
+                .is_err_and(|err| err.to_string().contains("missing GPT partition 2"))
+        );
+        write(&path, fixture(128))?;
+        assert_eq!(read_contiguous(&path)?, read(&path)?);
+        Ok(())
     }
 
     #[test]

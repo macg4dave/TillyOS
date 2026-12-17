@@ -57,7 +57,7 @@ pub fn run(media: &Path, test_dir: &Path) -> Result<()> {
             .arg(&image)
             .arg(&medium)
             .run()?;
-        let parts = gpt::read(&medium)?;
+        let parts = gpt::read_contiguous(&medium)?;
         ensure(parts.len() == 3, || {
             "diagnostic media needs three partitions".into()
         })?;

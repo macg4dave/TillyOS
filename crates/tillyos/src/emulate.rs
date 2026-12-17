@@ -67,7 +67,7 @@ impl InstallerBoot {
         ensure(fs::metadata(image).at(image)?.is_file(), || {
             "expected a regular installer image".into()
         })?;
-        let parts = gpt::read(image)?;
+        let parts = gpt::read_contiguous(image)?;
         let slot = parts
             .first()
             .filter(|part| part.is_chromeos_kernel())
@@ -426,7 +426,7 @@ fn answers_archive(initrd_cpio: &[u8], answers: &str) -> Result<Vec<u8>> {
 /// Read an installed target file in place, including after a guest timeout.
 fn read_target_file(test_dir: &Path, path: &str) -> Result<String> {
     let image = test_dir.join("target.img");
-    let parts = gpt::read(&image)?;
+    let parts = gpt::read_contiguous(&image)?;
     let root = format!("target.img?offset={}", guided_root(&parts)?.first * 512);
     let data = Cmd::new("debugfs")
         .cwd(test_dir)
@@ -618,7 +618,7 @@ struct Slot {
 }
 
 fn slots(image: &Path) -> Result<Vec<Slot>> {
-    let parts = gpt::read(image)?;
+    let parts = gpt::read_contiguous(image)?;
     let mut slots = Vec::new();
     for part in parts.iter().take(2) {
         slots.push(Slot {
@@ -659,7 +659,7 @@ pub fn kernel_update(test_dir: &Path) -> Result<()> {
         .arg(&original)
         .arg(&image)
         .run()?;
-    let parts = gpt::read(&image)?;
+    let parts = gpt::read_contiguous(&image)?;
     let root = format!("target.img?offset={}", guided_root(&parts)?.first * 512);
     let debugfs = |request: String| {
         Cmd::new("debugfs")
