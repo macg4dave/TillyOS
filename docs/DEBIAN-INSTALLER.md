@@ -252,9 +252,16 @@ frontends in every medium.
 
 ### Text consoles
 
-The ten built-in top-row keys after Esc act as F1–F10. In the graphical
-installer, press **Ctrl+Alt+F2** (second key after Esc) to reach the shell and
-**Alt+F5** to return. In the text installer, use **Alt+F2** and **Alt+F1**.
+The ten built-in top-row keys after Esc act as F1–F10. The installer shows
+the current TillyOS setup step and names each optional application while it
+installs. Console 4 follows `/var/log/syslog`. A large download can run
+for several minutes between log entries.
+
+| Installer | Live log | Shell | Return to installer |
+| --- | --- | --- | --- |
+| Graphical | Ctrl+Alt+F4 | Ctrl+Alt+F2 | Alt+F5 |
+| Text | Alt+F4 | Alt+F2 | Alt+F1 |
+
 From GNOME, press **Ctrl+Alt+F3** for a text login.
 On the installed system, removing
 `/etc/udev/rules.d/99-magneton-function-keys.rules` and rebooting restores the

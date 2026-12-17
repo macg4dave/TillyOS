@@ -2409,6 +2409,30 @@ fn vscode_hook_removes_only_the_unused_placeholder() -> Result<()> {
 }
 
 #[test]
+fn installer_has_progress_messages_for_each_setup_hook() -> Result<()> {
+    let templates = overlay_file("usr/share/tillyos/installer/progress.templates")?;
+    assert!(
+        overlay_file("preseed.cfg")?.contains(
+            "debconf-loadtemplate tillyos /usr/share/tillyos/installer/progress.templates"
+        )
+    );
+    for (dir, stage) in [
+        ("post-base-installer.d", "base-installer"),
+        ("finish-install.d", "finish-install"),
+    ] {
+        let path = repo().overlay().join("usr/lib").join(dir);
+        for entry in fs::read_dir(&path).map_err(io(&path))? {
+            let file = entry.map_err(io(&path))?.file_name();
+            let hook = file.to_string_lossy();
+            let name = hook.trim_start_matches(|c: char| c.is_ascii_digit());
+            let key = format!("Template: {stage}/progress/{name}\nType: text\nDescription: ");
+            assert!(templates.contains(&key), "missing progress text for {hook}");
+        }
+    }
+    Ok(())
+}
+
+#[test]
 fn online_apps_hook_isolates_failures_and_skips_unselected_downloads() -> Result<()> {
     let original = overlay_file("usr/lib/finish-install.d/03tillyos-online-apps.sh")?;
     for selected in ["", "chrome\noffice\n"] {
@@ -2429,8 +2453,22 @@ fn online_apps_hook_isolates_failures_and_skips_unselected_downloads() -> Result
         mock_bin(root, "in-target", "exit 100")?;
         mock_bin(root, "log-output", "shift 2; exec \"$@\"")?;
         mock_bin(root, "logger", "exit 0")?;
-        let script = original.replace("/target", &format!("{}/target", root.display()));
-        let (code, stderr) = run("sh", &script, &path_env(root))?;
+        mock_bin(root, "db_subst", "exit 0")?;
+        mock_bin(root, "db_progress", "exit 1")?;
+        let script = original
+            .replace("/target", &format!("{}/target", root.display()))
+            .replace(". /usr/share/debconf/confmodule", ":")
+            .replace("/usr/share/tillyos", r#""$CATALOGUE""#);
+        let mut env = path_env(root);
+        env.push((
+            "CATALOGUE",
+            repo()
+                .overlay()
+                .join("usr/share/tillyos")
+                .display()
+                .to_string(),
+        ));
+        let (code, stderr) = run("sh", &script, &env)?;
         assert_eq!(code, 0, "{stderr}");
         assert!(!pin.exists());
         let calls = calls(root);
@@ -2439,6 +2477,22 @@ fn online_apps_hook_isolates_failures_and_skips_unselected_downloads() -> Result
             .filter_map(|call| call.strip_prefix("in-target tillyos-software install "))
             .collect();
         assert_eq!(actual, selected.lines().collect::<Vec<_>>());
+        let names: Vec<_> = calls
+            .iter()
+            .filter_map(|call| call.strip_prefix("db_subst tillyos/progress/application APP "))
+            .collect();
+        if selected.is_empty() {
+            assert!(names.is_empty());
+        } else {
+            assert_eq!(names, ["Google Chrome", "LibreOffice"]);
+            assert_eq!(
+                calls
+                    .iter()
+                    .filter(|call| *call == "db_progress INFO tillyos/progress/application")
+                    .count(),
+                2
+            );
+        }
     }
     Ok(())
 }

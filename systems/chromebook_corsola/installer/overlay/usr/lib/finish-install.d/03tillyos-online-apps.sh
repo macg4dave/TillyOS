@@ -9,8 +9,17 @@ if ! apt-install tillyos-apps-common; then
     exit 0
 fi
 [ -s "$selection" ] || exit 0
-while IFS= read -r group; do
+. /usr/share/debconf/confmodule
+# Debconf reads replies on stdin. Keep the selection on a separate descriptor.
+while IFS= read -r group <&7; do
+    name=$(awk -F '\t' -v id="$group" '
+        { sub(/^\*/, "", $1) }
+        $1 == id { sub(/ — .*/, "", $2); print $2; exit }
+    ' /usr/share/tillyos/installer/apps.map) || name=
+    if db_subst tillyos/progress/application APP "${name:-$group}"; then
+        db_progress INFO tillyos/progress/application || true
+    fi
     log-output -t tillyos in-target tillyos-software install "$group" ||
         logger -t tillyos "Optional group $group incomplete; retry in TillyOS Software Centre"
-done <"$selection"
+done 7<"$selection"
 rm -f "$selection"

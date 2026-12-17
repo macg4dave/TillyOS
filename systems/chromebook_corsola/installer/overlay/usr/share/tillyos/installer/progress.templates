@@ -1,0 +1,79 @@
+Template: base-installer/progress/tillyos-firmware.sh
+Type: text
+Description: Installing Chromebook firmware...
+
+Template: base-installer/progress/tillyos-depthcharge.sh
+Type: text
+Description: Configuring the Chromebook boot image...
+
+Template: base-installer/progress/tillyos-kernel.sh
+Type: text
+Description: Preparing the Magneton kernel packages...
+
+Template: base-installer/progress/tillyos-audio.sh
+Type: text
+Description: Setting up audio profiles and kernel fixes...
+
+Template: base-installer/progress/tillyos-keyboard.sh
+Type: text
+Description: Configuring Chromebook function keys...
+
+Template: base-installer/progress/tillyos-tmp.sh
+Type: text
+Description: Configuring storage for temporary files...
+
+Template: base-installer/progress/tillyos-touchpad.sh
+Type: text
+Description: Setting up the touchpad...
+
+Template: finish-install/progress/tillyos-online-apps.sh
+Type: text
+Description: Installing TillyOS Software Centre...
+
+Template: finish-install/progress/tillyos-vscode.sh
+Type: text
+Description: Checking the Visual Studio Code software source...
+
+Template: finish-install/progress/tillyos-backports.sh
+Type: text
+Description: Configuring Debian backports...
+
+Template: finish-install/progress/tillyos-packages.sh
+Type: text
+Description: Installing TillyOS packages and hardware support...
+
+Template: finish-install/progress/tillyos-kernel-policy.sh
+Type: text
+Description: Configuring kernel updates...
+
+Template: finish-install/progress/tillyos-shellmate.sh
+Type: text
+Description: Checking for ShellMate updates...
+
+Template: finish-install/progress/tillyos-debian-sources.sh
+Type: text
+Description: Configuring Debian software sources...
+
+Template: finish-install/progress/tillyos-desktop-audio.sh
+Type: text
+Description: Setting up desktop audio...
+
+Template: finish-install/progress/tillyos-xfce-volume.sh
+Type: text
+Description: Configuring Xfce volume controls...
+
+Template: finish-install/progress/tillyos-xfce-keyboard.sh
+Type: text
+Description: Configuring Xfce keyboard shortcuts...
+
+Template: finish-install/progress/tillyos-appstream.sh
+Type: text
+Description: Restoring software catalogue updates...
+
+Template: finish-install/progress/tillyos-log.sh
+Type: text
+Description: Finishing installer logging...
+
+Template: tillyos/progress/application
+Type: text
+Description: Installing ${APP}...

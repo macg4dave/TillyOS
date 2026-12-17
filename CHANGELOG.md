@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- The installer names each TillyOS setup step and shows which optional
+  application it is installing. Press Ctrl+Alt+F4 in the graphical installer
+  or Alt+F4 in the text installer to follow the live log.
+
 - GNOME starts with a larger 48 px pointer and traditional touchpad
   scrolling, and the dash shows Chrome, Mailspring, VS Code, Terminal and
   Files. Applications you have not installed are left out until you
