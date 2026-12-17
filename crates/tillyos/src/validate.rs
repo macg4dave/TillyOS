@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{FileExt, PermissionsExt};
 use std::path::Path;
 use std::thread;
 
@@ -210,18 +210,39 @@ pub fn validate(repo: &Repo, image: &Path, reports: &Path) -> Result<Summary> {
     })
 }
 
-/// The package partition: an ISO 9660 volume (primary volume descriptor at
-/// byte 32768) named DVD_VOLUME_ID.
+// Microsoft basic data, as written by cgpt for both data partitions.
+const BASIC_DATA: [u8; 16] = [
+    0xa2, 0xa0, 0xd0, 0xeb, 0xe5, 0xb9, 0x33, 0x44, 0x87, 0xc0, 0x68, 0xb6, 0xb7, 0x26, 0x99, 0xc7,
+];
+
+/// Read a filesystem header only if it lies entirely inside its GPT entry.
+fn read_header<const N: usize>(image: &Path, part: &Partition, offset: u64) -> Result<[u8; N]> {
+    ensure(part.type_guid == BASIC_DATA, || {
+        "expected a Microsoft basic data partition".into()
+    })?;
+    ensure(offset + N as u64 <= part.sectors() * 512, || {
+        "filesystem header outside partition".into()
+    })?;
+    let mut data = [0; N];
+    fs::File::open(image)
+        .at(image)?
+        .read_exact_at(&mut data, part.first * 512 + offset)
+        .at(image)?;
+    Ok(data)
+}
+
 fn check_package_partition(image: &Path, part: &Partition) -> Result<()> {
-    let mut descriptor = [0u8; 2048];
-    let mut file = fs::File::open(image).at(image)?;
-    std::io::Seek::seek(
-        &mut file,
-        std::io::SeekFrom::Start(part.first * 512 + 32768),
+    let descriptor = read_header::<2048>(image, part, 32768)?;
+    check_iso_descriptor(&descriptor)?;
+    // ISO 9660 records the volume space size in both byte orders.
+    let blocks = u32::from_le_bytes(descriptor[80..].as_chunks::<4>().0[0]);
+    ensure(
+        descriptor[84..88] == blocks.to_be_bytes()
+            && descriptor[128..132] == [0, 8, 8, 0]
+            && blocks >= 17
+            && u64::from(blocks) * 4 <= part.sectors(),
+        || "invalid ISO 9660 volume size for package partition".into(),
     )
-    .at(image)?;
-    std::io::Read::read_exact(&mut file, &mut descriptor).at(image)?;
-    check_iso_descriptor(&descriptor)
 }
 
 /// Debian's CD/DVD initrd can load wireless authentication from the package
@@ -306,18 +327,13 @@ fn check_iso_descriptor(descriptor: &[u8]) -> Result<()> {
 
 /// Microsoft basic data partition holding a FAT32 file system labelled LOG_LABEL.
 fn check_log_partition(image: &Path, part: &Partition) -> Result<()> {
-    // EBD0A0A2-B9E5-4433-87C0-68B6B72699C7 in on-disk byte order.
-    const BASIC_DATA: [u8; 16] = [
-        0xa2, 0xa0, 0xd0, 0xeb, 0xe5, 0xb9, 0x33, 0x44, 0x87, 0xc0, 0x68, 0xb6, 0xb7, 0x26, 0x99,
-        0xc7,
-    ];
-    ensure(part.type_guid == BASIC_DATA, || {
-        "log partition is not a Microsoft basic data partition".into()
-    })?;
-    let work = TempDir::new("tillyos-logpart-")?;
-    let boot = work.path().join("boot");
-    fsutil::copy_sectors(image, part.first, 1, &boot)?;
-    check_fat32_label(&fsutil::read(&boot)?)
+    let boot = read_header::<512>(image, part, 0)?;
+    check_fat32_label(&boot)?;
+    let sectors = u32::from_le_bytes(boot[32..].as_chunks::<4>().0[0]);
+    ensure(
+        boot[11..13] == 512u16.to_le_bytes() && sectors > 0 && u64::from(sectors) <= part.sectors(),
+        || "invalid FAT32 volume size for log partition".into(),
+    )
 }
 
 /// FAT32 boot sector with the expected volume label.
@@ -582,7 +598,7 @@ mod tests {
             .stdout_to(&index)?;
         let iso = fixture.path().join("disc.iso");
         Cmd::new("xorriso")
-            .args(["-as", "mkisofs", "-R", "-o"])
+            .args(["-as", "mkisofs", "-R", "-V", DVD_VOLUME_ID, "-o"])
             .arg(&iso)
             .arg(&disc)
             .run()?;
@@ -595,9 +611,15 @@ mod tests {
             first: 4,
             last: 3 + bytes.len() as u64 / 512,
             attributes: 0,
-            type_guid: [0; 16],
+            type_guid: BASIC_DATA,
             unique_guid: [0; 16],
         };
+        check_package_partition(&image, &part)?;
+        let mut short = part.clone();
+        short.last = short.first + 67;
+        assert!(check_package_partition(&image, &short).is_err());
+        short.last -= 1;
+        assert!(check_package_partition(&image, &short).is_err());
         let mut pin = PoolFile {
             package: "wpasupplicant-udeb".into(),
             version: "1".into(),
@@ -693,6 +715,28 @@ mod tests {
         entry.data = diagnostic_preseed(source)?.into_bytes();
         check_overlay(dir.path(), &entries, Variant::DebugVol)?;
         assert!(check_overlay(dir.path(), &entries, Variant::Standard).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn log_filesystem_must_fit_its_partition() -> Result<()> {
+        let fixture = TempDir::new("tillyos-fat-test-")?;
+        let image = fixture.path().join("logs.fat");
+        Cmd::new("mkfs.fat")
+            .args(["--invariant", "-F", "32", "-n", LOG_LABEL, "-C"])
+            .arg(&image)
+            .arg("65536")
+            .run()?;
+        let mut part = Partition {
+            first: 0,
+            last: 131071,
+            attributes: 0,
+            type_guid: BASIC_DATA,
+            unique_guid: [0; 16],
+        };
+        check_log_partition(&image, &part)?;
+        part.last -= 1;
+        assert!(check_log_partition(&image, &part).is_err());
         Ok(())
     }
 
