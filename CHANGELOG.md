@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Download the installer as one compressed image. GNOME and Xfce install
+  offline. With Debian reachable, Software selection also offers KDE Plasma
+  and the application collections, including LibreOffice.
+
 - End runaway applications before they freeze the desktop. TillyOS now
   installs systemd-oomd. It ends an application that keeps the desktop
   waiting on memory for 20 s, and one that leaks until half of all swap is in

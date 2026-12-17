@@ -21,7 +21,7 @@ installation and recovery media until it passes.
 | Firmware | Debian backports `firmware-mediatek 20260916-1~bpo13+1` | SHA256-pinned in [firmware.lock.json](../systems/chromebook_corsola/installer/firmware.lock.json); copied into the installer initrd and installed in the target |
 | Installer cursor | Debian `adwaita-icon-theme 48.1-1` | SHA256-pinned in [cursor.lock.json](../systems/chromebook_corsola/installer/cursor.lock.json); only its cursors are copied into the initrd, and the graphical frontend uses them at 48 px instead of X's 16 px core cursor |
 | Installer banner | TillyOS [banner masters](../images/banners/) | Rendered at build time over Debian's `logo_debian.png` and `logo_debian_dark.png` ([BRANDING.md](BRANDING.md#decisions)) |
-| Package archive (DVD) | Debian trixie and trixie-backports, every TillyOS package | Partition 2 is an ISO 9660 Debian archive with everything the installer offers: base system, standard utilities, the GNOME, Xfce and KDE Plasma desktops with every recommendation an online installation installs (the build fails if one is missing), the SSH server and client, laptop and English tasks, backports kernel, headers and DKMS toolchain, firmware, all installer components, every TillyOS package, the app collections and ShellMate. Debian packages are SHA256-pinned in [dvd-packages.lock.json](../systems/chromebook_corsola/installer/dvd-packages.lock.json) by `tillyos installer pin-dvd` ([dvd.rs](../crates/tillyos/src/dvd.rs)) |
+| Package archive (DVD) | Debian trixie and trixie-backports, every TillyOS package | Partition 2 is an ISO 9660 Debian archive with the base system, standard utilities, GNOME and Xfce, the SSH server and client, laptop and English tasks, backports kernel, headers and DKMS toolchain, firmware, all installer components, every TillyOS package, the app collections and ShellMate. Debian packages are SHA256-pinned in [dvd-packages.lock.json](../systems/chromebook_corsola/installer/dvd-packages.lock.json) by `tillyos installer pin-dvd` ([dvd.rs](../crates/tillyos/src/dvd.rs)) |
 | ChromeOS partitioning | Debian `partman-cros` (from the medium) | Overlay offers a `tillyos` recipe: two 512 MB kernel slots, an ext4 root and swap of up to 8 GiB (at least 1 GB on small disks) |
 | Target boot and kernel updates | Debian `depthcharge-tools-installer` / `depthcharge-tools` | Signed with the public ChromeOS developer keys, as Debian does |
 | Audio UCM | TillyOS overlay | Installs the MT8186 SOF profile from alsa-ucm-conf PR #814 with the Magneton digital mic receiver setting |
@@ -81,15 +81,12 @@ The installer installs and enables `unattended-upgrades` from the DVD without
 prompting. The installed system can fetch Debian security updates once it is online.
 The installer declines Debian's package-usage survey.
 
-The medium carries what the Software selection offers and what those packages
-depend on: the bootable base, GNOME, Xfce and KDE Plasma (each task's
-recommendations too, so `gnome`, `xfce4-goodies` and `kde-standard`), the SSH
-server and client, every TillyOS package and every application the TillyOS
-collections list, including Google Chrome and VS Code. The pin reads Google's
-and Microsoft's signed repositories for those two (`VENDORS` in dvd.rs);
-afterwards they update from there. Deeper recommendations not on the medium
-are skipped during installation. Flathub apps (`tillyos-apps flatpak`) always
-need a network.
+The builder resolves GNOME and Xfce separately with recommendations enabled.
+The [temporary APT preferences](../systems/chromebook_corsola/installer/overlay/usr/share/tillyos/installer/held-back.pref)
+exclude selected extras such as LibreOffice. The builder checks each desktop
+against the finished archive. The installer removes the preferences after
+tasksel and installs the selected Office and third-party applications from
+their repositories.
 
 ### Wireless validation
 
@@ -152,9 +149,9 @@ validator checks the initrd holds exactly that set.
 installs them with `apt-install` at the end of the installation, after tasksel
 has installed the desktop; APT takes their Debian dependencies from the DVD
 medium. The app collections (`make apps-packages`) and ShellMate (`make
-shellmate-package`) are also on the medium, so the Software selection
-collections and ShellMate install without a network. Target inspection fails if any of them is missing. Their defaults
-apply at the first login: the GNOME Keyboard menu is on and needs no logout.
+shellmate-package`) are also on the medium. ShellMate installs offline. The
+collection packages describe applications downloaded during online installation.
+The GNOME Keyboard menu is enabled at first login.
 The Plymouth theme is installed but not selected (its own gate is in the
 [roadmap](../ROADMAP.md)).
 
@@ -167,9 +164,10 @@ Target inspection requires `shellmate` and its `/etc/bash.bashrc` diversion.
 
 Debian's **Software selection** screen offers only:
 
-- Debian desktop environment, with GNOME (the default), Xfce and KDE Plasma;
+- Debian desktop environment, with GNOME (the default) and Xfce;
 - SSH server (checked);
-- the TillyOS collections for internet, media, office, system tools,
+- when Debian is reachable, KDE Plasma and the TillyOS collections for
+  internet, media, office, system tools,
   development and third-party applications (Chrome and VS Code with their
   repositories), all checked.
 
@@ -449,7 +447,7 @@ and open a [bug report](https://github.com/macg4dave/TillyOS/issues/new?template
    hostname, user, password and time zone. Choose guided partitioning on the
    spare disk with the recipe **"tillyos"** (two ChromeOS kernel partitions, an
    ext4 root and an 8 GiB swap partition). Software selection lists only
-   GNOME, Xfce, KDE Plasma, SSH server and the TillyOS collections; choose a
+   GNOME, Xfce, SSH server and, online, KDE Plasma and the collections. Choose a
    desktop (GNOME first; Xfce and KDE as alternatives).
 7. The install finishes without a bootloader (`depthcharge-tools-installer`) error.
 8. Remove the installer drive. Ctrl+U boots the spare disk; you can log in with

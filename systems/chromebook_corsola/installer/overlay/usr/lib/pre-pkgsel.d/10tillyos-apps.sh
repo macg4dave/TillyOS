@@ -38,7 +38,9 @@ fi
 # Debian's pkgsel runs tasksel with DEBIAN_TASKS_ONLY=1, so local .desc files
 # are ignored on the Software selection screen.
 tasks=/target/usr/share/tasksel/descs/debian-tasks.desc
-[ -f "$tasks" ]
+# A second visit may have different connectivity. Always filter the original.
+original=$tasks.tillyos-original
+[ -f "$original" ] || cp "$tasks" "$original"
 # The installer offers only GNOME, Xfce and the SSH server, and with a network
 # KDE Plasma and the TillyOS collections. Keep the tasks tasksel
 # selects by itself (standard utilities with the SSH client, laptop and
@@ -58,9 +60,6 @@ keep_task() {
 # step when the user goes back: add them once. labwc is the compositor of the
 # Xfce (Wayland) session, which fails without it.
 xfce_extras='labwc mate-polkit ristretto simple-scan thunar-archive-plugin xfce4-clipman-plugin xfce4-screenshooter xfce4-taskmanager xfce4-whiskermenu-plugin xfce4-xkb-plugin'
-if grep -q '^  xfce4-whiskermenu-plugin' "$tasks"; then
-    xfce_extras=
-fi
 stanza=
 task=
 section=
@@ -88,7 +87,7 @@ while IFS= read -r line || [ -n "$line" ]; do
   $extra"
         done
     fi
-done <"$tasks" >"$filtered"
+done <"$original" >"$filtered"
 flush >>"$filtered"
 # The installer's BusyBox grep has no whole-line or context options.
 awk -v online="$online" '

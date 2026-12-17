@@ -2006,11 +2006,6 @@ fn software_selection_offers_online_software_only_with_a_network() -> Result<()>
         let tasks = root.join("target/usr/share/tasksel/descs/debian-tasks.desc");
         write(&tasks, &debian)?;
         mock_bin(root, "apt-install", "exit 0")?;
-        mock_bin(
-            root,
-            "in-target",
-            if online { "exit 0" } else { "exit 100" },
-        )?;
 
         // Without the Software selection the hook changes nothing.
         let (code, stderr) = run_pre_pkgsel(root, false)?;
@@ -2018,8 +2013,13 @@ fn software_selection_offers_online_software_only_with_a_network() -> Result<()>
         assert_eq!(read_text(&tasks)?, debian);
         assert!(calls(root).is_empty());
 
-        // Twice: d-i reruns the step when the user goes back.
-        for _ in 0..2 {
+        // Go back after connectivity changes, then repeat the same selection.
+        for connected in [!online, online, online] {
+            mock_bin(
+                root,
+                "in-target",
+                if connected { "exit 0" } else { "exit 100" },
+            )?;
             let (code, stderr) = run_pre_pkgsel(root, true)?;
             assert_eq!(code, 0, "{stderr}");
         }

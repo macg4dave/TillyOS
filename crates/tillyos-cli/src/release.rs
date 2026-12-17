@@ -7,8 +7,8 @@
 //! the checkout; the compilation and the packages are the clone's own.
 //! Needs git, Docker and gh (logged in, with push rights).
 
-use std::fs::{self, File};
-use std::io::{self, BufRead, Read, Write};
+use std::fs;
+use std::io::{self, BufRead, Write};
 use std::path::{Path, PathBuf};
 
 use tillyos::error::{Error, IoContext, Result, ensure};
@@ -32,14 +32,8 @@ Usage:
       ready for release X.Y.Z, and print the build settings for it as
       KEY=value lines (BETA, DEBUGVOL, TITLE). Used by the release workflow.
   tillyos release prepare <X.Y.Z> <built-image-dir> <out-dir> <commit>
-      Turn an installer build into the release files (renamed image, split
-      under GitHub's 2 GiB limit, SHA256SUMS, build report, pinned sources)
+      Prepare one compressed image, SHA256SUMS, build report and pinned sources
       in <out-dir>/assets and the release notes in <out-dir>/notes.md.";
-
-/// GitHub refuses release files of 2 GiB or more.
-const GITHUB_LIMIT: u64 = 2 << 30;
-/// Size of each part of a split image (`split -b 2000m`).
-const PART_BYTES: u64 = 2000 << 20;
 
 pub(crate) fn dispatch(args: &[&str], root: impl FnOnce() -> Result<PathBuf>) -> Result<String> {
     match args {
@@ -321,6 +315,10 @@ fn prepare(
     ensure(built.join(&compressed).is_file(), || {
         format!("the build produced no {compressed}")
     })?;
+    let image = built.join(&compressed);
+    let bytes = fs::metadata(&image).at(&image)?.len();
+    tillyos::policy::check_download_size(bytes)?;
+    progress.note(&format!("Compressed installer: {bytes} bytes"));
     // The Release workflow checks the raw image during installation testing.
     // Its publish job receives the tested compressed file and both checksums.
     let sums = images::verify_image_manifest(built, Some(IMAGE))
@@ -349,30 +347,15 @@ fn prepare(
         fs::copy(&from, &to).at(&from)?;
     }
     let zst_sha = sha256_file(&zst)?;
-    let parts = split(&zst, GITHUB_LIMIT, PART_BYTES)?;
-    if !parts.is_empty() {
-        progress.note(&format!(
-            "Image split into {} parts under 2 GiB",
-            parts.len()
-        ));
-    }
     let mut sums = format!("{raw_sha}  {name}\n{zst_sha}  {name}.zst\n");
-    for file in parts.iter().chain([&report, &pins]) {
+    for file in [&report, &pins] {
         sums.push_str(&format!("{}  {file}\n", sha256_file(&assets.join(file))?));
     }
     fsutil::write(&assets.join("SHA256SUMS"), sums)?;
     let notes_path = out.join("notes.md");
     fsutil::write(
         &notes_path,
-        notes(
-            version,
-            commit,
-            &name,
-            changes,
-            !parts.is_empty(),
-            raw_sha,
-            is_beta(version),
-        ),
+        notes(version, commit, &name, changes, raw_sha, is_beta(version)),
     )?;
 
     Ok(notes_path)
@@ -444,30 +427,6 @@ fn release_notes(changelog: &str, version: &str) -> Option<String> {
     (!body.trim().is_empty()).then(|| body.to_owned())
 }
 
-/// Split `file` into `file.partNN` pieces of `part` bytes when it is `limit`
-/// bytes or more, deleting the whole file; returns the part names, or none.
-fn split(file: &Path, limit: u64, part: u64) -> Result<Vec<String>> {
-    let size = fs::metadata(file).at(file)?.len();
-    if size < limit {
-        return Ok(Vec::new());
-    }
-    ensure(size.div_ceil(part) <= 100, || {
-        format!("{} needs more than 100 parts", file.display())
-    })?;
-    let mut input = File::open(file).at(file)?;
-    let mut names = Vec::new();
-    for index in 0..size.div_ceil(part) {
-        let name = format!("{}.part{index:02}", file_name(file));
-        let path = file.with_file_name(&name);
-        let mut output = File::create_new(&path).at(&path)?;
-        let copied = io::copy(&mut (&mut input).take(part), &mut output).at(&path)?;
-        ensure(copied > 0, || format!("{} ended early", file.display()))?;
-        names.push(name);
-    }
-    fs::remove_file(file).at(file)?;
-    Ok(names)
-}
-
 fn file_name(path: &Path) -> String {
     path.file_name()
         .map(|name| name.to_string_lossy().into_owned())
@@ -492,23 +451,11 @@ fn notes(
     commit: &str,
     name: &str,
     changes: &str,
-    split: bool,
     raw_sha: &str,
     beta: bool,
 ) -> String {
     let tag = format!("v{version}");
-    let download = if split {
-        format!(
-            "Download every `{name}.zst.partNN` file and `SHA256SUMS`, then join the parts.\n\n\
-             Linux or macOS:\n\n\
-             ```sh\ncat {name}.zst.part* > {name}.zst\n```\n\n\
-             Windows (Command Prompt, in the download folder):\n\n\
-             ```bat\ncopy /b {name}.zst.part00+{name}.zst.part01 {name}.zst\n```\n\n\
-             List every part, in order, if there are more than two."
-        )
-    } else {
-        format!("Download `{name}.zst` and `SHA256SUMS`.")
-    };
+    let download = format!("Download `{name}.zst` and `SHA256SUMS`.");
     let banner = if beta {
         format!(
             "> [!WARNING]\n\
@@ -637,34 +584,14 @@ mod tests {
     }
 
     #[test]
-    fn large_images_split_into_ordered_parts_that_join_back() -> Result<()> {
-        let dir = TempDir::new("tillyos-release-split-")?;
-        let file = dir.path().join("image.img.zst");
-        let data: Vec<u8> = (0..=250u8).collect();
-        fs::write(&file, &data).at(&file)?;
-        assert!(split(&file, 1000, 100)?.is_empty());
-        assert!(file.exists());
-        let parts = split(&file, 251, 100)?;
-        assert_eq!(
-            parts,
-            [
-                "image.img.zst.part00",
-                "image.img.zst.part01",
-                "image.img.zst.part02"
-            ]
-        );
-        assert!(!file.exists());
-        let mut joined = Vec::new();
-        for part in &parts {
-            joined.extend(fs::read(dir.path().join(part)).at(dir.path())?);
-        }
-        assert_eq!(joined, data);
-        Ok(())
+    fn compressed_image_budget_is_inclusive() {
+        assert!(tillyos::policy::check_download_size(1_900_000_000).is_ok());
+        assert!(tillyos::policy::check_download_size(1_900_000_001).is_err());
     }
 
     #[test]
-    fn notes_explain_how_to_get_a_split_or_whole_image() {
-        let whole = notes("1.0.0", "abc", "img", "- change", false, "f00", false);
+    fn notes_explain_how_to_get_the_image() {
+        let whole = notes("1.0.0", "abc", "img", "- change", "f00", false);
         assert!(whole.contains("Download `img.zst` and `SHA256SUMS`."));
         assert!(whole.contains("blob/v1.0.0/readme.md"));
         assert!(whole.contains("- change") && whole.contains("`f00`"));
@@ -672,11 +599,8 @@ mod tests {
         assert!(!whole.contains("beta") && !whole.contains("TILLYOSLOG"));
         assert!(whole.contains("--verify SHA256SUMS.gpg SHA256SUMS"));
         assert!(whole.contains("blob/v1.0.0/docs/RELEASING.md#release-signing-key"));
-        let beta = notes("0.6.0", "abc", "img", "- change", false, "f00", true);
+        let beta = notes("0.6.0", "abc", "img", "- change", "f00", true);
         assert!(!beta.contains("SHA256SUMS.gpg"));
-        let parts = notes("1.0.0", "abc", "img", "- change", true, "f00", false);
-        assert!(parts.contains("cat img.zst.part* > img.zst"));
-        assert!(parts.contains("copy /b img.zst.part00+img.zst.part01 img.zst"));
     }
 
     #[test]
@@ -765,7 +689,7 @@ mod tests {
         assert!(!is_beta("1.0.0") && !is_beta("10.0.0"));
         assert_eq!(title("0.5.0"), "TillyOS 0.5.0 (beta)");
         assert_eq!(title("1.0.0"), "TillyOS 1.0.0");
-        let beta = notes("0.5.0", "abc", "img", "- change", false, "f00", true);
+        let beta = notes("0.5.0", "abc", "img", "- change", "f00", true);
         assert!(beta.starts_with("> [!WARNING]"));
         assert!(beta.contains("live-testing release"));
         assert!(beta.contains("blob/v0.5.0/readme.md#reporting-problems"));

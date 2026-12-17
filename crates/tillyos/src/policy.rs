@@ -5,6 +5,14 @@
 /// for a USB stick or SD card.
 pub const IMAGE_NAME: &str = "tillyos-magneton-debian13-dvd-installer-arm64.img";
 
+/// Decimal download budget for a single release asset, including update headroom.
+pub fn check_download_size(bytes: u64) -> crate::error::Result<()> {
+    const LIMIT: u64 = 1_900_000_000;
+    crate::error::ensure(bytes <= LIMIT, || {
+        format!("compressed installer is {bytes} bytes, exceeding the {LIMIT} byte budget")
+    })
+}
+
 /// Largest DVD image: a "16 GB" USB stick holds at least 15 × 10⁹ bytes
 /// (manufacturers count decimal gigabytes and reserve some for wear levelling).
 pub const DVD_MAX_BYTES: u64 = 15_000_000_000;

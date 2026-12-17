@@ -79,9 +79,9 @@ It takes from about an hour to several hours. It:
    `release-emulated-install-logs` artifact.
 4. Prepares the release files (`tillyos release prepare`): the compressed image
    `tillyos-X.Y.Z-magneton-dvd-arm64.img.zst`, the build report, the pinned
-   source list and `SHA256SUMS` (for the decompressed image too). GitHub
-   accepts files under 2 GiB only; a larger image is split into
-   `.zst.partNN` files and the notes explain how to join them.
+   source list and `SHA256SUMS` (for the decompressed image too). Both the image
+   builder and release preparation reject a compressed image larger than
+   1,900,000,000 bytes.
 5. For a stable release, signs `SHA256SUMS` with the
    [release signing key](#release-signing-key) as `SHA256SUMS.gpg` and attaches
    the public key. Then attests the files' build provenance, so anyone can
@@ -156,7 +156,7 @@ a home connection can take hours.
 
   ```sh
   sha256sum --check --ignore-missing SHA256SUMS
-  gh attestation verify tillyos-X.Y.Z-magneton-dvd-arm64.img.zst.part00 --repo macg4dave/TillyOS
+  gh attestation verify tillyos-X.Y.Z-magneton-dvd-arm64.img.zst --repo macg4dave/TillyOS
   ```
 
 - Post an announcement in the Discussions **Announcements** category that

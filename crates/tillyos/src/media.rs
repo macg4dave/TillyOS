@@ -210,6 +210,8 @@ pub fn build(
         .arg("-o")
         .arg(&compressed)
         .run()?;
+    let bytes = fs::metadata(&compressed).at(&compressed)?.len();
+    crate::policy::check_download_size(bytes)?;
     let source = Source {
         commit: &commit,
         dirty,
@@ -227,6 +229,7 @@ pub fn build(
         format!(
             "TillyOS DVD installer candidate; source {commit}; dirty={dirty}
              Debian d-i {} userland; kernel {} {} ({}); {} {}
+             Compressed installer: {bytes} bytes
              Package archive: {} Debian packages, {} udebs, {} TillyOS packages
              Variant: {}; signed command line: {}
              Signed FIT and Magneton DTBs checked. No physical hardware validation.
