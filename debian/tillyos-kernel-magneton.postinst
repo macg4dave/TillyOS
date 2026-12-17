@@ -6,7 +6,15 @@ if [ "$1" = configure ]; then
         sed -n 's/.*linux-image-\([^ ]*\) (= [^)]*).*/\1/p')
     [ -n "$abi" ]
     state=/var/lib/tillyos/kernel
+    # Name each long step: the installer shows "TillyOS:" lines as progress.
+    # Count without "set --": #DEBHELPER# below still reads "$1".
+    total=0
     for tree in /usr/share/tillyos/dkms/*; do
+        total=$((total + 1))
+    done
+    count=0
+    for tree in /usr/share/tillyos/dkms/*; do
+        count=$((count + 1))
         module=$(sed -n 's/^PACKAGE_NAME="\([^"]*\)"$/\1/p' "$tree/dkms.conf")
         version=$(sed -n 's/^PACKAGE_VERSION="\([^"]*\)"$/\1/p' "$tree/dkms.conf")
         [ -n "$module" ] && [ -n "$version" ] || exit 1
@@ -22,6 +30,7 @@ if [ "$1" = configure ]; then
         fi
         install -d "$state"
         touch "$state/$abi.pending"
+        echo "TillyOS: Building kernel fix $count of $total ($module), this can take a few minutes"
         dkms install -m "$module" -v "$version" -k "$abi"
         dkms status -m "$module" -v "$version" -k "$abi" | grep -q ': installed'
     done
@@ -36,6 +45,7 @@ if [ "$1" = configure ]; then
     # Only refresh an initramfs that already exists.
     if [ -f "$state/$abi.pending" ]; then
         if [ -f "/boot/initrd.img-$abi" ]; then
+            echo "TillyOS: Updating the initramfs and Chromebook boot image for $abi"
             update-initramfs -u -k "$abi"
         fi
         rm -f "$state/$abi.pending"

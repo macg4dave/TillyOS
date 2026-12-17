@@ -37,8 +37,9 @@ int main(int argc, char **argv)
         gtk_widget_show_all(window);
         pump(100);
         GList *children = gtk_container_get_children(GTK_CONTAINER(box));
-        g_assert_cmpuint(g_list_length(children), ==, 3);
+        g_assert_cmpuint(g_list_length(children), ==, 4);
         GtkExpander *panel = GTK_EXPANDER(g_list_last(children)->data);
+        GtkLabel *activity = GTK_LABEL(g_list_nth_data(children, 2));
         g_list_free(children);
         g_assert_cmpint(gtk_expander_get_expanded(panel), ==, stage);
         gtk_expander_set_expanded(panel, TRUE);
@@ -66,11 +67,24 @@ int main(int argc, char **argv)
         g_object_get(buffer, "text", &text, NULL);
         g_assert_cmpstr(text, ==, "07:42:01   Setting up chrome\n07:42:02   Downloading #2");
         g_free(text);
-        g_file_set_contents("syslog", "Dec 17 07:42:06 in-target: Fetched 142 MB in 5min 18s (300 kB/s)\n", -1, NULL);
+        g_assert_cmpstr(gtk_label_get_text(activity), ==, "Latest step: Downloading #2");
+        g_file_set_contents("syslog",
+            "Dec 17 07:42:06 in-target: Fetched 142 MB in 5min 18s (300 kB/s)\n"
+            "Dec 17 07:42:07 in-target: TillyOS: see https://private.example/secret\n"
+            "Dec 17 07:42:07 in-target: TillyOS: mail user@example\n"
+            "Dec 17 07:42:08 in-target: Installing /lib/modules/7.3.4+deb13-arm64/updates/dkms/ite-it6505.ko.xz\n"
+            "Dec 17 07:42:09 in-target: update-initramfs: Generating /boot/initrd.img-7.3.4+deb13-arm64\n"
+            "Dec 17 07:42:10 in-target: TillyOS: Building kernel fix 2 of 5 (tillyos-it6505), this can take a few minutes\n",
+            -1, NULL);
         pump(1150);
         g_object_get(buffer, "text", &text, NULL);
-        g_assert_cmpstr(text, ==, "07:42:06   Fetched 142 MB in 5min 18s");
+        g_assert_cmpstr(text, ==, "07:42:06   Fetched 142 MB in 5min 18s\n"
+            "07:42:08   Installed kernel module ite-it6505\n"
+            "07:42:09   Generating the initramfs for 7.3.4+deb13-arm64\n"
+            "07:42:10   Building kernel fix 2 of 5 (tillyos-it6505), this can take a few minutes");
         g_free(text);
+        g_assert_cmpstr(gtk_label_get_text(activity), ==,
+            "Latest step: Building kernel fix 2 of 5 (tillyos-it6505), this can take a few minutes");
         gtk_widget_destroy(window);
     }
     pump(1050); /* No timer should still reference either destroyed view. */

@@ -9,8 +9,15 @@
 
 static gboolean expanded;
 
+static gboolean group(char **fields, guint n)
+{
+    return g_strv_length(fields) > n && *fields[n];
+}
+
 /* Never copy arbitrary log text. Accept only known operations and fields,
- * excluding repository URLs, command lines, network and account details. */
+ * excluding repository URLs, command lines, network and account details.
+ * TillyOS maintainer scripts announce long steps as "TillyOS: <step>" in a
+ * character set without '/', ':' or '@'. */
 static void append_event(GString *out, const char *line)
 {
     static GRegex *events;
@@ -24,22 +31,31 @@ static void append_event(GString *out, const char *line)
             "|(Fetched [0-9.,]+ [kMGT]?B(?: in (?:[0-9]+(?:h|min) )*[0-9]+s)?)"
             "|(Get|Err|Ign):([0-9]+) "
             "|Running /usr/lib/(?:finish-install|post-base-installer)\\.d/([a-zA-Z0-9.-]+)$"
-            "|Menu item '([a-z0-9-]+)' selected$)",
+            "|Menu item '([a-z0-9-]+)' selected$"
+            "|TillyOS: ([A-Za-z0-9][A-Za-z0-9 ,.()+_-]{0,119})$"
+            "|update-initramfs: Generating /boot/initrd\\.img-([0-9][A-Za-z0-9.+_-]{0,99})$"
+            "|Installing /lib/modules/[0-9][A-Za-z0-9.+_-]{0,99}/updates/dkms/([A-Za-z0-9_-]{1,64})\\.ko)",
             G_REGEX_RAW | G_REGEX_OPTIMIZE, 0, NULL);
     GMatchInfo *match;
     if (g_regex_match(events, line, 0, &match)) {
         char **fields = g_match_info_fetch_all(match);
         g_string_append_printf(out, "%s   ", fields[1]);
-        if (*fields[2])
+        if (group(fields, 2))
             g_string_append_printf(out, "%s %s", fields[2], fields[3]);
-        else if (*fields[4])
+        else if (group(fields, 4))
             g_string_append(out, fields[4]);
-        else if (*fields[5])
+        else if (group(fields, 5))
             g_string_append_printf(out, "%s #%s",
                 !strcmp(fields[5], "Get") ? "Downloading" :
                 !strcmp(fields[5], "Err") ? "Download error" : "Skipped", fields[6]);
+        else if (group(fields, 7) || group(fields, 8))
+            g_string_append_printf(out, "Running %s", group(fields, 7) ? fields[7] : fields[8]);
+        else if (group(fields, 9))
+            g_string_append(out, fields[9]);
+        else if (group(fields, 10))
+            g_string_append_printf(out, "Generating the initramfs for %s", fields[10]);
         else
-            g_string_append_printf(out, "Running %s", *fields[7] ? fields[7] : fields[8]);
+            g_string_append_printf(out, "Installed kernel module %s", fields[11]);
         g_string_append_c(out, '\n');
         g_strfreev(fields);
     }
@@ -75,18 +91,56 @@ static char *snapshot(void)
     return g_string_free(out, FALSE);
 }
 
+struct activity {
+    char *step;      /* latest event without its time */
+    gint64 since;    /* when it first appeared, monotonic microseconds */
+};
+
+static void free_activity(gpointer data)
+{
+    struct activity *activity = data;
+    g_free(activity->step);
+    g_free(activity);
+}
+
+/* Show the latest step and how long it has been running, so a long DKMS
+ * build or download is not mistaken for a hang, even with details closed. */
+static void show_activity(GtkLabel *label, struct activity *activity, const char *text)
+{
+    const char *last = strrchr(text, '\n');
+    last = last ? last + 1 : text;
+    const char *step = strstr(last, "   ");
+    step = step ? step + 3 : last;
+    gint64 now = g_get_monotonic_time();
+    if (g_strcmp0(step, activity->step)) {
+        g_free(activity->step);
+        activity->step = g_strdup(step);
+        activity->since = now;
+    }
+    int seconds = (now - activity->since) / G_USEC_PER_SEC;
+    char *shown = seconds < 20 ? g_strdup_printf("Latest step: %s", step) :
+        seconds < 120 ? g_strdup_printf("Latest step: %s · started %d s ago", step, seconds) :
+        g_strdup_printf("Latest step: %s · started %d min ago", step, seconds / 60);
+    gtk_label_set_text(label, shown);
+    g_free(shown);
+}
+
 static gboolean refresh(gpointer data)
 {
     GtkTextView *view = GTK_TEXT_VIEW(data);
-    if (!gtk_widget_get_mapped(GTK_WIDGET(view)))
+    GtkLabel *label = g_object_get_data(G_OBJECT(view), "activity");
+    gboolean following = gtk_widget_get_mapped(GTK_WIDGET(view));
+    if (following) {
+        GtkAdjustment *scroll = gtk_text_view_get_vadjustment(view);
+        following = gtk_adjustment_get_value(scroll) + gtk_adjustment_get_page_size(scroll)
+            >= gtk_adjustment_get_upper(scroll) - 2; /* else reading earlier entries */
+    }
+    if (!following && !gtk_widget_get_mapped(GTK_WIDGET(label)))
         return TRUE;
-    GtkAdjustment *scroll = gtk_text_view_get_vadjustment(view);
-    if (gtk_adjustment_get_value(scroll) + gtk_adjustment_get_page_size(scroll)
-        < gtk_adjustment_get_upper(scroll) - 2)
-        return TRUE; /* Reading earlier entries. Resume at the bottom. */
 
     char *text = snapshot();
-    if (g_strcmp0(text, g_object_get_data(G_OBJECT(view), "last-log"))) {
+    show_activity(label, g_object_get_data(G_OBJECT(view), "steps"), text);
+    if (following && g_strcmp0(text, g_object_get_data(G_OBJECT(view), "last-log"))) {
         g_object_set_data_full(G_OBJECT(view), "last-log", text, g_free);
         GtkTextBuffer *buffer = gtk_text_view_get_buffer(view);
         gtk_text_buffer_set_text(buffer, text, -1);
@@ -203,6 +257,13 @@ static gboolean attach_panel(gpointer data)
     gtk_widget_set_size_request(scroll, -1, MIN(180, gdk_screen_height() / 4));
     gtk_container_add(GTK_CONTAINER(scroll), view);
     gtk_container_add(GTK_CONTAINER(panel), scroll);
+    GtkWidget *label = gtk_label_new(NULL);
+    gtk_misc_set_alignment(GTK_MISC(label), 0, 0.5);
+    gtk_label_set_ellipsize(GTK_LABEL(label), PANGO_ELLIPSIZE_END);
+    /* The view keeps the label alive until its timer stops. */
+    g_object_set_data_full(G_OBJECT(view), "activity", g_object_ref(label), g_object_unref);
+    g_object_set_data_full(G_OBJECT(view), "steps", g_new0(struct activity, 1), free_activity);
+    gtk_box_pack_start(GTK_BOX(box), label, FALSE, FALSE, 2);
     gtk_box_pack_start(GTK_BOX(box), panel, FALSE, TRUE, 4);
     GtkWidget *space = space_box(box);
     if (space) {
@@ -214,6 +275,7 @@ static gboolean attach_panel(gpointer data)
     g_signal_connect(panel, "notify::expanded", G_CALLBACK(toggle), NULL);
     guint timer = gdk_threads_add_timeout(1000, refresh, view);
     g_signal_connect(view, "destroy", G_CALLBACK(stop_refresh), GUINT_TO_POINTER(timer));
+    gtk_widget_show_all(label);
     gtk_widget_show_all(panel);
     return FALSE;
 }

@@ -268,6 +268,11 @@ frontends in every medium.
 
 ### Installation details
 
+Below the graphical progress bar, **Latest step** names the most recent
+package or TillyOS step and, after 20 seconds, how long ago it started.
+Building the kernel fixes during **Installing TillyOS packages and hardware
+support** takes several minutes on Magneton.
+
 Select **Show installation details** below the graphical progress bar to
 follow package operations. The open panel uses the free height below the
 progress bar, down to the buttons. Scroll up to pause following and back
@@ -277,8 +282,10 @@ same frontend. **Hide installation details** collapses it.
 The build compiles [a GTK 2 module](../systems/chromebook_corsola/installer/progress-log.c)
 for ARM64. It recognises the progress bar and read-only entry in Debian's
 cdebconf frontend. It displays selected events from the last 64 KiB of
-syslog, omitting raw messages, repository URLs and credentials. Use the
-console for the full log.
+syslog, omitting raw messages, repository URLs and credentials. TillyOS
+maintainer scripts announce long steps with `TillyOS: <step>` lines, which
+the panel shows only when they contain no `/`, `:` or `@`. Use the console
+for the full log.
 
 ### Text consoles
 

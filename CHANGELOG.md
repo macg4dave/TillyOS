@@ -8,7 +8,9 @@
 
 - Expand **Show installation details** to follow recent package activity
   inside the graphical installer. The open panel fills the screen down to
-  the buttons.
+  the buttons. A line under the progress bar names the latest step and how
+  long it has been running, and the kernel fix builds, module installs and
+  initramfs updates are listed as steps, so long steps no longer look stuck.
 - The online installer keeps the editable TillyOS hostname suggestion and
   sets up separate, preselected GNOME and Xfce choices before optional apps.
 - During installation Magneton requests performance mode when CPU cooling
