@@ -59,6 +59,15 @@ export component AppCard inherits Rectangle {
         padding: Theme.spacing;
         spacing: Theme.spacing;
 
+        if Store.home && root.item.state == AppState.available: VerticalLayout {
+            alignment: center;
+            AdwButton {
+                text: root.item.selected ? "✓" : "○";
+                suggested: root.item.selected;
+                accessible-label: root.item.selected ? @tr("Deselect {}", root.item.name) : @tr("Select {}", root.item.name);
+                clicked => { Store.toggle(root.item.id); }
+            }
+        }
         VerticalLayout {
             alignment: center;
             AppIcon {

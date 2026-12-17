@@ -9,7 +9,14 @@ and Software Centre from the installation medium. Install everything else,
 such as Google Chrome, LibreOffice, Visual Studio Code or the KDE Plasma
 desktop, in Software Centre once the computer is online.
 
-Open **TillyOS Software Centre** after login to install or remove them. It
+After the first Settings wizard, **TillyOS Software Centre** opens once
+per user. Close it to skip setup or open it later from the applications
+menu. On **Recommended**, untick unwanted apps and choose **Install selected**.
+**Install all** includes unticked recommendations too. Both skip installed
+apps and ask for one password. Nothing installs automatically. To change
+the list, set `recommended = true` on the relevant catalogue entries.
+
+**All apps**
 shows each application as a card with its icon, name and what it is for,
 under eight categories, with an Install or Remove button. Installed
 applications have a green check, and **Installed** in the sidebar lists

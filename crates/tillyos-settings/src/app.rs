@@ -58,17 +58,28 @@ pub(crate) fn run_first_run() -> Result<(), String> {
     if first_run::is_done(&stamp) {
         return Ok(());
     }
+    run_wizard(&stamp)?;
+    #[cfg(target_os = "linux")]
+    if first_run::claim_software(&stamp) {
+        use std::os::unix::process::CommandExt;
+        let error = std::process::Command::new("/usr/bin/tillyos-software").exec();
+        eprintln!("tillyos-software: {error}");
+    }
+    Ok(())
+}
+
+fn run_wizard(stamp: &std::path::Path) -> Result<(), String> {
     let window = open(Mode::FirstRun)?;
     // Nothing on this computer to ask about: do not show an empty wizard.
     if window.global::<Navigation>().get_pages().row_count() == 0 {
-        return first_run::mark_done(&stamp).map_err(|error| error.to_string());
+        return first_run::mark_done(stamp).map_err(|error| error.to_string());
     }
     window.global::<Navigation>().on_first_run_finished(|| {
         // Nothing to do if the event loop has already stopped.
         let _stopped = slint::quit_event_loop();
     });
     window.run().map_err(|error| error.to_string())?;
-    first_run::mark_done(&stamp).map_err(|error| error.to_string())
+    first_run::mark_done(stamp).map_err(|error| error.to_string())
 }
 
 /// Create the window and connect every page that this computer supports.

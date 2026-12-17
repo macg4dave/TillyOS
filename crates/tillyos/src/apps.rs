@@ -56,6 +56,9 @@ pub struct App {
     #[serde(default)]
     pub icon: Option<String>,
     pub packages: Vec<String>,
+    /// Offer on the Software Centre home page.
+    #[serde(default)]
+    pub recommended: bool,
     /// Debian architectures it is offered on; empty for all.
     #[serde(default)]
     pub architectures: Vec<String>,

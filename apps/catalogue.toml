@@ -18,6 +18,7 @@
 #                       Software Centre looks for it in the installed icons,
 #                       then in Debian's AppStream icon cache, and otherwise
 #                       draws the name's first letter.
+#   recommended         Show on the Software Centre home page (default false).
 #   architectures       Debian architectures it is offered on; all if absent.
 #   repository          The tillyos-repo-NAME vendor repository to add first.
 #   includes            Other apps this one depends on.
@@ -71,6 +72,7 @@ name = "System"
 
 [[app]]
 id = "chrome"
+recommended = true
 category = "internet"
 name = "Google Chrome"
 summary = "Fast web browser from Google"
@@ -86,6 +88,7 @@ types = ["x-scheme-handler/http", "x-scheme-handler/https", "text/html"]
 
 [[app]]
 id = "mailspring"
+recommended = true
 category = "internet"
 name = "Mailspring"
 summary = "Email with one inbox for all your accounts"
@@ -108,6 +111,7 @@ packages = ["thunderbird"]
 
 [[app]]
 id = "localsend"
+recommended = true
 category = "internet"
 name = "LocalSend"
 summary = "Send files to nearby phones and computers"
@@ -183,6 +187,7 @@ add = ["libreoffice-plasma"]
 
 [[app]]
 id = "editor"
+recommended = true
 category = "office"
 name = "Geany"
 summary = "Lightweight text and code editor"
@@ -262,6 +267,7 @@ packages = ["jabref"]
 
 [[app]]
 id = "media"
+recommended = true
 category = "media"
 name = "VLC"
 summary = "Play almost any video or music file"
@@ -336,6 +342,7 @@ packages = ["ardour"]
 
 [[app]]
 id = "drawing"
+recommended = true
 category = "graphics"
 name = "Drawing"
 summary = "Quick sketches and simple image edits"
@@ -410,6 +417,7 @@ packages = ["scribus"]
 
 [[app]]
 id = "vscode"
+recommended = true
 category = "development"
 name = "Visual Studio Code"
 summary = "Microsoft's code editor"
@@ -613,6 +621,7 @@ packages = ["kde-standard"]
 
 [[app]]
 id = "tools"
+recommended = true
 category = "system"
 name = "Terminal toolkit"
 summary = "Vim, tmux, ripgrep, fzf, jq and more for the command line"
@@ -620,6 +629,7 @@ packages = ["vim", "tmux", "bash-completion", "jq", "yq", "fzf", "ripgrep", "fd-
 
 [[app]]
 id = "files"
+recommended = true
 category = "system"
 name = "Download and archive tools"
 summary = "wget, curl, rsync and 7-Zip for the command line"
@@ -627,6 +637,7 @@ packages = ["wget", "curl", "rsync", "pv", "file", "zip", "unzip", "7zip"]
 
 [[app]]
 id = "monitor"
+recommended = true
 category = "system"
 name = "System monitor tools"
 summary = "btop, ncdu, lsof and Fastfetch for the command line"

@@ -70,9 +70,23 @@ pub(crate) fn mark_done(stamp: &Path) -> Result<()> {
     fs::write(stamp, b"").at(stamp)
 }
 
+/// The wizard runs per desktop, but offer software only once per user.
+#[cfg(any(target_os = "linux", test))]
+pub(crate) fn claim_software(stamp: &Path) -> bool {
+    fs::File::create_new(stamp.with_file_name("software.done")).is_ok()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn software_only_once_across_desktops() -> Result<()> {
+        let dir = tillyos::fsutil::TempDir::new("software-login")?;
+        assert!(claim_software(&dir.path().join("desktop-gnome.done")));
+        assert!(!claim_software(&dir.path().join("desktop-xfce.done")));
+        Ok(())
+    }
 
     #[test]
     fn follows_xdg_config_home() -> Result<()> {

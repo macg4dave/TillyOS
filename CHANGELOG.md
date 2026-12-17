@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Software Centre opens once after initial desktop setup. Its Recommended
+  page offers the former installer selection. Install all ten, choose a
+  subset or close the window and return later.
+
 - The installer works offline only. It no longer sets up Wi-Fi or Ethernet,
   checks a Debian mirror or downloads software, so installations no longer
   stall on a slow or dropped connection. It asks only what it needs: language,

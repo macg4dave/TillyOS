@@ -1,13 +1,25 @@
+import { AdwButton } from "../components/adw-button.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
-import { Store, View } from "../state.slint";
+import { Activity, Estimate, Store, View } from "../state.slint";
 import { AppCard } from "../components/app-card.slint";
+
+component SizeLabel inherits Text {
+    in property <Estimate> sizes;
+    in property <string> label;
+    text: root.label + " " + (root.sizes.download == 0 ? @tr("Sizes unavailable")
+        : @tr("~{} MB download, ~{} MB on disk", root.sizes.download, root.sizes.disk)
+          + (root.sizes.unknown > 0 ? @tr(" (partial)") : ""));
+    color: Theme.dim-foreground;
+    font-size: Theme.caption-font-size;
+    wrap: word-wrap;
+}
 
 // The apps as a grid of cards, as many columns as fit, under a heading for
 // each category when showing everything.
 export component AppsPage inherits Rectangle {
     property <length> inner-width: scroll.visible-width - 2 * Theme.page-padding;
-    property <int> columns: max(1, Math.floor((root.inner-width + Theme.card-gap) / (Theme.card-min-width + Theme.card-gap)));
+    property <int> columns: max(1, Math.floor((root.inner-width + Theme.card-gap) / (Theme.card-min-width + (Store.home ? Theme.card-button-width : 0px) + Theme.card-gap)));
     property <length> card-width: (root.inner-width - (root.columns - 1) * Theme.card-gap) / root.columns;
     property <int> shown: Store.sections.length == 1 ? Store.sections[0].apps.length : 1;
 
@@ -18,6 +30,52 @@ export component AppsPage inherits Rectangle {
             spacing: Theme.spacing;
             alignment: start;
 
+            if Store.home: VerticalLayout {
+                spacing: Theme.spacing-small;
+                Text {
+                    text: @tr("Recommended by TillyOS");
+                    color: Theme.foreground;
+                    font-size: Theme.heading-font-size;
+                    font-weight: Theme.heading-font-weight;
+                }
+                Text {
+                    text: Store.missing == 0 ? @tr("All recommendations are installed.")
+                        : @tr("Connect to the internet to install apps. Untick any you want to skip.");
+                    color: Theme.dim-foreground;
+                    wrap: word-wrap;
+                }
+                if Store.missing > 0 && Store.activity == Activity.idle: VerticalLayout {
+                    if Store.selected-count > 0 && Store.selected-count != Store.missing: SizeLabel {
+                        label: @tr("Selected");
+                        sizes: Store.selected-sizes;
+                    }
+                    SizeLabel {
+                        label: @tr("All recommended");
+                        sizes: Store.all-sizes;
+                    }
+                    Text {
+                        text: @tr("Estimates exclude dependencies and packages missing from local lists.");
+                        color: Theme.dim-foreground;
+                        font-size: Theme.caption-font-size;
+                        wrap: word-wrap;
+                    }
+                }
+                if Store.missing > 0: HorizontalLayout {
+                    alignment: start;
+                    spacing: Theme.spacing-small;
+                    AdwButton {
+                        suggested: true;
+                        text: @tr("Install selected ({})", Store.selected-count);
+                        enabled: Store.activity == Activity.idle && Store.selected-count > 0;
+                        clicked => { Store.batch(false); }
+                    }
+                    AdwButton {
+                        text: @tr("Install all ({})", Store.missing);
+                        enabled: Store.activity == Activity.idle;
+                        clicked => { Store.batch(true); }
+                    }
+                }
+            }
             for section in Store.sections: VerticalLayout {
                 spacing: Theme.spacing;
                 if section.title != "": Text {

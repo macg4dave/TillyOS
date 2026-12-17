@@ -19,6 +19,11 @@ export component Sidebar inherits Rectangle {
             alignment: start;
 
             SidebarRow {
+                text: @tr("Recommended");
+                current: Store.home;
+                chosen => { Store.show(View.recommended, 0); }
+            }
+            SidebarRow {
                 text: @tr("All apps");
                 current: Store.view == View.all && Store.query == "";
                 chosen => {

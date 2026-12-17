@@ -4,6 +4,7 @@
 
 // Which apps the window shows (see browse.rs).
 export enum View {
+    recommended,
     all,
     installed,
     category,
@@ -56,6 +57,7 @@ export enum Notice {
 }
 
 export struct AppItem {
+    selected: bool,
     id: string,
     name: string,
     summary: string,
@@ -84,7 +86,16 @@ export global AppearanceState {
     in property <bool> dark;
 }
 
+export struct Estimate {
+    download: int,
+    disk: int,
+    unknown: int,
+}
+
 export global Store {
+    in property <Estimate> selected-sizes;
+    in property <Estimate> all-sizes;
+    callback sizes(string);
     in property <[string]> categories;
     in property <View> view: View.all;
     // The category's index, when view is category.
@@ -106,6 +117,11 @@ export global Store {
 
     callback show(View, int);
     callback search(string);
+    in property <int> missing;
+    in property <int> selected-count;
+    out property <bool> home: view == View.recommended && query == "";
+    callback toggle(string);
+    callback batch(bool);
     callback install(string);
     callback remove(string);
     // Take a waiting app out of the queue.

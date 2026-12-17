@@ -49,6 +49,7 @@ type Shared = Arc<Mutex<Running>>;
 
 struct Controller {
     browser: Browser,
+    sizes: BTreeMap<String, (u64, u64)>,
     icons: Icons,
     /// Apps waiting for a job, in the order they were asked for.
     queue: Vec<(Action, String)>,
@@ -72,6 +73,7 @@ pub(crate) fn run() -> Result<(), String> {
     slint::set_xdg_app_id(APP_ID).map_err(|e| e.to_string())?;
     let controller = Rc::new(RefCell::new(Controller {
         browser: Browser::new(catalogue, &architecture(), installed),
+        sizes: BTreeMap::new(),
         icons: Icons::new(Path::new("/")),
         queue: Vec::new(),
         running: None,
@@ -80,6 +82,22 @@ pub(crate) fn run() -> Result<(), String> {
         log: String::new(),
         rendered: Rendered::default(),
     }));
+    let packages = controller.borrow().browser.packages(true);
+    let weak = window.as_weak();
+    thread::spawn(move || {
+        if packages.is_empty() {
+            return;
+        }
+        if let Ok(data) = Cmd::new("apt-cache")
+            .args(["--no-all-versions", "show"])
+            .args(packages)
+            .text()
+        {
+            let _ = weak.upgrade_in_event_loop(move |window| {
+                window.global::<ui::Store>().invoke_sizes(data.into())
+            });
+        }
+    });
     follow_appearance(&window);
     connect(&window, &controller);
     {
@@ -192,6 +210,7 @@ fn connect(window: &ui::AppWindow, controller: &Rc<RefCell<Controller>>) {
             controller,
             |c, _, (view, index): (ui::View, i32)| {
                 c.browser.show(match view {
+                    ui::View::Recommended => View::Recommended,
                     ui::View::All => View::All,
                     ui::View::Installed => View::Installed,
                     ui::View::Category => {
@@ -204,6 +223,22 @@ fn connect(window: &ui::AppWindow, controller: &Rc<RefCell<Controller>>) {
     });
     state.on_search(handler(window, controller, |c, _, text: SharedString| {
         c.browser.search(&text);
+    }));
+    state.on_sizes(handler(window, controller, |c, _, data: SharedString| {
+        c.sizes = package_sizes(&data);
+    }));
+    state.on_toggle(handler(window, controller, |c, _, id: SharedString| {
+        c.browser.toggle(&id)
+    }));
+    state.on_batch(handler(window, controller, |c, w, all| {
+        if c.running.is_some() {
+            return;
+        }
+        for app in c.browser.missing(all) {
+            c.problems.remove(&app.id);
+            c.queue.push((Action::Install, app.id.clone()));
+        }
+        c.start_next(w);
     }));
     state.on_install(handler(window, controller, |c, w, id: SharedString| {
         c.enqueue(w, Action::Install, &id);
@@ -330,10 +365,17 @@ impl Controller {
     fn render(&mut self, window: &ui::AppWindow) {
         let store = window.global::<ui::Store>();
         let (view, category) = match self.browser.view() {
+            View::Recommended => (ui::View::Recommended, 0),
             View::All => (ui::View::All, 0),
             View::Installed => (ui::View::Installed, 0),
             View::Category(index) => (ui::View::Category, count(index)),
         };
+        if self.running.is_none() {
+            store.set_selected_sizes(self.estimate(false));
+            store.set_all_sizes(self.estimate(true));
+        }
+        store.set_missing(count(self.browser.missing(true).count()));
+        store.set_selected_count(count(self.browser.missing(false).count()));
         store.set_view(view);
         store.set_category(category);
         if self.browser.query().is_empty() && !store.get_query().is_empty() {
@@ -356,6 +398,24 @@ impl Controller {
             .collect();
         self.rendered.show(&store, sections);
         self.render_activity(&store);
+    }
+
+    fn estimate(&self, all: bool) -> ui::Estimate {
+        let mut result = ui::Estimate::default();
+        let mut download = 0u64;
+        let mut disk = 0u64;
+        for name in self.browser.packages(all) {
+            if let Some((bytes, kib)) = self.sizes.get(&name) {
+                download = download.saturating_add(*bytes);
+                disk = disk.saturating_add(*kib);
+            } else {
+                result.unknown += 1;
+            }
+        }
+        result.download = i32::try_from(download.div_ceil(1_000_000)).unwrap_or(i32::MAX);
+        result.disk =
+            i32::try_from(disk.saturating_mul(1024).div_ceil(1_000_000)).unwrap_or(i32::MAX);
+        result
     }
 
     fn render_activity(&self, store: &ui::Store<'_>) {
@@ -473,6 +533,7 @@ impl Controller {
         };
         let icon = self.icons.image(app);
         ui::AppItem {
+            selected: self.browser.selected(app),
             id: app.id.as_str().into(),
             name: app.name.as_str().into(),
             summary: app.summary.as_str().into(),
@@ -612,6 +673,30 @@ impl Rendered {
     }
 }
 
+// APT records Size in bytes and Installed-Size in KiB.
+fn package_sizes(data: &str) -> BTreeMap<String, (u64, u64)> {
+    data.split("\n\n")
+        .filter_map(|record| {
+            let field = |key: &str| record.lines().find_map(|line| line.strip_prefix(key));
+            Some((
+                field("Package: ")?.to_owned(),
+                (
+                    field("Size: ")?.parse().ok()?,
+                    field("Installed-Size: ")?.parse().ok()?,
+                ),
+            ))
+        })
+        .collect()
+}
+
 fn count(value: usize) -> i32 {
     i32::try_from(value).unwrap_or(i32::MAX)
+}
+
+#[test]
+fn missing_metadata_is_not_a_zero_size() {
+    let sizes =
+        package_sizes("Package: vlc\nSize: 120\nInstalled-Size: 5\n\nPackage: code\nSize: 10");
+    assert_eq!(sizes.get("vlc"), Some(&(120, 5)));
+    assert!(!sizes.contains_key("code"));
 }

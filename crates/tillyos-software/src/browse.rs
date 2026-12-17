@@ -9,6 +9,7 @@ use tillyos::apps::{App, Catalogue};
 /// Which apps the window shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum View {
+    Recommended,
     /// Every app, under its category's heading.
     All,
     Installed,
@@ -27,6 +28,7 @@ pub(crate) struct Browser {
     /// This computer's Debian architecture.
     arch: String,
     installed: BTreeSet<String>,
+    excluded: BTreeSet<String>,
     view: View,
     /// Lower-case search text; while it is not empty it replaces the view.
     query: String,
@@ -38,7 +40,8 @@ impl Browser {
             catalogue,
             arch: arch.to_owned(),
             installed,
-            view: View::All,
+            excluded: BTreeSet::new(),
+            view: View::Recommended,
             query: String::new(),
         }
     }
@@ -54,7 +57,7 @@ impl Browser {
     pub(crate) fn show(&mut self, view: View) {
         let valid = match view {
             View::Category(index) => index < self.catalogue.categories.len(),
-            View::All | View::Installed => true,
+            View::Recommended | View::All | View::Installed => true,
         };
         self.view = if valid { view } else { View::All };
         self.query.clear();
@@ -97,6 +100,29 @@ impl Browser {
         self.offered().filter(|app| self.is_installed(app)).count()
     }
 
+    pub(crate) fn toggle(&mut self, id: &str) {
+        if !self.excluded.remove(id) {
+            self.excluded.insert(id.to_owned());
+        }
+    }
+
+    pub(crate) fn selected(&self, app: &App) -> bool {
+        app.recommended && !self.excluded.contains(&app.id)
+    }
+
+    pub(crate) fn missing(&self, all: bool) -> impl Iterator<Item = &App> {
+        self.offered().filter(move |app| {
+            app.recommended && !self.is_installed(app) && (all || self.selected(app))
+        })
+    }
+
+    pub(crate) fn packages(&self, all: bool) -> BTreeSet<String> {
+        self.missing(all)
+            .flat_map(|app| app.packages_for(&self.installed))
+            .filter(|name| !self.installed.contains(name))
+            .collect()
+    }
+
     /// What the window shows now.
     pub(crate) fn sections(&self) -> Vec<Section<'_>> {
         if !self.query.is_empty() {
@@ -116,6 +142,10 @@ impl Browser {
             }];
         }
         match self.view {
+            View::Recommended => vec![Section {
+                category: None,
+                apps: self.offered().filter(|app| app.recommended).collect(),
+            }],
             View::All => (0..self.catalogue.categories.len())
                 .map(|index| self.category_section(index, true))
                 .filter(|section| !section.apps.is_empty())
@@ -168,6 +198,34 @@ mod tests {
     #[test]
     fn views_and_search() -> Result<()> {
         let mut browser = browser("arm64", &["vlc"])?;
+        assert_eq!(
+            ids(&browser.sections()),
+            [
+                "chrome",
+                "mailspring",
+                "localsend",
+                "editor",
+                "media",
+                "drawing",
+                "vscode",
+                "tools",
+                "files",
+                "monitor"
+            ]
+        );
+        assert!(!browser.packages(true).contains("vlc"));
+        browser.toggle("chrome");
+        assert!(!browser.packages(false).contains("google-chrome-stable"));
+        assert_eq!(browser.missing(false).count(), 8);
+        assert_eq!(browser.missing(true).count(), 9);
+        assert!(
+            browser
+                .missing(false)
+                .all(|app| app.id != "media" && app.id != "chrome")
+        );
+        browser.toggle("chrome");
+        assert_eq!(browser.missing(false).count(), 9);
+        browser.show(View::All);
         let all = browser.sections();
         assert_eq!(all.len(), browser.catalogue.categories.len());
         assert_eq!(all[0].category, Some(0));
