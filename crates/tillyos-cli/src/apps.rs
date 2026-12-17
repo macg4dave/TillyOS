@@ -151,74 +151,23 @@ fn installer_apps<'a>(apps: impl Iterator<Item = &'a App>) -> impl Iterator<Item
     apps.filter(|app| app.supports(INSTALLER_ARCH))
 }
 
-/// The installer's questions (10tillyos-apps.sh asks them): a profile, then
-/// for Custom the categories and each chosen category's apps. The hook
-/// relies on the question names, the profile choices and that a category's
-/// question is named after its name in lower case.
+/// The installer's question (10tillyos-apps.sh asks it): Recommended or
+/// Minimal. The hook relies on the question name and the choices. Other
+/// applications are chosen after installation in TillyOS Software Centre.
 fn templates(catalogue: &Catalogue) -> String {
-    let choice = |app: &App| {
-        format!(
-            "{} (~{} MB)",
-            app.installer_label(),
-            megabytes(app.download)
-        )
-    };
     let mut out = String::from(
-        "Template: tillyos/profile\nType: select\nChoices: Recommended, Minimal, Custom\n\
+        "Template: tillyos/profile\nType: select\nChoices: Recommended, Minimal\n\
          Default: Recommended\nDescription: Additional TillyOS software\n",
     );
     out += &wrap(
         &format!(
-            "Recommended adds {}. Minimal adds no optional applications. Custom lets you \
-             choose by category. Desktop selection follows separately.",
+            "Recommended adds {}. Minimal adds no optional applications. Add or remove \
+             applications later in TillyOS Software Centre. Desktop selection follows \
+             separately.",
             catalogue.installer.recommended_summary
         ),
         WRAP,
     );
-    let names = |categories: &mut dyn Iterator<Item = &tillyos::apps::Category>| {
-        categories
-            .map(|category| category.name.as_str())
-            .collect::<Vec<_>>()
-            .join(", ")
-    };
-    let recommended =
-        |category: &str| installer_apps(catalogue.apps_in(category)).any(|app| app.recommended);
-    let _ = write!(
-        out,
-        "\nTemplate: tillyos/subjects\nType: multiselect\nChoices: {}\nDefault: {}\n\
-         Description: Choose categories to browse\n",
-        names(&mut catalogue.categories.iter()),
-        names(&mut catalogue.categories.iter().filter(|c| recommended(&c.id))),
-    );
-    out += &wrap(
-        "Only checked categories contribute applications. You can add or remove \
-         applications later in TillyOS Software Centre.",
-        WRAP,
-    );
-    for category in &catalogue.categories {
-        let apps: Vec<&App> = installer_apps(catalogue.apps_in(&category.id)).collect();
-        let all: Vec<String> = apps.iter().map(|app| choice(app)).collect();
-        let defaults: Vec<String> = apps
-            .iter()
-            .filter(|app| app.recommended)
-            .map(|app| choice(app))
-            .collect();
-        let _ = write!(
-            out,
-            "\nTemplate: tillyos/groups-{}\nType: multiselect\nChoices: {}\n",
-            category.id,
-            all.join(", ")
-        );
-        if !defaults.is_empty() {
-            let _ = writeln!(out, "Default: {}", defaults.join(", "));
-        }
-        let _ = writeln!(out, "Description: {} applications", category.name);
-        out += &wrap(
-            "Estimates include Debian dependencies outside the installer image. Shared \
-             packages and updates can change the total.",
-            WRAP,
-        );
-    }
     out
 }
 

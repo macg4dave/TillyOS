@@ -4,13 +4,13 @@ TillyOS recommends a curated set of applications, described in one
 [catalogue](../apps/catalogue.toml). The installer and TillyOS Software
 Centre both offer them, each in its own way.
 
-With Debian reachable, the installer offers three software profiles before
+With Debian reachable, the installer offers two software profiles before
 desktop selection. **Recommended** selects Google Chrome, Mailspring,
 LocalSend, Geany, Drawing, VLC, Microsoft Visual Studio Code and three sets
 of command-line tools for terminal work, transfers and system inspection.
-**Minimal** keeps the desktop and system tools. **Custom** lets you choose
-applications by category. LibreOffice, Cockpit and Webmin are opt-in.
-Offline installations skip optional downloads.
+**Minimal** keeps the desktop and system tools. Install any other
+application, such as LibreOffice, Cockpit or Webmin, in Software Centre
+after login. Offline installations skip optional downloads.
 
 Open **TillyOS Software Centre** after login to install or remove them. It
 shows each application as a card with its icon, name and what it is for,

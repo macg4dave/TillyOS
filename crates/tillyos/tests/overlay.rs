@@ -2051,9 +2051,6 @@ db_get() {
         pkgsel/run_tasksel) RET=$TEST_RUN_TASKSEL ;;
         netcfg/enable) RET=true; [ ! -f "$TEST_ROOT/skip" ] || RET=false ;;
         tillyos/profile) RET=$TEST_PROFILE ;;
-        tillyos/subjects) RET='Office, System' ;;
-        tillyos/groups-office) RET=$(awk -F '\t' '$1 == "office" {print $2}' "$catalogue/apps.map") ;;
-        tillyos/groups-system) RET=$(awk -F '\t' '$1 == "webmin" {print $2}' "$catalogue/apps.map") ;;
     esac
 }"#,
         )
@@ -2241,11 +2238,10 @@ fn software_selection_offers_online_software_only_with_a_network() -> Result<()>
                 read_text(&selection)?,
                 "chrome\nmailspring\nlocalsend\neditor\nmedia\ndrawing\nvscode\ntools\nfiles\nmonitor\n"
             );
-            for (profile, selected) in [("Custom", "office\nwebmin\n"), ("Minimal", "")] {
-                let (code, stderr) = run_pre_pkgsel(root, true, profile)?;
-                assert_eq!(code, 0, "{stderr}");
-                assert_eq!(fs::read_to_string(&selection).unwrap_or_default(), selected);
-            }
+            // Minimal, the only other choice, selects no optional applications.
+            let (code, stderr) = run_pre_pkgsel(root, true, "Minimal")?;
+            assert_eq!(code, 0, "{stderr}");
+            assert_eq!(fs::read_to_string(&selection).unwrap_or_default(), "");
         } else {
             // The command-line groups are on the medium and always installed.
             let offline = tillyos::policy::OFFLINE_COLLECTIONS.map(|group| format!("{group}\n"));

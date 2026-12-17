@@ -29,10 +29,10 @@
 - Choose Skip at network setup to install offline without waiting for Wi-Fi,
   DHCP, time synchronisation or a Debian mirror check.
 
-- Choose Recommended, Minimal or Custom applications online. Recommended
+- Choose Recommended or Minimal applications online. Recommended
   includes Chrome, Mailspring, LocalSend, Geany, Drawing, VLC, VS Code
-  and terminal tools including Vim, jq and wget. LibreOffice is
-  optional. Custom offers the applications by category.
+  and terminal tools including Vim, jq and wget. Install other
+  applications, including LibreOffice, in TillyOS Software Centre.
 
 - TillyOS Software Centre is redesigned as a native app in the style of
   TillyOS Settings. It shows the applications TillyOS recommends as compact

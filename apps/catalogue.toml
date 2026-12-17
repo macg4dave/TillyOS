@@ -5,9 +5,8 @@
 # checks that the generated files match. No program needs changing to add,
 # change or remove an application.
 #
-# [[category]]  A Software Centre sidebar entry and installer question, in
-#               display order. `id` is `name` in lower case: the installer
-#               derives the question's name from the visible name.
+# [[category]]  A Software Centre sidebar entry, in display order. `id` is
+#               `name` in lower case.
 #
 # [[app]]       One application: a card in Software Centre and the
 #               tillyos-apps-ID package, which recommends `packages`. The

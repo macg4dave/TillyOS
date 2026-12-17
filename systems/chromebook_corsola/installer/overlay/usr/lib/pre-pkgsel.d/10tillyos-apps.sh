@@ -162,28 +162,10 @@ if [ "$online" = true ]; then
         db_get "$1"
     }
     mkdir -p "${selection%/*}"
-    if ask tillyos/profile; then
-        case "$RET" in
-            Recommended)
-                awk '/^\*/ {print substr($1,2)}' "$catalogue/apps.map" >"$selection"
-                ;;
-            Custom)
-                if ask tillyos/subjects; then
-                    subjects=$RET
-                    for subject in $(printf '%s' "$subjects" | tr 'A-Z,' 'a-z '); do
-                        ask "tillyos/groups-$subject" || continue
-                        # Match full labels, including spaces. Only catalogue
-                        # identifiers are passed to the privileged installer.
-                        awk -F '\t' -v choices="$RET" '
-                            BEGIN { n = split(choices, list, /, */) }
-                            { for (i=1; i<=n; i++) if ($2 == list[i]) {
-                                sub(/^\*/, "", $1); print $1
-                            } }
-                        ' "$catalogue/apps.map" >>"$selection"
-                    done
-                fi
-                ;;
-        esac
+    # Recommended or Minimal. Software Centre offers every other application
+    # after installation.
+    if ask tillyos/profile && [ "$RET" = Recommended ]; then
+        awk '/^\*/ {print substr($1,2)}' "$catalogue/apps.map" >"$selection"
     fi
 else
     # The command-line groups of the Recommended profile are on the medium
