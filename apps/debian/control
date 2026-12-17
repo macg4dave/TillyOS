@@ -382,30 +382,6 @@ Description: TillyOS Graphics - darktable
  Develop and organise RAW photos. Install or remove it in TillyOS Software
  Centre.
 
-Package: tillyos-apps-model
-Architecture: all
-Depends: tillyos-apps-common (>= 0.4.0), ${misc:Depends}
-Recommends: blender
-Description: TillyOS Graphics - Blender
- 3D modelling, animation and rendering. Install or remove it in TillyOS
- Software Centre.
-
-Package: tillyos-apps-cad
-Architecture: all
-Depends: tillyos-apps-common (>= 0.4.0), ${misc:Depends}
-Recommends: freecad
-Description: TillyOS Graphics - FreeCAD
- Design 3D parts for engineering and making. Install or remove it in
- TillyOS Software Centre.
-
-Package: tillyos-apps-printing
-Architecture: all
-Depends: tillyos-apps-common (>= 0.4.0), ${misc:Depends}
-Recommends: prusa-slicer
-Description: TillyOS Graphics - PrusaSlicer
- Prepare models for 3D printing. Install or remove it in TillyOS Software
- Centre.
-
 Package: tillyos-apps-publishing
 Architecture: all
 Depends: tillyos-apps-common (>= 0.4.0), ${misc:Depends}
@@ -508,102 +484,6 @@ Recommends: debhelper, devscripts, dpkg-dev, apt-utils, cgpt, cpio, depthcharge-
 Description: TillyOS Development - TillyOS build tools
  Everything needed to build TillyOS itself. Install or remove it in TillyOS
  Software Centre.
-
-Package: tillyos-apps-children
-Architecture: all
-Depends: tillyos-apps-common (>= 0.4.0), ${misc:Depends}
-Recommends: gcompris-qt
-Description: TillyOS Education - GCompris
- Learning games for children aged 2 to 10. Install or remove it in TillyOS
- Software Centre.
-
-Package: tillyos-apps-learn
-Architecture: all
-Depends: tillyos-apps-common (>= 0.4.0), ${misc:Depends}
-Recommends: thonny
-Description: TillyOS Education - Thonny
- Learn to program in Python. Install or remove it in TillyOS Software
- Centre.
-
-Package: tillyos-apps-stars
-Architecture: all
-Depends: tillyos-apps-common (>= 0.4.0), ${misc:Depends}
-Recommends: stellarium
-Description: TillyOS Education - Stellarium
- A planetarium on your computer. Install or remove it in TillyOS Software
- Centre.
-
-Package: tillyos-apps-math
-Architecture: all
-Depends: tillyos-apps-common (>= 0.4.0), ${misc:Depends}
-Recommends: octave
-Description: TillyOS Education - GNU Octave
- Numerical computing that runs most MATLAB scripts. Install or remove it in
- TillyOS Software Centre.
-
-Package: tillyos-apps-data
-Architecture: all
-Depends: tillyos-apps-common (>= 0.4.0), ${misc:Depends}
-Recommends: jupyterlab, python3-numpy, python3-pandas, python3-matplotlib
-Description: TillyOS Education - JupyterLab
- Python notebooks with NumPy, pandas and Matplotlib. Install or remove it
- in TillyOS Software Centre.
-
-Package: tillyos-apps-electronics
-Architecture: all
-Depends: tillyos-apps-common (>= 0.4.0), ${misc:Depends}
-Recommends: kicad
-Description: TillyOS Education - KiCad
- Design circuits and printed circuit boards. Install or remove it in
- TillyOS Software Centre.
-
-Package: tillyos-apps-maps
-Architecture: all
-Depends: tillyos-apps-common (>= 0.4.0), ${misc:Depends}
-Recommends: qgis
-Description: TillyOS Education - QGIS
- View, edit and analyse maps. Install or remove it in TillyOS Software
- Centre.
-
-Package: tillyos-apps-speech
-Architecture: all
-Depends: tillyos-apps-common (>= 0.4.0), ${misc:Depends}
-Recommends: festival, speech-dispatcher-festival
-Description: TillyOS Education - Festival voices
- More text-to-speech voices for reading aloud. Install or remove it in
- TillyOS Software Centre.
-
-Package: tillyos-apps-supertuxkart
-Architecture: all
-Depends: tillyos-apps-common (>= 0.4.0), ${misc:Depends}
-Recommends: supertuxkart
-Description: TillyOS Games - SuperTuxKart
- Kart racing with Tux and friends. Install or remove it in TillyOS Software
- Centre.
-
-Package: tillyos-apps-luanti
-Architecture: all
-Depends: tillyos-apps-common (>= 0.4.0), ${misc:Depends}
-Recommends: luanti
-Description: TillyOS Games - Luanti
- Build and explore worlds made of blocks. Install or remove it in TillyOS
- Software Centre.
-
-Package: tillyos-apps-classic
-Architecture: all
-Depends: tillyos-apps-common (>= 0.4.0), ${misc:Depends}
-Recommends: gnome-chess, aisleriot, sgt-puzzles
-Description: TillyOS Games - Classic games
- Chess, solitaire and a collection of puzzles. Install or remove it in
- TillyOS Software Centre.
-
-Package: tillyos-apps-retro
-Architecture: all
-Depends: tillyos-apps-common (>= 0.4.0), ${misc:Depends}
-Recommends: retroarch
-Description: TillyOS Games - RetroArch
- Play classic console games. Install or remove it in TillyOS Software
- Centre.
 
 Package: tillyos-apps-kde
 Architecture: all

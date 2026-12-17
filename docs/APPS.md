@@ -24,7 +24,7 @@ and AppStream. The archive in `images/software-centre` includes the SVG
 sources, mapping, rendering script and GPLv3 licence. It stays off the DVD.
 
 **All apps** shows each application as a card with its icon, name and what it is for,
-under eight categories, with an Install or Remove button. Installed
+under six categories, with an Install or Remove button. Installed
 applications have a green check, and **Installed** in the sidebar lists
 them. You can keep browsing while it works. Several clicks wait in a queue
 and run together after one password prompt. When something fails, the card

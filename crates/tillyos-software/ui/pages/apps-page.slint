@@ -27,12 +27,13 @@ export component AppsPage inherits Rectangle {
 
             if Store.home: VerticalLayout {
                 spacing: Theme.spacing;
-                Rectangle {
-                    // Keep the entire 3:1 illustration visible even on wide desktops.
-                    height: min(root.inner-width / 3, Theme.banner-max-height);
+                banner := Rectangle {
+                    property <image> artwork: @image-url("../../../../images/banners/software-centre.png");
+                    property <float> aspect: self.artwork.width / self.artwork.height;
+                    height: min(root.inner-width / self.aspect, Theme.banner-max-height);
                     accessible-role: none;
                     Rectangle {
-                        width: parent.height * 3;
+                        width: parent.height * parent.aspect;
                         height: parent.height;
                         x: (parent.width - self.width) / 2;
                         border-radius: Theme.card-radius;
@@ -40,7 +41,7 @@ export component AppsPage inherits Rectangle {
                         Image {
                             width: parent.width;
                             height: parent.height;
-                            source: @image-url("../../../../images/banners/software-centre.png");
+                            source: banner.artwork;
                             image-fit: contain;
                         }
                     }

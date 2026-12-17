@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Software Centre fits the updated banner to its original proportions.
+  The catalogue drops Education, Games, Blender, FreeCAD and PrusaSlicer.
+  Applications already installed stay on the computer.
+
 - Terminal toolkit adds Micro, eza, duf, tldr (tealdeer), Lazygit, Midnight
   Commander, zoxide, ShellCheck and Broot.
 - Software Centre offers FileZilla, Flameshot, GNOME Tweaks, GNOME Sound

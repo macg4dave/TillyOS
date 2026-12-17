@@ -85,7 +85,7 @@ impl Finder {
     }
 }
 
-const PACK: &str = "e3c713bb5bbebee05e5e6da6b2a4aa495d834c4bb49553bf27dfc82b4f21fbd9";
+const PACK: &str = "2cfce28ad3ab02139962ce8b88728abbde7080f14349d2e9dfafa8e911b55b92";
 
 fn cache_path() -> Option<PathBuf> {
     let absolute = |key| {

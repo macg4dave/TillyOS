@@ -230,16 +230,24 @@ mod tests {
         assert_eq!(all.len(), browser.catalogue.categories.len());
         assert_eq!(all[0].category, Some(0));
         assert_eq!(ids(&all).len(), browser.catalogue.apps.len());
-        let games = browser
+        let graphics = browser
             .catalogue
             .categories
             .iter()
-            .position(|category| category.id == "games")
+            .position(|category| category.id == "graphics")
             .unwrap_or_default();
-        browser.show(View::Category(games));
+        browser.show(View::Category(graphics));
         assert_eq!(
             ids(&browser.sections()),
-            ["supertuxkart", "luanti", "classic", "retro"]
+            [
+                "flameshot",
+                "drawing",
+                "photo",
+                "vector",
+                "painting",
+                "raw",
+                "publishing"
+            ]
         );
         // Search covers every category, and package names too.
         browser.search("  RipGrep ");

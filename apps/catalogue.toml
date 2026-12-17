@@ -57,14 +57,6 @@ id = "development"
 name = "Development"
 
 [[category]]
-id = "education"
-name = "Education"
-
-[[category]]
-id = "games"
-name = "Games"
-
-[[category]]
 id = "system"
 name = "System"
 
@@ -422,30 +414,6 @@ icon = "darktable"
 packages = ["darktable"]
 
 [[app]]
-id = "model"
-category = "graphics"
-name = "Blender"
-summary = "3D modelling, animation and rendering"
-icon = "blender"
-packages = ["blender"]
-
-[[app]]
-id = "cad"
-category = "graphics"
-name = "FreeCAD"
-summary = "Design 3D parts for engineering and making"
-icon = "org.freecad.FreeCAD"
-packages = ["freecad"]
-
-[[app]]
-id = "printing"
-category = "graphics"
-name = "PrusaSlicer"
-summary = "Prepare models for 3D printing"
-icon = "PrusaSlicer"
-packages = ["prusa-slicer"]
-
-[[app]]
 id = "publishing"
 category = "graphics"
 name = "Scribus"
@@ -549,104 +517,6 @@ packages = [
     "vboot-kernel-utils", "xorriso", "xz-utils", "zstd",
 ]
 includes = ["git", "rust", "cpp", "docker", "tools", "files", "virtual"]
-
-# Education
-
-[[app]]
-id = "children"
-category = "education"
-name = "GCompris"
-summary = "Learning games for children aged 2 to 10"
-icon = "gcompris-qt"
-packages = ["gcompris-qt"]
-
-[[app]]
-id = "learn"
-category = "education"
-name = "Thonny"
-summary = "Learn to program in Python"
-icon = "thonny"
-packages = ["thonny"]
-
-[[app]]
-id = "stars"
-category = "education"
-name = "Stellarium"
-summary = "A planetarium on your computer"
-icon = "stellarium"
-packages = ["stellarium"]
-
-[[app]]
-id = "math"
-category = "education"
-name = "GNU Octave"
-summary = "Numerical computing that runs most MATLAB scripts"
-icon = "org.octave.Octave"
-packages = ["octave"]
-
-[[app]]
-id = "data"
-category = "education"
-name = "JupyterLab"
-summary = "Python notebooks with NumPy, pandas and Matplotlib"
-packages = ["jupyterlab", "python3-numpy", "python3-pandas", "python3-matplotlib"]
-
-[[app]]
-id = "electronics"
-category = "education"
-name = "KiCad"
-summary = "Design circuits and printed circuit boards"
-icon = "kicad"
-packages = ["kicad"]
-
-[[app]]
-id = "maps"
-category = "education"
-name = "QGIS"
-summary = "View, edit and analyse maps"
-icon = "qgis"
-packages = ["qgis"]
-
-[[app]]
-id = "speech"
-category = "education"
-name = "Festival voices"
-summary = "More text-to-speech voices for reading aloud"
-packages = ["festival", "speech-dispatcher-festival"]
-
-# Games
-
-[[app]]
-id = "supertuxkart"
-category = "games"
-name = "SuperTuxKart"
-summary = "Kart racing with Tux and friends"
-icon = "supertuxkart"
-packages = ["supertuxkart"]
-
-[[app]]
-id = "luanti"
-category = "games"
-name = "Luanti"
-summary = "Build and explore worlds made of blocks"
-icon = "luanti"
-packages = ["luanti"]
-
-[[app]]
-id = "classic"
-category = "games"
-name = "Classic games"
-summary = "Chess, solitaire and a collection of puzzles"
-icon = "org.gnome.Chess"
-packages = ["gnome-chess", "aisleriot", "sgt-puzzles"]
-
-[[app]]
-id = "retro"
-category = "games"
-name = "RetroArch"
-summary = "Play classic console games"
-icon = "retroarch"
-packages = ["retroarch"]
 
 # System
 

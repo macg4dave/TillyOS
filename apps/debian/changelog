@@ -1,3 +1,11 @@
+tillyos-apps (0.4.7) trixie; urgency=medium
+
+  * Fit the updated Software Centre banner to its image dimensions.
+  * Remove Education, Games, Blender, FreeCAD and PrusaSlicer from the
+    catalogue and its application packages.
+
+ -- TillyOS contributors <noreply@github.com>  Thu, 17 Dec 2026 23:15:00 +0000
+
 tillyos-apps (0.4.6) trixie; urgency=medium
 
   * Extend Terminal toolkit and add seven optional apps with icons.
