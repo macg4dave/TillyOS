@@ -60,6 +60,7 @@ struct Report<'a> {
 }
 
 pub struct Summary {
+    pub image_sha256: String,
     pub modules: usize,
     pub fit_hashes: usize,
 }
@@ -205,6 +206,7 @@ pub fn validate(repo: &Repo, image: &Path, reports: &Path) -> Result<Summary> {
     };
     write(&reports.join("validation.json"), to_json(&report)?)?;
     Ok(Summary {
+        image_sha256: report.sha256,
         modules,
         fit_hashes,
     })

@@ -657,21 +657,18 @@ fn publish(
     let staging = TempDir::new_in(parent, ".installer-pending-")?;
     let pending = staging.path().join("complete");
     fs::create_dir(&pending).at(&pending)?;
-    let mut sums = String::new();
-    for file in [image, compressed] {
-        let name = file
-            .file_name()
-            .ok_or_else(|| Error::invalid("artifact has no file name"))?;
-        let target = pending.join(name);
-        fs::copy(file, &target).at(file)?;
-        sums += &format!("{}  {}\n", sha256_file(&target)?, name.to_string_lossy());
-    }
+    let raw = pending.join(IMAGE_NAME);
+    let zstd = pending.join(format!("{IMAGE_NAME}.zst"));
+    fs::copy(image, &raw).at(image)?;
+    fs::copy(compressed, &zstd).at(compressed)?;
     fsutil::copy_tree(reports, &pending.join("reports"))?;
-    let summary = validate::validate(
-        repo,
-        &pending.join(IMAGE_NAME),
-        &pending.join("reports/validation"),
-    )?;
+    let summary = validate::validate(repo, &raw, &pending.join("reports/validation"))?;
+    // Validation already hashed the staged raw image for validation.json.
+    let sums = format!(
+        "{}  {IMAGE_NAME}\n{}  {IMAGE_NAME}.zst\n",
+        summary.image_sha256,
+        sha256_file(&zstd)?
+    );
     write(&pending.join("SHA256SUMS"), sums)?;
     fsutil::publish_directory(&pending, destination)?;
     Ok(summary)

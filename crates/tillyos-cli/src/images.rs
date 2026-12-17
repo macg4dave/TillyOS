@@ -115,14 +115,16 @@ pub(crate) fn verify_image_manifest(
 
 fn validate(directory: &Path, sums: &Checksums) -> Result<String> {
     let mut passes = Vec::new();
+    let mut image_verified = false;
     for (name, expected) in sums {
         let path = directory.join(name);
         if path_occupied(&path)? {
             verify_file(&path, expected)?;
+            image_verified |= name.ends_with(".img") || name.ends_with(".img.zst");
             passes.push(format!("PASS {} SHA256 {expected}", path.display()));
         }
     }
-    ensure(!passes.is_empty(), || {
+    ensure(image_verified, || {
         "No image found for recorded checksums".into()
     })?;
     Ok(passes.join("\n"))
@@ -303,6 +305,33 @@ mod tests {
         assert_eq!(fs::read(&image).at(&image)?, b"bad");
         fs::remove_file(&image).at(&image)?;
         assert!(validate(work.path(), &sums).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn a_verified_report_cannot_stand_in_for_an_installer_image() -> Result<()> {
+        let work = TempDir::new("image-check-")?;
+        let dir = work.path();
+        let manifest = dir.join("SHA256SUMS");
+        let report = dir.join("report.txt");
+        let compressed = dir.join("candidate.img.zst");
+        fs::write(&report, b"report").at(&report)?;
+        fs::write(
+            &manifest,
+            format!(
+                "{}  report.txt\n{}  candidate.img\n{}  candidate.img.zst\n",
+                sha256_bytes(b"report"),
+                sha256_bytes(b"raw"),
+                sha256_bytes(b"compressed"),
+            ),
+        )
+        .at(&manifest)?;
+        let sums = checksums(dir)?;
+        assert!(validate(dir, &sums).is_err());
+        fs::write(&compressed, b"compressed").at(&compressed)?;
+        assert!(validate(dir, &sums)?.contains("candidate.img.zst"));
+        fs::write(&report, b"corrupt").at(&report)?;
+        assert!(validate(dir, &sums).is_err());
         Ok(())
     }
 

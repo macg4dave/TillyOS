@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Installer validation checks that the DVD and diagnostic filesystems fit
+  their partitions. The image checksum command requires a verified raw or
+  compressed installer image even when other files pass verification.
+
 - Magneton thermal setup reuses legacy device-tree identifiers and preserves
   custom calibration references when the kernel's sensor layout differs.
 
