@@ -2,237 +2,45 @@
 
 ## Unreleased
 
-- Fix a Magneton kernel setup error that left the base system unconfigured
-  and caused subsequent APT and Software Centre installs to fail
-  ([#115](https://github.com/macg4dave/TillyOS/issues/115)).
+## 1.1.0
 
-- Software Centre downloads up to two upstream release files at once.
-  Each download shows the percentage, size, speed and estimated time left.
+TillyOS 1.1.0 installs offline on the Magneton Chromebook. The installer
+sets up GNOME and Xfce together. Choose either at the login screen, then
+connect to Wi-Fi to add applications when you are ready.
 
-- Software Centre fits the updated banner to its original proportions.
-  The catalogue drops Education, Games, Blender, FreeCAD and PrusaSlicer.
-  Applications already installed stay on the computer.
+### What's new since 1.0.0
 
-- Restore the Software Centre icon. GNOME and Xfce now default to keeping
-  the screen awake and unlocked when idle on battery and mains power.
-  GNOME no longer switches to Power Saver automatically on low battery.
+- Download one compressed image. The installer skips network setup and
+  software selection. Expand installation details to follow long steps
+  such as kernel setup. The installed system includes an SSH server.
+- Software Centre opens after initial desktop setup. Choose individual
+  recommendations or install them together. You can add KDE Plasma,
+  LibreOffice and developer tools later. Download progress shows speed
+  and time remaining.
+- TillyOS Settings shows battery health and offers a charge limit.
+  Automatic power mode adjusts to the workload and battery level.
+  GNOME and Xfce now keep the screen awake and unlocked by default
+  when idle. Enable automatic locking if you share your workspace.
+- Magneton retries keyboard detection at boot and uses calibrated thermal
+  limits. Under severe memory pressure, the system can close an application
+  to keep the desktop responsive.
+- A kernel package setup fix prevents an incomplete installation from
+  blocking later software updates.
 
-- Terminal toolkit adds Micro, eza, duf, tldr (tealdeer), Lazygit, Midnight
-  Commander, zoxide, ShellCheck and Broot.
-- Software Centre offers FileZilla, Flameshot, GNOME Tweaks, GNOME Sound
-  Recorder, Foliate, Blanket and Timeshift as optional apps. Fullscreen
-  now shows the whole Recommended banner.
+See the [installation guide](https://github.com/macg4dave/TillyOS/blob/v1.1.0/docs/INSTALL.md)
+and [download verification instructions](https://github.com/macg4dave/TillyOS/blob/v1.1.0/docs/DOWNLOAD.md).
 
-- Tilly and Dusty appear above the Recommended apps in Software Centre.
-  Screen readers announce size estimates on the install buttons.
+### Known issues
 
-- Software Centre downloads a verified set of 128 px Papirus icons once
-  per user and reuses it offline.
-
-- Software Centre opens once after initial desktop setup. Its Recommended
-  page offers the former installer selection. Install all ten, choose a
-  subset or close the window and return later.
-
-- The installer works offline only. It no longer sets up Wi-Fi or Ethernet,
-  checks a Debian mirror or downloads software, so installations no longer
-  stall on a slow or dropped connection. It asks only what it needs: language,
-  keyboard, hostname, accounts, time zone and disks.
-- Every installation gets the same desktop, without a Software selection
-  screen: GNOME and Xfce, with GDM as the login screen (LightDM is installed
-  too), the SSH server, ShellMate and TillyOS Software Centre. The
-  Recommended and Minimal profiles are gone: install Chrome, VS Code and
-  other optional software in Software Centre after installation.
-- Install or remove KDE Plasma in TillyOS Software Centre. GDM stays the login
-  screen and lists the Plasma sessions.
-- The installation medium carries only the Software Centre package of the
-  app collections. The installer no longer runs a copy of `iw` and loads
-  Wi-Fi authentication only on diagnostic media, whose installer SSH still
-  needs a network.
-
-- The graphical installer keeps complete progress messages at the edge of
-  the log window and skips damaged lines. Closing a stage during a panel
-  resize no longer triggers a GTK error.
-
-- Image validation verifies the MediaTek firmware package for the installed
-  system against its pinned checksum. The installer rejects ambiguous copies.
-
-- The installer checks the DVD and log partition numbers against the boot
-  disk before mounting them. Diagnostic logging recognises the exact kernel
-  parameter and skips the shutdown delay if the writer has already exited.
-
-- The installer keeps the default CPU governors if Magneton reports
-  duplicate CPU thermal zones or an unreadable cooling state.
-
-- Skipping network setup keeps ShellMate on the DVD version. Going back
-  and choosing Skip also removes the installer's Debian mirror during
-  software selection and restores it for first boot.
-
-- Installer validation checks that the DVD and diagnostic filesystems fit
-  their partitions. The image checksum command requires a verified raw or
-  compressed installer image even when other files pass verification.
-
-- Magneton thermal setup reuses legacy device-tree identifiers and preserves
-  custom calibration references when the kernel's sensor layout differs.
-
-- Installer image checks reject missing or duplicate partition IDs. Target
-  inspection checks the root and swap entries in fstab and ignores comments
-  and disabled entries.
-
-- The installer recognises preseeded Debian mirrors with APT options and
-  preserves custom Debian sources when an archive refresh fails.
-
-- Installed systems download translations and the AppStream software
-  catalogue again. Every installer since 0.5.0 meant to restore them at the
-  end of the installation but did so after the new system was unmounted;
-  updating `tillyos-basesystem` removes the leftover setting from existing
-  installations unless it was changed. The installer also restores Debian's
-  task list, which it filters for the Software selection.
-- The installer image no longer carries a second copy of the TillyOS
-  packages (about 50 MB, mostly wallpapers) in the installer's memory: they
-  are installed from the DVD partition, which already had them.
-- Installer tests now fail when the installer leaves installation-only APT
-  settings behind, when the offline command-line tools or Software Centre
-  are missing, when a hook logs that it skipped its work, or when a program
-  the installer runs is not executable.
-
-- The online installer installs the desktop from the DVD again instead of
-  downloading newer copies of about 1,350 packages from Debian. It first
-  checks that every offered desktop, KDE Plasma included, installs the
-  same packages that way, and otherwise downloads Debian's updates as
-  before. Debian's updates arrive after installation. Wi-Fi power saving is now
-  turned off during installation as intended: the installer's `iw` was
-  missing its execute permission.
-
-- New versions are tested as numbered betas (`1.2.0-beta.1`, `beta.2`, …)
-  before the stable release. Betas are pre-releases with installer logs on the
-  USB stick, and the latest stable release stays the default download.
-
-- Expand **Show installation details** to follow recent package activity
-  inside the graphical installer. The open panel fills the screen down to
-  the buttons. A line under the progress bar names the latest step and how
-  long it has been running, and the kernel fix builds, module installs and
-  initramfs updates are listed as steps, so long steps no longer look stuck.
-- The online installer keeps the editable TillyOS hostname suggestion and
-  sets up separate, preselected GNOME and Xfce choices before optional apps.
-- During installation Magneton requests performance mode when CPU cooling
-  is ready, disables Wi-Fi power saving for software downloads and keeps
-  the display awake. Installed power settings are unchanged.
-
-- The installer names each TillyOS setup step and shows which optional
-  application it is installing. Press Ctrl+Alt+F4 in the graphical installer
-  or Alt+F4 in the text installer to follow the live log.
-
-- GNOME starts with a larger 48 px pointer and traditional touchpad
-  scrolling, and the dash shows Chrome, Mailspring, VS Code, Terminal and
-  Files. Applications you have not installed are left out until you
-  install them. Settings you have already changed are kept.
-
-- Choose Skip at network setup to install offline without waiting for Wi-Fi,
-  DHCP, time synchronisation or a Debian mirror check.
-
-- Choose Recommended or Minimal applications online. Recommended
-  includes Chrome, Mailspring, LocalSend, Geany, Drawing, VLC, VS Code
-  and terminal tools including Vim, jq and wget. Install other
-  applications, including LibreOffice, in TillyOS Software Centre.
-
-- TillyOS Software Centre is redesigned as a native app in the style of
-  TillyOS Settings. It shows the applications TillyOS recommends as compact
-  cards with their icons, in eight categories, each with its own Install
-  or Remove button and progress. You can keep browsing while it works, and
-  queued changes share one password prompt. Failures are explained in plain
-  words, with the full output on request. It shows only applications built
-  for your computer and follows the desktop's light or dark style.
-  Removing an application never removes TillyOS, your desktop or other
-  software that needs it.
-
-- Download the installer as one compressed image. GNOME and Xfce install
-  offline. With Debian reachable, Software selection also offers KDE Plasma
-  and the application collections, including LibreOffice.
-
-- End runaway applications before they freeze the desktop. TillyOS now
-  installs systemd-oomd. It ends an application that keeps the desktop
-  waiting on memory for 20 s, and one that leaks until half of all swap is in
-  use. On Magneton a leaking test program was ended with zram full and at
-  most 2 GiB on the eMMC, and the desktop kept responding throughout.
-
-- Make the Xfce (Wayland) session work. The installer adds its compositor,
-  labwc, with Xfce. Before, choosing that session in the login screen fell
-  back to GNOME. Existing installations with Xfce can run
-  `sudo apt install labwc`
-  ([#110](https://github.com/macg4dave/TillyOS/issues/110)).
-
-- Keep more of the file cache that applications start from on Magneton:
-  swappiness is now 100 instead of 60, because swap goes to compressed RAM
-  first and after that costs no more than reading files from the eMMC.
-  Override it in `/etc/sysctl.d/60-tillyos-magneton-swap.conf`.
-
-- The development tools start Docker when it is first used instead of at
-  every boot, saving about 150 MB of memory and boot time on Magneton. Run
-  `sudo systemctl enable docker.service` for containers that must start at
-  boot.
-
-- Keep the desktop usable when memory runs out on Magneton. Once the pages
-  used in the last second no longer fit in RAM and compressed swap, the
-  kernel ends the least important process (a browser's background tab is
-  first) instead of freezing for minutes while it swaps to the eMMC. An empty
-  `/etc/tmpfiles.d/tillyos-magneton-mglru.conf` restores the kernel default.
-
-- With KDE Plasma installed next to GNOME or Xfce, KDE's calendar reminder
-  daemon, KDE Connect and the Xwayland video bridge now start only in Plasma.
-  This saves about 340 MB of memory in a GNOME session. To keep one of them
-  in every desktop, copy its file from `/etc/xdg/autostart` to
-  `~/.config/autostart`.
-
-- Settings skips desktop appearance queries outside the first-run wizard
-  and reads power profiles when the Power page opens.
-
-- Install the GStreamer V4L2 decoders with Magneton hardware support on
-  every desktop. GNOME Videos selects hardware H.264 decoding automatically.
-
-- Magneton desktop sessions now enable experimental Mali-G52 Vulkan
-  acceleration by default. Mesa considers PanVK non-conformant on this GPU.
-  Run `env -u PAN_I_WANT_A_BROKEN_VULKAN_DRIVER PROGRAM` to use the previous
-  driver selection for one application. GTK 4 applications keep drawing with
-  OpenGL; run `GSK_RENDERER=vulkan PROGRAM` to try PanVK in one of them.
-
-- Show battery health, charge cycles and current power use in TillyOS
-  Settings → Power. On Magneton, **Limit charging to 80%** keeps a battery
-  that is usually plugged in at 80%. GNOME Settings shows the same choice as
-  Preserve Battery Health ([#108](https://github.com/macg4dave/TillyOS/issues/108)).
-
-- Show CPU, memory and I/O stalls, per-core interrupt rates and MMC traffic
-  in `tillyos-settings power measure`. It also reports the starting
-  temperature and any thermal or profile limit on the CPU and GPU, and lists
-  why a window should be repeated (charger, brightness or profile changes).
-
-- Stop Magneton powering off under sustained heavy CPU load. The temperature
-  sensors now use their factory calibration, and the CPU uses MediaTek's
-  thermal limits, so it slows down smoothly instead of reaching the shutdown
-  temperature. A fresh installation adds the calibration on its first boot
-  ([#101](https://github.com/macg4dave/TillyOS/issues/101)).
-
-- Retry the Magneton keyboard controller at boot if the built-in keyboard
-  and battery fail to register.
-
-- **Automatic power mode** adjusts to charging, battery level and workload.
-  It is the default in TillyOS Settings unless you already chose a mode.
-  Choose modes for plugged-in and battery use in **Automatic settings**.
-  Automatic switches to Extreme at 10%. At 2%, Magneton requests an
-  orderly shutdown by default in every power mode.
-
-- Restore the selected power limits at boot on Debian systems where
-  power-profiles-daemon starts after multi-user.target.
-
-- **Power modes in TillyOS Settings: Normal, Balanced and Extreme.** A new
-  Power page limits CPU speeds for longer battery life. Changes
-  apply at once, are kept after a restart and after sleep, and follow the
-  desktop's power menu even after rapid switches (Extreme shows as
-  Power Saver). Choosing Extreme dims
-  the screen once; the brightness keys work as usual. Board limits for
-  Magneton ship in `tillyos-basesystem`
-  ([#86](https://github.com/macg4dave/TillyOS/issues/86)).
-- Power measurements flag brightness changes, report per-core use in JSON
-  and omit estimates when battery discharge cannot be confirmed throughout.
+- Save work and connect power before the battery runs out. Magneton can
+  [lose power without shutting down](https://github.com/macg4dave/TillyOS/issues/63).
+- [Hibernation can fail to restore your session](https://github.com/macg4dave/TillyOS/issues/97).
+  [Network access can also drop after idle or resume](https://github.com/macg4dave/TillyOS/issues/96).
+- [Vulkan support is experimental](https://github.com/macg4dave/TillyOS/issues/107).
+  [Browser video playback can still use software decoding](https://github.com/macg4dave/TillyOS/issues/106).
+- Keep recovery media available. [Automatic fallback after a failed kernel
+  boot and ChromeOS recovery](https://github.com/macg4dave/TillyOS/issues/11)
+  still need physical verification.
 
 ## 1.0.0 (2026-12-10)
 
