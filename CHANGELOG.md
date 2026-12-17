@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- The graphical installer keeps complete progress messages at the edge of
+  the log window and skips damaged lines. Closing a stage during a panel
+  resize no longer triggers a GTK error.
+
 - Image validation verifies the MediaTek firmware package for the installed
   system against its pinned checksum. The installer rejects ambiguous copies.
 

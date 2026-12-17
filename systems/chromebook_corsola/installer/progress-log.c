@@ -70,17 +70,21 @@ static char *snapshot(void)
     if (!log)
         return g_strdup("Waiting for the installer log…");
     const long limit = 65536;
-    gboolean clipped = fseek(log, -limit, SEEK_END) == 0;
-    if (!clipped)
+    /* Inspect the byte just before the tail. A successful seek alone
+     * doesn't mean the first line is a fragment. */
+    gboolean clipped = FALSE;
+    if (fseek(log, -limit - 1, SEEK_END) == 0)
+        clipped = fgetc(log) != '\n';
+    else
         rewind(log);
-    char *data = g_malloc(limit + 1);
-    data[fread(data, 1, limit, log)] = '\0';
+    char *data = g_malloc(limit);
+    char *stop = data + fread(data, 1, limit, log);
     fclose(log);
     GString *out = g_string_new(NULL);
     char *end;
-    for (char *line = data; (end = strchr(line, '\n')); line = end + 1) {
+    for (char *line = data; (end = memchr(line, '\n', stop - line)); line = end + 1) {
         *end = '\0';
-        if (!clipped || line != data)
+        if ((!clipped || line != data) && !memchr(line, '\0', end - line))
             append_event(out, line);
     }
     g_free(data);
@@ -182,10 +186,15 @@ static gboolean fit(gpointer data)
 {
     GtkWidget *panel = data;
     g_object_set_data(G_OBJECT(panel), "fit-pending", NULL);
+    /* The idle callback owns the expander, but cdebconf may already have
+     * destroyed its child and the surrounding progress box. */
     GtkWidget *scroll = gtk_bin_get_child(GTK_BIN(panel));
-    GtkWidget *space = g_object_get_data(G_OBJECT(panel), "space");
-    if (!space || !gtk_expander_get_expanded(GTK_EXPANDER(panel)) ||
+    if (!scroll || !gtk_expander_get_expanded(GTK_EXPANDER(panel)) ||
         !gtk_widget_get_mapped(scroll))
+        return FALSE;
+    GtkWidget *box = gtk_widget_get_parent(panel);
+    GtkWidget *space = box ? space_box(box) : NULL;
+    if (!space)
         return FALSE;
     GtkRequisition wanted;
     GtkAllocation have;
@@ -266,10 +275,8 @@ static gboolean attach_panel(gpointer data)
     gtk_box_pack_start(GTK_BOX(box), step, FALSE, FALSE, 2);
     gtk_box_pack_start(GTK_BOX(box), panel, FALSE, TRUE, 4);
     GtkWidget *space = space_box(box);
-    if (space) {
-        g_object_set_data(G_OBJECT(panel), "space", space);
+    if (space)
         g_signal_connect_object(space, "size-allocate", G_CALLBACK(space_allocated), panel, 0);
-    }
     gtk_expander_set_expanded(GTK_EXPANDER(panel), expanded);
     toggle(GTK_EXPANDER(panel), NULL, NULL);
     g_signal_connect(panel, "notify::expanded", G_CALLBACK(toggle), NULL);

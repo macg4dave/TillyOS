@@ -85,6 +85,33 @@ int main(int argc, char **argv)
         g_free(text);
         g_assert_cmpstr(gtk_label_get_text(activity), ==,
             "Latest step: Building kernel fix 2 of 5 (tillyos-it6505), this can take a few minutes");
+        /* A complete event can start exactly at the 64 KiB boundary. A
+         * broken binary line must not hide a later, complete event. */
+        GString *tail = g_string_new("Dec 17 08:00:01 in-target: Unpacking geany\n");
+        g_string_append_len(tail, "bad\0record\n", 11);
+        g_string_append(tail, "Dec 17 08:00:02 in-target: Configuring xfce4\n");
+        while (tail->len < 65536)
+            g_string_append_c(tail, 'x');
+        if (stage)
+            g_string_prepend(tail, "older record\n");
+        g_assert(g_file_set_contents("syslog", tail->str, tail->len, NULL));
+        pump(1150);
+        g_object_get(buffer, "text", &text, NULL);
+        g_assert_cmpstr(text, ==, "08:00:01   Unpacking geany\n08:00:02   Configuring xfce4");
+        g_free(text);
+        /* The same bytes preceded by a non-newline are a fragment. */
+        if (stage)
+            g_string_erase(tail, 0, strlen("older record\n"));
+        g_string_prepend_c(tail, 'x');
+        g_assert(g_file_set_contents("syslog", tail->str, tail->len, NULL));
+        g_string_free(tail, TRUE);
+        pump(1150);
+        g_object_get(buffer, "text", &text, NULL);
+        g_assert_cmpstr(text, ==, "08:00:02   Configuring xfce4");
+        g_free(text);
+        /* cdebconf can finish the stage before a queued resize runs. */
+        gtk_expander_set_expanded(panel, FALSE);
+        gtk_expander_set_expanded(panel, TRUE);
         gtk_widget_destroy(window);
     }
     pump(1050); /* No timer should still reference either destroyed view. */
