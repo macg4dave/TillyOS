@@ -14,9 +14,9 @@ fi
 # whole-disk device too (a read-only disk makes every partition read-only);
 # partman never sees this disk (31tillyos-media-hide.sh).
 logpart=
-if [ -f /run/tillyos-log.pid ] && [ -s /run/tillyos-log.part ]; then
+if [ -s /run/tillyos-log.pid ] && [ -s /run/tillyos-log.part ]; then
     logpart=$(cat /run/tillyos-log.part)
-    case "$logpart" in "${medium}"*) ;; *) logpart= ;; esac
+    tillyos_partition "$medium" "$logpart" 3 || logpart=
 fi
 [ -n "$logpart" ] || blockdev --setro "$medium"
 for part in /sys/class/block/"${medium##*/}"/*/partition; do

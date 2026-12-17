@@ -15,8 +15,7 @@ waited=0
 while [ -z "$found" ]; do
     if medium=$(tillyos_medium); then
         for part in $(blkid -t TYPE=iso9660 -o device); do
-            parent=$(basename "$(dirname "$(readlink -f "/sys/class/block/${part##*/}")")")
-            [ "/dev/$parent" = "$medium" ] && found=$part
+            tillyos_partition "$medium" "$part" 2 && found=$part
         done
     fi
     [ -n "$found" ] && break

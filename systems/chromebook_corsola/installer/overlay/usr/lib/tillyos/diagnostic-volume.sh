@@ -19,8 +19,7 @@ while [ -z "$part" ]; do
     fi
     if medium=$(tillyos_medium); then
         for candidate in $(blkid -t LABEL=TILLYOSLOG -o device); do
-            parent=$(basename "$(dirname "$(readlink -f "/sys/class/block/${candidate##*/}")")")
-            [ "/dev/$parent" = "$medium" ] && part=$candidate
+            tillyos_partition "$medium" "$candidate" 3 && part=$candidate
         done
     fi
     [ -n "$part" ] || sleep 2

@@ -382,7 +382,10 @@ fn fake_system(root: &Path, parts: &[&str], cmdline: &str) -> Result<()> {
         };
         fs::create_dir_all(&target).map_err(io(&target))?;
         if parent.is_some() {
-            write(&target.join("partition"), b"1")?;
+            write(
+                &target.join("partition"),
+                name.trim_start_matches(char::is_alphabetic),
+            )?;
         }
         write(&root.join("dev").join(name), b"")?;
         let link = root.join("sys/class/block").join(name);
@@ -456,6 +459,8 @@ fn medium_guard_protects_only_the_identified_medium() -> Result<()> {
         "probe-failed",
         "with-log-writer",
         "log-writer-elsewhere",
+        "log-writer-prefix",
+        "log-writer-on-dvd",
         "log-writer-without-partition",
     ] {
         let dir = TempDir::new("tillyos-guard-")?;
@@ -474,6 +479,14 @@ fn medium_guard_protects_only_the_identified_medium() -> Result<()> {
             "with-log-writer" => write(
                 &root.join("run/tillyos-log.part"),
                 format!("{r}/dev/sda3\n"),
+            )?,
+            "log-writer-prefix" => write(
+                &root.join("run/tillyos-log.part"),
+                format!("{r}/dev/sdaa1\n"),
+            )?,
+            "log-writer-on-dvd" => write(
+                &root.join("run/tillyos-log.part"),
+                format!("{r}/dev/sda2\n"),
             )?,
             // A log partition on another disk is never left writable.
             "log-writer-elsewhere" => write(
@@ -681,13 +694,20 @@ fn diagnostic_log_writer_copies_state_to_the_medium_partition_and_stops() -> Res
 #[test]
 fn finish_install_stops_the_log_writer_and_never_fails() -> Result<()> {
     let original = overlay_file("usr/lib/finish-install.d/99tillyos-log.sh")?;
-    for case in ["running", "none", "already-exited"] {
+    for case in ["running", "none", "already-exited", "0", "-1", "1", "bad"] {
         let dir = TempDir::new("tillyos-logstop-")?;
         let root = dir.path();
         mkdirs(root, &["run"])?;
         let pidfile = root.join("run/tillyos-log.pid");
         if case != "none" {
-            write(&pidfile, "4242\n")?;
+            write(
+                &pidfile,
+                if matches!(case, "running" | "already-exited") {
+                    "4242\n"
+                } else {
+                    case
+                },
+            )?;
         }
         let r = root.display().to_string();
         let script = original.replace("/run/", &format!("{r}/run/"));
@@ -698,7 +718,7 @@ fn finish_install_stops_the_log_writer_and_never_fails() -> Result<()> {
             "kill() { printf '%s\\n' \"$*\" >>\"$TEST_ROOT/kill\"; rm -f \"$TEST_ROOT/run/tillyos-log.pid\"; }\n"
                 .to_owned()
         };
-        let sleep = "sleep() { rm -f \"$TEST_ROOT/run/tillyos-log.pid\"; }\n";
+        let sleep = "sleep() { exit 42; }\n";
         let (code, stderr) = run(
             "bash",
             &format!("{kill}{sleep}{script}"),
@@ -706,12 +726,14 @@ fn finish_install_stops_the_log_writer_and_never_fails() -> Result<()> {
         )?;
         assert_eq!(code, 0, "{case}: {stderr}");
         let killed = read_text(&root.join("kill")).ok();
-        if case == "none" {
+        if !matches!(case, "running" | "already-exited") {
             assert!(killed.is_none(), "kill without a writer");
         } else {
             assert_eq!(killed.as_deref(), Some("-TERM 4242\n"), "{case}");
         }
-        assert!(!pidfile.exists(), "{case}: did not wait for the writer");
+        if case == "running" {
+            assert!(!pidfile.exists(), "{case}: did not wait for the writer");
+        }
     }
     Ok(())
 }
@@ -743,7 +765,12 @@ fn log_writer_never_writes_after_the_medium_is_protected() -> Result<()> {
 #[test]
 fn log_writer_starts_only_with_the_diagnostic_parameter() -> Result<()> {
     let hook = overlay_file("usr/lib/debian-installer-startup.d/S12tillyos-log")?;
-    for (cmdline, expected) in [("quiet", false), ("console=tty0 tillyos.log ---", true)] {
+    for (cmdline, expected) in [
+        ("quiet", false),
+        ("other=tillyos.log tillyosXlog tillyos.log-extra", false),
+        ("tillyos.log=1", true),
+        ("console=tty0 tillyos.log ---", true),
+    ] {
         let dir = TempDir::new("tillyos-startup-")?;
         let root = dir.path();
         mkdirs(root, &["proc"])?;
@@ -977,6 +1004,8 @@ fn partman_discards_only_the_readonly_medium() -> Result<()> {
         "wrong-device",
         "not-readonly",
         "log-partition-writable",
+        "wrong-log-partition",
+        "missing-writer",
     ] {
         let dir = TempDir::new("tillyos-partman-")?;
         let root = dir.path();
@@ -999,8 +1028,27 @@ fn partman_discards_only_the_readonly_medium() -> Result<()> {
         } else {
             0
         };
-        if case == "log-partition-writable" {
-            write(&root.join("logpart"), "/dev/sda3\n")?;
+        if matches!(
+            case,
+            "log-partition-writable" | "wrong-log-partition" | "missing-writer"
+        ) {
+            mkdirs(
+                root,
+                &["sys/class/block/sda/sda3", "sys/class/block/sda/sda2"],
+            )?;
+            write(&root.join("sys/class/block/sda/sda3/partition"), "3\n")?;
+            write(&root.join("sys/class/block/sda/sda2/partition"), "2\n")?;
+            write(
+                &root.join("logpart"),
+                if case == "wrong-log-partition" {
+                    "/dev/sda2\n"
+                } else {
+                    "/dev/sda3\n"
+                },
+            )?;
+            if case != "missing-writer" {
+                write(&root.join("pid"), "4242\n")?;
+            }
         }
         write(
             &root.join("base.sh"),
@@ -1014,6 +1062,18 @@ fn partman_discards_only_the_readonly_medium() -> Result<()> {
             ),
         )?;
         let script = original
+            .replace(
+                ". /usr/lib/tillyos/medium.sh",
+                &overlay_file("usr/lib/tillyos/medium.sh")?,
+            )
+            .replace(
+                "/sys/class/block/",
+                &format!("{}/sys/class/block/", root.display()),
+            )
+            .replace(
+                "/run/tillyos-log.pid",
+                &root.join("pid").display().to_string(),
+            )
             .replace(
                 "/lib/partman/lib/base.sh",
                 &root.join("base.sh").display().to_string(),
@@ -3111,7 +3171,7 @@ fn installed_system_gets_debian_sources_once_and_never_fails() -> Result<()> {
 #[test]
 fn dvd_medium_hook_mounts_only_the_booted_package_partition() -> Result<()> {
     let original = overlay_file("usr/lib/tillyos/dvd-medium.sh")?;
-    for case in ["found", "other-disk", "not-tillyos"] {
+    for case in ["found", "other-disk", "wrong-partition", "not-tillyos"] {
         let dir = TempDir::new("tillyos-dvd-medium-")?;
         let root = dir.path();
         fake_system(root, &["sda1", "sda2"], &format!("{GUID} quiet"))?;
@@ -3132,10 +3192,10 @@ fn dvd_medium_hook_mounts_only_the_booted_package_partition() -> Result<()> {
         // An ISO 9660 partition on another disk is never used.
         env.push((
             "ISO9660",
-            if case == "other-disk" {
-                format!("{r}/dev/sdb1")
-            } else {
-                format!("{r}/dev/sdb1\n{r}/dev/sda2")
+            match case {
+                "other-disk" => format!("{r}/dev/sdb1"),
+                "wrong-partition" => format!("{r}/dev/sda1"),
+                _ => format!("{r}/dev/sdb1\n{r}/dev/sda2"),
             },
         ));
         env.push(("SCRIPT", format!("{r}/medium.sh")));
@@ -3178,7 +3238,7 @@ fn dvd_medium_hook_mounts_only_the_booted_package_partition() -> Result<()> {
                 assert!(mounted.contains(&format!("{r}/dev/sda2")), "{mounted}");
                 assert!(mounted.contains("ro,exec"), "{mounted}");
             }
-            "other-disk" => {
+            "other-disk" | "wrong-partition" => {
                 assert!(
                     mounted.is_empty() && debconf.is_empty() && queued.is_empty(),
                     "{mounted}{debconf}{queued}"

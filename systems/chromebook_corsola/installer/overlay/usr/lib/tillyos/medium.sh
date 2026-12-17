@@ -14,3 +14,10 @@ tillyos_medium() {
     [ -f "$part/partition" ] || return 1
     printf '/dev/%s\n' "$(basename "$(dirname "$part")")"
 }
+
+# Match a numbered partition of the boot disk. A prefix cannot distinguish
+# sda from sdaa, or mmcblk1 from mmcblk10.
+tillyos_partition() {
+    [ "$2" = "/dev/${2##*/}" ] &&
+        [ "$(cat "/sys/class/block/${1##*/}/${2##*/}/partition" 2>/dev/null)" = "$3" ]
+}

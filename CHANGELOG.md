@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- The installer checks the DVD and log partition numbers against the boot
+  disk before mounting them. Diagnostic logging recognises the exact kernel
+  parameter and skips the shutdown delay if the writer has already exited.
+
 - The installer keeps the default CPU governors if Magneton reports
   duplicate CPU thermal zones or an unreadable cooling state.
 

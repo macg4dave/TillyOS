@@ -7,11 +7,16 @@ set -e
 # Supplied by Debian's partman-base udeb at runtime.
 # shellcheck source=/dev/null
 . /lib/partman/lib/base.sh
+# shellcheck source=systems/chromebook_corsola/installer/overlay/usr/lib/tillyos/medium.sh
+. /usr/lib/tillyos/medium.sh
 : "${DEVICES:?partman device-state directory is required}"
 medium=$(cat /run/tillyos-install-medium)
 case "$medium" in /dev/*) ;; *) exit 1 ;; esac
 # Read-only, or a diagnostic medium whose log partition stays writable.
-[ "$(blockdev --getro "$medium")" = 1 ] || [ -s /run/tillyos-log.part ]
+if [ "$(blockdev --getro "$medium")" != 1 ]; then
+    [ -s /run/tillyos-log.pid ] && [ -s /run/tillyos-log.part ] || exit 1
+    tillyos_partition "$medium" "$(cat /run/tillyos-log.part)" 3 || exit 1
+fi
 name=$(printf '%s' "$medium" | sed 's:/:=:g')
 dev=$DEVICES/$name
 if [ -d "$dev" ]; then
