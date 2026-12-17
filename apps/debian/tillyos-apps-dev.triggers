@@ -1,2 +1,0 @@
-# Docker's packages enable their daemons at boot (see tillyos-apps-dev.postinst).
-interest-noawait /usr/lib/systemd/system/docker.service

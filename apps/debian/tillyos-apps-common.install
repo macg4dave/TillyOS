@@ -1,1 +1,4 @@
 build/bin/tillyos-apps usr/bin
+centre usr/lib/tillyos-apps
+catalogue.tsv usr/share/tillyos-apps
+tillyos-software.desktop usr/share/applications

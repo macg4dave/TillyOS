@@ -7,7 +7,7 @@ Standards-Version: 4.7.0
 Rules-Requires-Root: no
 Homepage: https://github.com/macg4dave/TillyOS
 
-# The application selections live here. Collections recommend applications,
+# Edit catalogue.tsv and run python3 apps/generate.py. Groups recommend apps,
 # so one missing or removed application never blocks or removes a collection.
 # Collections depend only on TillyOS packages from this file.
 
@@ -15,7 +15,7 @@ Package: tillyos-apps-common
 Architecture: any
 Multi-Arch: foreign
 Section: admin
-Depends: apt, ${misc:Depends}, ${shlibs:Depends}
+Depends: apt, python3, python3-gi, gir1.2-gtk-3.0, pkexec, ca-certificates, ${misc:Depends}, ${shlibs:Depends}
 Description: TillyOS application collections - status tool
  The tillyos-apps command shows, for each installed TillyOS application
  collection, which applications are installed, which can be installed,
@@ -28,176 +28,21 @@ Package: tillyos-apps
 Architecture: all
 Depends: tillyos-apps-internet, tillyos-apps-media, tillyos-apps-office,
          tillyos-apps-tools, ${misc:Depends}
-Description: TillyOS recommended applications
- The everyday TillyOS application collections: internet, media, office and
- system tools. Every application comes from Debian's own repositories.
- .
- Applications are recommended, not required: each one can be removed on its
- own without removing the collection.
+Description: TillyOS classic desktop bundle
+ Includes email, playback, office and terminal groups for existing users.
 
 Package: tillyos-apps-full
 Architecture: all
 Depends: tillyos-apps, tillyos-apps-dev, ${misc:Depends}
-Description: TillyOS standard application collections
- Every standard TillyOS application collection: the recommended
- applications and the development tools from Debian. The development
- collection enables Microsoft's APT repository for Visual Studio Code.
- Third-party applications are in tillyos-apps-extra.
-
-Package: tillyos-apps-internet
-Architecture: all
-Depends: tillyos-apps-common, ${misc:Depends}
-Recommends: firefox-esr,
-            thunderbird,
-            transmission-gtk,
-            remmina
-Description: TillyOS internet applications
- Web browser, email, BitTorrent and remote desktop applications from
- Debian.
-
-Package: tillyos-apps-media
-Architecture: all
-Depends: tillyos-apps-common, ${misc:Depends}
-Recommends: vlc,
-            gimp,
-            inkscape,
-            audacity,
-            shotcut
-Description: TillyOS graphics, audio and video applications
- Media player, photo editor, vector drawing, audio editor and video editor
- applications from Debian.
-
-Package: tillyos-apps-office
-Architecture: all
-Depends: tillyos-apps-common, ${misc:Depends}
-Recommends: libreoffice-writer,
-            libreoffice-calc,
-            libreoffice-impress,
-            libreoffice-gtk3,
-            simple-scan,
-            xournalpp,
-            keepassxc
-Description: TillyOS office and productivity applications
- LibreOffice word processor, spreadsheet and presentations, document
- scanning, handwritten notes and PDF annotation, and a password manager,
- from Debian.
-
-Package: tillyos-apps-tools
-Architecture: all
-Depends: tillyos-apps-common, ${misc:Depends}
-Recommends: curl,
-            wget,
-            htop,
-            vim,
-            jq,
-            tmux,
-            ncdu,
-            tree,
-            rsync,
-            zip,
-            unzip,
-            7zip,
-            fastfetch,
-            ripgrep,
-            fd-find,
-            fzf,
-            bash-completion,
-            bind9-dnsutils,
-            mtr-tiny,
-            lshw,
-            usbutils,
-            pciutils,
-            gparted,
-            gnome-disk-utility,
-            baobab,
-            deja-dup,
-            flatpak,
-            gnome-software-plugin-flatpak,
-            flatseal
-Description: TillyOS system utilities and administration tools
- Command-line tools (curl, wget, htop, vim, jq, tmux, ripgrep, fzf and
- others), disk partitioning, disk usage and backup applications, and
- Flatpak with GNOME Software integration and Flatseal, from Debian.
-
-Package: tillyos-apps-dev
-Architecture: all
-Depends: tillyos-apps-common, tillyos-repo-vscode, ${misc:Depends}
-Recommends: git,
-            git-lfs,
-            gh,
-            build-essential,
-            gdb,
-            strace,
-            cmake,
-            meson,
-            ninja-build,
-            pkgconf,
-            shellcheck,
-            meld,
-            sqlite3,
-            python3-venv,
-            podman,
-            distrobox,
-            apt-utils,
-            cargo-web,
-            cgpt,
-            cpio,
-            curl,
-            debhelper,
-            depthcharge-tools,
-            devscripts,
-            docker-buildx,
-            docker-cli,
-            docker-compose,
-            docker.io,
-            dosfstools,
-            dpkg-dev,
-            e2fsprogs,
-            file,
-            gpg,
-            gpg-agent,
-            gsettings-desktop-schemas,
-            jq,
-            kmod,
-            libglib2.0-bin,
-            librsvg2-bin,
-            mtools,
-            netcat-openbsd,
-            openssl,
-            qemu-system-arm,
-            rust-web-clippy,
-            rustc-web,
-            rustfmt-web,
-            u-boot-tools,
-            vboot-kernel-utils,
-            xorriso,
-            xz-utils,
-            zstd
-Description: TillyOS development tools
- Rust and C toolchains, Git and GitHub CLI, Debian packaging and installer
- image tools, Docker with Compose and Buildx, and ARM64 QEMU for testing
- installer images. Also includes debuggers, build systems, ShellCheck,
- Meld, SQLite, Python virtual environments, Podman and Distrobox.
- .
- Enables Microsoft's signed APT repository for Visual Studio Code.
+Description: TillyOS classic desktop and development bundle
+ Adds TillyOS packaging and image development to the classic desktop.
 
 Package: tillyos-apps-extra
 Architecture: all
-Depends: tillyos-apps-common, ${misc:Depends}
-Recommends: google-chrome-stable,
-            code,
-            flatpak
-Suggests: tillyos-repo-google-chrome,
-          tillyos-repo-vscode
-Description: TillyOS third-party applications
- Applications that Debian does not provide, from their vendors' own
- repositories: Google Chrome and Visual Studio Code from Google's and
- Microsoft's APT repositories, and a few verified Flathub applications.
- .
- Vendor applications are installed only once their repository is enabled
- with tillyos-repo-google-chrome or tillyos-repo-vscode; install the
- repository package, run apt update, then install this package. Flathub
- applications are installed with "tillyos-apps flatpak".
+Depends: tillyos-apps-essentials, tillyos-apps-vscode, tillyos-apps-flatpak, ${misc:Depends}
+Description: TillyOS legacy vendor and Flatpak collection
+ Compatibility bundle for Chrome, Mailspring, Visual Studio Code and
+ the optional Flathub application list.
 
 Package: tillyos-repo-google-chrome
 Architecture: all
@@ -222,3 +67,551 @@ Description: Microsoft's APT repository for Visual Studio Code
  Nothing is added if this computer already has a source for that
  repository or Microsoft offers no build for its architecture. Visual
  Studio Code is proprietary software.
+
+# Generated by apps/generate.py from catalogue.tsv.
+
+Package: tillyos-apps-essentials
+Architecture: all
+Depends: tillyos-apps-common (>= 0.2.0), ${misc:Depends}
+Recommends: google-chrome-stable, mailspring
+Suggests: tillyos-repo-google-chrome
+Description: TillyOS online - Internet essentials
+ Includes Chrome and Mailspring.
+ Install or retry this group from TillyOS Software Centre.
+
+Package: tillyos-apps-internet
+Architecture: all
+Depends: tillyos-apps-common (>= 0.2.0), ${misc:Depends}
+Recommends: thunderbird
+Description: TillyOS online - Alternative email
+ Includes Thunderbird.
+ Install or retry this group from TillyOS Software Centre.
+
+Package: tillyos-apps-chat
+Architecture: all
+Depends: tillyos-apps-common (>= 0.2.0), ${misc:Depends}
+Recommends: dino-im
+Description: TillyOS online - Encrypted messaging
+ Includes Dino for XMPP.
+ Install or retry this group from TillyOS Software Centre.
+
+Package: tillyos-apps-torrent
+Architecture: all
+Depends: tillyos-apps-common (>= 0.2.0), ${misc:Depends}
+Recommends: transmission-gtk
+Description: TillyOS online - BitTorrent
+ Includes Transmission.
+ Install or retry this group from TillyOS Software Centre.
+
+Package: tillyos-apps-remote
+Architecture: all
+Depends: tillyos-apps-common (>= 0.2.0), ${misc:Depends}
+Recommends: remmina, remmina-plugin-rdp, remmina-plugin-vnc
+Description: TillyOS online - Remote desktop
+ Includes Remmina with RDP and VNC.
+ Install or retry this group from TillyOS Software Centre.
+
+Package: tillyos-apps-cloud
+Architecture: all
+Depends: tillyos-apps-common (>= 0.2.0), ${misc:Depends}
+Recommends: nextcloud-desktop, rclone
+Description: TillyOS online - Cloud files
+ Includes Nextcloud and rclone.
+ Install or retry this group from TillyOS Software Centre.
+
+Package: tillyos-apps-sync
+Architecture: all
+Depends: tillyos-apps-common (>= 0.2.0), ${misc:Depends}
+Recommends: syncthing
+Description: TillyOS online - Peer-to-peer folder sync
+ Includes Syncthing.
+ Install or retry this group from TillyOS Software Centre.
+
+Package: tillyos-apps-phone
+Architecture: all
+Depends: tillyos-apps-common (>= 0.2.0), ${misc:Depends}
+Recommends: kdeconnect | gnome-shell-extension-gsconnect
+Description: TillyOS online - Android integration
+ Includes GSConnect or KDE Connect.
+ Install or retry this group from TillyOS Software Centre.
+
+Package: tillyos-apps-editor
+Architecture: all
+Depends: tillyos-apps-common (>= 0.2.0), ${misc:Depends}
+Recommends: geany
+Description: TillyOS productivity - Text editing
+ Includes Geany.
+ Install or retry this group from TillyOS Software Centre.
+
+Package: tillyos-apps-office
+Architecture: all
+Depends: tillyos-apps-common (>= 0.2.0), ${misc:Depends}
+Recommends: libreoffice-writer, libreoffice-calc, libreoffice-impress, libreoffice-gtk3
+Description: TillyOS productivity - Office
+ Includes LibreOffice Writer Calc and Impress.
+ Install or retry this group from TillyOS Software Centre.
+
+Package: tillyos-apps-notes
+Architecture: all
+Depends: tillyos-apps-common (>= 0.2.0), ${misc:Depends}
+Recommends: xournalpp
+Description: TillyOS productivity - Handwriting and PDF annotation
+ Includes Xournal++.
+ Install or retry this group from TillyOS Software Centre.
+
+Package: tillyos-apps-planning
+Architecture: all
+Depends: tillyos-apps-common (>= 0.2.0), ${misc:Depends}
+Recommends: minder
+Description: TillyOS productivity - Mind maps
+ Includes Minder.
+ Install or retry this group from TillyOS Software Centre.
+
+Package: tillyos-apps-passwords
+Architecture: all
+Depends: tillyos-apps-common (>= 0.2.0), ${misc:Depends}
+Recommends: keepassxc
+Description: TillyOS productivity - Passwords
+ Includes KeePassXC.
+ Install or retry this group from TillyOS Software Centre.
+
+Package: tillyos-apps-books
+Architecture: all
+Depends: tillyos-apps-common (>= 0.2.0), ${misc:Depends}
+Recommends: calibre
+Description: TillyOS productivity - E-books
+ Includes Calibre.
+ Install or retry this group from TillyOS Software Centre.
+
+Package: tillyos-apps-pdf
+Architecture: all
+Depends: tillyos-apps-common (>= 0.2.0), ${misc:Depends}
+Recommends: pdfarranger
+Description: TillyOS productivity - Combine and reorder PDFs
+ Includes PDF Arranger.
+ Install or retry this group from TillyOS Software Centre.
+
+Package: tillyos-apps-research
+Architecture: all
+Depends: tillyos-apps-common (>= 0.2.0), ${misc:Depends}
+Recommends: jabref
+Description: TillyOS productivity - Bibliographies
+ Includes JabRef.
+ Install or retry this group from TillyOS Software Centre.
+
+Package: tillyos-apps-writing
+Architecture: all
+Depends: tillyos-apps-common (>= 0.2.0), ${misc:Depends}
+Recommends: apostrophe
+Description: TillyOS productivity - Markdown writing
+ Includes Apostrophe.
+ Install or retry this group from TillyOS Software Centre.
+
+Package: tillyos-apps-translate
+Architecture: all
+Depends: tillyos-apps-common (>= 0.2.0), ${misc:Depends}
+Recommends: dialect
+Description: TillyOS productivity - Translation
+ Includes Dialect.
+ Install or retry this group from TillyOS Software Centre.
+
+Package: tillyos-apps-photo
+Architecture: all
+Depends: tillyos-apps-common (>= 0.2.0), ${misc:Depends}
+Recommends: gimp
+Description: TillyOS design - Photo retouching
+ Includes GIMP.
+ Install or retry this group from TillyOS Software Centre.
+
+Package: tillyos-apps-raw
+Architecture: all
+Depends: tillyos-apps-common (>= 0.2.0), ${misc:Depends}
+Recommends: darktable
+Description: TillyOS design - RAW photography
+ Includes darktable.
+ Install or retry this group from TillyOS Software Centre.
+
+Package: tillyos-apps-vector
+Architecture: all
+Depends: tillyos-apps-common (>= 0.2.0), ${misc:Depends}
+Recommends: inkscape
+Description: TillyOS design - Vector graphics
+ Includes Inkscape.
+ Install or retry this group from TillyOS Software Centre.
+
+Package: tillyos-apps-painting
+Architecture: all
+Depends: tillyos-apps-common (>= 0.2.0), ${misc:Depends}
+Recommends: krita
+Description: TillyOS design - Digital painting
+ Includes Krita.
+ Install or retry this group from TillyOS Software Centre.
+
+Package: tillyos-apps-model
+Architecture: all
+Depends: tillyos-apps-common (>= 0.2.0), ${misc:Depends}
+Recommends: blender
+Description: TillyOS design - 3D modelling and animation
+ Includes Blender.
+ Install or retry this group from TillyOS Software Centre.
+
+Package: tillyos-apps-cad
+Architecture: all
+Depends: tillyos-apps-common (>= 0.2.0), ${misc:Depends}
+Recommends: freecad
+Description: TillyOS design - Mechanical design
+ Includes FreeCAD.
+ Install or retry this group from TillyOS Software Centre.
+
+Package: tillyos-apps-printing
+Architecture: all
+Depends: tillyos-apps-common (>= 0.2.0), ${misc:Depends}
+Recommends: prusa-slicer
+Description: TillyOS design - 3D printing
+ Includes PrusaSlicer.
+ Install or retry this group from TillyOS Software Centre.
+
+Package: tillyos-apps-publishing
+Architecture: all
+Depends: tillyos-apps-common (>= 0.2.0), ${misc:Depends}
+Recommends: scribus
+Description: TillyOS design - Page layout
+ Includes Scribus.
+ Install or retry this group from TillyOS Software Centre.
+
+Package: tillyos-apps-media
+Architecture: all
+Depends: tillyos-apps-common (>= 0.2.0), ${misc:Depends}
+Recommends: vlc
+Description: TillyOS media - Media playback
+ Includes VLC.
+ Install or retry this group from TillyOS Software Centre.
+
+Package: tillyos-apps-audio
+Architecture: all
+Depends: tillyos-apps-common (>= 0.2.0), ${misc:Depends}
+Recommends: audacity
+Description: TillyOS media - Audio editing
+ Includes Audacity.
+ Install or retry this group from TillyOS Software Centre.
+
+Package: tillyos-apps-studio
+Architecture: all
+Depends: tillyos-apps-common (>= 0.2.0), ${misc:Depends}
+Recommends: ardour
+Description: TillyOS media - Music production
+ Includes Ardour.
+ Install or retry this group from TillyOS Software Centre.
+
+Package: tillyos-apps-score
+Architecture: all
+Depends: tillyos-apps-common (>= 0.2.0), ${misc:Depends}
+Recommends: musescore
+Description: TillyOS media - Sheet music
+ Includes MuseScore.
+ Install or retry this group from TillyOS Software Centre.
+
+Package: tillyos-apps-video
+Architecture: all
+Depends: tillyos-apps-common (>= 0.2.0), ${misc:Depends}
+Recommends: shotcut
+Description: TillyOS media - Video editing
+ Includes Shotcut.
+ Install or retry this group from TillyOS Software Centre.
+
+Package: tillyos-apps-record
+Architecture: all
+Depends: tillyos-apps-common (>= 0.2.0), ${misc:Depends}
+Recommends: obs-studio
+Description: TillyOS media - Recording and streaming
+ Includes OBS Studio.
+ Install or retry this group from TillyOS Software Centre.
+
+Package: tillyos-apps-podcasts
+Architecture: all
+Depends: tillyos-apps-common (>= 0.2.0), ${misc:Depends}
+Recommends: gpodder
+Description: TillyOS media - Podcasts
+ Includes gPodder.
+ Install or retry this group from TillyOS Software Centre.
+
+Package: tillyos-apps-tags
+Architecture: all
+Depends: tillyos-apps-common (>= 0.2.0), ${misc:Depends}
+Recommends: picard
+Description: TillyOS media - Music tagging
+ Includes MusicBrainz Picard.
+ Install or retry this group from TillyOS Software Centre.
+
+Package: tillyos-apps-vscode
+Architecture: all
+Depends: tillyos-apps-common (>= 0.2.0), ${misc:Depends}
+Recommends: code
+Suggests: tillyos-repo-vscode
+Description: TillyOS development - Code editing
+ Includes Microsoft Visual Studio Code.
+ Install or retry this group from TillyOS Software Centre.
+
+Package: tillyos-apps-git
+Architecture: all
+Depends: tillyos-apps-common (>= 0.2.0), ${misc:Depends}
+Recommends: git, gh, git-lfs, meld
+Description: TillyOS development - Version control
+ Includes Git GitHub CLI LFS and Meld.
+ Install or retry this group from TillyOS Software Centre.
+
+Package: tillyos-apps-python
+Architecture: all
+Depends: tillyos-apps-common (>= 0.2.0), ${misc:Depends}
+Recommends: python3-pip, python3-venv
+Description: TillyOS development - Python
+ Includes pip and virtual environments.
+ Install or retry this group from TillyOS Software Centre.
+
+Package: tillyos-apps-web
+Architecture: all
+Depends: tillyos-apps-common (>= 0.2.0), ${misc:Depends}
+Recommends: nodejs, npm
+Description: TillyOS development - Web development
+ Includes Node.js and npm.
+ Install or retry this group from TillyOS Software Centre.
+
+Package: tillyos-apps-rust
+Architecture: all
+Depends: tillyos-apps-common (>= 0.2.0), ${misc:Depends}
+Recommends: rustc-web, cargo-web, rust-web-clippy, rustfmt-web
+Description: TillyOS development - Rust
+ Includes Cargo Clippy and rustfmt.
+ Install or retry this group from TillyOS Software Centre.
+
+Package: tillyos-apps-cpp
+Architecture: all
+Depends: tillyos-apps-common (>= 0.2.0), ${misc:Depends}
+Recommends: build-essential, cmake, ninja-build, gdb, pkgconf
+Description: TillyOS development - C and C++
+ Includes GCC CMake Ninja and GDB.
+ Install or retry this group from TillyOS Software Centre.
+
+Package: tillyos-apps-java
+Architecture: all
+Depends: tillyos-apps-common (>= 0.2.0), ${misc:Depends}
+Recommends: openjdk-21-jdk, maven
+Description: TillyOS development - Java
+ Includes OpenJDK 21 and Maven.
+ Install or retry this group from TillyOS Software Centre.
+
+Package: tillyos-apps-database
+Architecture: all
+Depends: tillyos-apps-common (>= 0.2.0), ${misc:Depends}
+Recommends: sqlite3, sqlitebrowser
+Description: TillyOS development - SQLite
+ Includes shell and DB Browser.
+ Install or retry this group from TillyOS Software Centre.
+
+Package: tillyos-apps-docker
+Architecture: all
+Depends: tillyos-apps-common (>= 0.2.0), ${misc:Depends}
+Recommends: docker.io, docker-cli, docker-compose, docker-buildx
+Description: TillyOS development - Containers
+ Includes Docker Compose and Buildx.
+ Install or retry this group from TillyOS Software Centre.
+
+Package: tillyos-apps-android
+Architecture: all
+Depends: tillyos-apps-common (>= 0.2.0), ${misc:Depends}
+Recommends: adb, fastboot
+Description: TillyOS development - Android debugging
+ Includes ADB and Fastboot.
+ Install or retry this group from TillyOS Software Centre.
+
+Package: tillyos-apps-embedded
+Architecture: all
+Depends: tillyos-apps-common (>= 0.2.0), ${misc:Depends}
+Recommends: arduino-core-avr, arduino-mk, gcc-avr, avrdude
+Description: TillyOS development - Arduino and AVR development
+ Includes Arduino and AVR development.
+ Install or retry this group from TillyOS Software Centre.
+
+Package: tillyos-apps-dev
+Architecture: all
+Depends: tillyos-apps-common (>= 0.2.0), tillyos-apps-git, tillyos-apps-rust, tillyos-apps-cpp, tillyos-apps-docker, tillyos-apps-tools, tillyos-apps-virtual, ${misc:Depends}
+Recommends: debhelper, devscripts, dpkg-dev, apt-utils, cgpt, cpio, curl, depthcharge-tools, dosfstools, e2fsprogs, file, gpg, gpg-agent, kmod, librsvg2-bin, mtools, openssl, shellcheck, u-boot-tools, vboot-kernel-utils, xorriso, xz-utils, zstd
+Description: TillyOS development - TillyOS builds
+ Includes toolchains Docker QEMU and packaging.
+ Install or retry this group from TillyOS Software Centre.
+
+Package: tillyos-apps-math
+Architecture: all
+Depends: tillyos-apps-common (>= 0.2.0), ${misc:Depends}
+Recommends: octave
+Description: TillyOS learning - Numerical mathematics
+ Includes GNU Octave.
+ Install or retry this group from TillyOS Software Centre.
+
+Package: tillyos-apps-data
+Architecture: all
+Depends: tillyos-apps-common (>= 0.2.0), ${misc:Depends}
+Recommends: jupyterlab, python3-numpy, python3-pandas, python3-matplotlib
+Description: TillyOS learning - Data science
+ Includes JupyterLab NumPy pandas and Matplotlib.
+ Install or retry this group from TillyOS Software Centre.
+
+Package: tillyos-apps-stars
+Architecture: all
+Depends: tillyos-apps-common (>= 0.2.0), ${misc:Depends}
+Recommends: stellarium
+Description: TillyOS learning - Astronomy
+ Includes Stellarium.
+ Install or retry this group from TillyOS Software Centre.
+
+Package: tillyos-apps-electronics
+Architecture: all
+Depends: tillyos-apps-common (>= 0.2.0), ${misc:Depends}
+Recommends: kicad
+Description: TillyOS learning - Circuit and PCB design
+ Includes KiCad.
+ Install or retry this group from TillyOS Software Centre.
+
+Package: tillyos-apps-maps
+Architecture: all
+Depends: tillyos-apps-common (>= 0.2.0), ${misc:Depends}
+Recommends: qgis
+Description: TillyOS learning - Geographic mapping
+ Includes QGIS.
+ Install or retry this group from TillyOS Software Centre.
+
+Package: tillyos-apps-children
+Architecture: all
+Depends: tillyos-apps-common (>= 0.2.0), ${misc:Depends}
+Recommends: gcompris-qt
+Description: TillyOS learning - Children's learning
+ Includes GCompris.
+ Install or retry this group from TillyOS Software Centre.
+
+Package: tillyos-apps-learn
+Architecture: all
+Depends: tillyos-apps-common (>= 0.2.0), ${misc:Depends}
+Recommends: thonny
+Description: TillyOS learning - Learn programming
+ Includes Thonny.
+ Install or retry this group from TillyOS Software Centre.
+
+Package: tillyos-apps-speech
+Architecture: all
+Depends: tillyos-apps-common (>= 0.2.0), ${misc:Depends}
+Recommends: festival, speech-dispatcher-festival
+Description: TillyOS learning - Additional speech synthesis
+ Includes Festival.
+ Install or retry this group from TillyOS Software Centre.
+
+Package: tillyos-apps-cockpit
+Architecture: all
+Depends: tillyos-apps-common (>= 0.2.0), ${misc:Depends}
+Recommends: cockpit
+Description: TillyOS administration - Cockpit
+ Includes local system console.
+ Install or retry this group from TillyOS Software Centre.
+
+Package: tillyos-apps-webmin
+Architecture: all
+Depends: tillyos-apps-common (>= 0.2.0), ${misc:Depends}
+Recommends: webmin
+Description: TillyOS administration - Webmin
+ Includes local administration.
+ Install or retry this group from TillyOS Software Centre.
+
+Package: tillyos-apps-tools
+Architecture: all
+Depends: tillyos-apps-common (>= 0.2.0), ${misc:Depends}
+Recommends: tmux, fzf, ripgrep, fd-find, jq
+Description: TillyOS administration - Terminal
+ Includes tmux fzf ripgrep fd and jq.
+ Install or retry this group from TillyOS Software Centre.
+
+Package: tillyos-apps-monitor
+Architecture: all
+Depends: tillyos-apps-common (>= 0.2.0), ${misc:Depends}
+Recommends: btop, ncdu
+Description: TillyOS administration - Resource and disk usage
+ Includes btop and ncdu.
+ Install or retry this group from TillyOS Software Centre.
+
+Package: tillyos-apps-disks
+Architecture: all
+Depends: tillyos-apps-common (>= 0.2.0), ${misc:Depends}
+Recommends: gparted, smartmontools
+Description: TillyOS administration - Disk partitions and health
+ Includes GParted and SMART.
+ Install or retry this group from TillyOS Software Centre.
+
+Package: tillyos-apps-backup
+Architecture: all
+Depends: tillyos-apps-common (>= 0.2.0), ${misc:Depends}
+Recommends: deja-dup, testdisk
+Description: TillyOS administration - Backups and recovery
+ Includes Déjà Dup and TestDisk.
+ Install or retry this group from TillyOS Software Centre.
+
+Package: tillyos-apps-network
+Architecture: all
+Depends: tillyos-apps-common (>= 0.2.0), ${misc:Depends}
+Recommends: wireshark, mtr-tiny, bind9-dnsutils
+Description: TillyOS administration - Network diagnostics
+ Includes Wireshark MTR and DNS.
+ Install or retry this group from TillyOS Software Centre.
+
+Package: tillyos-apps-virtual
+Architecture: all
+Depends: tillyos-apps-common (>= 0.2.0), ${misc:Depends}
+Recommends: virt-manager, qemu-system-arm, libvirt-daemon-system
+Description: TillyOS administration - Virtual machines
+ Includes Virt-manager QEMU and libvirt.
+ Install or retry this group from TillyOS Software Centre.
+
+Package: tillyos-apps-flatpak
+Architecture: all
+Depends: tillyos-apps-common (>= 0.2.0), ${misc:Depends}
+Recommends: flatpak, flatseal
+Description: TillyOS administration - Flatpak
+ Includes Flathub and Flatseal.
+ Install or retry this group from TillyOS Software Centre.
+
+Package: tillyos-apps-server
+Architecture: all
+Depends: tillyos-apps-common (>= 0.2.0), ${misc:Depends}
+Recommends: samba, nfs-kernel-server
+Description: TillyOS administration - Home file server
+ Includes Samba and NFS network services.
+ Install or retry this group from TillyOS Software Centre.
+
+Package: tillyos-apps-vpn
+Architecture: all
+Depends: tillyos-apps-common (>= 0.2.0), ${misc:Depends}
+Recommends: wireguard-tools, network-manager-openvpn
+Description: TillyOS administration - VPN connections
+ Includes WireGuard and OpenVPN.
+ Install or retry this group from TillyOS Software Centre.
+
+Package: tillyos-apps-classic
+Architecture: all
+Depends: tillyos-apps-common (>= 0.2.0), ${misc:Depends}
+Recommends: gnome-chess, aisleriot, sgt-puzzles
+Description: TillyOS games - Chess solitaire and logic puzzles
+ Includes Chess solitaire and logic puzzles.
+ Install or retry this group from TillyOS Software Centre.
+
+Package: tillyos-apps-retro
+Architecture: all
+Depends: tillyos-apps-common (>= 0.2.0), ${misc:Depends}
+Recommends: retroarch
+Description: TillyOS games - Retro gaming
+ Includes RetroArch.
+ Install or retry this group from TillyOS Software Centre.
+
+Package: tillyos-apps-games
+Architecture: all
+Depends: tillyos-apps-common (>= 0.2.0), ${misc:Depends}
+Recommends: supertuxkart, luanti
+Description: TillyOS games - Kart racing and sandbox worlds
+ Includes SuperTuxKart and Luanti.
+ Install or retry this group from TillyOS Software Centre.

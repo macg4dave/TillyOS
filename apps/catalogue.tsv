@@ -1,0 +1,68 @@
+Online	*essentials	Internet essentials — Chrome and Mailspring	google-chrome-stable mailspring	331372604
+Online	internet	Alternative email — Thunderbird	thunderbird	71235364
+Online	chat	Encrypted messaging — Dino for XMPP	dino-im	1512520
+Online	torrent	BitTorrent — Transmission	transmission-gtk	1691284
+Online	remote	Remote desktop — Remmina with RDP and VNC	remmina remmina-plugin-rdp remmina-plugin-vnc	1281128
+Online	cloud	Cloud files — Nextcloud and rclone	nextcloud-desktop rclone	122430660
+Online	sync	Peer-to-peer folder sync — Syncthing	syncthing	7635912
+Online	phone	Android integration — GSConnect or KDE Connect	kdeconnect	47061524
+Productivity	*editor	Text editing — Geany	geany	4969432
+Productivity	office	Office — LibreOffice Writer Calc and Impress	libreoffice-writer libreoffice-calc libreoffice-impress libreoffice-gtk3	126255288
+Productivity	notes	Handwriting and PDF annotation — Xournal++	xournalpp	79037804
+Productivity	planning	Mind maps — Minder	minder	984320
+Productivity	passwords	Passwords — KeePassXC	keepassxc	25946000
+Productivity	books	E-books — Calibre	calibre	212134376
+Productivity	pdf	Combine and reorder PDFs — PDF Arranger	pdfarranger	3021356
+Productivity	research	Bibliographies — JabRef	jabref	199707496
+Productivity	writing	Markdown writing — Apostrophe	apostrophe	51446480
+Productivity	translate	Translation — Dialect	dialect	1220580
+Design	photo	Photo retouching — GIMP	gimp	27725368
+Design	raw	RAW photography — darktable	darktable	7628556
+Design	vector	Vector graphics — Inkscape	inkscape	37141292
+Design	painting	Digital painting — Krita	krita	179878788
+Design	model	3D modelling and animation — Blender	blender	126744348
+Design	cad	Mechanical design — FreeCAD	freecad	343392124
+Design	printing	3D printing — PrusaSlicer	prusa-slicer	179303872
+Design	publishing	Page layout — Scribus	scribus	83239896
+Media	*media	Media playback — VLC	vlc	34777536
+Media	audio	Audio editing — Audacity	audacity	29047396
+Media	studio	Music production — Ardour	ardour	47401092
+Media	score	Sheet music — MuseScore	musescore	65372830
+Media	video	Video editing — Shotcut	shotcut	116191332
+Media	record	Recording and streaming — OBS Studio	obs-studio	82491068
+Media	podcasts	Podcasts — gPodder	gpodder	2061296
+Media	tags	Music tagging — MusicBrainz Picard	picard	25444144
+Development	*vscode	Code editing — Microsoft Visual Studio Code	code	237338870
+Development	git	Version control — Git GitHub CLI LFS and Meld	git gh git-lfs meld	45748412
+Development	python	Python — pip and virtual environments	python3-pip python3-venv	18456544
+Development	web	Web development — Node.js and npm	nodejs npm	53275076
+Development	rust	Rust — Cargo Clippy and rustfmt	rustc-web cargo-web rust-web-clippy rustfmt-web	181360896
+Development	cpp	C and C++ — GCC CMake Ninja and GDB	build-essential cmake ninja-build gdb pkgconf	24841040
+Development	java	Java — OpenJDK 21 and Maven	openjdk-21-jdk maven	143132984
+Development	database	SQLite — shell and DB Browser	sqlite3 sqlitebrowser	19459184
+Development	docker	Containers — Docker Compose and Buildx	docker.io docker-cli docker-compose docker-buildx	79543724
+Development	android	Android debugging — ADB and Fastboot	adb fastboot	1267616
+Development	embedded	Arduino and AVR development	arduino-core-avr arduino-mk gcc-avr avrdude	136829176
+Development	dev	TillyOS builds — toolchains Docker QEMU and packaging	debhelper devscripts dpkg-dev apt-utils cgpt cpio curl depthcharge-tools dosfstools e2fsprogs file gpg gpg-agent kmod librsvg2-bin mtools openssl shellcheck u-boot-tools vboot-kernel-utils xorriso xz-utils zstd	438423344
+Learning	math	Numerical mathematics — GNU Octave	octave	120805620
+Learning	data	Data science — JupyterLab NumPy pandas and Matplotlib	jupyterlab python3-numpy python3-pandas python3-matplotlib	386986692
+Learning	stars	Astronomy — Stellarium	stellarium	321569196
+Learning	electronics	Circuit and PCB design — KiCad	kicad	142922024
+Learning	maps	Geographic mapping — QGIS	qgis	343579512
+Learning	children	Children's learning — GCompris	gcompris-qt	65025108
+Learning	learn	Learn programming — Thonny	thonny	37590072
+Learning	speech	Additional speech synthesis — Festival	festival speech-dispatcher-festival	7233760
+Administration	cockpit	Cockpit — local system console	cockpit	7322088
+Administration	webmin	Webmin — local administration	webmin	25644358
+Administration	tools	Terminal — tmux fzf ripgrep fd and jq	tmux fzf ripgrep fd-find jq	4016708
+Administration	monitor	Resource and disk usage — btop and ncdu	btop ncdu	464052
+Administration	disks	Disk partitions and health — GParted and SMART	gparted smartmontools	4363392
+Administration	backup	Backups and recovery — Déjà Dup and TestDisk	deja-dup testdisk	5668772
+Administration	network	Network diagnostics — Wireshark MTR and DNS	wireshark mtr-tiny bind9-dnsutils	42324260
+Administration	virtual	Virtual machines — Virt-manager QEMU and libvirt	virt-manager qemu-system-arm libvirt-daemon-system	82525620
+Administration	flatpak	Flatpak — Flathub and Flatseal	flatpak flatseal	26378200
+Administration	server	Home file server — Samba and NFS network services	samba nfs-kernel-server	11209300
+Administration	vpn	VPN connections — WireGuard and OpenVPN	wireguard-tools network-manager-openvpn	95821300
+Games	classic	Chess solitaire and logic puzzles	gnome-chess aisleriot sgt-puzzles	182054484
+Games	retro	Retro gaming — RetroArch	retroarch	208676976
+Games	games	Kart racing and sandbox worlds — SuperTuxKart and Luanti	supertuxkart luanti	657973816

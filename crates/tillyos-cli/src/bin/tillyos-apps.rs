@@ -405,6 +405,8 @@ fn status(share: &Path) -> Result<()> {
                     "needs-repo",
                     format!("sudo apt install {repo} && sudo apt update"),
                 )
+            } else if matches!(app, "mailspring" | "webmin") && arch == "arm64" {
+                ("download", "Install from TillyOS Software Centre".into())
             } else if !failed.is_empty() {
                 (
                     "unknown",

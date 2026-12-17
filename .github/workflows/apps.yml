@@ -23,6 +23,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - name: Check catalogue, installer questions and Software Centre
+        run: |
+          python3 apps/generate.py --check
+          python3 apps/test_centre.py
       - name: Build, lint and check the packages in the pinned Debian base
         run: |
           image=$(awk '/^FROM/ { print $2; exit }' docker/Dockerfile)

@@ -1,49 +1,35 @@
 # Application collections
 
-Optional Debian metapackages that install curated applications on TillyOS
-(ARM64, Debian 13). The applications come from Debian, or from their vendors.
-TillyOS maintains only the selection. On Debian's **Software selection**
-screen, choose any of the internet, media, office, system tools and
-development collections from the TillyOS archive. Select the first four
-to get the same applications as the `tillyos-apps` bundle.
-During installation, LibreOffice is included through the TillyOS office
-collection. Selecting a Debian desktop task alone skips LibreOffice.
+With Debian reachable, the installer offers three software profiles before
+desktop selection. **Recommended** selects Internet essentials (Google Chrome
+and Mailspring), Geany, VLC and Microsoft Visual Studio Code. **Minimal**
+keeps the desktop and system tools. **Custom** lets you browse eight subjects
+and change individual selections. LibreOffice, Cockpit and Webmin are opt-in.
+Offline installations skip optional downloads.
 
-| Package | Installs |
-| --- | --- |
-| `tillyos-apps` | internet, media, office and tools |
-| `tillyos-apps-full` | `tillyos-apps` and `tillyos-apps-dev` |
-| `tillyos-apps-internet` | Firefox ESR, Thunderbird, Transmission, Remmina |
-| `tillyos-apps-media` | VLC, GIMP, Inkscape, Audacity, Shotcut |
-| `tillyos-apps-office` | LibreOffice Writer, Calc and Impress, Document Scanner, Xournal++, KeePassXC |
-| `tillyos-apps-tools` | curl, wget, htop, vim, jq, tmux, ripgrep, fzf and other CLI tools; GParted, Disks, Disk Usage, Backups; Flatpak, Flatseal |
-| `tillyos-apps-dev` | Rust, Cargo, Clippy, rustfmt, build-essential, Git, GitHub CLI, Debian packaging and installer image tools, Docker Compose and Buildx, ARM64 QEMU, and general development tools |
-| `tillyos-apps-extra` | Google Chrome and VS Code (vendor repositories), Flathub apps |
-| `tillyos-repo-google-chrome`, `tillyos-repo-vscode` | the vendor's APT repository |
-
-The standard collections install applications from Debian 13's archive.
-`tillyos-apps-dev` also enables Microsoft's signed VS Code APT repository.
-Run `sudo apt update` to make VS Code available for installation.
-
-The extra collection installs VS Code from the medium with Microsoft's
-repository enabled. The installer prepares a comment-only
-`/etc/apt/sources.list.d/vscode.sources` before software selection and
-provides `gpg`. The `code` package can then configure the source and key
-without asking. It uses any existing source for the same repository,
-including the source installed by `tillyos-apps-dev`. The installer removes
-the placeholder if it is still unused at the end of installation.
-
-`tillyos-apps-full` leaves out `extra` on purpose: it needs third-party
-repositories and contains proprietary software.
+Open **TillyOS Software Centre** after login to search the same catalogue,
+restore the recommended selection or retry an incomplete download.
+The estimates include dependencies outside the DVD pool. Shared dependencies
+can reduce the total. Existing personal file associations take precedence
+over the system defaults for mail, browser, text and media.
 
 ## Using them
 
-Once the TillyOS archive is configured ([below](#the-tillyos-apt-archive)):
+See the [catalogue](../apps/catalogue.tsv) for the subject, group ID,
+description, Debian packages and estimate in bytes. An asterisk marks a
+recommended group. Install Debian applications directly with APT, for example
+`sudo apt install tillyos-apps-office`. Run `tillyos-apps status` to inspect
+installed groups. The older `tillyos-apps`, `tillyos-apps-full` and
+`tillyos-apps-extra` bundles remain available for compatibility.
 
-```sh
-sudo apt install tillyos-apps          # or tillyos-apps-dev, tillyos-apps-full ...
-tillyos-apps status                    # what each collection provides here
-```
+Use Software Centre for desktop integration, vendor downloads and the local
+administration defaults. On fresh installations it restricts Cockpit's
+socket to loopback, sets Webmin's access list to local clients and disables
+Webmin discovery. Chrome and VS Code use signed vendor repositories.
+Mailspring and Webmin use upstream Debian release files with SHA-256
+pins in [centre](../apps/centre). Reselect those groups after a pin update
+to install the newer release. These two downloads have no automatic vendor
+APT updates. Selecting Flatpak adds Flathub.
 
 Collections **recommend** their applications. Removing one application
 (`sudo apt remove vlc`) leaves the collection installed. `apt upgrade` keeps
@@ -53,12 +39,13 @@ collection. Removing a collection leaves its applications installed, and
 `--no-install-recommends` (or `APT::Install-Recommends "false"`) installs no
 applications.
 
-Third-party applications need their repository first, then `apt update`:
+To install Chrome and VS Code manually, enable their repositories first.
 
 ```sh
 sudo apt install tillyos-repo-google-chrome tillyos-repo-vscode
 sudo apt update
-sudo apt install tillyos-apps-extra    # already installed? install google-chrome-stable code by name
+sudo apt install google-chrome-stable code
+sudo apt install tillyos-apps-extra    # optional legacy Flathub list
 tillyos-apps flatpak                   # Flathub apps; --user for your account only, --dry-run to look
 ```
 
@@ -67,7 +54,7 @@ more of its applications have become available. `tillyos-apps status` prints
 the command to use in that case.
 
 `tillyos-apps status` labels each application `installed`, `available`,
-`needs-repo`, `unsupported` (not offered for arm64), or `unknown`. `unknown`
+`needs-repo`, `download` (Software Centre), `unsupported` (not offered for arm64), or `unknown`. `unknown`
 means a configured repository's package lists are missing: run
 `sudo apt update` and read its errors. That is a temporary repository
 failure, not a missing application.
@@ -99,7 +86,7 @@ packages on a native ARM64 runner. It then runs
 `tillyos package test apps /packages` there, against a
 throwaway signed archive. That test covers:
 
-- every application resolving on arm64
+- the classic bundles resolving on arm64
 - real installation, removal and upgrade
 - the publication version guard
 - both vendor repositories with their real packages
@@ -158,16 +145,17 @@ sudo apt update
 
 These commands write the same files as the `tillyos-archive` package, which
 every new installation gets: it configures this source for
-[ShellMate](SHELLMATE.md). The installer does not offer the collections yet.
+[ShellMate](SHELLMATE.md).
 
 ## Changing a collection
 
-1. Edit the `Recommends` of the collection in
-   [apps/debian/control](../apps/debian/control), or the
-   [Flathub list](../apps/flatpak/extra.list). Use a Debian 13 package where
-   one exists, then a vendor APT repository, then a Flathub-verified app.
-2. Add a new version to [apps/debian/changelog](../apps/debian/changelog)
-   (`dch -v 0.2.0` in `apps/`).
+1. Edit [catalogue.tsv](../apps/catalogue.tsv). Keep one group per application.
+   To recalculate estimates, run `python3 apps/estimate.py` with python3-apt
+   and an isolated ARM64 APT configuration with empty status, Debian trixie,
+   security, updates and both signed vendor indexes. Refresh the asset sizes
+   there when updating upstream download pins.
+2. Run `python3 apps/generate.py` to rebuild the control file and installer
+   questions. Bump [apps/debian/changelog](../apps/debian/changelog).
 3. Build with `make apps-packages`. Run the test in a disposable ARM64
    container: native ARM64, or on an x86-64 host with
    `docker run --platform linux/arm64`, as in the workflow.

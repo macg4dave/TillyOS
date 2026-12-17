@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Choose Recommended, Minimal or Custom applications online. Recommended
+  includes Chrome, Mailspring, Geany, VLC and VS Code. LibreOffice is
+  optional. Revisit individual groups in TillyOS Software Centre.
+
 - Download the installer as one compressed image. GNOME and Xfce install
   offline. With Debian reachable, Software selection also offers KDE Plasma
   and the application collections, including LibreOffice.

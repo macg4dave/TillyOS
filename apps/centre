@@ -1,0 +1,297 @@
+#!/usr/bin/python3 -I
+"""Shared installer and GTK front end. Privileged operations accept catalogue IDs only."""
+import configparser
+import os
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+DATA = Path("/usr/share/tillyos-apps/catalogue.tsv")
+REPOS = {"essentials": "google-chrome", "vscode": "vscode"}
+# Upstream provides these as release assets, not Debian archive packages.
+DOWNLOADS = {
+    "essentials": ("mailspring", "Foundry376/Mailspring/releases/download/2.0.2/mailspring-2.0.2-arm64.deb",
+                   "50500ba39dc3239c24e82cd4f78f427fa6591d8419d1df5660f84def46c48874"),
+    "webmin": ("webmin", "webmin/webmin/releases/download/2.680/webmin_2.680_all.deb",
+               "70ef66513dc8fb073f6971f0cb7c26219487aacf5d5ac0da074b047f8f021a17"),
+}
+APT = ["apt-get", "-y", "--no-remove", "-o", "Acquire::Retries=1",
+       "-o", "Acquire::https::Timeout=30"]
+
+
+def catalogue(path):
+    groups = {}
+    for line in path.read_text().splitlines():
+        section, name, title, apps, size = line.split("\t")
+        groups[name.lstrip("*")] = (section, title, apps.split(), int(size), name.startswith("*"))
+    return groups
+
+
+def installed():
+    output = subprocess.check_output(
+        ["dpkg-query", "-W", "-f=${db:Status-Status} ${Package}\\n"], text=True)
+    return {line.split()[1] for line in output.splitlines() if line.startswith("installed ")}
+
+
+def desktop_packages(key, apps, have):
+    if key == "phone" and "gnome-shell" in have:
+        return ["gnome-shell-extension-gsconnect"]
+    if key == "flatpak":
+        if "plasma-desktop" in have:
+            return apps + ["plasma-discover-backend-flatpak"]
+        if "gnome-software" in have:
+            return apps + ["gnome-software-plugin-flatpak"]
+    if key == "office" and "plasma-desktop" in have:
+        return apps + ["libreoffice-plasma"]
+    return apps
+
+
+def run(*args, **env):
+    subprocess.run(args, check=True, env={**os.environ, "DEBIAN_FRONTEND": "noninteractive", **env})
+
+
+def repository(key, _have):
+    if key in REPOS:
+        name = REPOS[key]
+        run(*APT, "install", "tillyos-repo-" + name)
+        source = "tillyos-vscode" if name == "vscode" else name
+        file = Path("/etc/apt/sources.list.d") / (source + ".sources")
+        if file.exists():
+            run(*APT, "-o", f"Dir::Etc::sourcelist={file}", "-o", "Dir::Etc::sourceparts=-",
+                "-o", "APT::Get::List-Cleanup=false", "-o", "APT::Update::Error-Mode=any", "update")
+
+
+def download(key, have):
+    if key not in DOWNLOADS:
+        return
+    package, url, digest = DOWNLOADS[key]
+    if package in have:
+        current = subprocess.check_output(
+            ["dpkg-query", "-W", "-f=${Version}", package], text=True)
+        pinned = url.split("/download/")[1].split("/")[0]
+        if subprocess.run(["dpkg", "--compare-versions", current, "ge", pinned]).returncode == 0:
+            return
+    with tempfile.TemporaryDirectory(prefix="tillyos-") as directory:
+        path = Path(directory) / (package + ".deb")
+        run("/usr/lib/apt/apt-helper", "download-file", "https://github.com/" + url,
+            str(path), "SHA256:" + digest)
+        # Webmin's setup.sh honours these settings on a fresh install. Disable
+        # UDP discovery and restrict administration to local clients.
+        env = {"allow": "127.0.0.1 ::1", "listen": "0"} if key == "webmin" else {}
+        run(*APT, "install", str(path), **env)
+
+
+def defaults(have, path=Path("/etc/xdg/mimeapps.list")):
+    # XDG user settings take precedence. Preserve existing system associations.
+    entries = {
+        "mailspring": ("Mailspring.desktop", ["x-scheme-handler/mailto"]),
+        "google-chrome-stable": ("google-chrome.desktop", ["x-scheme-handler/http",
+                                 "x-scheme-handler/https", "text/html"]),
+        "geany": ("geany.desktop", ["text/plain"]),
+        "vlc": ("vlc.desktop", ["video/mp4", "video/webm", "video/x-matroska",
+                                "video/x-msvideo", "audio/mpeg", "audio/flac",
+                                "audio/ogg", "audio/x-wav"]),
+    }
+    config = configparser.ConfigParser(interpolation=None, strict=False)
+    config.optionxform = str
+    config.read(path)
+    section = "Default Applications"
+    if not config.has_section(section):
+        config.add_section(section)
+    added = []
+    for package, (desktop, types) in entries.items():
+        if package in have:
+            for mime in types:
+                if mime not in config[section]:
+                    added.append(f"{mime}={desktop};\n")
+    if not added:
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    lines = path.read_text().splitlines(keepends=True) if path.exists() else []
+    index = next((i for i, line in enumerate(lines) if line.strip() == f"[{section}]"), None)
+    if index is None:
+        lines.extend(["\n", f"[{section}]\n", *added])
+    else:
+        lines[index] = f"[{section}]\n"
+        lines[index+1:index+1] = added
+    with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as output:
+        output.writelines(lines)
+    staged = Path(output.name)
+    staged.chmod(0o644)
+    staged.replace(path)
+
+
+def install(key, groups):
+    have = installed()
+    apps = desktop_packages(key, groups[key][2], have)
+    # Apply the socket override before cockpit-ws can start listening.
+    if key == "cockpit" and "cockpit-ws" not in have:
+        override = Path("/etc/systemd/system/cockpit.socket.d/10-tillyos-local.conf")
+        override.parent.mkdir(parents=True, exist_ok=True)
+        if not override.exists():
+            override.write_text("[Socket]\nListenStream=\nListenStream=127.0.0.1:9090\n")
+    failed = False
+    for step in (repository, download):
+        try:
+            step(key, have)
+        except (OSError, subprocess.CalledProcessError) as error:
+            # Keep Mailspring independent of Chrome's repository and vice versa.
+            print(error, file=sys.stderr)
+            failed = True
+    group = "tillyos-apps-" + key
+    extra = [app for app in apps if app not in groups[key][2]]
+    run(*APT, "--install-recommends", "install", group, *extra)
+    # APT skips old recommendations when a previously installed metapackage
+    # is selected again. Retry those apps explicitly on a user-requested retry.
+    missing = set(apps) - installed()
+    if group in have and missing:
+        retry = missing - {"mailspring", "webmin"}
+        if retry:
+            run(*APT, "install", *sorted(retry))
+            missing = set(apps) - installed()
+    if key == "flatpak" and "flatpak" not in missing:
+        run("flatpak", "remote-add", "--system", "--if-not-exists", "flathub",
+            "https://dl.flathub.org/repo/flathub.flatpakrepo")
+    if missing:
+        print("Unavailable:", *sorted(missing), file=sys.stderr)
+        failed = True
+    if key in ("essentials", "media", "editor"):
+        defaults(set(apps) & installed())
+    return not failed
+
+
+def apply(keys, groups):
+    if not keys or not set(keys) <= groups.keys() or os.geteuid() != 0:
+        return 2
+    if "PKEXEC_UID" in os.environ:
+        # Refresh after an offline install. A temporarily unavailable external
+        # repository must not block installation from the other sources.
+        subprocess.run([*APT, "update"], check=False)
+    failures = []
+    for key in keys:
+        try:
+            if install(key, groups):
+                continue
+        except (OSError, configparser.Error, subprocess.CalledProcessError) as error:
+            print(error, file=sys.stderr)
+        failures.append(key)
+    if failures:
+        print("Incomplete groups:", *failures, file=sys.stderr)
+    return int(bool(failures))
+
+
+def window(groups):
+    import gi
+    gi.require_version("Gtk", "3.0")
+    from gi.repository import GLib, Gtk
+    import threading
+
+    have = installed()
+    win = Gtk.Window(title="TillyOS Software Centre")
+    win.set_default_size(720, 620)
+    win.set_border_width(16)
+    win.connect("destroy", Gtk.main_quit)
+    win.connect("delete-event", lambda *_: not layout.get_sensitive())
+    layout = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+    win.add(layout)
+    search = Gtk.SearchEntry(placeholder_text="Search subjects and applications")
+    layout.pack_start(search, False, False, 0)
+    scroll = Gtk.ScrolledWindow()
+    layout.pack_start(scroll, True, True, 0)
+    body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+    scroll.add(body)
+    status = Gtk.Label(xalign=0, wrap=True)
+    layout.pack_start(status, False, False, 0)
+    buttons = Gtk.ButtonBox()
+    layout.pack_end(buttons, False, False, 0)
+    boxes, choices = {}, {}
+
+    def selected():
+        return [key for key, check in choices.items() if check.get_active()]
+
+    def update(*_):
+        keys = selected()
+        total = sum(groups[key][3] for key in keys)
+        status.set_text(f"{len(keys)} selected · ~{total / 1e6:.0f} MB estimated on a fresh installation")
+        install_button.set_sensitive(bool(keys))
+
+    def preset(recommended):
+        search.set_text("")
+        for key, check in choices.items():
+            check.set_active(recommended and groups[key][4])
+        update()
+
+    def filter_rows(*_):
+        query = search.get_text().casefold()
+        for key, check in choices.items():
+            section, title, apps, _, _ = groups[key]
+            check.set_visible(query in " ".join([section, title, *apps]).casefold())
+        for section, (expander, box) in boxes.items():
+            expander.set_visible(any(c.get_visible() for c in box.get_children()))
+            expander.set_expanded(bool(query))
+
+    def finish(ok, message):
+        layout.set_sensitive(True)
+        if ok:
+            preset(False)
+        refresh()
+        status.set_text(message)
+
+    def submit(_):
+        keys = selected()
+        layout.set_sensitive(False)
+        status.set_text("Installing selected groups…")
+
+        def worker():
+            try:
+                result = subprocess.run(["pkexec", str(Path(__file__).resolve()), "install", *keys],
+                                        stderr=subprocess.PIPE, text=True)
+                ok = result.returncode == 0
+                message = "Installation complete." if ok else (
+                    result.stderr.strip().splitlines() or ["Installation cancelled."])[-1]
+            except OSError as error:
+                ok, message = False, str(error)
+            GLib.idle_add(finish, ok, message)
+        threading.Thread(target=worker, daemon=True).start()
+
+    for label, action in [("Recommended", lambda _: preset(True)), ("Clear", lambda _: preset(False)),
+                          ("Install selected", submit)]:
+        button = Gtk.Button(label=label)
+        button.connect("clicked", action)
+        buttons.add(button)
+    install_button = button
+
+    for key, (section, title, apps, size, recommended) in groups.items():
+        if section not in boxes:
+            expander = Gtk.Expander(label=section)
+            box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, margin_start=16)
+            boxes[section] = expander, box
+            expander.add(box)
+            body.pack_start(expander, False, False, 0)
+        check = Gtk.CheckButton()
+        check.set_tooltip_text(" · ".join(desktop_packages(key, apps, have)))
+        check.connect("toggled", update)
+        boxes[section][1].pack_start(check, False, False, 0)
+        choices[key] = check
+
+    def refresh():
+        current = installed()
+        for key, check in choices.items():
+            _, title, apps, size, _ = groups[key]
+            ready = set(desktop_packages(key, apps, current)) <= current
+            suffix = "Installed" if ready else f"~{max(1, round(size/1e6))} MB"
+            check.set_label(f"{title}   ·   {suffix}")
+
+    search.connect("search-changed", filter_rows)
+    refresh()
+    update()
+    win.show_all()
+    Gtk.main()
+
+
+if __name__ == "__main__":
+    groups = catalogue(DATA)
+    if sys.argv[1:2] == ["install"]:
+        sys.exit(apply(sys.argv[2:], groups))
+    window(groups)

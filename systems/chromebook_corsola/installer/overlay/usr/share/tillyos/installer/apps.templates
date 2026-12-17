@@ -1,0 +1,76 @@
+Template: tillyos/profile
+Type: select
+Choices: Recommended, Minimal, Custom
+Default: Recommended
+Description: Additional TillyOS software
+ Recommended adds Google Chrome, Mailspring, Geany, VLC and Microsoft
+ Visual Studio Code. Minimal adds no optional applications. Custom lets
+ you choose by subject. Desktop selection follows separately.
+
+Template: tillyos/subjects
+Type: multiselect
+Choices: Online, Productivity, Design, Media, Development, Learning, Administration, Games
+Default: Online, Productivity, Media, Development
+Description: Choose subjects to browse
+ Only checked subjects contribute applications. You can revisit these
+ choices later in TillyOS Software Centre.
+
+Template: tillyos/groups-online
+Type: multiselect
+Choices: Internet essentials — Chrome and Mailspring (~331 MB), Alternative email — Thunderbird (~71 MB), Encrypted messaging — Dino for XMPP (~2 MB), BitTorrent — Transmission (~2 MB), Remote desktop — Remmina with RDP and VNC (~1 MB), Cloud files — Nextcloud and rclone (~122 MB), Peer-to-peer folder sync — Syncthing (~8 MB), Android integration — GSConnect or KDE Connect (~47 MB)
+Default: Internet essentials — Chrome and Mailspring (~331 MB)
+Description: Online applications
+ Estimates include Debian dependencies outside the installer image.
+ Shared packages and updates can change the total.
+
+Template: tillyos/groups-productivity
+Type: multiselect
+Choices: Text editing — Geany (~5 MB), Office — LibreOffice Writer Calc and Impress (~126 MB), Handwriting and PDF annotation — Xournal++ (~79 MB), Mind maps — Minder (~1 MB), Passwords — KeePassXC (~26 MB), E-books — Calibre (~212 MB), Combine and reorder PDFs — PDF Arranger (~3 MB), Bibliographies — JabRef (~200 MB), Markdown writing — Apostrophe (~51 MB), Translation — Dialect (~1 MB)
+Default: Text editing — Geany (~5 MB)
+Description: Productivity applications
+ Estimates include Debian dependencies outside the installer image.
+ Shared packages and updates can change the total.
+
+Template: tillyos/groups-design
+Type: multiselect
+Choices: Photo retouching — GIMP (~28 MB), RAW photography — darktable (~8 MB), Vector graphics — Inkscape (~37 MB), Digital painting — Krita (~180 MB), 3D modelling and animation — Blender (~127 MB), Mechanical design — FreeCAD (~343 MB), 3D printing — PrusaSlicer (~179 MB), Page layout — Scribus (~83 MB)
+Description: Design applications
+ Estimates include Debian dependencies outside the installer image.
+ Shared packages and updates can change the total.
+
+Template: tillyos/groups-media
+Type: multiselect
+Choices: Media playback — VLC (~35 MB), Audio editing — Audacity (~29 MB), Music production — Ardour (~47 MB), Sheet music — MuseScore (~65 MB), Video editing — Shotcut (~116 MB), Recording and streaming — OBS Studio (~82 MB), Podcasts — gPodder (~2 MB), Music tagging — MusicBrainz Picard (~25 MB)
+Default: Media playback — VLC (~35 MB)
+Description: Media applications
+ Estimates include Debian dependencies outside the installer image.
+ Shared packages and updates can change the total.
+
+Template: tillyos/groups-development
+Type: multiselect
+Choices: Code editing — Microsoft Visual Studio Code (~237 MB), Version control — Git GitHub CLI LFS and Meld (~46 MB), Python — pip and virtual environments (~18 MB), Web development — Node.js and npm (~53 MB), Rust — Cargo Clippy and rustfmt (~181 MB), C and C++ — GCC CMake Ninja and GDB (~25 MB), Java — OpenJDK 21 and Maven (~143 MB), SQLite — shell and DB Browser (~19 MB), Containers — Docker Compose and Buildx (~80 MB), Android debugging — ADB and Fastboot (~1 MB), Arduino and AVR development (~137 MB), TillyOS builds — toolchains Docker QEMU and packaging (~438 MB)
+Default: Code editing — Microsoft Visual Studio Code (~237 MB)
+Description: Development applications
+ Estimates include Debian dependencies outside the installer image.
+ Shared packages and updates can change the total.
+
+Template: tillyos/groups-learning
+Type: multiselect
+Choices: Numerical mathematics — GNU Octave (~121 MB), Data science — JupyterLab NumPy pandas and Matplotlib (~387 MB), Astronomy — Stellarium (~322 MB), Circuit and PCB design — KiCad (~143 MB), Geographic mapping — QGIS (~344 MB), Children's learning — GCompris (~65 MB), Learn programming — Thonny (~38 MB), Additional speech synthesis — Festival (~7 MB)
+Description: Learning applications
+ Estimates include Debian dependencies outside the installer image.
+ Shared packages and updates can change the total.
+
+Template: tillyos/groups-administration
+Type: multiselect
+Choices: Cockpit — local system console (~7 MB), Webmin — local administration (~26 MB), Terminal — tmux fzf ripgrep fd and jq (~4 MB), Resource and disk usage — btop and ncdu (~1 MB), Disk partitions and health — GParted and SMART (~4 MB), Backups and recovery — Déjà Dup and TestDisk (~6 MB), Network diagnostics — Wireshark MTR and DNS (~42 MB), Virtual machines — Virt-manager QEMU and libvirt (~83 MB), Flatpak — Flathub and Flatseal (~26 MB), Home file server — Samba and NFS network services (~11 MB), VPN connections — WireGuard and OpenVPN (~96 MB)
+Description: Administration applications
+ Estimates include Debian dependencies outside the installer image.
+ Shared packages and updates can change the total.
+
+Template: tillyos/groups-games
+Type: multiselect
+Choices: Chess solitaire and logic puzzles (~182 MB), Retro gaming — RetroArch (~209 MB), Kart racing and sandbox worlds — SuperTuxKart and Luanti (~658 MB)
+Description: Games applications
+ Estimates include Debian dependencies outside the installer image.
+ Shared packages and updates can change the total.

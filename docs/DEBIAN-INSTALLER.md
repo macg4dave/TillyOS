@@ -85,8 +85,8 @@ The builder resolves GNOME and Xfce separately with recommendations enabled.
 The [temporary APT preferences](../systems/chromebook_corsola/installer/overlay/usr/share/tillyos/installer/held-back.pref)
 exclude selected extras such as LibreOffice. The builder checks each desktop
 against the finished archive. The installer removes the preferences after
-tasksel and installs the selected Office and third-party applications from
-their repositories.
+tasksel. It installs each selected group separately so failed downloads can
+be retried in TillyOS Software Centre.
 
 ### Wireless validation
 
@@ -166,18 +166,12 @@ Debian's **Software selection** screen offers only:
 
 - Debian desktop environment, with GNOME (the default) and Xfce;
 - SSH server (checked);
-- when Debian is reachable, KDE Plasma and the TillyOS collections for
-  internet, media, office, system tools,
-  development and third-party applications (Chrome and VS Code with their
-  repositories), all checked.
+- KDE Plasma when Debian is reachable.
 
-Each can be unchecked. Debian's other tasks (Cinnamon, MATE, LXDE, LXQt,
-GNOME Flashback, web server) are removed. Standard system utilities, which
-include the SSH client, are always installed without a checkbox; laptop and
-language support stay automatic as in Debian. The
-[pre-pkgsel hook](../systems/chromebook_corsola/installer/overlay/usr/lib/pre-pkgsel.d/10tillyos-apps.sh)
-filters Debian's task list and adds the collections from the DVD before
-the screen opens. The installed system receives the TillyOS archive
+With a connection, the [pre-pkgsel hook](../systems/chromebook_corsola/installer/overlay/usr/lib/pre-pkgsel.d/10tillyos-apps.sh)
+asks about [optional software](APPS.md) before desktop selection.
+Standard utilities, laptop and language tasks remain automatic.
+The installed system receives the TillyOS archive
 from the finish-install package hook.
 
 The `tillyos installer build` command ([crates/tillyos](../crates/tillyos/src/media.rs))
@@ -447,7 +441,7 @@ and open a [bug report](https://github.com/macg4dave/TillyOS/issues/new?template
    hostname, user, password and time zone. Choose guided partitioning on the
    spare disk with the recipe **"tillyos"** (two ChromeOS kernel partitions, an
    ext4 root and an 8 GiB swap partition). Software selection lists only
-   GNOME, Xfce, SSH server and, online, KDE Plasma and the collections. Choose a
+   GNOME, Xfce, SSH server and, online, KDE Plasma. Choose a
    desktop (GNOME first; Xfce and KDE as alternatives).
 7. The install finishes without a bootloader (`depthcharge-tools-installer`) error.
 8. Remove the installer drive. Ctrl+U boots the spare disk; you can log in with

@@ -14,7 +14,7 @@ Cargo downloads and build output go to ignored `build/cargo` and `build/target`.
 
 ## Native development on Debian 13 ARM64
 
-On TillyOS, select **TillyOS development tools** in the installer or install
+On TillyOS, select **Custom** then **Development** and **TillyOS builds** in the installer or install
 `tillyos-apps-dev` with APT. The collection includes the native toolchain,
 Debian packaging and installer-image tools, Docker Compose and ARM64 QEMU.
 

@@ -1924,7 +1924,7 @@ fn with_debian_sources(hook: &str) -> Result<String> {
 }
 
 /// Runs the pre-pkgsel hook against Debian's real task list (fixture).
-fn run_pre_pkgsel(root: &Path, run_tasksel: bool) -> Result<(i32, String)> {
+fn run_pre_pkgsel(root: &Path, run_tasksel: bool, profile: &str) -> Result<(i32, String)> {
     let r = root.display().to_string();
     let installer = repo().overlay().join("usr/share/tillyos/installer");
     mock_bin(root, "logger", "exit 0")?;
@@ -1933,13 +1933,25 @@ fn run_pre_pkgsel(root: &Path, run_tasksel: bool) -> Result<(i32, String)> {
         .replace("/target", &format!("{r}/target"))
         .replace(
             ". /usr/share/debconf/confmodule",
-            "db_get() { RET=$TEST_RUN_TASKSEL; }",
+            r#"db_input() { :; }
+db_go() { :; }
+db_get() {
+    case "$1" in
+        pkgsel/run_tasksel) RET=$TEST_RUN_TASKSEL ;;
+        tillyos/profile) RET=$TEST_PROFILE ;;
+        tillyos/subjects) RET='Productivity, Administration' ;;
+        tillyos/groups-productivity) RET=$(awk -F '\t' '$1 == "office" {print $2}' "$catalogue/apps.map") ;;
+        tillyos/groups-administration) RET=$(awk -F '\t' '$1 == "webmin" {print $2}' "$catalogue/apps.map") ;;
+    esac
+}"#,
         )
         .replace(
-            "/usr/share/tillyos/installer/",
-            &format!("{}/", installer.display()),
+            "/usr/share/tillyos/installer",
+            &installer.display().to_string(),
         );
     let mut env = path_env(root);
+    mock_bin(root, "debconf-loadtemplate", "test -s \"$2\"")?;
+    env.push(("TEST_PROFILE", profile.to_owned()));
     env.push(("TEST_RUN_TASKSEL", run_tasksel.to_string()));
     run_with_installer_grep(&script, &env)
 }
@@ -1987,15 +1999,6 @@ fn software_selection_offers_online_software_only_with_a_network() -> Result<()>
         "standard",
         "xfce-desktop",
     ];
-    const ONLINE: [&str; 7] = [
-        "kde-desktop",
-        "tillyos-apps-internet",
-        "tillyos-apps-media",
-        "tillyos-apps-office",
-        "tillyos-apps-tools",
-        "tillyos-apps-dev",
-        "tillyos-apps-extra",
-    ];
     let debian = fixture("debian-tasks.desc")?;
     let lock = repo().dvd_packages_lock()?;
     let apps = read_text(&repo().root.join("apps/debian/control"))?;
@@ -2008,7 +2011,7 @@ fn software_selection_offers_online_software_only_with_a_network() -> Result<()>
         mock_bin(root, "apt-install", "exit 0")?;
 
         // Without the Software selection the hook changes nothing.
-        let (code, stderr) = run_pre_pkgsel(root, false)?;
+        let (code, stderr) = run_pre_pkgsel(root, false, "Recommended")?;
         assert_eq!(code, 0, "{stderr}");
         assert_eq!(read_text(&tasks)?, debian);
         assert!(calls(root).is_empty());
@@ -2020,7 +2023,7 @@ fn software_selection_offers_online_software_only_with_a_network() -> Result<()>
                 "in-target",
                 if connected { "exit 0" } else { "exit 100" },
             )?;
-            let (code, stderr) = run_pre_pkgsel(root, true)?;
+            let (code, stderr) = run_pre_pkgsel(root, true, "Recommended")?;
             assert_eq!(code, 0, "{stderr}");
         }
         assert!(
@@ -2051,7 +2054,21 @@ fn software_selection_offers_online_software_only_with_a_network() -> Result<()>
         offered.sort_unstable();
         let mut expected = OFFLINE.to_vec();
         if online {
-            expected.extend(ONLINE);
+            expected.push("kde-desktop");
+        }
+        let selection = root.join("target/var/lib/tillyos-apps/selection");
+        if online {
+            assert_eq!(
+                read_text(&selection)?,
+                "essentials\neditor\nmedia\nvscode\n"
+            );
+            for (profile, selected) in [("Custom", "office\nwebmin\n"), ("Minimal", "")] {
+                let (code, stderr) = run_pre_pkgsel(root, true, profile)?;
+                assert_eq!(code, 0, "{stderr}");
+                assert_eq!(fs::read_to_string(&selection).unwrap_or_default(), selected);
+            }
+        } else {
+            assert!(!selection.exists());
         }
         expected.sort_unstable();
         assert_eq!(offered, expected, "online={online}");
@@ -2245,7 +2262,7 @@ fn vscode_placeholder_never_replaces_an_existing_source() -> Result<()> {
     write(&vscode, "Types: deb\n")?;
     mock_bin(root, "apt-install", "exit 0")?;
     mock_bin(root, "in-target", "exit 0")?;
-    let (code, stderr) = run_pre_pkgsel(root, true)?;
+    let (code, stderr) = run_pre_pkgsel(root, true, "Recommended")?;
     assert_eq!(code, 0, "{stderr}");
     assert_eq!(read_text(&vscode)?, "Types: deb\n");
     Ok(())
@@ -2280,64 +2297,36 @@ fn vscode_hook_removes_only_the_unused_placeholder() -> Result<()> {
 }
 
 #[test]
-fn online_apps_hook_completes_office_and_third_party_collections() -> Result<()> {
+fn online_apps_hook_isolates_failures_and_skips_unselected_downloads() -> Result<()> {
     let original = overlay_file("usr/lib/finish-install.d/03tillyos-online-apps.sh")?;
-    let recommends = "libreoffice-writer, simple-scan | xsane, keepassxc";
-    for (status, satisfied, apt_fails) in [
-        ("installed", 2, false),
-        // A lost connection must not fail the installation.
-        ("installed", 2, true),
-        ("not-installed", 0, false),
-        ("", 0, false),
-    ] {
+    for selected in ["", "essentials\noffice\n"] {
         let dir = TempDir::new("tillyos-online-apps-")?;
         let root = dir.path();
-        let pin = root.join("target/etc/apt/preferences.d/tillyos-installer-held-back.pref");
         mkdirs(
             root,
             &[
                 "target/etc/apt/preferences.d",
-                "target/etc/apt/sources.list.d",
+                "target/var/lib/tillyos-apps",
             ],
         )?;
+        let pin = root.join("target/etc/apt/preferences.d/tillyos-installer-held-back.pref");
         write(&pin, "Package: libreoffice*\n")?;
-        write(
-            &root.join("target/etc/apt/sources.list.d/google-chrome.sources"),
-            "Types: deb\n",
-        )?;
-        // in-target: dpkg-query answers from the environment; apt-get is recorded.
-        mock_in_target(
-            root,
-            "case \"$*\" in\n  *db:Status-Status*) [ -n \"$TEST_STATUS\" ] || return 1; printf %s \"$TEST_STATUS\" ;;\n  \
-             *'${Recommends}'*) printf %s \"$TEST_RECOMMENDS\" ;;\n  apt-get*) return \"$TEST_APT\" ;;\nesac",
-        )?;
+        let selection = root.join("target/var/lib/tillyos-apps/selection");
+        write(&selection, selected)?;
+        mock_bin(root, "apt-install", "exit 0")?;
+        mock_bin(root, "in-target", "exit 100")?;
         mock_bin(root, "log-output", "shift 2; exec \"$@\"")?;
         mock_bin(root, "logger", "exit 0")?;
-        let r = root.display().to_string();
-        let script = original.replace("/target", &format!("{r}/target"));
-        let mut env = path_env(root);
-        env.push(("TEST_STATUS", status.into()));
-        env.push(("TEST_RECOMMENDS", recommends.into()));
-        env.push(("TEST_APT", if apt_fails { "100" } else { "0" }.into()));
-        let (code, stderr) = run("sh", &script, &env)?;
-        assert_eq!(code, 0, "{status}: {stderr}");
-        // The installer-only pin never reaches the installed system.
-        assert!(!pin.exists(), "{status}: LibreOffice pin left behind");
+        let script = original.replace("/target", &format!("{}/target", root.display()));
+        let (code, stderr) = run("sh", &script, &path_env(root))?;
+        assert_eq!(code, 0, "{stderr}");
+        assert!(!pin.exists());
         let calls = calls(root);
-        let satisfy = format!("in-target apt-get -y --no-remove satisfy {recommends}");
-        assert_eq!(
-            calls.iter().filter(|call| **call == satisfy).count(),
-            satisfied,
-            "{status}: {calls:?}"
-        );
-        // Only the vendor repositories that are configured are refreshed.
-        let refreshed = |name: &str| {
-            calls
-                .iter()
-                .any(|call| call.contains(&format!("sources.list.d/{name}")))
-        };
-        assert_eq!(refreshed("google-chrome.sources"), satisfied > 0);
-        assert!(!refreshed("tillyos-vscode.sources"));
+        let actual: Vec<_> = calls
+            .iter()
+            .filter_map(|call| call.strip_prefix("in-target /usr/lib/tillyos-apps/centre install "))
+            .collect();
+        assert_eq!(actual, selected.lines().collect::<Vec<_>>());
     }
     Ok(())
 }

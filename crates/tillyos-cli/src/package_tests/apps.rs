@@ -113,9 +113,9 @@ pub(super) fn run(packages: &Path) -> Result<()> {
         )?;
     }
     state("jq", "installed")?;
-    apt().args(["remove", "-y", "-qq", "htop"]).stream()?;
-    assert(installed(TOOLS), "Removing htop removed the collection")?;
-    state("htop", "available")?;
+    apt().args(["remove", "-y", "-qq", "fzf"]).stream()?;
+    assert(installed(TOOLS), "Removing fzf removed the collection")?;
+    state("fzf", "available")?;
 
     let work = TempDir::new("tillyos-app-upgrade-")?;
     let update = work.path().join("packages");
@@ -193,7 +193,7 @@ pub(super) fn run(packages: &Path) -> Result<()> {
         .args(["upgrade", "-y", "-qq", "--with-new-pkgs"])
         .stream()?;
     assert(
-        version(TOOLS)? == next && installed("hello") && !installed("htop"),
+        version(TOOLS)? == next && installed("hello") && !installed("fzf"),
         "Upgrade did not preserve the removed application or install the new recommendation",
     )?;
     apt().args(["remove", "-y", "-qq", TOOLS]).stream()?;
@@ -219,7 +219,7 @@ pub(super) fn run(packages: &Path) -> Result<()> {
             "-qq",
             "--no-install-recommends",
             "tillyos-repo-google-chrome",
-            "tillyos-apps-dev",
+            "tillyos-repo-vscode",
         ])
         .stream()?;
     let sources = Path::new("/etc/apt/sources.list.d");
@@ -265,7 +265,6 @@ pub(super) fn run(packages: &Path) -> Result<()> {
             "purge",
             "-y",
             "-qq",
-            "tillyos-apps-dev",
             "tillyos-repo-vscode",
             "tillyos-repo-google-chrome",
         ])

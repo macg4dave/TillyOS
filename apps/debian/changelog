@@ -1,3 +1,10 @@
+tillyos-apps (0.2.0) trixie; urgency=medium
+
+  * Split desktop software into focused groups shared by the installer
+    and Software Centre. Move Docker activation to its own group.
+
+ -- TillyOS contributors <noreply@github.com>  Thu, 17 Dec 2026 02:30:00 +0000
+
 tillyos-apps (0.1.7) trixie; urgency=medium
 
   * tillyos-apps-dev: start Docker's daemons on demand. docker.socket stays
