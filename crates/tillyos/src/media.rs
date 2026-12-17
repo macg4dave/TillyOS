@@ -152,7 +152,7 @@ pub fn build(
         .arg(&unpacked)
         .run()?;
     for (source, target) in [
-        ("usr/sbin/iw", "usr/lib/tillyos/iw"),
+        ("usr/sbin/iw", IW),
         (
             "usr/share/doc/iw/copyright",
             "usr/share/doc/tillyos-installer/iw-copyright",
@@ -482,17 +482,20 @@ fn stage_log_writer(packages: &[PathBuf], overlay: &Path, work: &Path) -> Result
     Ok(())
 }
 
+/// The installer's copy of Debian's iw, run by the pre-pkgsel hook.
+const IW: &str = "usr/lib/tillyos/iw";
+
 /// Append `overlay` to an existing newc archive reproducibly.
 pub fn append_cpio(overlay: &Path, archive: &Path) -> Result<()> {
     let paths = fsutil::walk(overlay)?;
     for relative in &paths {
         let path = overlay.join(relative);
-        let metadata = fs::metadata(&path).at(&path)?;
-        // Staged programs such as iw keep the execute bit dpkg-deb gave them.
-        let mode = if metadata.is_dir()
-            || metadata.permissions().mode() & 0o111 != 0
+        // Modes come from these rules, not the checkout: a Windows bind
+        // mount marks every file executable.
+        let mode = if fs::metadata(&path).at(&path)?.is_dir()
             || relative.extension().is_some_and(|e| e == "sh")
             || relative == Path::new(LOG_WRITER)
+            || relative == Path::new(IW)
         {
             0o755
         } else {
@@ -711,11 +714,13 @@ mod tests {
             let dir = TempDir::new("tillyos-overlay-")?;
             let overlay = dir.path().join("overlay");
             fs::create_dir_all(overlay.join("etc")).at(&overlay)?;
-            write(&overlay.join("etc/policy"), b"policy\n")?;
+            fs::create_dir_all(overlay.join("usr/lib/tillyos")).at(&overlay)?;
+            // As a Windows bind mount shows it: executable.
+            let policy = overlay.join("etc/policy");
+            write(&policy, b"policy\n")?;
+            fs::set_permissions(&policy, fs::Permissions::from_mode(0o755)).at(&policy)?;
             write(&overlay.join("etc/hook.sh"), b"#!/bin/sh\n")?;
-            let program = overlay.join("etc/program");
-            write(&program, b"\x7fELF")?;
-            fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).at(&program)?;
+            write(&overlay.join(IW), b"\x7fELF")?;
             Cmd::new("touch")
                 .args([
                     "--date",
@@ -723,7 +728,10 @@ mod tests {
                     "etc",
                     "etc/policy",
                     "etc/hook.sh",
-                    "etc/program",
+                    "usr",
+                    "usr/lib",
+                    "usr/lib/tillyos",
+                    IW,
                 ])
                 .cwd(&overlay)
                 .run()?;
@@ -747,10 +755,10 @@ mod tests {
             .get("etc/policy")
             .ok_or_else(|| Error::invalid("policy missing"))?;
         assert_eq!(policy.mode & 0o777, 0o644);
-        let program = entries
-            .get("etc/program")
-            .ok_or_else(|| Error::invalid("program missing"))?;
-        assert_eq!(program.mode & 0o777, 0o755);
+        let iw = entries
+            .get(IW)
+            .ok_or_else(|| Error::invalid("iw missing"))?;
+        assert_eq!(iw.mode & 0o777, 0o755);
         Ok(())
     }
 }
