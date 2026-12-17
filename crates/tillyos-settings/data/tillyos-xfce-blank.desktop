@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Disable idle screen blanking
+OnlyShowIn=XFCE;
+TryExec=xset
+Exec=xset s off
+NoDisplay=true

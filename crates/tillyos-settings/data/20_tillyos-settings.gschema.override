@@ -5,3 +5,19 @@
 
 [org.gnome.shell]
 enabled-extensions=['tillyos-settings@tillyos.org']
+
+[org.gnome.settings-daemon.plugins.power]
+idle-dim=false
+power-saver-profile-on-low-battery=false
+sleep-inactive-ac-type='nothing'
+sleep-inactive-battery-type='nothing'
+
+[org.gnome.desktop.session]
+idle-delay=0
+
+[org.gnome.desktop.screensaver]
+lock-enabled=false
+
+[apps.light-locker]
+lock-after-screensaver=0
+lock-on-suspend=false

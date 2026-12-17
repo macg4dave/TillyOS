@@ -65,7 +65,8 @@ jobs:
             -w /src/crates/tillyos-settings "$image" sh -ec '
               apt-get update -qq
               DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
-                make libxml2-utils desktop-file-utils gjs gnome-shell-common libglib2.0-bin >/dev/null
+                make libxml2-utils desktop-file-utils gjs gnome-shell-common libglib2.0-bin \
+                gnome-settings-daemon-common gsettings-desktop-schemas light-locker >/dev/null
               make check SCHEMA_CHECK=/tmp/schema-check
             '
   development-container:

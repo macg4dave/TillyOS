@@ -4,7 +4,7 @@
 case ":${XDG_CONFIG_DIRS:-}:" in
 *:/var/lib/tillyos/xdg:*) ;;
 *)
-    XDG_CONFIG_DIRS=/var/lib/tillyos/xdg:${XDG_CONFIG_DIRS:-/etc/xdg}
+    XDG_CONFIG_DIRS=/var/lib/tillyos/xdg:/usr/share/tillyos-settings/xdg:${XDG_CONFIG_DIRS:-/etc/xdg}
     export XDG_CONFIG_DIRS
     ;;
 esac

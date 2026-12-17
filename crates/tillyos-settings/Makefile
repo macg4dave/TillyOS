@@ -14,6 +14,8 @@ EXTENSIONS = $(DESTDIR)$(PREFIX)/share/gnome-shell/extensions
 PLASMOID = org.tillyos.keyboard
 PLASMOIDS = $(DESTDIR)$(PREFIX)/share/plasma/plasmoids
 AUTOSTART = $(DESTDIR)/etc/xdg/autostart/org.tillyos.FirstRun.desktop
+XFCE_POWER = $(DESTDIR)$(PREFIX)/share/tillyos-settings/xdg/xfce4/xfconf/xfce-perchannel-xml/xfce4-power-manager.xml
+XFCE_BLANK = $(DESTDIR)/etc/xdg/autostart/tillyos-xfce-blank.desktop
 ENVIRONMENT = $(DESTDIR)$(PREFIX)/lib/environment.d/50-tillyos-autostart.conf
 XSESSION = $(DESTDIR)/etc/X11/Xsession.d/55tillyos-autostart
 SYSTEMD = $(DESTDIR)$(PREFIX)/lib/systemd/system
@@ -32,6 +34,8 @@ install:
 	install -D -m0644 data/org.tillyos.Settings.desktop $(DESTDIR)$(PREFIX)/share/applications/org.tillyos.Settings.desktop
 	install -D -m0644 data/org.tillyos.Keyboard.desktop $(DESTDIR)$(PREFIX)/share/tillyos-settings/org.tillyos.Keyboard.desktop
 	install -D -m0644 data/org.tillyos.FirstRun.desktop $(AUTOSTART)
+	install -D -m0644 data/xfce4-power-manager.xml $(XFCE_POWER)
+	install -D -m0644 data/tillyos-xfce-blank.desktop $(XFCE_BLANK)
 	install -D -m0644 data/environment.d/50-tillyos-autostart.conf $(ENVIRONMENT)
 	install -D -m0644 data/Xsession.d/55tillyos-autostart $(XSESSION)
 	install -D -m0644 $(ICON) $(DESTDIR)$(PREFIX)/share/icons/hicolor/scalable/apps/org.tillyos.Settings.svg
@@ -47,6 +51,7 @@ install:
 	if [ -z "$(DESTDIR)" ]; then $(PREFIX)/bin/tillyos-settings autostart update; fi
 
 uninstall:
+	rm -f $(XFCE_POWER) $(XFCE_BLANK)
 	if [ -z "$(DESTDIR)" ]; then systemctl disable --now tillyos-power.service tillyos-power-auto.service tillyos-power-resume.service tillyos-power-sync.path || true; fi
 	rm -f $(DESTDIR)$(PREFIX)/bin/tillyos-settings \
 	  $(DESTDIR)$(PREFIX)/share/polkit-1/actions/org.tillyos.settings.policy \
@@ -65,9 +70,9 @@ uninstall:
 check:
 	# The daemon starts after the target that pulls in our boot service.
 	! grep -Eq '^After=.*power-profiles-daemon[.]service' data/systemd/tillyos-power.service
-	xmllint --noout data/org.tillyos.settings.policy
+	xmllint --noout data/xfce4-power-manager.xml data/org.tillyos.settings.policy
 	sh -n data/Xsession.d/55tillyos-autostart
-	desktop-file-validate data/org.tillyos.Settings.desktop data/org.tillyos.FirstRun.desktop data/org.tillyos.Keyboard.desktop
+	desktop-file-validate data/tillyos-xfce-blank.desktop data/org.tillyos.Settings.desktop data/org.tillyos.FirstRun.desktop data/org.tillyos.Keyboard.desktop
 	# At the configured delay even continuous changes must fit the start budget.
 	awk -F= '\
 		/^StartLimitIntervalSec=/ { interval=$$2+0 } \
@@ -77,7 +82,7 @@ check:
 	# The override must name an existing key and a valid value; a typo would
 	# otherwise be ignored silently on the installed system.
 	rm -rf $(SCHEMA_CHECK) && mkdir -p $(SCHEMA_CHECK)
-	cp /usr/share/glib-2.0/schemas/org.gnome.shell.gschema.xml data/20_tillyos-settings.gschema.override $(SCHEMA_CHECK)/
+	cp /usr/share/glib-2.0/schemas/*.xml data/20_tillyos-settings.gschema.override $(SCHEMA_CHECK)/
 	glib-compile-schemas --strict --dry-run $(SCHEMA_CHECK)
 	gjs -c 'JSON.parse(new TextDecoder().decode(imports.gi.GLib.file_get_contents("gnome-shell/$(EXTENSION)/metadata.json")[1]))'
 	# Outside GNOME Shell its imports cannot resolve; only a syntax error fails.

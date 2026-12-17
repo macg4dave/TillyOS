@@ -6,6 +6,10 @@
   The catalogue drops Education, Games, Blender, FreeCAD and PrusaSlicer.
   Applications already installed stay on the computer.
 
+- Restore the Software Centre icon. GNOME and Xfce now default to keeping
+  the screen awake and unlocked when idle on battery and mains power.
+  GNOME no longer switches to Power Saver automatically on low battery.
+
 - Terminal toolkit adds Micro, eza, duf, tldr (tealdeer), Lazygit, Midnight
   Commander, zoxide, ShellCheck and Broot.
 - Software Centre offers FileZilla, Flameshot, GNOME Tweaks, GNOME Sound

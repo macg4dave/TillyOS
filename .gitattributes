@@ -11,6 +11,7 @@ Makefile text eol=lf
 *.yml text eol=lf
 *.yaml text eol=lf
 apps/** text eol=lf
+apps/**/*.png binary
 shellmate/** text eol=lf
 crates/tillyos/tests/fixtures/** text eol=lf
 
