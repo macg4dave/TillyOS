@@ -1,3 +1,10 @@
+tillyos-apps (0.4.6) trixie; urgency=medium
+
+  * Extend Terminal toolkit and add seven optional apps with icons.
+  * Keep the entire Recommended banner visible in wide windows.
+
+ -- TillyOS contributors <noreply@github.com>  Thu, 17 Dec 2026 23:00:00 +0000
+
 tillyos-apps (0.4.5) trixie; urgency=medium
 
   * Add micro, eza, duf and tealdeer to the optional Terminal toolkit.

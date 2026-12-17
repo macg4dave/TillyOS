@@ -145,6 +145,14 @@ Description: TillyOS Internet - Remmina
  Use other computers' desktops over RDP and VNC. Install or remove it in
  TillyOS Software Centre.
 
+Package: tillyos-apps-filezilla
+Architecture: all
+Depends: tillyos-apps-common (>= 0.4.0), ${misc:Depends}
+Recommends: filezilla
+Description: TillyOS Internet - FileZilla
+ Transfer files over FTP, FTPS and SFTP. Install or remove it in TillyOS
+ Software Centre.
+
 Package: tillyos-apps-cloud
 Architecture: all
 Depends: tillyos-apps-common (>= 0.4.0), ${misc:Depends}
@@ -201,6 +209,13 @@ Description: TillyOS Office - PDF Arranger
  Merge, split and reorder PDF pages. Install or remove it in TillyOS
  Software Centre.
 
+Package: tillyos-apps-foliate
+Architecture: all
+Depends: tillyos-apps-common (>= 0.4.0), ${misc:Depends}
+Recommends: foliate
+Description: TillyOS Office - Foliate
+ Read and annotate ebooks. Install or remove it in TillyOS Software Centre.
+
 Package: tillyos-apps-books
 Architecture: all
 Depends: tillyos-apps-common (>= 0.4.0), ${misc:Depends}
@@ -248,6 +263,22 @@ Recommends: vlc
 Description: TillyOS Media - VLC
  Play almost any video or music file. Install or remove it in TillyOS
  Software Centre.
+
+Package: tillyos-apps-gnome-sound-recorder
+Architecture: all
+Depends: tillyos-apps-common (>= 0.4.0), ${misc:Depends}
+Recommends: gnome-sound-recorder
+Description: TillyOS Media - GNOME Sound Recorder
+ Record audio from your microphone. Install or remove it in TillyOS
+ Software Centre.
+
+Package: tillyos-apps-blanket
+Architecture: all
+Depends: tillyos-apps-common (>= 0.4.0), ${misc:Depends}
+Recommends: blanket
+Description: TillyOS Media - Blanket
+ Mix background sounds for focus or relaxation. Install or remove it in
+ TillyOS Software Centre.
 
 Package: tillyos-apps-audio
 Architecture: all
@@ -301,6 +332,14 @@ Depends: tillyos-apps-common (>= 0.4.0), ${misc:Depends}
 Recommends: ardour
 Description: TillyOS Media - Ardour
  Record, mix and produce music. Install or remove it in TillyOS Software
+ Centre.
+
+Package: tillyos-apps-flameshot
+Architecture: all
+Depends: tillyos-apps-common (>= 0.4.0), ${misc:Depends}
+Recommends: flameshot
+Description: TillyOS Graphics - Flameshot
+ Capture and annotate screenshots. Install or remove it in TillyOS Software
  Centre.
 
 Package: tillyos-apps-drawing
@@ -465,7 +504,7 @@ Description: TillyOS Development - Arduino tools
 Package: tillyos-apps-dev
 Architecture: all
 Depends: tillyos-apps-common (>= 0.4.0), tillyos-apps-git, tillyos-apps-rust, tillyos-apps-cpp, tillyos-apps-docker, tillyos-apps-tools, tillyos-apps-files, tillyos-apps-virtual, ${misc:Depends}
-Recommends: debhelper, devscripts, dpkg-dev, apt-utils, cgpt, cpio, depthcharge-tools, dosfstools, e2fsprogs, gpg, gpg-agent, kmod, librsvg2-bin, mtools, openssl, shellcheck, u-boot-tools, vboot-kernel-utils, xorriso, xz-utils, zstd
+Recommends: debhelper, devscripts, dpkg-dev, apt-utils, cgpt, cpio, depthcharge-tools, dosfstools, e2fsprogs, gpg, gpg-agent, kmod, librsvg2-bin, mtools, openssl, u-boot-tools, vboot-kernel-utils, xorriso, xz-utils, zstd
 Description: TillyOS Development - TillyOS build tools
  Everything needed to build TillyOS itself. Install or remove it in TillyOS
  Software Centre.
@@ -577,10 +616,10 @@ Description: TillyOS System - KDE Plasma
 Package: tillyos-apps-tools
 Architecture: all
 Depends: tillyos-apps-common (>= 0.4.0), ${misc:Depends}
-Recommends: vim, tmux, bash-completion, jq, yq, fzf, ripgrep, fd-find, bat, tree, micro, eza, duf, tealdeer
+Recommends: vim, tmux, bash-completion, jq, yq, fzf, ripgrep, fd-find, bat, tree, micro, eza, duf, tealdeer, lazygit, mc, zoxide, shellcheck, broot
 Description: TillyOS System - Terminal toolkit
- Micro, Vim, tmux, ripgrep, eza, duf, tldr and more. Install or remove it
- in TillyOS Software Centre.
+ Micro, tmux, Lazygit, Midnight Commander, ShellCheck and more. Install or
+ remove it in TillyOS Software Centre.
 
 Package: tillyos-apps-files
 Architecture: all
@@ -605,6 +644,22 @@ Recommends: flatpak, flatseal
 Description: TillyOS System - Flathub
  Get more apps from Flathub, with Flatseal for their permissions. Install
  or remove it in TillyOS Software Centre.
+
+Package: tillyos-apps-gnome-tweaks
+Architecture: all
+Depends: tillyos-apps-common (>= 0.4.0), ${misc:Depends}
+Recommends: gnome-tweaks
+Description: TillyOS System - GNOME Tweaks
+ Adjust GNOME fonts, window controls and startup apps. Install or remove it
+ in TillyOS Software Centre.
+
+Package: tillyos-apps-timeshift
+Architecture: all
+Depends: tillyos-apps-common (>= 0.4.0), ${misc:Depends}
+Recommends: timeshift
+Description: TillyOS System - Timeshift
+ Create and restore Linux system snapshots. Install or remove it in TillyOS
+ Software Centre.
 
 Package: tillyos-apps-backup
 Architecture: all

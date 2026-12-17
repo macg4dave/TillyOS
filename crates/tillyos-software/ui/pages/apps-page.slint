@@ -28,15 +28,21 @@ export component AppsPage inherits Rectangle {
             if Store.home: VerticalLayout {
                 spacing: Theme.spacing;
                 Rectangle {
-                    height: max(Theme.banner-min-height, min(root.inner-width / 3.6, Theme.banner-max-height));
-                    border-radius: Theme.card-radius;
-                    clip: true;
+                    // Keep the entire 3:1 illustration visible even on wide desktops.
+                    height: min(root.inner-width / 3, Theme.banner-max-height);
                     accessible-role: none;
-                    Image {
-                        width: parent.width;
+                    Rectangle {
+                        width: parent.height * 3;
                         height: parent.height;
-                        source: @image-url("../../../../images/banners/software-centre.png");
-                        image-fit: cover;
+                        x: (parent.width - self.width) / 2;
+                        border-radius: Theme.card-radius;
+                        clip: true;
+                        Image {
+                            width: parent.width;
+                            height: parent.height;
+                            source: @image-url("../../../../images/banners/software-centre.png");
+                            image-fit: contain;
+                        }
                     }
                 }
                 if Store.missing > 0: HorizontalLayout {

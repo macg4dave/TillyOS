@@ -156,6 +156,14 @@ icon = "org.remmina.Remmina"
 packages = ["remmina", "remmina-plugin-rdp", "remmina-plugin-vnc"]
 
 [[app]]
+id = "filezilla"
+category = "internet"
+name = "FileZilla"
+summary = "Transfer files over FTP, FTPS and SFTP"
+icon = "filezilla"
+packages = ["filezilla"]
+
+[[app]]
 id = "cloud"
 category = "internet"
 name = "Nextcloud"
@@ -224,6 +232,14 @@ icon = "com.github.jeromerobert.pdfarranger"
 packages = ["pdfarranger"]
 
 [[app]]
+id = "foliate"
+category = "office"
+name = "Foliate"
+summary = "Read and annotate ebooks"
+icon = "com.github.johnfactotum.Foliate"
+packages = ["foliate"]
+
+[[app]]
 id = "books"
 category = "office"
 name = "Calibre"
@@ -283,6 +299,22 @@ types = [
 ]
 
 [[app]]
+id = "gnome-sound-recorder"
+category = "media"
+name = "GNOME Sound Recorder"
+summary = "Record audio from your microphone"
+icon = "org.gnome.SoundRecorder"
+packages = ["gnome-sound-recorder"]
+
+[[app]]
+id = "blanket"
+category = "media"
+name = "Blanket"
+summary = "Mix background sounds for focus or relaxation"
+icon = "com.rafaelmardojai.Blanket"
+packages = ["blanket"]
+
+[[app]]
 id = "audio"
 category = "media"
 name = "Audacity"
@@ -339,6 +371,14 @@ icon = "ardour"
 packages = ["ardour"]
 
 # Graphics
+
+[[app]]
+id = "flameshot"
+category = "graphics"
+name = "Flameshot"
+summary = "Capture and annotate screenshots"
+icon = "org.flameshot.Flameshot"
+packages = ["flameshot"]
 
 [[app]]
 id = "drawing"
@@ -505,7 +545,7 @@ summary = "Everything needed to build TillyOS itself"
 packages = [
     "debhelper", "devscripts", "dpkg-dev", "apt-utils", "cgpt", "cpio",
     "depthcharge-tools", "dosfstools", "e2fsprogs", "gpg", "gpg-agent", "kmod",
-    "librsvg2-bin", "mtools", "openssl", "shellcheck", "u-boot-tools",
+    "librsvg2-bin", "mtools", "openssl", "u-boot-tools",
     "vboot-kernel-utils", "xorriso", "xz-utils", "zstd",
 ]
 includes = ["git", "rust", "cpp", "docker", "tools", "files", "virtual"]
@@ -624,8 +664,9 @@ id = "tools"
 recommended = true
 category = "system"
 name = "Terminal toolkit"
-summary = "Micro, Vim, tmux, ripgrep, eza, duf, tldr and more"
-packages = ["vim", "tmux", "bash-completion", "jq", "yq", "fzf", "ripgrep", "fd-find", "bat", "tree", "micro", "eza", "duf", "tealdeer"]
+summary = "Micro, tmux, Lazygit, Midnight Commander, ShellCheck and more"
+packages = ["vim", "tmux", "bash-completion", "jq", "yq", "fzf", "ripgrep", "fd-find", "bat", "tree",
+            "micro", "eza", "duf", "tealdeer", "lazygit", "mc", "zoxide", "shellcheck", "broot"]
 
 [[app]]
 id = "files"
@@ -664,6 +705,22 @@ add = ["plasma-discover-backend-flatpak"]
 [[app.desktop]]
 when = "gnome-software"
 add = ["gnome-software-plugin-flatpak"]
+
+[[app]]
+id = "gnome-tweaks"
+category = "system"
+name = "GNOME Tweaks"
+summary = "Adjust GNOME fonts, window controls and startup apps"
+icon = "org.gnome.tweaks"
+packages = ["gnome-tweaks"]
+
+[[app]]
+id = "timeshift"
+category = "system"
+name = "Timeshift"
+summary = "Create and restore Linux system snapshots"
+icon = "timeshift"
+packages = ["timeshift"]
 
 [[app]]
 id = "backup"

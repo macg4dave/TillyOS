@@ -2,8 +2,11 @@
 
 ## Unreleased
 
-- Terminal toolkit adds Micro for editing, eza for file listings, duf for
-  free disk space and tldr (tealdeer) for command examples.
+- Terminal toolkit adds Micro, eza, duf, tldr (tealdeer), Lazygit, Midnight
+  Commander, zoxide, ShellCheck and Broot.
+- Software Centre offers FileZilla, Flameshot, GNOME Tweaks, GNOME Sound
+  Recorder, Foliate, Blanket and Timeshift as optional apps. Fullscreen
+  now shows the whole Recommended banner.
 
 - Tilly and Dusty appear above the Recommended apps in Software Centre.
   Screen readers announce size estimates on the install buttons.
