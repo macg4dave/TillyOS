@@ -717,7 +717,14 @@ mod tests {
             write(&program, b"\x7fELF")?;
             fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).at(&program)?;
             Cmd::new("touch")
-                .args(["--date", date, "etc", "etc/policy", "etc/hook.sh", "etc/program"])
+                .args([
+                    "--date",
+                    date,
+                    "etc",
+                    "etc/policy",
+                    "etc/hook.sh",
+                    "etc/program",
+                ])
                 .cwd(&overlay)
                 .run()?;
             let archive = dir.path().join("initrd.cpio");

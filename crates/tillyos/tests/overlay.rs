@@ -2212,7 +2212,11 @@ fn software_selection_offers_online_software_only_with_a_network() -> Result<()>
             mock_bin(
                 root,
                 "in-target",
-                if connected { CONNECTED_TARGET } else { "exit 100" },
+                if connected {
+                    CONNECTED_TARGET
+                } else {
+                    "exit 100"
+                },
             )?;
             let (code, stderr) = run_pre_pkgsel(root, true, "Recommended")?;
             assert_eq!(code, 0, "{stderr}");
@@ -2239,7 +2243,10 @@ fn software_selection_offers_online_software_only_with_a_network() -> Result<()>
         let medium = read_text(
             &root.join("target/etc/apt/preferences.d/tillyos-installer-prefer-medium.pref"),
         )?;
-        let rule = format!("Package: *\nPin: release l={}\nPin-Priority: 990\n", tillyos::dvd::LABEL);
+        let rule = format!(
+            "Package: *\nPin: release l={}\nPin-Priority: 990\n",
+            tillyos::dvd::LABEL
+        );
         assert!(medium.contains(&rule), "{medium}");
         if online {
             // The check resolves the offered tasks in the installer's
@@ -2248,7 +2255,11 @@ fn software_selection_offers_online_software_only_with_a_network() -> Result<()>
                 .into_iter()
                 .rfind(|call| call.starts_with("in-target --pass-stdout apt-get -s"))
                 .unwrap_or_default();
-            for key in ["task-gnome-desktop", "task-kde-desktop", "task-german-kde-desktop"] {
+            for key in [
+                "task-gnome-desktop",
+                "task-kde-desktop",
+                "task-german-kde-desktop",
+            ] {
                 assert!(plan.split(' ').any(|word| word == key), "{key}: {plan}");
             }
             assert!(!plan.contains("task-french"), "{plan}");
@@ -2257,7 +2268,8 @@ fn software_selection_offers_online_software_only_with_a_network() -> Result<()>
             write(&root.join("medium-drops-a-package"), "")?;
             let (code, stderr) = run_pre_pkgsel(root, true, "Recommended")?;
             assert_eq!(code, 0, "{stderr}");
-            let pin = root.join("target/etc/apt/preferences.d/tillyos-installer-prefer-medium.pref");
+            let pin =
+                root.join("target/etc/apt/preferences.d/tillyos-installer-prefer-medium.pref");
             assert!(!pin.exists());
             fs::remove_file(root.join("medium-drops-a-package")).map_err(io(root))?;
             let (code, stderr) = run_pre_pkgsel(root, true, "Recommended")?;
