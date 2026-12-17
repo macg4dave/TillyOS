@@ -4,6 +4,7 @@ Online	chat	Encrypted messaging — Dino for XMPP	dino-im	1512520
 Online	torrent	BitTorrent — Transmission	transmission-gtk	1691284
 Online	remote	Remote desktop — Remmina with RDP and VNC	remmina remmina-plugin-rdp remmina-plugin-vnc	1281128
 Online	cloud	Cloud files — Nextcloud and rclone	nextcloud-desktop rclone	122430660
+Online	*localsend	Nearby file sharing — LocalSend	localsend	24645086
 Online	sync	Peer-to-peer folder sync — Syncthing	syncthing	7635912
 Online	phone	Android integration — GSConnect or KDE Connect	kdeconnect	47061524
 Productivity	*editor	Text editing — Geany	geany	4969432
@@ -16,6 +17,7 @@ Productivity	pdf	Combine and reorder PDFs — PDF Arranger	pdfarranger	3021356
 Productivity	research	Bibliographies — JabRef	jabref	199707496
 Productivity	writing	Markdown writing — Apostrophe	apostrophe	51446480
 Productivity	translate	Translation — Dialect	dialect	1220580
+Design	*drawing	Quick image edits — Drawing	drawing	3391752
 Design	photo	Photo retouching — GIMP	gimp	27725368
 Design	raw	RAW photography — darktable	darktable	7628556
 Design	vector	Vector graphics — Inkscape	inkscape	37141292
@@ -43,7 +45,7 @@ Development	database	SQLite — shell and DB Browser	sqlite3 sqlitebrowser	19459
 Development	docker	Containers — Docker Compose and Buildx	docker.io docker-cli docker-compose docker-buildx	79543724
 Development	android	Android debugging — ADB and Fastboot	adb fastboot	1267616
 Development	embedded	Arduino and AVR development	arduino-core-avr arduino-mk gcc-avr avrdude	136829176
-Development	dev	TillyOS builds — toolchains Docker QEMU and packaging	debhelper devscripts dpkg-dev apt-utils cgpt cpio curl depthcharge-tools dosfstools e2fsprogs file gpg gpg-agent kmod librsvg2-bin mtools openssl shellcheck u-boot-tools vboot-kernel-utils xorriso xz-utils zstd	438423344
+Development	dev	TillyOS builds — toolchains Docker QEMU and packaging	debhelper devscripts dpkg-dev apt-utils cgpt cpio depthcharge-tools dosfstools e2fsprogs gpg gpg-agent kmod librsvg2-bin mtools openssl shellcheck u-boot-tools vboot-kernel-utils xorriso xz-utils zstd	450337468
 Learning	math	Numerical mathematics — GNU Octave	octave	120805620
 Learning	data	Data science — JupyterLab NumPy pandas and Matplotlib	jupyterlab python3-numpy python3-pandas python3-matplotlib	386986692
 Learning	stars	Astronomy — Stellarium	stellarium	321569196
@@ -54,8 +56,9 @@ Learning	learn	Learn programming — Thonny	thonny	37590072
 Learning	speech	Additional speech synthesis — Festival	festival speech-dispatcher-festival	7233760
 Administration	cockpit	Cockpit — local system console	cockpit	7322088
 Administration	webmin	Webmin — local administration	webmin	25644358
-Administration	tools	Terminal — tmux fzf ripgrep fd and jq	tmux fzf ripgrep fd-find jq	4016708
-Administration	monitor	Resource and disk usage — btop and ncdu	btop ncdu	464052
+Administration	*tools	Terminal — Vim tmux jq and search tools	vim tmux bash-completion jq yq fzf ripgrep fd-find bat tree	16157572
+Administration	*files	Transfers and archives — wget curl rsync and 7-Zip	wget curl rsync pv file zip unzip 7zip	818860
+Administration	*monitor	System inspection — btop ncdu lsof and Fastfetch	btop ncdu lsof fastfetch	1054316
 Administration	disks	Disk partitions and health — GParted and SMART	gparted smartmontools	4363392
 Administration	backup	Backups and recovery — Déjà Dup and TestDisk	deja-dup testdisk	5668772
 Administration	network	Network diagnostics — Wireshark MTR and DNS	wireshark mtr-tiny bind9-dnsutils	42324260

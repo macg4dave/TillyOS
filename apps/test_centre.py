@@ -13,10 +13,22 @@ groups = centre["catalogue"](ROOT / "catalogue.tsv")
 class CentreTests(unittest.TestCase):
     def test_recommendations_and_no_duplicate_apps(self):
         defaults = {key for key, group in groups.items() if group[-1]}
-        self.assertEqual(defaults, {"essentials", "editor", "media", "vscode"})
+        self.assertEqual(defaults, {"essentials", "localsend", "editor", "drawing", "media",
+                                    "vscode", "tools", "files", "monitor"})
+        recommended = {app for key in defaults for app in groups[key][2]}
+        self.assertTrue({"drawing", "localsend", "vim", "jq", "wget"} <= recommended)
+        self.assertNotIn("org.localsend.localsend_app", (ROOT / "flatpak/extra.list").read_text())
         apps = [app for group in groups.values() for app in group[2]]
         self.assertEqual(len(apps), len(set(apps)))
         self.assertEqual(centre["apply"](["office", "--help"], groups), 2)
+
+    def test_localsend_release_tag_uses_debian_version(self):
+        with patch("subprocess.check_output", return_value="1.19.1+66"), \
+             patch("subprocess.run") as call:
+            call.return_value.returncode = 0
+            centre["download"]("localsend", {"localsend"})
+            version = centre["DOWNLOADS"]["localsend"][1].split("/download/v")[1].split("/")[0]
+            call.assert_called_once_with(["dpkg", "--compare-versions", "1.19.1+66", "ge", version])
 
     def test_desktop_integration(self):
         choose = centre["desktop_packages"]

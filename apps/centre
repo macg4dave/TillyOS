@@ -11,6 +11,8 @@ DATA = Path("/usr/share/tillyos-apps/catalogue.tsv")
 REPOS = {"essentials": "google-chrome", "vscode": "vscode"}
 # Upstream provides these as release assets, not Debian archive packages.
 DOWNLOADS = {
+    "localsend": ("localsend", "localsend/localsend/releases/download/v1.19.1/LocalSend-1.19.1-linux-arm-64.deb",
+                  "de0d03fa5d00d2769009cb9f5457e25bb5268b4ba721cb55327ba965184d6095"),
     "essentials": ("mailspring", "Foundry376/Mailspring/releases/download/2.0.2/mailspring-2.0.2-arm64.deb",
                    "50500ba39dc3239c24e82cd4f78f427fa6591d8419d1df5660f84def46c48874"),
     "webmin": ("webmin", "webmin/webmin/releases/download/2.680/webmin_2.680_all.deb",
@@ -69,7 +71,7 @@ def download(key, have):
     if package in have:
         current = subprocess.check_output(
             ["dpkg-query", "-W", "-f=${Version}", package], text=True)
-        pinned = url.split("/download/")[1].split("/")[0]
+        pinned = url.split("/download/")[1].split("/")[0].removeprefix("v")
         if subprocess.run(["dpkg", "--compare-versions", current, "ge", pinned]).returncode == 0:
             return
     with tempfile.TemporaryDirectory(prefix="tillyos-") as directory:
@@ -146,7 +148,7 @@ def install(key, groups):
     # is selected again. Retry those apps explicitly on a user-requested retry.
     missing = set(apps) - installed()
     if group in have and missing:
-        retry = missing - {"mailspring", "webmin"}
+        retry = missing - {asset[0] for asset in DOWNLOADS.values()}
         if retry:
             run(*APT, "install", *sorted(retry))
             missing = set(apps) - installed()

@@ -39,10 +39,10 @@ def generate():
             if package in seen:
                 raise ValueError(f"Repeated application {package}")
             seen.add(package)
-        depends = ["tillyos-apps-common (>= 0.2.0)"]
+        depends = ["tillyos-apps-common (>= 0.2.1)"]
         if key == "dev":
             depends.extend("tillyos-apps-" + group for group in
-                           ("git", "rust", "cpp", "docker", "tools", "virtual"))
+                           ("git", "rust", "cpp", "docker", "tools", "files", "virtual"))
         if key == "phone":
             packages = "kdeconnect | gnome-shell-extension-gsconnect"
         control += f"""
@@ -64,9 +64,10 @@ Type: select
 Choices: Recommended, Minimal, Custom
 Default: Recommended
 Description: Additional TillyOS software
- Recommended adds Google Chrome, Mailspring, Geany, VLC and Microsoft
- Visual Studio Code. Minimal adds no optional applications. Custom lets
- you choose by subject. Desktop selection follows separately.
+ Recommended adds Chrome, Mailspring, LocalSend, Geany, Drawing, VLC,
+ Microsoft Visual Studio Code and command-line tools including Vim, jq
+ and wget. Minimal adds no optional applications. Custom lets you
+ choose by subject. Desktop selection follows separately.
 
 Template: tillyos/subjects
 Type: multiselect

@@ -3,7 +3,8 @@
 ## Unreleased
 
 - Choose Recommended, Minimal or Custom applications online. Recommended
-  includes Chrome, Mailspring, Geany, VLC and VS Code. LibreOffice is
+  includes Chrome, Mailspring, LocalSend, Geany, Drawing, VLC, VS Code
+  and terminal tools including Vim, jq and wget. LibreOffice is
   optional. Revisit individual groups in TillyOS Software Centre.
 
 - Download the installer as one compressed image. GNOME and Xfce install

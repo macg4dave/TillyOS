@@ -1,3 +1,10 @@
+tillyos-apps (0.2.1) trixie; urgency=medium
+
+  * Recommend Drawing, native LocalSend and independently selectable
+    terminal, transfer and system inspection tools.
+
+ -- TillyOS contributors <noreply@github.com>  Thu, 17 Dec 2026 03:00:00 +0000
+
 tillyos-apps (0.2.0) trixie; urgency=medium
 
   * Split desktop software into focused groups shared by the installer

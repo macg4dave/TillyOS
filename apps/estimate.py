@@ -19,13 +19,13 @@ if apt_pkg.config.find("APT::Architecture") != "arm64" or any(p.is_installed for
     raise SystemExit("Use an isolated ARM64 APT configuration with empty status")
 
 # Upstream .deb release files pinned in centre, outside Debian's package lists.
-assets = {"mailspring": 187884416, "webmin": 25644358}
+assets = {"localsend": 24645086, "mailspring": 187884416, "webmin": 25644358}
 packages = {name.lstrip("*"): apps.split() for _, name, _, apps, _ in rows}
 for row in rows:
     key = row[1].lstrip("*")
     names = set(packages[key])
     if key == "dev":
-        for part in ("git", "rust", "cpp", "docker", "tools", "virtual"):
+        for part in ("git", "rust", "cpp", "docker", "tools", "files", "virtual"):
             names.update(packages[part])
     cache.clear()
     for name in sorted(names - assets.keys()):

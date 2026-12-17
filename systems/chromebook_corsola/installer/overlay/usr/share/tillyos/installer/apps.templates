@@ -3,22 +3,23 @@ Type: select
 Choices: Recommended, Minimal, Custom
 Default: Recommended
 Description: Additional TillyOS software
- Recommended adds Google Chrome, Mailspring, Geany, VLC and Microsoft
- Visual Studio Code. Minimal adds no optional applications. Custom lets
- you choose by subject. Desktop selection follows separately.
+ Recommended adds Chrome, Mailspring, LocalSend, Geany, Drawing, VLC,
+ Microsoft Visual Studio Code and command-line tools including Vim, jq
+ and wget. Minimal adds no optional applications. Custom lets you
+ choose by subject. Desktop selection follows separately.
 
 Template: tillyos/subjects
 Type: multiselect
 Choices: Online, Productivity, Design, Media, Development, Learning, Administration, Games
-Default: Online, Productivity, Media, Development
+Default: Online, Productivity, Design, Media, Development, Administration
 Description: Choose subjects to browse
  Only checked subjects contribute applications. You can revisit these
  choices later in TillyOS Software Centre.
 
 Template: tillyos/groups-online
 Type: multiselect
-Choices: Internet essentials — Chrome and Mailspring (~331 MB), Alternative email — Thunderbird (~71 MB), Encrypted messaging — Dino for XMPP (~2 MB), BitTorrent — Transmission (~2 MB), Remote desktop — Remmina with RDP and VNC (~1 MB), Cloud files — Nextcloud and rclone (~122 MB), Peer-to-peer folder sync — Syncthing (~8 MB), Android integration — GSConnect or KDE Connect (~47 MB)
-Default: Internet essentials — Chrome and Mailspring (~331 MB)
+Choices: Internet essentials — Chrome and Mailspring (~331 MB), Alternative email — Thunderbird (~71 MB), Encrypted messaging — Dino for XMPP (~2 MB), BitTorrent — Transmission (~2 MB), Remote desktop — Remmina with RDP and VNC (~1 MB), Cloud files — Nextcloud and rclone (~122 MB), Nearby file sharing — LocalSend (~25 MB), Peer-to-peer folder sync — Syncthing (~8 MB), Android integration — GSConnect or KDE Connect (~47 MB)
+Default: Internet essentials — Chrome and Mailspring (~331 MB), Nearby file sharing — LocalSend (~25 MB)
 Description: Online applications
  Estimates include Debian dependencies outside the installer image.
  Shared packages and updates can change the total.
@@ -33,7 +34,8 @@ Description: Productivity applications
 
 Template: tillyos/groups-design
 Type: multiselect
-Choices: Photo retouching — GIMP (~28 MB), RAW photography — darktable (~8 MB), Vector graphics — Inkscape (~37 MB), Digital painting — Krita (~180 MB), 3D modelling and animation — Blender (~127 MB), Mechanical design — FreeCAD (~343 MB), 3D printing — PrusaSlicer (~179 MB), Page layout — Scribus (~83 MB)
+Choices: Quick image edits — Drawing (~3 MB), Photo retouching — GIMP (~28 MB), RAW photography — darktable (~8 MB), Vector graphics — Inkscape (~37 MB), Digital painting — Krita (~180 MB), 3D modelling and animation — Blender (~127 MB), Mechanical design — FreeCAD (~343 MB), 3D printing — PrusaSlicer (~179 MB), Page layout — Scribus (~83 MB)
+Default: Quick image edits — Drawing (~3 MB)
 Description: Design applications
  Estimates include Debian dependencies outside the installer image.
  Shared packages and updates can change the total.
@@ -48,7 +50,7 @@ Description: Media applications
 
 Template: tillyos/groups-development
 Type: multiselect
-Choices: Code editing — Microsoft Visual Studio Code (~237 MB), Version control — Git GitHub CLI LFS and Meld (~46 MB), Python — pip and virtual environments (~18 MB), Web development — Node.js and npm (~53 MB), Rust — Cargo Clippy and rustfmt (~181 MB), C and C++ — GCC CMake Ninja and GDB (~25 MB), Java — OpenJDK 21 and Maven (~143 MB), SQLite — shell and DB Browser (~19 MB), Containers — Docker Compose and Buildx (~80 MB), Android debugging — ADB and Fastboot (~1 MB), Arduino and AVR development (~137 MB), TillyOS builds — toolchains Docker QEMU and packaging (~438 MB)
+Choices: Code editing — Microsoft Visual Studio Code (~237 MB), Version control — Git GitHub CLI LFS and Meld (~46 MB), Python — pip and virtual environments (~18 MB), Web development — Node.js and npm (~53 MB), Rust — Cargo Clippy and rustfmt (~181 MB), C and C++ — GCC CMake Ninja and GDB (~25 MB), Java — OpenJDK 21 and Maven (~143 MB), SQLite — shell and DB Browser (~19 MB), Containers — Docker Compose and Buildx (~80 MB), Android debugging — ADB and Fastboot (~1 MB), Arduino and AVR development (~137 MB), TillyOS builds — toolchains Docker QEMU and packaging (~450 MB)
 Default: Code editing — Microsoft Visual Studio Code (~237 MB)
 Description: Development applications
  Estimates include Debian dependencies outside the installer image.
@@ -63,7 +65,8 @@ Description: Learning applications
 
 Template: tillyos/groups-administration
 Type: multiselect
-Choices: Cockpit — local system console (~7 MB), Webmin — local administration (~26 MB), Terminal — tmux fzf ripgrep fd and jq (~4 MB), Resource and disk usage — btop and ncdu (~1 MB), Disk partitions and health — GParted and SMART (~4 MB), Backups and recovery — Déjà Dup and TestDisk (~6 MB), Network diagnostics — Wireshark MTR and DNS (~42 MB), Virtual machines — Virt-manager QEMU and libvirt (~83 MB), Flatpak — Flathub and Flatseal (~26 MB), Home file server — Samba and NFS network services (~11 MB), VPN connections — WireGuard and OpenVPN (~96 MB)
+Choices: Cockpit — local system console (~7 MB), Webmin — local administration (~26 MB), Terminal — Vim tmux jq and search tools (~16 MB), Transfers and archives — wget curl rsync and 7-Zip (~1 MB), System inspection — btop ncdu lsof and Fastfetch (~1 MB), Disk partitions and health — GParted and SMART (~4 MB), Backups and recovery — Déjà Dup and TestDisk (~6 MB), Network diagnostics — Wireshark MTR and DNS (~42 MB), Virtual machines — Virt-manager QEMU and libvirt (~83 MB), Flatpak — Flathub and Flatseal (~26 MB), Home file server — Samba and NFS network services (~11 MB), VPN connections — WireGuard and OpenVPN (~96 MB)
+Default: Terminal — Vim tmux jq and search tools (~16 MB), Transfers and archives — wget curl rsync and 7-Zip (~1 MB), System inspection — btop ncdu lsof and Fastfetch (~1 MB)
 Description: Administration applications
  Estimates include Debian dependencies outside the installer image.
  Shared packages and updates can change the total.

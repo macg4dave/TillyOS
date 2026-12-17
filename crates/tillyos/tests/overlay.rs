@@ -2060,7 +2060,7 @@ fn software_selection_offers_online_software_only_with_a_network() -> Result<()>
         if online {
             assert_eq!(
                 read_text(&selection)?,
-                "essentials\neditor\nmedia\nvscode\n"
+                "essentials\nlocalsend\neditor\ndrawing\nmedia\nvscode\ntools\nfiles\nmonitor\n"
             );
             for (profile, selected) in [("Custom", "office\nwebmin\n"), ("Minimal", "")] {
                 let (code, stderr) = run_pre_pkgsel(root, true, profile)?;

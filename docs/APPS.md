@@ -2,8 +2,9 @@
 
 With Debian reachable, the installer offers three software profiles before
 desktop selection. **Recommended** selects Internet essentials (Google Chrome
-and Mailspring), Geany, VLC and Microsoft Visual Studio Code. **Minimal**
-keeps the desktop and system tools. **Custom** lets you browse eight subjects
+and Mailspring), LocalSend, Geany, Drawing, VLC, Microsoft Visual Studio Code
+and three command-line groups for terminal work, transfers and system
+inspection. **Minimal** keeps the desktop and system tools. **Custom** lets you browse eight subjects
 and change individual selections. LibreOffice, Cockpit and Webmin are opt-in.
 Offline installations skip optional downloads.
 
@@ -26,9 +27,9 @@ Use Software Centre for desktop integration, vendor downloads and the local
 administration defaults. On fresh installations it restricts Cockpit's
 socket to loopback, sets Webmin's access list to local clients and disables
 Webmin discovery. Chrome and VS Code use signed vendor repositories.
-Mailspring and Webmin use upstream Debian release files with SHA-256
+LocalSend, Mailspring and Webmin use upstream Debian release files with SHA-256
 pins in [centre](../apps/centre). Reselect those groups after a pin update
-to install the newer release. These two downloads have no automatic vendor
+to install the newer release. These downloads have no automatic vendor
 APT updates. Selecting Flatpak adds Flathub.
 
 Collections **recommend** their applications. Removing one application
