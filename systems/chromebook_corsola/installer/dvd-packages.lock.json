@@ -2,7 +2,7 @@
   "base_url": "https://deb.debian.org/debian/",
   "inrelease_sha256": {
     "trixie": "bfacad4ca61899ce20d4a0d439f29339f66541561b67506364efb88e27dee870",
-    "trixie-backports": "556442aef328f7352faeaa51d7810b650e2f9b292058d24d00005350c06fff45"
+    "trixie-backports": "915331f13d3ce56aa42a8a84ac0fed33efa9d67f0b24dd4de89deb845036e28d"
   },
   "packages": [
     {
@@ -267,6 +267,15 @@
       "sha256": "e94b49cbfeccbf620effb20f4e9968bbbe6a5acbe0a5d7140ba394249060464a"
     },
     {
+      "package": "bat",
+      "version": "0.25.0-2+b2",
+      "priority": "optional",
+      "section": "utils",
+      "filename": "pool/main/r/rust-bat/bat_0.25.0-2+b2_arm64.deb",
+      "size": 2151312,
+      "sha256": "f5b22098116e2ebcdafccde2f80687723c60b5c8c66c31dee55f7fb4f71ba96f"
+    },
+    {
       "package": "bc",
       "version": "1.07.1-4+b1",
       "priority": "optional",
@@ -391,6 +400,15 @@
       "filename": "pool/main/u/util-linux/bsdutils_2.41.5-0+deb13u1_arm64.deb",
       "size": 109000,
       "sha256": "9afcc3e049a66d7f703d092f845c800b767fb9afe9e681e1483eec163aadcb18"
+    },
+    {
+      "package": "btop",
+      "version": "1.3.2-0.1",
+      "priority": "optional",
+      "section": "utils",
+      "filename": "pool/main/b/btop/btop_1.3.2-0.1_arm64.deb",
+      "size": 416088,
+      "sha256": "74c9717e75bc58005bfc079e56790fd10da52f6afdc66c5ea3bf5e8cb288633a"
     },
     {
       "package": "btrfs-progs",
@@ -1212,6 +1230,24 @@
       "sha256": "12033a4b5d561769b89cea9346b94e516e03863b3d7180c24f0dd178d50606df"
     },
     {
+      "package": "fastfetch",
+      "version": "2.40.4+dfsg-1",
+      "priority": "optional",
+      "section": "utils",
+      "filename": "pool/main/f/fastfetch/fastfetch_2.40.4+dfsg-1_arm64.deb",
+      "size": 506000,
+      "sha256": "0bb379f39d9794a2458ba1c0706161dc693592627b8b54c431a81d39fd6337bd"
+    },
+    {
+      "package": "fd-find",
+      "version": "10.2.0-1+b5",
+      "priority": "optional",
+      "section": "utils",
+      "filename": "pool/main/r/rust-fd-find/fd-find_10.2.0-1+b5_arm64.deb",
+      "size": 901384,
+      "sha256": "f29605eb3a63303af941fd2d8e9f40ad0c0d2c3f46089522c39132680e6d19b8"
+    },
+    {
       "package": "fdisk",
       "version": "2.41.5-0+deb13u1",
       "priority": "important",
@@ -1246,6 +1282,15 @@
       "filename": "pool/main/f/firefox-esr/firefox-esr_153.5.1esr-1~deb13u1_arm64.deb",
       "size": 71938056,
       "sha256": "4854768634d337bb774b89d6b98792bc7b261b8b6c6550df01ceb6c6a024586b"
+    },
+    {
+      "package": "firefox-esr-l10n-en-gb",
+      "version": "153.5.1esr-1~deb13u1",
+      "priority": "optional",
+      "section": "localization",
+      "filename": "pool/main/f/firefox-esr/firefox-esr-l10n-en-gb_153.5.1esr-1~deb13u1_all.deb",
+      "size": 390892,
+      "sha256": "fd3e79a949f14d9f9c49275d1ccab0182b69df71f3fffe3e5f1dabc74a6ce78b"
     },
     {
       "package": "flashrom",
@@ -1417,6 +1462,15 @@
       "filename": "pool/main/f/fwupd-arm64-signed/fwupd-arm64-signed_1.7+1_arm64.deb",
       "size": 26176,
       "sha256": "651a18c27e0f5b4c07c24a8bb52a14f8a1e11ffc033f4bb7a8d3a8b94dabbaf8"
+    },
+    {
+      "package": "fzf",
+      "version": "0.60.3-1+b2",
+      "priority": "optional",
+      "section": "utils",
+      "filename": "pool/main/f/fzf/fzf_0.60.3-1+b2_arm64.deb",
+      "size": 1286932,
+      "sha256": "b87e9ef600cfbd22b2148cd693a8915322975027206feceba9936dae14a73e67"
     },
     {
       "package": "g++",
@@ -2830,6 +2884,15 @@
       "filename": "pool/main/h/hostname/hostname_3.25_arm64.deb",
       "size": 10808,
       "sha256": "04d1ff24cb605788b59ed30d0052c1039c8bce2fb44c01c3c4b0c6edd4ea7ccc"
+    },
+    {
+      "package": "hunspell-en-gb",
+      "version": "1:25.2.3-1",
+      "priority": "optional",
+      "section": "text",
+      "filename": "pool/main/libr/libreoffice-dictionaries/hunspell-en-gb_25.2.3-1_all.deb",
+      "size": 1059580,
+      "sha256": "8f92b18ac39cf606e899bb526971091b870c95f0155eee328fb92b08f7169baa"
     },
     {
       "package": "hunspell-en-us",
@@ -4857,6 +4920,15 @@
       "sha256": "27669a5555ca1d3bd97806dfdbc2d838eae41f27a6b1a122a5d87659973672f0"
     },
     {
+      "package": "libevent-core-2.1-7t64",
+      "version": "2.1.13-stable-1~deb13u1",
+      "priority": "optional",
+      "section": "libs",
+      "filename": "pool/main/libe/libevent/libevent-core-2.1-7t64_2.1.13-stable-1~deb13u1_arm64.deb",
+      "size": 126560,
+      "sha256": "6e278da8ab4c1b4e15689483a0727f76146d7b9d9b11df4cd53f90034a649517"
+    },
+    {
       "package": "libevview3-3t64",
       "version": "48.1-3+deb13u1",
       "priority": "optional",
@@ -5512,6 +5584,15 @@
       "filename": "pool/main/g/gobject-introspection/libgirepository-1.0-1_1.84.0-1_arm64.deb",
       "size": 108472,
       "sha256": "b711a720dffec60c05710a35bcf78dd9f361237d8c203b925e8ce48337262e43"
+    },
+    {
+      "package": "libgit2-1.9",
+      "version": "1.9.0+ds-2+deb13u1",
+      "priority": "optional",
+      "section": "libs",
+      "filename": "pool/main/libg/libgit2/libgit2-1.9_1.9.0+ds-2+deb13u1_arm64.deb",
+      "size": 517584,
+      "sha256": "067cf8d040b279c244ce9c9e4b5aa112e628b643dbccb60caa595d91414c4bdf"
     },
     {
       "package": "libgjs0g",
@@ -6457,6 +6538,15 @@
       "filename": "pool/main/libh/libhttp-negotiate-perl/libhttp-negotiate-perl_6.01-2_all.deb",
       "size": 13072,
       "sha256": "b2770aaf4d638283d9b4f713005702fbab42304be169cb4d6761e8537f724261"
+    },
+    {
+      "package": "libhttp-parser2.9",
+      "version": "2.9.4-6+b2",
+      "priority": "optional",
+      "section": "libs",
+      "filename": "pool/main/h/http-parser/libhttp-parser2.9_2.9.4-6+b2_arm64.deb",
+      "size": 20212,
+      "sha256": "b83c393474812e969b6eb8847e2d8a6210f0f5708c21f5e9b94971127f0bdae4"
     },
     {
       "package": "libhunspell-1.7-0",
@@ -7438,6 +7528,24 @@
       "filename": "pool/main/m/mbedtls/libmbedcrypto16_3.6.6-0.1~deb13u1_arm64.deb",
       "size": 351428,
       "sha256": "5b30446d96fac946849bfc74c67c85b0d30c1f760eea0bd08a2ee14956f304c7"
+    },
+    {
+      "package": "libmbedtls21",
+      "version": "3.6.6-0.1~deb13u1",
+      "priority": "optional",
+      "section": "libs",
+      "filename": "pool/main/m/mbedtls/libmbedtls21_3.6.6-0.1~deb13u1_arm64.deb",
+      "size": 232280,
+      "sha256": "8a7d2124f53a7162f309f5fe7a882b885884e0dd0fb95ba3da7170e4a72005e8"
+    },
+    {
+      "package": "libmbedx509-7",
+      "version": "3.6.6-0.1~deb13u1",
+      "priority": "optional",
+      "section": "libs",
+      "filename": "pool/main/m/mbedtls/libmbedx509-7_3.6.6-0.1~deb13u1_arm64.deb",
+      "size": 153712,
+      "sha256": "e3650fb2652a32e415d2518811b76b57056c07680eef868ba84313997c5b03cf"
     },
     {
       "package": "libmbim-glib4",
@@ -11373,6 +11481,15 @@
       "sha256": "46d8d7bf6e333b460aaeac9cec0a410ed8f1988a47cb481c191ddc689c02215a"
     },
     {
+      "package": "libyyjson0",
+      "version": "0.10.0+ds-1+b1",
+      "priority": "optional",
+      "section": "libs",
+      "filename": "pool/main/y/yyjson/libyyjson0_0.10.0+ds-1+b1_arm64.deb",
+      "size": 84264,
+      "sha256": "f42688c9a65f615ae52db9e21ab4e37fd9a6fc8c16539f1272eb5c2093d085e6"
+    },
+    {
       "package": "libz3-4",
       "version": "4.13.3-1",
       "priority": "optional",
@@ -11922,6 +12039,15 @@
       "sha256": "43d0fd3c623457c73618f903de0de9739f71d9aee8128d353cb44f271ae42b0c"
     },
     {
+      "package": "ncdu",
+      "version": "1.22-1",
+      "priority": "optional",
+      "section": "admin",
+      "filename": "pool/main/n/ncdu/ncdu_1.22-1_arm64.deb",
+      "size": 47964,
+      "sha256": "22eab71faedb8f78715fa0ad93651252d4631b5a8b4c352fa4e0a425fc81a50d"
+    },
+    {
       "package": "ncurses-base",
       "version": "6.5+20250216-2",
       "priority": "required",
@@ -12435,6 +12561,15 @@
       "sha256": "0a617395416f70892ff06fe7c2a6b28db1f66f7fe722f63fd5cc7fb4beba37d1"
     },
     {
+      "package": "pv",
+      "version": "1.9.31-1",
+      "priority": "optional",
+      "section": "utils",
+      "filename": "pool/main/p/pv/pv_1.9.31-1_arm64.deb",
+      "size": 111452,
+      "sha256": "9b88169ddfb7bb5de035ddccaa91729d8dc0b8d4fd188b650bb28406a5bf129b"
+    },
+    {
       "package": "python-apt-common",
       "version": "3.0.0",
       "priority": "optional",
@@ -12460,6 +12595,15 @@
       "filename": "pool/main/p/python-apt/python3-apt_3.0.0_arm64.deb",
       "size": 157212,
       "sha256": "7f9c928895e7141ecea9d53ee93962cfb37d48a2015abc99d95a22e77535f8a7"
+    },
+    {
+      "package": "python3-argcomplete",
+      "version": "3.6.2-1",
+      "priority": "optional",
+      "section": "python",
+      "filename": "pool/main/p/python-argcomplete/python3-argcomplete_3.6.2-1_all.deb",
+      "size": 40864,
+      "sha256": "6972b4787fe900b1ec093f7828fd7d96dff59bbb1ef6763664921fc997a82475"
     },
     {
       "package": "python3-autocommand",
@@ -12732,6 +12876,15 @@
       "sha256": "1a0b0f8418096412aaa6d0d77573eb51e29531f1a0e2f96441941834b0147147"
     },
     {
+      "package": "python3-tomlkit",
+      "version": "0.13.2-1",
+      "priority": "optional",
+      "section": "python",
+      "filename": "pool/main/p/python-tomlkit/python3-tomlkit_0.13.2-1_all.deb",
+      "size": 42660,
+      "sha256": "eb63552797125eeb2c5eee60da580f7514f6df0d24c915d9621b4f192f5b53de"
+    },
+    {
       "package": "python3-typeguard",
       "version": "4.4.2-1",
       "priority": "optional",
@@ -12766,6 +12919,24 @@
       "filename": "pool/main/p/pyxdg/python3-xdg_0.28-2_all.deb",
       "size": 40476,
       "sha256": "31e90a2b22802fa884fe6f73d70946e7a15c9bd65d7e98098cbe13d2d22f9f20"
+    },
+    {
+      "package": "python3-xmltodict",
+      "version": "0.13.0-1.1~deb13u1",
+      "priority": "optional",
+      "section": "python",
+      "filename": "pool/main/p/python-xmltodict/python3-xmltodict_0.13.0-1.1~deb13u1_all.deb",
+      "size": 16816,
+      "sha256": "c5b60c38fe3914a3d03ebb14fc8a2a2ced3af11fc56719b27a0d23d4633fb142"
+    },
+    {
+      "package": "python3-yaml",
+      "version": "6.0.2-1+b2",
+      "priority": "optional",
+      "section": "python",
+      "filename": "pool/main/p/pyyaml/python3-yaml_6.0.2-1+b2_arm64.deb",
+      "size": 121812,
+      "sha256": "b83a9ccdc2d1d1f2e36c7c333d36b0151cc89f1d45568e28bcab1f00c72a3498"
     },
     {
       "package": "python3.13",
@@ -12804,6 +12975,15 @@
       "sha256": "d4c724b84512577095caec9546b3b32ab3510b06ee680841bb74fe8f8d312b9b"
     },
     {
+      "package": "ripgrep",
+      "version": "14.1.1-1+b4",
+      "priority": "optional",
+      "section": "utils",
+      "filename": "pool/main/r/rust-ripgrep/ripgrep_14.1.1-1+b4_arm64.deb",
+      "size": 1247232,
+      "sha256": "9b4f347ba2320b22cba217cc4b078536596cc6a1409df001fc560ad3fa396609"
+    },
+    {
       "package": "ristretto",
       "version": "0.13.3-1",
       "priority": "optional",
@@ -12820,6 +13000,15 @@
       "filename": "pool/main/r/rpcsvc-proto/rpcsvc-proto_1.4.3-1+b1_arm64.deb",
       "size": 60468,
       "sha256": "6ae3c216e6c7d8e042ad3f122b8aa89aff56b2b5174b1c5780a7841b3becd61c"
+    },
+    {
+      "package": "rsync",
+      "version": "3.5.0+ds1-0+deb13u2",
+      "priority": "optional",
+      "section": "net",
+      "filename": "pool/main/r/rsync/rsync_3.5.0+ds1-0+deb13u2_arm64.deb",
+      "size": 479932,
+      "sha256": "6c9e5a493bfa1aa4ee508d0fa37cc94f36fd051eebcce80922dc70a74911cd55"
     },
     {
       "package": "rtkit",
@@ -13110,6 +13299,15 @@
       "sha256": "c460a8294202ca3802b7c703b0bd70dd8bda1f2fc8785839595cf9d5e060d71b"
     },
     {
+      "package": "task-british-desktop",
+      "version": "3.81",
+      "priority": "optional",
+      "section": "tasks",
+      "filename": "pool/main/t/tasksel/task-british-desktop_3.81_all.deb",
+      "size": 936,
+      "sha256": "7502911d0152bee364ad25790e340d647d00e0747bf6a67a465f390ed4929953"
+    },
+    {
       "package": "task-desktop",
       "version": "3.81",
       "priority": "optional",
@@ -13245,6 +13443,15 @@
       "sha256": "2a25552eaa5b06a3f920e6d8d61ef94dbe8b7e007c396d02c98f8d84a766f8c6"
     },
     {
+      "package": "tmux",
+      "version": "3.5a-3",
+      "priority": "optional",
+      "section": "admin",
+      "filename": "pool/main/t/tmux/tmux_3.5a-3_arm64.deb",
+      "size": 454600,
+      "sha256": "835d23b320f5d0457f7a695d90d1c5cca5c2b4a6481fa28b06ad14b18dcabff2"
+    },
+    {
       "package": "totem",
       "version": "43.2-3",
       "priority": "optional",
@@ -13297,6 +13504,15 @@
       "filename": "pool/main/t/tracker-miners/tracker-extract_3.8.2-4+b1_arm64.deb",
       "size": 728892,
       "sha256": "5db26373ab99edee231ff275f622c422b75fe8984d9c67a74586ab7029645e2b"
+    },
+    {
+      "package": "tree",
+      "version": "2.2.1-1",
+      "priority": "optional",
+      "section": "utils",
+      "filename": "pool/main/t/tree/tree_2.2.1-1_arm64.deb",
+      "size": 57900,
+      "sha256": "5cbe57d830e015571ee86d8b64177978371fca0c5c4ce555ba40c129ee9b87a0"
     },
     {
       "package": "tumbler",
@@ -13434,6 +13650,15 @@
       "sha256": "9f99d3e2ea700e826a4b3a8b8011542ee42f8434738b4a8ce975cc40f8d31627"
     },
     {
+      "package": "usbutils",
+      "version": "1:018-2",
+      "priority": "optional",
+      "section": "utils",
+      "filename": "pool/main/u/usbutils/usbutils_018-2_arm64.deb",
+      "size": 74404,
+      "sha256": "c815572281459c506b6c69fa6dc6c79d25f0c9d4ba45077dd7e31e27a410047e"
+    },
+    {
       "package": "util-linux",
       "version": "2.41.5-0+deb13u1",
       "priority": "required",
@@ -13488,6 +13713,15 @@
       "sha256": "6491e510ca42396ab275699c0fdf91122cf752fddf849f21234adef3f9b72f59"
     },
     {
+      "package": "vim",
+      "version": "2:9.1.1230-2+deb13u2",
+      "priority": "optional",
+      "section": "editors",
+      "filename": "pool/main/v/vim/vim_9.1.1230-2+deb13u2_arm64.deb",
+      "size": 1527964,
+      "sha256": "548ef412544bfd471ede29cdc109820bbf209e453eee363014b4fc6f86dbcc57"
+    },
+    {
       "package": "vim-common",
       "version": "2:9.1.1230-2+deb13u2",
       "priority": "important",
@@ -13495,6 +13729,15 @@
       "filename": "pool/main/v/vim/vim-common_9.1.1230-2+deb13u2_all.deb",
       "size": 421100,
       "sha256": "39b504410e89a36cdca9f0c6b351c43f3b36d04f4c91122c5b186b6b05b0ecff"
+    },
+    {
+      "package": "vim-runtime",
+      "version": "2:9.1.1230-2+deb13u2",
+      "priority": "optional",
+      "section": "editors",
+      "filename": "pool/main/v/vim/vim-runtime_9.1.1230-2+deb13u2_all.deb",
+      "size": 7129236,
+      "sha256": "c6d8d29948dad3ec08ff9ea48d94a62210a39953b7704c8da1cb197a0f2efb69"
     },
     {
       "package": "vim-tiny",
@@ -14208,6 +14451,15 @@
       "sha256": "15d8ba1f5ddfab5872f61af5dfb383fab5862efaba30e330b0f276f485103363"
     },
     {
+      "package": "xxd",
+      "version": "2:9.1.1230-2+deb13u2",
+      "priority": "optional",
+      "section": "editors",
+      "filename": "pool/main/v/vim/xxd_9.1.1230-2+deb13u2_arm64.deb",
+      "size": 98680,
+      "sha256": "569526fe4c0ad601e8985e112c06272f8c223ee04f652621e941985a65860003"
+    },
+    {
       "package": "xz-utils",
       "version": "5.8.1-1+deb13u2",
       "priority": "standard",
@@ -14235,6 +14487,15 @@
       "sha256": "8ad92a0e940e81621b1abf7ed24b664cb464fbc3845ce07ed79933efa5cb46f9"
     },
     {
+      "package": "yq",
+      "version": "3.4.3-2",
+      "priority": "optional",
+      "section": "utils",
+      "filename": "pool/main/y/yq/yq_3.4.3-2_all.deb",
+      "size": 29832,
+      "sha256": "fc4f0c724cbd7237402ed1ba899d30e36b2f7a1f617fa1b33d1a9ecb9b10ad12"
+    },
+    {
       "package": "zenity",
       "version": "4.1.90-1",
       "priority": "optional",
@@ -14251,6 +14512,15 @@
       "filename": "pool/main/z/zenity/zenity-common_4.1.90-1_all.deb",
       "size": 2493456,
       "sha256": "f058842a23605662eb92efc602aee198906db888ed61301e5b8f061e042f91d0"
+    },
+    {
+      "package": "zip",
+      "version": "3.0-15+deb13u1",
+      "priority": "optional",
+      "section": "utils",
+      "filename": "pool/main/z/zip/zip_3.0-15+deb13u1_arm64.deb",
+      "size": 227476,
+      "sha256": "0cc7c9eaa48a761918e2e419693f4d1baf56ea5f6166c06c7e0c63ad551c87c0"
     },
     {
       "package": "zlib1g",

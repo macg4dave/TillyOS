@@ -1,4 +1,6 @@
 #!/bin/sh
+# debconf's db_go takes no arguments; shellcheck reads its "$@" as unused.
+# shellcheck disable=SC2119
 set -eu
 . /usr/share/debconf/confmodule
 selection=/target/var/lib/tillyos-apps/selection

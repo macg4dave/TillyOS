@@ -1,4 +1,6 @@
 #!/bin/sh
+# debconf's db_go takes no arguments; shellcheck reads its "$@" as unused.
+# shellcheck disable=SC2119
 # After anna loads the installer components and before netcfg starts.
 set -eu
 . /usr/share/debconf/confmodule
