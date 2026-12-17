@@ -1,6 +1,6 @@
 [package]
 name = "tillyos-software"
-description = "TillyOS Software Centre: choose and install application groups"
+description = "TillyOS Software Centre: install and remove the applications TillyOS recommends"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

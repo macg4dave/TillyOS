@@ -1,0 +1,58 @@
+import { Theme } from "../theme.slint";
+import { Activity, Notice, Store } from "../state.slint";
+import { AdwButton } from "adw-button.slint";
+import { InstallDetails } from "install-details.slint";
+import { Separator } from "separator.slint";
+
+// Under the apps while something is happening, or when the last job has
+// something to say: one line of what is going on, and the commands' output
+// on request.
+export component StatusBar inherits VerticalLayout {
+    property <bool> details-open;
+    property <bool> busy: Store.activity != Activity.idle;
+    property <string> waiting: Store.waiting-count > 0 ? @tr(" ({n} more waiting)" | " ({n} more waiting)" % Store.waiting-count) : "";
+
+    Separator { }
+    Rectangle {
+        background: Theme.header-bar-background;
+        VerticalLayout {
+            padding: Theme.spacing-small;
+            padding-left: Theme.page-padding;
+            padding-right: Theme.page-padding;
+            spacing: Theme.spacing-small;
+            if root.details-open: InstallDetails { }
+            HorizontalLayout {
+                spacing: Theme.spacing;
+                Text {
+                    horizontal-stretch: 1;
+                    vertical-alignment: center;
+                    text: Store.activity == Activity.authorising ? @tr("Waiting for your password…")
+                        : Store.activity == Activity.refreshing ? @tr("Checking for the latest versions…") + root.waiting
+                        : Store.activity == Activity.installing ? @tr("Installing {}…", Store.activity-name) + root.waiting
+                        : Store.activity == Activity.removing ? @tr("Removing {}…", Store.activity-name) + root.waiting
+                        : Store.notice == Notice.cancelled ? @tr("Nothing was changed.")
+                        : Store.notice == Notice.failed ? @tr("Software Centre couldn't make changes: {}", Store.notice-detail)
+                        : Store.notice == Notice.problems ? @tr("Not everything finished. Each app says why.")
+                        : "";
+                    color: Store.notice == Notice.failed && !root.busy ? Theme.error : Theme.foreground;
+                    font-size: Theme.body-font-size;
+                    overflow: elide;
+                    accessible-role: text;
+                }
+                if Store.log != "": AdwButton {
+                    text: root.details-open ? @tr("Hide details") : @tr("Details");
+                    clicked => {
+                        root.details-open = !root.details-open;
+                    }
+                }
+                if !root.busy: AdwButton {
+                    text: @tr("Close");
+                    clicked => {
+                        root.details-open = false;
+                        Store.dismiss();
+                    }
+                }
+            }
+        }
+    }
+}

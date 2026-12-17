@@ -1,10 +1,14 @@
 import { Theme } from "../theme.slint";
 
-// A libadwaita button: flat grey, or the accent colour for the suggested
-// action (the one most people will press).
+// A libadwaita button: flat grey, the accent colour for the suggested
+// action (the one most people will press), or red for one that destroys.
+// `accent-text` keeps it grey with accent-coloured text, for a suggested
+// action repeated down a list.
 export component AdwButton inherits Rectangle {
     in property <string> text;
     in property <bool> suggested;
+    in property <bool> destructive;
+    in property <bool> accent-text;
     in property <bool> enabled: true;
     callback clicked();
 
@@ -14,6 +18,7 @@ export component AdwButton inherits Rectangle {
     border-radius: Theme.button-radius;
     background: !root.enabled ? Theme.button-background
         : root.suggested ? (touch.has-hover ? Theme.accent-hover : Theme.accent)
+        : root.destructive ? (touch.has-hover ? Theme.destructive-hover : Theme.destructive)
         : touch.has-hover ? Theme.button-hover : Theme.button-background;
     opacity: root.enabled ? 1 : 0.5;
 
@@ -48,7 +53,9 @@ export component AdwButton inherits Rectangle {
 
     label := Text {
         text: root.text;
-        color: root.suggested && root.enabled ? Theme.accent-foreground : Theme.foreground;
+        color: (root.suggested || root.destructive) && root.enabled ? Theme.accent-foreground
+            : root.accent-text && root.enabled ? Theme.accent-text
+            : Theme.foreground;
         font-size: Theme.body-font-size;
         font-weight: Theme.heading-font-weight;
         horizontal-alignment: center;

@@ -1,45 +1,71 @@
-# Application collections
+# Applications
+
+TillyOS recommends a curated set of applications, described in one
+[catalogue](../apps/catalogue.toml). The installer and TillyOS Software
+Centre both offer them, each in its own way.
 
 With Debian reachable, the installer offers three software profiles before
-desktop selection. **Recommended** selects Internet essentials (Google Chrome
-and Mailspring), LocalSend, Geany, Drawing, VLC, Microsoft Visual Studio Code
-and three command-line groups for terminal work, transfers and system
-inspection. **Minimal** keeps the desktop and system tools. **Custom** lets you browse eight subjects
-and change individual selections. LibreOffice, Cockpit and Webmin are opt-in.
+desktop selection. **Recommended** selects Google Chrome, Mailspring,
+LocalSend, Geany, Drawing, VLC, Microsoft Visual Studio Code and three sets
+of command-line tools for terminal work, transfers and system inspection.
+**Minimal** keeps the desktop and system tools. **Custom** lets you choose
+applications by category. LibreOffice, Cockpit and Webmin are opt-in.
 Offline installations skip optional downloads.
 
-Open **TillyOS Software Centre** after login to search the same catalogue,
-restore the recommended selection or retry an incomplete download.
-The estimates include dependencies outside the DVD pool. Shared dependencies
-can reduce the total. Existing personal file associations take precedence
-over the system defaults for mail, browser, text and media.
+Open **TillyOS Software Centre** after login to install or remove them. It
+shows each application as a card with its icon, name and what it is for,
+under eight categories, with an Install or Remove button. Installed
+applications have a green check, and **Installed** in the sidebar lists
+them. You can keep browsing while it works. Several clicks wait in a queue
+and run together after one password prompt. When something fails, the card
+says why in plain words, and **Details** shows the commands' output.
+Software Centre shows only applications built for this computer's
+architecture. It reads what is installed from dpkg each time, so it agrees
+with `apt`.
+
+Removing is safe for the system. Software Centre removes an application's
+own packages and its `tillyos-apps-*` package, and nothing else. Packages of
+Debian's base system stay. If APT would have to remove anything more, for
+example a desktop or another application that needs the package, the card
+says which software needs it and nothing is removed.
+
+The download estimates include dependencies outside the DVD pool. Shared
+dependencies can reduce the total. Existing personal file associations take
+precedence over the system defaults for mail, browser, text and media.
 
 ## Using them
 
-The [catalogue](../apps/catalogue.toml) describes every group: its subject,
-ID, Debian packages, download estimate, and what Software Centre does beyond
-APT for it. Its header explains each field. Install Debian applications
-directly with APT, for example
-`sudo apt install tillyos-apps-office`. Run `tillyos-apps status` to inspect
-installed groups. The older `tillyos-apps`, `tillyos-apps-full` and
-`tillyos-apps-extra` bundles remain available for compatibility.
+The catalogue describes every application: its name, summary, icon,
+category, Debian packages, supported architectures, download estimate, and
+what Software Centre does beyond APT for it. Its header explains each field.
+Each application has a `tillyos-apps-ID` package, so you can also install
+it with APT, for example `sudo apt install tillyos-apps-office` for
+LibreOffice. Run `tillyos-apps status` to inspect installed collections.
+The older `tillyos-apps`, `tillyos-apps-full` and `tillyos-apps-extra`
+bundles remain available for compatibility.
 
 Use Software Centre for desktop integration, vendor downloads and the local
 administration defaults. On fresh installations it restricts Cockpit's
 socket to loopback, sets Webmin's access list to local clients and disables
 Webmin discovery. Chrome and VS Code use signed vendor repositories.
 LocalSend, Mailspring and Webmin use upstream Debian release files with SHA-256
-pins in the catalogue. Reselect those groups after a pin update
-to install the newer release. These downloads have no automatic vendor
-APT updates. Selecting Flatpak adds Flathub.
+pins in the catalogue. Install those applications again after a pin update
+to get the newer release. These downloads have no automatic vendor
+APT updates. Installing Flathub adds the Flathub remote.
 
-Collections **recommend** their applications. Removing one application
-(`sudo apt remove vlc`) leaves the collection installed. `apt upgrade` keeps
-that application removed, but does install applications newly added to a
-collection. Removing a collection leaves its applications installed, and
-`sudo apt autoremove` then offers to remove them. Installing with
-`--no-install-recommends` (or `APT::Install-Recommends "false"`) installs no
-applications.
+The `tillyos-apps-*` packages **recommend** their application's packages.
+Removing a package with APT (`sudo apt remove vlc`) leaves the
+`tillyos-apps-*` package installed, and `apt upgrade` keeps the application
+removed. Removing a `tillyos-apps-*` package leaves the application
+installed, and `sudo apt autoremove` then offers to remove it. Installing
+with `--no-install-recommends` (or `APT::Install-Recommends "false"`)
+installs no applications.
+
+Software Centre finds icons without shipping any. An installed application's
+own icon comes from the icon theme. For the others it uses the icons in
+Debian's AppStream metadata, which APT downloads with the package lists
+when `appstream` is installed, as it is with GNOME. An application with
+neither shows the first letter of its name.
 
 To install Chrome and VS Code manually, enable their repositories first.
 
@@ -51,8 +77,8 @@ sudo apt install tillyos-apps-extra    # optional legacy Flathub list
 tillyos-apps flatpak                   # Flathub apps; --user for your account only, --dry-run to look
 ```
 
-APT does not reinstall a collection that is already installed just because
-more of its applications have become available. `tillyos-apps status` prints
+APT does not reinstall a `tillyos-apps-*` package that is already installed
+just because more of its packages have become available. `tillyos-apps status` prints
 the command to use in that case.
 
 `tillyos-apps status` labels each application `installed`, `available`,
@@ -149,14 +175,19 @@ These commands write the same files as the `tillyos-archive` package, which
 every new installation gets: it configures this source for
 [ShellMate](SHELLMATE.md).
 
-## Changing a collection
+## Changing the catalogue
+
+Adding, changing or removing an application is an edit to the catalogue: no
+program changes.
 
 1. Edit [catalogue.toml](../apps/catalogue.toml). Each package belongs to one
-   group; `tillyos apps generate --check` and the tests refuse a catalogue
-   that breaks the rules in its header. When updating a release pin, set its
-   `version`, `url`, `sha256` and `size` together.
+   application, and TillyOS's own packages and Debian's desktop tasks may
+   not be in one; `tillyos apps generate --check` and the tests refuse a
+   catalogue that breaks the rules in its header. Keep an application's `id`
+   when renaming it: it names its package. When updating a release pin, set
+   its `version`, `url`, `sha256` and `size` together.
 2. Run `tillyos apps estimate` on Debian or in the development container to
-   refresh the download estimates. It resolves each group with APT for arm64
+   refresh the download estimates. It resolves each application with APT for arm64
    in a private APT directory with an empty package database (Debian trixie,
    its updates and security archives, and every vendor repository in
    `apps/repos`), and leaves out what the installer's DVD pool already has.

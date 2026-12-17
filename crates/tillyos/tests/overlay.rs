@@ -2012,9 +2012,9 @@ db_get() {
         pkgsel/run_tasksel) RET=$TEST_RUN_TASKSEL ;;
         netcfg/enable) RET=true; [ ! -f "$TEST_ROOT/skip" ] || RET=false ;;
         tillyos/profile) RET=$TEST_PROFILE ;;
-        tillyos/subjects) RET='Productivity, Administration' ;;
-        tillyos/groups-productivity) RET=$(awk -F '\t' '$1 == "office" {print $2}' "$catalogue/apps.map") ;;
-        tillyos/groups-administration) RET=$(awk -F '\t' '$1 == "webmin" {print $2}' "$catalogue/apps.map") ;;
+        tillyos/subjects) RET='Office, System' ;;
+        tillyos/groups-office) RET=$(awk -F '\t' '$1 == "office" {print $2}' "$catalogue/apps.map") ;;
+        tillyos/groups-system) RET=$(awk -F '\t' '$1 == "webmin" {print $2}' "$catalogue/apps.map") ;;
     esac
 }"#,
         )
@@ -2163,7 +2163,7 @@ fn software_selection_offers_online_software_only_with_a_network() -> Result<()>
         if online {
             assert_eq!(
                 read_text(&selection)?,
-                "essentials\nlocalsend\neditor\ndrawing\nmedia\nvscode\ntools\nfiles\nmonitor\n"
+                "chrome\nmailspring\nlocalsend\neditor\ndrawing\nmedia\nvscode\ntools\nfiles\nmonitor\n"
             );
             for (profile, selected) in [("Custom", "office\nwebmin\n"), ("Minimal", "")] {
                 let (code, stderr) = run_pre_pkgsel(root, true, profile)?;
@@ -2411,7 +2411,7 @@ fn vscode_hook_removes_only_the_unused_placeholder() -> Result<()> {
 #[test]
 fn online_apps_hook_isolates_failures_and_skips_unselected_downloads() -> Result<()> {
     let original = overlay_file("usr/lib/finish-install.d/03tillyos-online-apps.sh")?;
-    for selected in ["", "essentials\noffice\n"] {
+    for selected in ["", "chrome\noffice\n"] {
         let dir = TempDir::new("tillyos-online-apps-")?;
         let root = dir.path();
         mkdirs(

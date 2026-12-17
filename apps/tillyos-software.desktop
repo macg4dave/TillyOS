@@ -1,9 +1,9 @@
 [Desktop Entry]
 Type=Application
 Name=TillyOS Software Centre
-Comment=Choose applications by subject
+Comment=Install and remove recommended applications
 Exec=tillyos-software
-Icon=system-software-install
+Icon=tillyos-software
 Categories=System;
 Terminal=false
 StartupNotify=true

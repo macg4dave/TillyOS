@@ -1,35 +1,43 @@
-//! Browsing the catalogue: what is selected, which groups are shown, and
-//! what the selection would download. The window renders this; it holds no
-//! state of its own.
+//! Browsing the catalogue: which apps this computer is offered, which are
+//! installed, and which the window shows now. The window renders this; it
+//! holds no state of its own.
 
 use std::collections::BTreeSet;
 
-use tillyos::apps::{Catalogue, Group};
+use tillyos::apps::{App, Catalogue};
 
-/// Which groups the list shows.
+/// Which apps the window shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum View {
+    /// Every app, under its category's heading.
     All,
-    Selected,
-    /// The subject at this index in the catalogue.
-    Subject(usize),
+    Installed,
+    /// The category at this index in the catalogue.
+    Category(usize),
+}
+
+/// A run of apps under a heading: a category's index, or none.
+pub(crate) struct Section<'a> {
+    pub(crate) category: Option<usize>,
+    pub(crate) apps: Vec<&'a App>,
 }
 
 pub(crate) struct Browser {
     pub(crate) catalogue: Catalogue,
+    /// This computer's Debian architecture.
+    arch: String,
     installed: BTreeSet<String>,
-    selected: BTreeSet<String>,
     view: View,
     /// Lower-case search text; while it is not empty it replaces the view.
     query: String,
 }
 
 impl Browser {
-    pub(crate) fn new(catalogue: Catalogue, installed: BTreeSet<String>) -> Self {
+    pub(crate) fn new(catalogue: Catalogue, arch: &str, installed: BTreeSet<String>) -> Self {
         Browser {
             catalogue,
+            arch: arch.to_owned(),
             installed,
-            selected: BTreeSet::new(),
             view: View::All,
             query: String::new(),
         }
@@ -45,8 +53,8 @@ impl Browser {
 
     pub(crate) fn show(&mut self, view: View) {
         let valid = match view {
-            View::Subject(index) => index < self.catalogue.subjects.len(),
-            View::All | View::Selected => true,
+            View::Category(index) => index < self.catalogue.categories.len(),
+            View::All | View::Installed => true,
         };
         self.view = if valid { view } else { View::All };
         self.query.clear();
@@ -56,102 +64,84 @@ impl Browser {
         self.query = text.trim().to_lowercase();
     }
 
-    pub(crate) fn toggle(&mut self, id: &str) {
-        if self.catalogue.group(id).is_some() && !self.selected.remove(id) {
-            self.selected.insert(id.to_owned());
+    pub(crate) fn set_installed(&mut self, installed: BTreeSet<String>) {
+        self.installed = installed;
+    }
+
+    pub(crate) fn is_installed(&self, app: &App) -> bool {
+        app.is_installed(&self.installed)
+    }
+
+    /// The apps this computer is offered, in catalogue order.
+    pub(crate) fn offered(&self) -> impl Iterator<Item = &App> {
+        self.catalogue
+            .apps
+            .iter()
+            .filter(|app| app.supports(&self.arch))
+    }
+
+    /// The offered app with this id.
+    pub(crate) fn app(&self, id: &str) -> Option<&App> {
+        self.offered().find(|app| app.id == id)
+    }
+
+    pub(crate) fn category_index(&self, app: &App) -> usize {
+        self.catalogue
+            .categories
+            .iter()
+            .position(|category| category.id == app.category)
+            .unwrap_or_default()
+    }
+
+    pub(crate) fn installed_count(&self) -> usize {
+        self.offered().filter(|app| self.is_installed(app)).count()
+    }
+
+    /// What the window shows now.
+    pub(crate) fn sections(&self) -> Vec<Section<'_>> {
+        if !self.query.is_empty() {
+            let apps = self
+                .offered()
+                .filter(|app| {
+                    let category = self
+                        .catalogue
+                        .category(&app.category)
+                        .map_or("", |category| category.name.as_str());
+                    app.search_text(category).contains(&self.query)
+                })
+                .collect();
+            return vec![Section {
+                category: None,
+                apps,
+            }];
+        }
+        match self.view {
+            View::All => (0..self.catalogue.categories.len())
+                .map(|index| self.category_section(index, true))
+                .filter(|section| !section.apps.is_empty())
+                .collect(),
+            View::Installed => vec![Section {
+                category: None,
+                apps: self
+                    .offered()
+                    .filter(|app| self.is_installed(app))
+                    .collect(),
+            }],
+            View::Category(index) => vec![self.category_section(index, false)],
         }
     }
 
-    pub(crate) fn choose_recommended(&mut self) {
-        self.selected = self
+    fn category_section(&self, index: usize, heading: bool) -> Section<'_> {
+        let id = self
             .catalogue
-            .groups
-            .iter()
-            .filter(|group| group.recommended)
-            .map(|group| group.id.clone())
-            .collect();
-        self.show(View::Selected);
+            .categories
+            .get(index)
+            .map_or("", |category| category.id.as_str());
+        Section {
+            category: heading.then_some(index),
+            apps: self.offered().filter(|app| app.category == id).collect(),
+        }
     }
-
-    pub(crate) fn clear(&mut self) {
-        self.selected.clear();
-        self.show(View::All);
-    }
-
-    pub(crate) fn is_selected(&self, group: &Group) -> bool {
-        self.selected.contains(&group.id)
-    }
-
-    pub(crate) fn is_installed(&self, group: &Group) -> bool {
-        group.is_installed(&self.installed)
-    }
-
-    /// The selected group ids, in catalogue order.
-    pub(crate) fn selection(&self) -> Vec<String> {
-        self.catalogue
-            .groups
-            .iter()
-            .filter(|group| self.is_selected(group))
-            .map(|group| group.id.clone())
-            .collect()
-    }
-
-    /// The groups the list shows now.
-    pub(crate) fn visible(&self) -> Vec<&Group> {
-        self.catalogue
-            .groups
-            .iter()
-            .filter(|group| {
-                if !self.query.is_empty() {
-                    let subject = self
-                        .catalogue
-                        .subject(&group.subject)
-                        .map_or("", |subject| subject.name.as_str());
-                    return group.search_text(subject).contains(&self.query);
-                }
-                match self.view {
-                    View::All => true,
-                    View::Selected => self.is_selected(group),
-                    View::Subject(index) => self
-                        .catalogue
-                        .subjects
-                        .get(index)
-                        .is_some_and(|subject| subject.id == group.subject),
-                }
-            })
-            .collect()
-    }
-
-    /// Bytes the selection downloads, leaving out installed groups.
-    pub(crate) fn download(&self) -> u64 {
-        self.catalogue
-            .groups
-            .iter()
-            .filter(|group| self.is_selected(group) && !self.is_installed(group))
-            .map(|group| group.download)
-            .sum()
-    }
-
-    pub(crate) fn selected_count(&self) -> usize {
-        self.selected.len()
-    }
-
-    /// After an installation: the system's packages now, and the groups that
-    /// are still incomplete, which stay selected to try again.
-    pub(crate) fn installed_now(&mut self, installed: BTreeSet<String>, incomplete: &[String]) {
-        self.installed = installed;
-        self.selected = incomplete.iter().cloned().collect();
-        self.show(if self.selected.is_empty() {
-            View::All
-        } else {
-            View::Selected
-        });
-    }
-}
-
-/// Whole megabytes for the window, at least 1.
-pub(crate) fn megabytes(bytes: u64) -> i32 {
-    i32::try_from((bytes.saturating_add(500_000) / 1_000_000).max(1)).unwrap_or(i32::MAX)
 }
 
 #[cfg(test)]
@@ -162,69 +152,57 @@ mod tests {
 
     use super::*;
 
-    fn browser(installed: &[&str]) -> Result<Browser> {
+    fn browser(arch: &str, installed: &[&str]) -> Result<Browser> {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../apps/catalogue.toml");
         let installed = installed.iter().map(|name| (*name).to_owned()).collect();
-        Ok(Browser::new(Catalogue::load(&path)?, installed))
+        Ok(Browser::new(Catalogue::load(&path)?, arch, installed))
     }
 
-    fn ids(groups: &[&Group]) -> Vec<String> {
-        groups.iter().map(|group| group.id.clone()).collect()
+    fn ids(sections: &[Section<'_>]) -> Vec<String> {
+        sections
+            .iter()
+            .flat_map(|section| section.apps.iter().map(|app| app.id.clone()))
+            .collect()
     }
 
     #[test]
     fn views_and_search() -> Result<()> {
-        let mut browser = browser(&[])?;
-        assert_eq!(browser.visible().len(), browser.catalogue.groups.len());
-        browser.show(View::Subject(7));
-        assert_eq!(ids(&browser.visible()), ["classic", "retro", "games"]);
-        // Search covers every subject, and package names too.
+        let mut browser = browser("arm64", &["vlc"])?;
+        let all = browser.sections();
+        assert_eq!(all.len(), browser.catalogue.categories.len());
+        assert_eq!(all[0].category, Some(0));
+        assert_eq!(ids(&all).len(), browser.catalogue.apps.len());
+        let games = browser
+            .catalogue
+            .categories
+            .iter()
+            .position(|category| category.id == "games")
+            .unwrap_or_default();
+        browser.show(View::Category(games));
+        assert_eq!(
+            ids(&browser.sections()),
+            ["supertuxkart", "luanti", "classic", "retro"]
+        );
+        // Search covers every category, and package names too.
         browser.search("  RipGrep ");
-        assert_eq!(ids(&browser.visible()), ["tools"]);
-        browser.show(View::Selected);
+        assert_eq!(ids(&browser.sections()), ["tools"]);
+        browser.show(View::Installed);
         assert_eq!(browser.query(), "");
-        assert!(browser.visible().is_empty());
-        browser.show(View::Subject(99));
+        assert_eq!(ids(&browser.sections()), ["media"]);
+        assert_eq!(browser.installed_count(), 1);
+        browser.show(View::Category(99));
         assert_eq!(browser.view(), View::All);
         Ok(())
     }
 
     #[test]
-    fn selection_and_download() -> Result<()> {
-        let mut browser = browser(&["vlc"])?;
-        browser.choose_recommended();
-        assert_eq!(browser.view(), View::Selected);
-        assert_eq!(
-            browser.selection().first().map(String::as_str),
-            Some("essentials")
-        );
-        let media = browser
-            .catalogue
-            .group("media")
-            .map(|group| group.download)
-            .unwrap_or_default();
-        let all: u64 = browser
-            .catalogue
-            .groups
-            .iter()
-            .filter(|group| group.recommended)
-            .map(|group| group.download)
-            .sum();
-        assert_eq!(browser.download(), all - media, "VLC is already installed");
-        browser.toggle("media");
-        browser.toggle("no-such-group");
-        assert!(!browser.selection().contains(&"media".to_owned()));
-        assert!(!browser.selection().contains(&"no-such-group".to_owned()));
-        browser.installed_now(BTreeSet::new(), &["tools".to_owned()]);
-        assert_eq!(browser.selection(), ["tools"]);
-        browser.clear();
-        assert_eq!((browser.selected_count(), browser.view()), (0, View::All));
+    fn only_apps_for_this_computer() -> Result<()> {
+        let browser = browser("amd64", &[])?;
+        // LocalSend and Mailspring are pinned arm64 release files.
+        assert!(browser.app("localsend").is_none());
+        assert!(browser.app("mailspring").is_none());
+        assert!(browser.app("chrome").is_some());
+        assert!(!ids(&browser.sections()).contains(&"localsend".to_owned()));
         Ok(())
-    }
-
-    #[test]
-    fn sizes() {
-        assert_eq!(megabytes(331_372_604), 331);
-        assert_eq!(megabytes(1_512), 1);
     }
 }

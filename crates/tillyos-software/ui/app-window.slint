@@ -1,23 +1,27 @@
-// TillyOS Software Centre: choose groups of applications by subject, then
-// watch them install. Rust owns all state (see src/app.rs); this file and
-// its pages show it and report what the user does.
+// TillyOS Software Centre: the applications TillyOS recommends, by
+// category, each with its own Install or Remove button. Rust owns all state
+// (see src/app.rs); this file and its parts show it and report what the
+// user does.
 
 import { Theme } from "theme.slint";
-import { AppearanceState, BrowseState, InstallState, Navigation, Page } from "state.slint";
+import { Activity, AppearanceState, Notice, Store } from "state.slint";
 import { SearchEntry } from "components/search-entry.slint";
-import { Separator } from "components/separator.slint";
-import { BrowsePage } from "pages/browse-page.slint";
-import { InstallPage } from "pages/install-page.slint";
+import { Separator, VerticalSeparator } from "components/separator.slint";
+import { Sidebar } from "components/sidebar.slint";
+import { StatusBar } from "components/status-bar.slint";
+import { AppsPage } from "pages/apps-page.slint";
 
-export { AppearanceState, BrowseState, InstallState, Navigation }
-export { GroupItem, GroupState, Notice, Page, Phase, ProgressItem, Step, SubjectItem, View } from "state.slint";
+export { AppearanceState, Store }
+export { Activity, AppItem, AppState, Notice, Problem, Section, View } from "state.slint";
 
 export component AppWindow inherits Window {
     title: @tr("TillyOS Software Centre");
-    preferred-width: 1040px;
-    preferred-height: 680px;
-    min-width: 720px;
-    min-height: 480px;
+    // Dusty in a box (images/mascot/dusty/box.png), as apps/icons installs it.
+    icon: @image-url("../../../apps/icons/tillyos-software.png");
+    preferred-width: 1100px;
+    preferred-height: 700px;
+    min-width: 640px;
+    min-height: 420px;
     background: Theme.window-background;
     default-font-size: Theme.body-font-size;
 
@@ -26,7 +30,7 @@ export component AppWindow inherits Window {
             height: Theme.header-bar-height;
             background: Theme.header-bar-background;
             HorizontalLayout {
-                padding-left: Theme.list-inset;
+                padding-left: Theme.page-padding;
                 padding-right: Theme.spacing;
                 spacing: Theme.spacing;
                 Text {
@@ -35,29 +39,36 @@ export component AppWindow inherits Window {
                     font-size: Theme.title-font-size;
                     font-weight: Theme.heading-font-weight;
                     vertical-alignment: center;
+                    overflow: elide;
                     accessible-role: text;
                 }
                 Rectangle {
                     horizontal-stretch: 1;
                 }
-                if Navigation.page == Page.browse: VerticalLayout {
+                VerticalLayout {
                     alignment: center;
                     SearchEntry {
-                        text <=> BrowseState.query;
-                        placeholder: @tr("Search all software");
+                        text <=> Store.query;
+                        placeholder: @tr("Search apps");
                         edited(text) => {
-                            BrowseState.search(text);
+                            Store.search(text);
                         }
                     }
                 }
             }
         }
         Separator { }
-        if Navigation.page == Page.browse: BrowsePage {
+        HorizontalLayout {
             vertical-stretch: 1;
-        }
-        if Navigation.page == Page.install: InstallPage {
-            vertical-stretch: 1;
+            Sidebar { }
+            VerticalSeparator { }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                AppsPage {
+                    vertical-stretch: 1;
+                }
+                if Store.activity != Activity.idle || Store.notice != Notice.none: StatusBar { }
+            }
         }
     }
 }

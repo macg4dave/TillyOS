@@ -1,47 +1,64 @@
-//! The window: connects [`Browser`] and [`Installation`] to the UI.
+//! The window: shows the catalogue through [`Browser`], and installs and
+//! removes apps one [`Job`] at a time.
 //!
-//! Installing runs `pkexec tillyos-software install --report GROUP...` on a
-//! worker thread, which follows the events into an [`Installation`] and
-//! sends the window a snapshot when a group starts or ends, or at most ten
-//! times a second. When the installer exits, the worker hands its result
-//! over a channel and raises `InstallState.exited` on the UI thread. The
-//! window stays open while it runs: APT must not be interrupted.
+//! Each Install or Remove click queues the app. When nothing is running, the
+//! queue's first action starts a job with every app queued for that action,
+//! so one password prompt covers them all: `pkexec tillyos-software
+//! install|remove --report APP...` on a worker thread. The worker follows
+//! the installer's events into the shared [`Job`] and asks the window to
+//! show it when an app starts or ends, or at most ten times a second. The
+//! window stays open while a job runs: APT must not be interrupted.
 
 use std::cell::RefCell;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::path::Path;
 use std::rc::Rc;
-use std::sync::mpsc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use slint::{CloseRequestResponse, ComponentHandle, ModelRc, SharedString, VecModel, Weak};
-use tillyos::apps::{self, CATALOGUE, Catalogue};
+use slint::{
+    CloseRequestResponse, ComponentHandle, Image, Model, ModelRc, SharedString, VecModel, Weak,
+};
+use tillyos::apps::{self, App, CATALOGUE, Catalogue};
 use tillyos::process::Cmd;
 
-use crate::browse::{self, Browser, View};
-use crate::progress::{Ending, GroupState, Installation};
+use crate::browse::{Browser, View};
+use crate::icons::Finder;
+use crate::install::Action;
+use crate::problem::Problem;
+use crate::progress::{Ending, ItemState, Job};
 use crate::protocol::{Event, Step};
 use crate::system::installed_packages;
 use crate::ui;
 
 /// The desktop file's name, so the desktop matches the window to it.
 const APP_ID: &str = "tillyos-software";
-/// How often a running installation refreshes the window, at most.
+/// How often a running job refreshes the window, at most.
 const REFRESH: Duration = Duration::from_millis(100);
 
-/// What the worker hands back when the installer has exited.
-struct Finished {
-    installation: Installation,
-    ending: Ending,
-    installed: BTreeSet<String>,
+/// What the worker and the window share while a job runs.
+struct Running {
+    job: Job,
+    /// Set by the worker when the installer has exited: how it ended, and
+    /// the packages installed now.
+    ended: Option<(Ending, Option<BTreeSet<String>>)>,
 }
+
+type Shared = Arc<Mutex<Running>>;
 
 struct Controller {
     browser: Browser,
-    /// While installing: where the worker hands back the result.
-    running: Option<mpsc::Receiver<Finished>>,
-    /// The installation the install page shows, once it has ended.
-    finished: Option<Finished>,
+    icons: Icons,
+    /// Apps waiting for a job, in the order they were asked for.
+    queue: Vec<(Action, String)>,
+    running: Option<Shared>,
+    /// The running job as last shown.
+    job: Option<Job>,
+    /// Why each app's last install or removal did not finish.
+    problems: BTreeMap<String, Problem>,
+    log: String,
+    rendered: Rendered,
 }
 
 pub(crate) fn run() -> Result<(), String> {
@@ -54,13 +71,17 @@ pub(crate) fn run() -> Result<(), String> {
     let window = ui::AppWindow::new().map_err(|e| e.to_string())?;
     slint::set_xdg_app_id(APP_ID).map_err(|e| e.to_string())?;
     let controller = Rc::new(RefCell::new(Controller {
-        browser: Browser::new(catalogue, installed),
+        browser: Browser::new(catalogue, &architecture(), installed),
+        icons: Icons::new(Path::new("/")),
+        queue: Vec::new(),
         running: None,
-        finished: None,
+        job: None,
+        problems: BTreeMap::new(),
+        log: String::new(),
+        rendered: Rendered::default(),
     }));
     follow_appearance(&window);
-    connect_browsing(&window, &controller);
-    connect_installing(&window, &controller);
+    connect(&window, &controller);
     {
         let controller = Rc::clone(&controller);
         window.window().on_close_requested(move || {
@@ -71,8 +92,38 @@ pub(crate) fn run() -> Result<(), String> {
             }
         });
     }
-    show_browser(&window, &controller.borrow().browser);
+    {
+        let mut controller = controller.borrow_mut();
+        let state = window.global::<ui::Store>();
+        let names: Vec<SharedString> = controller
+            .browser
+            .catalogue
+            .categories
+            .iter()
+            .map(|category| category.name.as_str().into())
+            .collect();
+        state.set_categories(ModelRc::new(VecModel::from(names)));
+        controller.render(&window);
+    }
     window.run().map_err(|e| e.to_string())
+}
+
+/// This computer's Debian architecture.
+fn architecture() -> String {
+    Cmd::new("dpkg")
+        .arg("--print-architecture")
+        .text()
+        .map(|text| text.trim().to_owned())
+        .ok()
+        .filter(|arch| !arch.is_empty())
+        .unwrap_or_else(|| {
+            match std::env::consts::ARCH {
+                "aarch64" => "arm64",
+                "x86_64" => "amd64",
+                other => other,
+            }
+            .to_owned()
+        })
 }
 
 #[cfg(not(target_os = "linux"))]
@@ -90,309 +141,406 @@ fn follow_appearance(window: &ui::AppWindow) {
     });
 }
 
-/// Run `change` on the browser, then show the result.
-fn browsing(
+/// A callback that runs `change` on the controller, then shows the result.
+fn handler<T: 'static>(
     window: &ui::AppWindow,
     controller: &Rc<RefCell<Controller>>,
-    change: impl Fn(&mut Browser) + 'static,
-) -> impl Fn() + 'static {
+    change: impl Fn(&mut Controller, &ui::AppWindow, T) + 'static,
+) -> impl Fn(T) + 'static {
     let weak = window.as_weak();
     let controller = Rc::clone(controller);
-    move || {
+    move |value| {
         let Some(window) = weak.upgrade() else { return };
         let mut controller = controller.borrow_mut();
-        change(&mut controller.browser);
-        window
-            .global::<ui::BrowseState>()
-            .set_notice(ui::Notice::None);
-        show_browser(&window, &controller.browser);
+        change(&mut controller, &window, value);
+        controller.render(&window);
     }
 }
 
-fn connect_browsing(window: &ui::AppWindow, controller: &Rc<RefCell<Controller>>) {
-    let state = window.global::<ui::BrowseState>();
-    let weak = window.as_weak();
-    let shared = Rc::clone(controller);
-    state.on_show(move |view, subject| {
-        let view = match view {
-            ui::View::All => View::All,
-            ui::View::Selected => View::Selected,
-            ui::View::Subject => View::Subject(usize::try_from(subject).unwrap_or(usize::MAX)),
-        };
-        if let Some(window) = weak.upgrade() {
-            let mut controller = shared.borrow_mut();
-            controller.browser.show(view);
-            show_browser(&window, &controller.browser);
-        }
-    });
-    let weak = window.as_weak();
-    let shared = Rc::clone(controller);
-    state.on_search(move |text| {
-        if let Some(window) = weak.upgrade() {
-            let mut controller = shared.borrow_mut();
-            controller.browser.search(&text);
-            show_browser(&window, &controller.browser);
-        }
-    });
-    let weak = window.as_weak();
-    let shared = Rc::clone(controller);
-    state.on_toggle(move |id| {
-        if let Some(window) = weak.upgrade() {
-            let mut controller = shared.borrow_mut();
-            controller.browser.toggle(&id);
-            window
-                .global::<ui::BrowseState>()
-                .set_notice(ui::Notice::None);
-            show_browser(&window, &controller.browser);
-        }
-    });
-    state.on_choose_recommended(browsing(window, controller, Browser::choose_recommended));
-    state.on_clear(browsing(window, controller, Browser::clear));
-}
-
-fn connect_installing(window: &ui::AppWindow, controller: &Rc<RefCell<Controller>>) {
-    let weak = window.as_weak();
-    let shared = Rc::clone(controller);
-    window.global::<ui::BrowseState>().on_install(move || {
-        let ids = shared.borrow().browser.selection();
-        start(&weak, &shared, ids);
-    });
-
-    let weak = window.as_weak();
-    let shared = Rc::clone(controller);
-    window.global::<ui::InstallState>().on_retry(move || {
-        let ids = shared
-            .borrow()
-            .finished
-            .as_ref()
-            .map(|finished| finished.installation.incomplete())
-            .unwrap_or_default();
-        start(&weak, &shared, ids);
-    });
-
-    let weak = window.as_weak();
-    let shared = Rc::clone(controller);
-    window.global::<ui::InstallState>().on_exited(move || {
-        let Some(window) = weak.upgrade() else { return };
-        let mut controller = shared.borrow_mut();
-        let Some(finished) = controller
-            .running
-            .take()
-            .and_then(|result| result.recv().ok())
-        else {
-            return;
-        };
-        let browse = window.global::<ui::BrowseState>();
-        match &finished.ending {
-            Ending::Ran => {
-                let complete = finished.installation.incomplete().is_empty();
-                window.global::<ui::InstallState>().set_phase(if complete {
-                    ui::Phase::Complete
-                } else {
-                    ui::Phase::Incomplete
+fn connect(window: &ui::AppWindow, controller: &Rc<RefCell<Controller>>) {
+    let state = window.global::<ui::Store>();
+    state.on_show({
+        let show = handler(
+            window,
+            controller,
+            |c, _, (view, index): (ui::View, i32)| {
+                c.browser.show(match view {
+                    ui::View::All => View::All,
+                    ui::View::Installed => View::Installed,
+                    ui::View::Category => {
+                        View::Category(usize::try_from(index).unwrap_or(usize::MAX))
+                    }
                 });
-                controller.finished = Some(finished);
-                return;
-            }
-            Ending::Cancelled => browse.set_notice(ui::Notice::Cancelled),
-            Ending::NotStarted(detail) => {
-                browse.set_notice(ui::Notice::Failed);
-                browse.set_notice_detail(detail.as_str().into());
-            }
-        }
-        window.global::<ui::Navigation>().set_page(ui::Page::Browse);
-        show_browser(&window, &controller.browser);
+            },
+        );
+        move |view, index| show((view, index))
     });
+    state.on_search(handler(window, controller, |c, _, text: SharedString| {
+        c.browser.search(&text);
+    }));
+    state.on_install(handler(window, controller, |c, w, id: SharedString| {
+        c.enqueue(w, Action::Install, &id);
+    }));
+    state.on_remove(handler(window, controller, |c, w, id: SharedString| {
+        c.enqueue(w, Action::Remove, &id);
+    }));
+    state.on_cancel(handler(window, controller, |c, _, id: SharedString| {
+        c.queue.retain(|(_, queued)| queued != id.as_str());
+    }));
+    state.on_dismiss({
+        let dismiss = handler(window, controller, |c, w, ()| {
+            w.global::<ui::Store>().set_notice(ui::Notice::None);
+            c.log.clear();
+        });
+        move || dismiss(())
+    });
+    // The worker's news.
+    state.on_changed({
+        let changed = handler(window, controller, |c, w, ()| c.update(w));
+        move || changed(())
+    });
+}
 
-    let weak = window.as_weak();
-    let shared = Rc::clone(controller);
-    window.global::<ui::InstallState>().on_done(move || {
-        let Some(window) = weak.upgrade() else { return };
-        let mut controller = shared.borrow_mut();
-        let Some(finished) = controller.finished.take() else {
+impl Controller {
+    fn enqueue(&mut self, window: &ui::AppWindow, action: Action, id: &str) {
+        // An app the running job has not finished yet.
+        let busy = self
+            .job
+            .as_ref()
+            .and_then(|job| job.item(id))
+            .is_some_and(|item| matches!(item.state, ItemState::Waiting | ItemState::Working));
+        if self.browser.app(id).is_none()
+            || busy
+            || self.queue.iter().any(|(_, queued)| queued == id)
+        {
+            return;
+        }
+        self.problems.remove(id);
+        self.queue.push((action, id.to_owned()));
+        self.start_next(window);
+    }
+
+    /// Start a job with every queued app of the first queued action, unless
+    /// one is running.
+    fn start_next(&mut self, window: &ui::AppWindow) {
+        if self.running.is_some() {
+            return;
+        }
+        let Some(&(action, _)) = self.queue.first() else {
             return;
         };
-        let incomplete = finished.installation.incomplete();
-        controller
-            .browser
-            .installed_now(finished.installed, &incomplete);
-        let browse = window.global::<ui::BrowseState>();
-        browse.set_notice(if incomplete.is_empty() {
-            ui::Notice::Complete
-        } else {
-            ui::Notice::Incomplete
-        });
-        browse.set_notice_complete(count(finished.installation.complete_count()));
-        browse.set_notice_remaining(count(incomplete.len()));
-        window.global::<ui::Navigation>().set_page(ui::Page::Browse);
-        show_browser(&window, &controller.browser);
-    });
-}
-
-/// Install `ids` through pkexec, showing the install page.
-fn start(weak: &Weak<ui::AppWindow>, controller: &Rc<RefCell<Controller>>, ids: Vec<String>) {
-    let Some(window) = weak.upgrade() else { return };
-    let mut controller = controller.borrow_mut();
-    if ids.is_empty() || controller.running.is_some() {
-        return;
+        let (now, later): (Vec<_>, Vec<_>) = self
+            .queue
+            .drain(..)
+            .partition(|(queued, _)| *queued == action);
+        self.queue = later;
+        let ids: Vec<String> = now.into_iter().map(|(_, id)| id).collect();
+        let job = Job::new(action, &ids);
+        let shared = Arc::new(Mutex::new(Running {
+            job: job.clone(),
+            ended: None,
+        }));
+        self.job = Some(job);
+        self.running = Some(Arc::clone(&shared));
+        let store = window.global::<ui::Store>();
+        store.set_notice(ui::Notice::None);
+        store.set_log(SharedString::new());
+        self.log.clear();
+        let weak = window.as_weak();
+        thread::spawn(move || follow(&weak, &shared, action, &ids));
     }
-    let labels: Vec<(String, String)> = ids
-        .iter()
-        .filter_map(|id| controller.browser.catalogue.group(id))
-        .map(|group| (group.purpose.clone(), group.software.clone()))
-        .collect();
-    let installation = Installation::new(&ids);
-    let state = window.global::<ui::InstallState>();
-    state.set_phase(ui::Phase::Authorising);
-    state.set_log(SharedString::new());
-    show_progress(&window, &installation, &labels);
-    window
-        .global::<ui::Navigation>()
-        .set_page(ui::Page::Install);
 
-    let (sender, receiver) = mpsc::channel();
-    controller.running = Some(receiver);
-    controller.finished = None;
-    let weak = weak.clone();
-    thread::spawn(move || follow(&weak, &sender, installation, &labels, &ids));
+    /// The worker has news: show it, and once the job has ended, take its
+    /// results and start the next.
+    fn update(&mut self, window: &ui::AppWindow) {
+        let Some(shared) = &self.running else { return };
+        let (job, ended) = {
+            let mut running = shared.lock().unwrap_or_else(PoisonError::into_inner);
+            (running.job.clone(), running.ended.take())
+        };
+        self.log.clone_from(&job.log);
+        let Some((ending, installed)) = ended else {
+            self.job = Some(job);
+            return;
+        };
+        self.running = None;
+        self.job = None;
+        if let Some(installed) = installed {
+            self.browser.set_installed(installed);
+            self.icons.forget_missing();
+        }
+        let store = window.global::<ui::Store>();
+        match ending {
+            Ending::Ran => {
+                for item in &job.items {
+                    if let Some(problem) = &item.problem {
+                        self.problems.insert(item.id.clone(), problem.clone());
+                    }
+                }
+                if job
+                    .items
+                    .iter()
+                    .any(|item| item.state != ItemState::Complete)
+                {
+                    store.set_notice(ui::Notice::Problems);
+                }
+            }
+            Ending::Cancelled => store.set_notice(ui::Notice::Cancelled),
+            Ending::NotStarted(detail) => {
+                store.set_notice(ui::Notice::Failed);
+                store.set_notice_detail(detail.as_str().into());
+            }
+        }
+        self.start_next(window);
+    }
+
+    fn render(&mut self, window: &ui::AppWindow) {
+        let store = window.global::<ui::Store>();
+        let (view, category) = match self.browser.view() {
+            View::All => (ui::View::All, 0),
+            View::Installed => (ui::View::Installed, 0),
+            View::Category(index) => (ui::View::Category, count(index)),
+        };
+        store.set_view(view);
+        store.set_category(category);
+        if self.browser.query().is_empty() && !store.get_query().is_empty() {
+            store.set_query(SharedString::new());
+        }
+        store.set_installed_count(count(self.browser.installed_count()));
+        let sections: Vec<(String, Vec<ui::AppItem>)> = self
+            .browser
+            .sections()
+            .iter()
+            .map(|section| {
+                let title = section
+                    .category
+                    .and_then(|index| self.browser.catalogue.categories.get(index))
+                    .map(|category| category.name.clone())
+                    .unwrap_or_default();
+                let apps = section.apps.iter().map(|app| self.item(app)).collect();
+                (title, apps)
+            })
+            .collect();
+        self.rendered.show(&store, sections);
+        self.render_activity(&store);
+    }
+
+    fn render_activity(&self, store: &ui::Store<'_>) {
+        let activity = match &self.job {
+            None => ui::Activity::Idle,
+            Some(job) if !job.started => ui::Activity::Authorising,
+            Some(job) if job.step == Some(Step::RefreshLists) => ui::Activity::Refreshing,
+            Some(job) => match job.action {
+                Action::Install => ui::Activity::Installing,
+                Action::Remove => ui::Activity::Removing,
+            },
+        };
+        store.set_activity(activity);
+        let current = self.job.as_ref().and_then(Job::current);
+        let name = current
+            .and_then(|item| self.browser.catalogue.app(&item.id))
+            .map_or("", |app| app.name.as_str());
+        store.set_activity_name(name.into());
+        let left_in_job = self.job.as_ref().map_or(0, |job| {
+            job.items
+                .iter()
+                .filter(|item| item.state == ItemState::Waiting)
+                .count()
+        });
+        store.set_waiting_count(count(left_in_job + self.queue.len()));
+        if store.get_log().as_str() != self.log {
+            store.set_log(self.log.as_str().into());
+        }
+    }
+
+    /// An app as its card shows it.
+    fn item(&self, app: &App) -> ui::AppItem {
+        // dpkg is asked again when the job ends; until then an app the job
+        // has finished counts as done.
+        let finished = self.job.as_ref().and_then(|job| {
+            job.item(&app.id)
+                .filter(|item| item.state == ItemState::Complete)
+                .map(|_| job.action == Action::Install)
+        });
+        let installed = finished.unwrap_or_else(|| self.browser.is_installed(app));
+        let in_job = self.job.as_ref().and_then(|job| {
+            job.item(&app.id)
+                .filter(|item| matches!(item.state, ItemState::Waiting | ItemState::Working))
+                .map(|item| (job.action, item))
+        });
+        let queued = self.queue.iter().find(|(_, id)| *id == app.id);
+        let (state, fraction) = match (in_job, queued) {
+            (Some((Action::Install, item)), _) if item.state == ItemState::Working => {
+                (ui::AppState::Installing, item.fraction)
+            }
+            (Some((Action::Remove, item)), _) if item.state == ItemState::Working => {
+                (ui::AppState::Removing, item.fraction)
+            }
+            (Some((Action::Install, _)), _) | (None, Some((Action::Install, _))) => {
+                (ui::AppState::WaitingToInstall, 0.0)
+            }
+            (Some((Action::Remove, _)), _) | (None, Some((Action::Remove, _))) => {
+                (ui::AppState::WaitingToRemove, 0.0)
+            }
+            (None, None) if installed => (ui::AppState::Installed, 0.0),
+            (None, None) => (ui::AppState::Available, 0.0),
+        };
+        let (problem, detail) = match self.problems.get(&app.id) {
+            None => (ui::Problem::None, String::new()),
+            Some(problem) => problem_item(problem),
+        };
+        let icon = self.icons.image(app);
+        ui::AppItem {
+            id: app.id.as_str().into(),
+            name: app.name.as_str().into(),
+            summary: app.summary.as_str().into(),
+            has_icon: icon.is_some(),
+            icon: icon.unwrap_or_default(),
+            initial: app
+                .name
+                .chars()
+                .next()
+                .map(|letter| letter.to_uppercase().collect::<String>())
+                .unwrap_or_default()
+                .into(),
+            tint: count(self.browser.category_index(app)),
+            state,
+            fraction,
+            problem,
+            problem_detail: detail.into(),
+        }
+    }
 }
 
-/// The worker: run the installer and keep the window up to date.
-fn follow(
-    weak: &Weak<ui::AppWindow>,
-    result: &mpsc::Sender<Finished>,
-    mut installation: Installation,
-    labels: &[(String, String)],
-    ids: &[String],
-) {
-    let post = |installation: &Installation, log: bool| {
-        let snapshot = installation.clone();
-        let labels = labels.to_vec();
-        let _ = weak.upgrade_in_event_loop(move |window| {
-            show_progress(&window, &snapshot, &labels);
-            if log {
-                window
-                    .global::<ui::InstallState>()
-                    .set_log(snapshot.log.as_str().into());
-            }
-        });
+fn problem_item(problem: &Problem) -> (ui::Problem, String) {
+    let simple = |problem| (problem, String::new());
+    match problem {
+        Problem::Network => simple(ui::Problem::Network),
+        Problem::Busy => simple(ui::Problem::Busy),
+        Problem::Space => simple(ui::Problem::Space),
+        Problem::Interrupted => simple(ui::Problem::Interrupted),
+        Problem::Unavailable => simple(ui::Problem::Unavailable),
+        Problem::Conflict => simple(ui::Problem::Conflict),
+        Problem::Needed(packages) => (ui::Problem::Needed, packages.join(", ")),
+        Problem::System => simple(ui::Problem::System),
+        Problem::Unknown => simple(ui::Problem::Unknown),
+    }
+}
+
+/// The worker: run the installer and keep the shared job up to date.
+fn follow(weak: &Weak<ui::AppWindow>, shared: &Shared, action: Action, ids: &[String]) {
+    let notify = || {
+        let _ = weak.upgrade_in_event_loop(|window| window.global::<ui::Store>().invoke_changed());
+    };
+    let lock = || shared.lock().unwrap_or_else(PoisonError::into_inner);
+    let command = match action {
+        Action::Install => "install",
+        Action::Remove => "remove",
     };
     let mut last = Instant::now();
-    let mut log_shown = 0;
     let outcome = std::env::current_exe()
         .map_err(|error| error.to_string())
         .and_then(|exe| {
             Cmd::new("pkexec")
                 .arg(exe)
-                .args(["install", "--report"])
+                .args([command, "--report"])
                 .args(ids)
                 .lines(|line| {
-                    let started = installation.started;
-                    let changed = installation.apply(Event::from_line(line));
+                    let changed = lock().job.apply(Event::from_line(line));
                     if changed || last.elapsed() >= REFRESH {
-                        let log = installation.log.len() != log_shown;
-                        log_shown = installation.log.len();
-                        post(&installation, log);
+                        notify();
                         last = Instant::now();
-                    }
-                    if !started && installation.started {
-                        let _ = weak.upgrade_in_event_loop(|window| {
-                            window
-                                .global::<ui::InstallState>()
-                                .set_phase(ui::Phase::Installing);
-                        });
                     }
                 })
                 .map_err(|error| error.to_string())
         });
-    let ending = match outcome {
-        Ok(code) => installation.exited(code, None),
-        Err(error) => installation.exited(None, Some(error)),
-    };
-    post(&installation, true);
-    let installed = installed_packages().unwrap_or_default();
-    // The window is gone if the receiver is: nothing left to tell.
-    let _ = result.send(Finished {
-        installation,
-        ending,
-        installed,
-    });
-    let _ =
-        weak.upgrade_in_event_loop(|window| window.global::<ui::InstallState>().invoke_exited());
-}
-
-fn show_browser(window: &ui::AppWindow, browser: &Browser) {
-    let state = window.global::<ui::BrowseState>();
-    let catalogue = &browser.catalogue;
-    let subjects: Vec<ui::SubjectItem> = catalogue
-        .subjects
-        .iter()
-        .map(|subject| ui::SubjectItem {
-            name: subject.name.as_str().into(),
-            count: count(catalogue.groups_in(&subject.id).count()),
-        })
-        .collect();
-    state.set_subjects(ModelRc::new(VecModel::from(subjects)));
-    state.set_group_count(count(catalogue.groups.len()));
-    let (view, subject) = match browser.view() {
-        View::All => (ui::View::All, 0),
-        View::Selected => (ui::View::Selected, 0),
-        View::Subject(index) => (ui::View::Subject, count(index)),
-    };
-    state.set_view(view);
-    state.set_subject(subject);
-    if browser.query().is_empty() && !state.get_query().is_empty() {
-        state.set_query(SharedString::new());
+    {
+        let mut running = lock();
+        let ending = match outcome {
+            Ok(code) => running.job.exited(code, None),
+            Err(error) => running.job.exited(None, Some(error)),
+        };
+        running.ended = Some((ending, installed_packages().ok()));
     }
-    let groups: Vec<ui::GroupItem> = browser
-        .visible()
-        .into_iter()
-        .map(|group| ui::GroupItem {
-            id: group.id.as_str().into(),
-            purpose: group.purpose.as_str().into(),
-            software: group.software.as_str().into(),
-            megabytes: browse::megabytes(group.download),
-            installed: browser.is_installed(group),
-            selected: browser.is_selected(group),
-        })
-        .collect();
-    state.set_groups(ModelRc::new(VecModel::from(groups)));
-    state.set_selected_count(count(browser.selected_count()));
-    state.set_download_megabytes(browse::megabytes(browser.download()));
+    notify();
 }
 
-fn show_progress(window: &ui::AppWindow, installation: &Installation, labels: &[(String, String)]) {
-    let state = window.global::<ui::InstallState>();
-    let groups: Vec<ui::ProgressItem> = installation
-        .groups
-        .iter()
-        .zip(labels)
-        .map(|(group, (purpose, software))| ui::ProgressItem {
-            purpose: purpose.as_str().into(),
-            software: software.as_str().into(),
-            state: match group.state {
-                GroupState::Waiting => ui::GroupState::Waiting,
-                GroupState::Working => ui::GroupState::Working,
-                GroupState::Complete => ui::GroupState::Complete,
-                GroupState::Incomplete => ui::GroupState::Incomplete,
-            },
-            fraction: group.fraction,
-        })
-        .collect();
-    state.set_groups(ModelRc::new(VecModel::from(groups)));
-    state.set_fraction(installation.fraction());
-    state.set_complete_count(count(installation.complete_count()));
-    let (step, subject) = match &installation.step {
-        None => (ui::Step::None, ""),
-        Some(Step::RefreshLists) => (ui::Step::RefreshLists, ""),
-        Some(Step::AddRepository(name)) => (ui::Step::AddRepository, name.as_str()),
-        Some(Step::DownloadRelease(package)) => (ui::Step::DownloadRelease, package.as_str()),
-        Some(Step::InstallPackages) => (ui::Step::InstallPackages, ""),
-        Some(Step::Configure) => (ui::Step::Configure, ""),
-    };
-    state.set_step(step);
-    state.set_step_subject(subject.into());
-    state.set_activity(installation.activity.as_str().into());
+/// Icons, loaded once each. An app whose icon was missing is looked up
+/// again after a job, since installing it may have brought one.
+struct Icons {
+    finder: Finder,
+    images: RefCell<HashMap<String, Option<Image>>>,
+}
+
+impl Icons {
+    fn new(root: &Path) -> Self {
+        Icons {
+            finder: Finder::new(root),
+            images: RefCell::new(HashMap::new()),
+        }
+    }
+
+    fn image(&self, app: &App) -> Option<Image> {
+        let mut images = self.images.borrow_mut();
+        images
+            .entry(app.id.clone())
+            .or_insert_with(|| {
+                let package = app.packages.first().map_or("", String::as_str);
+                self.finder
+                    .find(app.icon.as_deref(), package)
+                    .and_then(|path| Image::load_from_path(&path).ok())
+            })
+            .clone()
+    }
+
+    fn forget_missing(&mut self) {
+        self.images.get_mut().retain(|_, image| image.is_some());
+    }
+}
+
+/// The models the window shows, kept between renders: when the same apps
+/// are shown again, only the cards that changed are updated, so a running
+/// job does not rebuild the grid ten times a second.
+#[derive(Default)]
+struct Rendered {
+    layout: Vec<(String, Vec<SharedString>)>,
+    sections: Vec<Rc<VecModel<ui::AppItem>>>,
+}
+
+impl Rendered {
+    fn show(&mut self, store: &ui::Store<'_>, sections: Vec<(String, Vec<ui::AppItem>)>) {
+        let layout: Vec<(String, Vec<SharedString>)> = sections
+            .iter()
+            .map(|(title, apps)| {
+                (
+                    title.clone(),
+                    apps.iter().map(|app| app.id.clone()).collect(),
+                )
+            })
+            .collect();
+        if layout == self.layout {
+            for (model, (_, apps)) in self.sections.iter().zip(sections) {
+                for (row, app) in apps.into_iter().enumerate() {
+                    if model.row_data(row).as_ref() != Some(&app) {
+                        model.set_row_data(row, app);
+                    }
+                }
+            }
+            return;
+        }
+        self.layout = layout;
+        self.sections.clear();
+        let mut shown = Vec::new();
+        for (title, apps) in sections {
+            let model = Rc::new(VecModel::from(apps));
+            self.sections.push(Rc::clone(&model));
+            shown.push(ui::Section {
+                title: title.into(),
+                apps: ModelRc::from(model),
+            });
+        }
+        store.set_sections(ModelRc::new(VecModel::from(shown)));
+    }
 }
 
 fn count(value: usize) -> i32 {

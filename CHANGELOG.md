@@ -13,13 +13,17 @@
 - Choose Recommended, Minimal or Custom applications online. Recommended
   includes Chrome, Mailspring, LocalSend, Geany, Drawing, VLC, VS Code
   and terminal tools including Vim, jq and wget. LibreOffice is
-  optional. In TillyOS Software Centre, browse by subject and compare
-  application groups and download sizes side by side.
+  optional. Custom offers the applications by category.
 
-- TillyOS Software Centre is now a native app in the style of TillyOS
-  Settings. It follows the desktop's light or dark style and shows each
-  group's progress while it installs, with the full output on request.
-  Groups that did not finish stay selected so you can try again.
+- TillyOS Software Centre is redesigned as a native app in the style of
+  TillyOS Settings. It shows the applications TillyOS recommends as compact
+  cards with their icons, in eight categories, each with its own Install
+  or Remove button and progress. You can keep browsing while it works, and
+  queued changes share one password prompt. Failures are explained in plain
+  words, with the full output on request. It shows only applications built
+  for your computer and follows the desktop's light or dark style.
+  Removing an application never removes TillyOS, your desktop or other
+  software that needs it.
 
 - Download the installer as one compressed image. GNOME and Xfce install
   offline. With Debian reachable, Software selection also offers KDE Plasma

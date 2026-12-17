@@ -2,70 +2,80 @@
 // the UI shows them and raises the callbacks. Closed sets are enums, so all
 // wording stays in the .slint files.
 
-export enum Page {
-    browse,
-    install,
-}
-
-// Which groups the list shows (see browse.rs).
+// Which apps the window shows (see browse.rs).
 export enum View {
     all,
-    selected,
-    subject,
+    installed,
+    category,
 }
 
-// What the last installation left to say on the browse page.
+export enum AppState {
+    available,
+    installed,
+    // Queued behind the running job.
+    waiting-to-install,
+    waiting-to-remove,
+    installing,
+    removing,
+}
+
+// Why the last install or removal of an app did not finish (problem.rs).
+export enum Problem {
+    none,
+    network,
+    busy,
+    space,
+    interrupted,
+    unavailable,
+    conflict,
+    // Other software needs it; problem-detail names it.
+    needed,
+    system,
+    unknown,
+}
+
+// What the window is doing.
+export enum Activity {
+    idle,
+    // Waiting for the password prompt.
+    authorising,
+    refreshing,
+    installing,
+    removing,
+}
+
+// What the last job left to say.
 export enum Notice {
     none,
-    complete,
-    incomplete,
+    // The password prompt was closed: nothing changed.
     cancelled,
+    // The installer could not start; notice-detail says why.
     failed,
+    // Some apps did not finish; their cards say why.
+    problems,
 }
 
-export enum Phase {
-    authorising,
-    installing,
-    complete,
-    incomplete,
-}
-
-export enum GroupState {
-    waiting,
-    working,
-    complete,
-    incomplete,
-}
-
-export enum Step {
-    none,
-    refresh-lists,
-    add-repository,
-    download-release,
-    install-packages,
-    configure,
-}
-
-export struct SubjectItem {
-    name: string,
-    count: int,
-}
-
-export struct GroupItem {
+export struct AppItem {
     id: string,
-    purpose: string,
-    software: string,
-    megabytes: int,
-    installed: bool,
-    selected: bool,
+    name: string,
+    summary: string,
+    icon: image,
+    has-icon: bool,
+    // Drawn in place of a missing icon.
+    initial: string,
+    // The app's category, for the colour of a drawn icon.
+    tint: int,
+    state: AppState,
+    // 0 to 1, while installing or removing.
+    fraction: float,
+    problem: Problem,
+    problem-detail: string,
 }
 
-export struct ProgressItem {
-    purpose: string,
-    software: string,
-    state: GroupState,
-    // 0 to 1
-    fraction: float,
+// Apps under a heading; the title is empty when there is none.
+export struct Section {
+    title: string,
+    apps: [AppItem],
 }
 
 // The desktop's light or dark preference, when Rust can read it.
@@ -74,49 +84,33 @@ export global AppearanceState {
     in property <bool> dark;
 }
 
-export global Navigation {
-    in property <Page> page: Page.browse;
-}
-
-export global BrowseState {
-    in property <[SubjectItem]> subjects;
-    in property <int> group-count;
+export global Store {
+    in property <[string]> categories;
     in property <View> view: View.all;
-    // The subject's index, when view is subject.
-    in property <int> subject;
+    // The category's index, when view is category.
+    in property <int> category;
     in-out property <string> query;
-    // The groups the list shows.
-    in property <[GroupItem]> groups;
-    in property <int> selected-count;
-    in property <int> download-megabytes;
+    in property <[Section]> sections;
+    in property <int> installed-count;
+
+    in property <Activity> activity: Activity.idle;
+    // The app being installed or removed.
+    in property <string> activity-name;
+    // Further apps queued behind it.
+    in property <int> waiting-count;
     in property <Notice> notice: Notice.none;
-    in property <int> notice-complete;
-    in property <int> notice-remaining;
     // A failure's technical detail, shown as given.
     in property <string> notice-detail;
+    // The last job's command output.
+    in property <string> log;
 
     callback show(View, int);
     callback search(string);
-    callback toggle(string);
-    callback choose-recommended();
-    callback clear();
-    callback install();
-}
-
-export global InstallState {
-    in property <Phase> phase: Phase.authorising;
-    in property <[ProgressItem]> groups;
-    in property <float> fraction;
-    in property <int> complete-count;
-    in property <Step> step: Step.none;
-    // The repository or package the step is about.
-    in property <string> step-subject;
-    // APT's own description of its work, shown as given.
-    in property <string> activity;
-    in property <string> log;
-
-    callback retry();
-    callback done();
-    // Raised by Rust (on the UI thread) when the installer has exited.
-    callback exited();
+    callback install(string);
+    callback remove(string);
+    // Take a waiting app out of the queue.
+    callback cancel(string);
+    callback dismiss();
+    // Raised by Rust, on the UI thread, when a running job has news.
+    callback changed();
 }

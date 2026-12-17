@@ -1,7 +1,7 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
-import { InstallState } from "../state.slint";
-import { AdwButton } from "../components/adw-button.slint";
+import { Store } from "../state.slint";
+import { AdwButton } from "adw-button.slint";
 
 // Every command's output, following the newest line, and a way to copy it
 // for a problem report.
@@ -33,7 +33,7 @@ export component InstallDetails inherits VerticalLayout {
                 x: Theme.spacing-small;
                 y: Theme.spacing-small;
                 width: scroll.visible-width - 2 * Theme.spacing-small;
-                text: InstallState.log;
+                text: Store.log;
                 read-only: true;
                 single-line: false;
                 wrap: word-wrap;

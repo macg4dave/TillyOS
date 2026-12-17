@@ -1,0 +1,145 @@
+import { Theme } from "../theme.slint";
+import { AppItem, AppState, Problem, Store } from "../state.slint";
+import { AdwButton } from "adw-button.slint";
+import { AppIcon } from "app-icon.slint";
+import { ProgressBar } from "progress-bar.slint";
+
+// One app: its icon, name and what it is for, and the one thing to do with
+// it. Removing asks once more on the same button, so a stray click does
+// nothing.
+export component AppCard inherits Rectangle {
+    in property <AppItem> item;
+
+    property <bool> working: root.item.state == AppState.installing || root.item.state == AppState.removing;
+    property <bool> waiting: root.item.state == AppState.waiting-to-install || root.item.state == AppState.waiting-to-remove;
+    property <bool> confirming;
+    property <string> problem-text: root.item.problem == Problem.network ? @tr("Couldn't download it. Check the internet connection and try again.")
+        : root.item.problem == Problem.busy ? @tr("Another program is installing software. Try again when it has finished.")
+        : root.item.problem == Problem.space ? @tr("There isn't enough free disk space.")
+        : root.item.problem == Problem.interrupted ? @tr("An earlier installation was interrupted. Run “sudo dpkg --configure -a”, then try again.")
+        : root.item.problem == Problem.unavailable ? @tr("It isn't available for this computer right now.")
+        : root.item.problem == Problem.conflict ? @tr("It conflicts with other installed software.")
+        : root.item.problem == Problem.needed ? @tr("Other software needs it, so it stays: {}", root.item.problem-detail)
+        : root.item.problem == Problem.system ? @tr("It is part of the system, so it stays installed.")
+        : root.item.problem == Problem.unknown ? @tr("That didn't work. Show details to see why.")
+        : "";
+    property <string> status: root.item.state == AppState.installing ? @tr("Installing… {}%", Math.round(root.item.fraction * 100))
+        : root.item.state == AppState.removing ? @tr("Removing…")
+        : root.item.state == AppState.waiting-to-install ? @tr("Waiting to install")
+        : root.item.state == AppState.waiting-to-remove ? @tr("Waiting to remove")
+        : "";
+
+    height: Theme.card-height;
+    border-radius: Theme.card-radius;
+    border-width: 1px;
+    border-color: Theme.card-border;
+    background: hover.has-hover ? Theme.card-hover : Theme.card-background;
+    accessible-role: list-item;
+    accessible-label: root.item.name;
+    accessible-description: root.problem-text != "" ? root.problem-text
+        : root.status != "" ? root.status
+        : root.item.state == AppState.installed ? @tr("Installed. {}", root.item.summary)
+        : root.item.summary;
+
+    hover := TouchArea {
+        // Only for the hover colour: the card itself does nothing on click.
+        mouse-cursor: default;
+    }
+
+    // Forget a half-made removal after a while.
+    Timer {
+        interval: 4s;
+        running: root.confirming;
+        triggered => {
+            root.confirming = false;
+        }
+    }
+
+    HorizontalLayout {
+        padding: Theme.spacing;
+        spacing: Theme.spacing;
+
+        VerticalLayout {
+            alignment: center;
+            AppIcon {
+                icon: root.item.icon;
+                has-icon: root.item.has-icon;
+                initial: root.item.initial;
+                tint: root.item.tint;
+                installed: root.item.state == AppState.installed;
+            }
+        }
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 2px;
+            Text {
+                text: root.item.name;
+                color: Theme.foreground;
+                font-size: Theme.body-font-size;
+                font-weight: Theme.heading-font-weight;
+                overflow: elide;
+            }
+            if root.working || root.waiting: Text {
+                text: root.status;
+                color: root.working ? Theme.accent-text : Theme.dim-foreground;
+                font-size: Theme.caption-font-size;
+                font-weight: root.working ? Theme.emphasis-font-weight : 400;
+                overflow: elide;
+            }
+            if root.item.state == AppState.installing: VerticalLayout {
+                padding-top: 4px;
+                ProgressBar {
+                    fraction: root.item.fraction;
+                }
+            }
+            if !root.working && !root.waiting: Text {
+                text: root.problem-text != "" ? root.problem-text : root.item.summary;
+                color: root.problem-text != "" ? Theme.error : Theme.dim-foreground;
+                font-size: Theme.caption-font-size;
+                wrap: word-wrap;
+                overflow: elide;
+                max-height: 2 * 1.3 * Theme.caption-font-size;
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+            if root.item.state == AppState.available: AdwButton {
+                width: Theme.card-button-width;
+                text: @tr("Install");
+                accent-text: true;
+                accessible-description: root.item.name;
+                clicked => {
+                    Store.install(root.item.id);
+                }
+            }
+            if root.item.state == AppState.installed: AdwButton {
+                width: Theme.card-button-width;
+                text: root.confirming ? @tr("Confirm") : @tr("Remove");
+                destructive: root.confirming;
+                accessible-description: root.item.name;
+                clicked => {
+                    if root.confirming {
+                        root.confirming = false;
+                        Store.remove(root.item.id);
+                    } else {
+                        root.confirming = true;
+                    }
+                }
+            }
+            if root.waiting: AdwButton {
+                width: Theme.card-button-width;
+                text: @tr("Cancel");
+                accessible-description: root.item.name;
+                clicked => {
+                    Store.cancel(root.item.id);
+                }
+            }
+            if root.working: Rectangle {
+                width: Theme.card-button-width;
+            }
+        }
+    }
+}

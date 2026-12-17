@@ -1,0 +1,54 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { Store, View } from "../state.slint";
+import { AppCard } from "../components/app-card.slint";
+
+// The apps as a grid of cards, as many columns as fit, under a heading for
+// each category when showing everything.
+export component AppsPage inherits Rectangle {
+    property <length> inner-width: scroll.visible-width - 2 * Theme.page-padding;
+    property <int> columns: max(1, Math.floor((root.inner-width + Theme.card-gap) / (Theme.card-min-width + Theme.card-gap)));
+    property <length> card-width: (root.inner-width - (root.columns - 1) * Theme.card-gap) / root.columns;
+    property <int> shown: Store.sections.length == 1 ? Store.sections[0].apps.length : 1;
+
+    scroll := ScrollView {
+        VerticalLayout {
+            width: scroll.visible-width;
+            padding: Theme.page-padding;
+            spacing: Theme.spacing;
+            alignment: start;
+
+            for section in Store.sections: VerticalLayout {
+                spacing: Theme.spacing;
+                if section.title != "": Text {
+                    text: section.title;
+                    color: Theme.foreground;
+                    font-size: Theme.heading-font-size;
+                    font-weight: Theme.heading-font-weight;
+                    accessible-role: text;
+                }
+                Rectangle {
+                    height: Math.ceil(section.apps.length / root.columns) * (Theme.card-height + Theme.card-gap) - Theme.card-gap;
+                    accessible-role: list;
+                    accessible-label: section.title;
+                    for item[index] in section.apps: AppCard {
+                        x: Math.mod(index, root.columns) * (root.card-width + Theme.card-gap);
+                        y: Math.floor(index / root.columns) * (Theme.card-height + Theme.card-gap);
+                        width: root.card-width;
+                        item: item;
+                    }
+                }
+            }
+            if root.shown == 0: Text {
+                height: 160px;
+                text: Store.query != "" ? @tr("No apps match “{}”", Store.query)
+                    : Store.view == View.installed ? @tr("None of these apps is installed yet")
+                    : "";
+                color: Theme.dim-foreground;
+                font-size: Theme.body-font-size;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+    }
+}

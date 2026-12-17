@@ -17,6 +17,10 @@ struct Fake {
     failing: Vec<&'static str>,
     files: BTreeMap<PathBuf, String>,
     events: Vec<Event>,
+    /// Packages of the base system.
+    base: BTreeSet<String>,
+    /// What APT would remove besides the packages asked for.
+    also_removes: BTreeSet<String>,
 }
 
 fn set(names: &[&str]) -> BTreeSet<String> {
@@ -30,6 +34,16 @@ impl System for Fake {
         } else {
             self.states.first().cloned().unwrap_or_default()
         })
+    }
+    fn base_packages(&mut self, packages: &[String]) -> Result<BTreeSet<String>> {
+        Ok(packages
+            .iter()
+            .filter(|package| self.base.contains(*package))
+            .cloned()
+            .collect())
+    }
+    fn removal_plan(&mut self, packages: &[String]) -> Result<BTreeSet<String>> {
+        Ok(packages.iter().chain(&self.also_removes).cloned().collect())
     }
     fn version(&mut self, package: &str) -> Result<Option<String>> {
         Ok(self.versions.get(package).cloned())
@@ -86,53 +100,68 @@ fn catalogue() -> Result<Catalogue> {
     Catalogue::load(&apps().join(tillyos::apps::CATALOGUE))
 }
 
-fn run(fake: &mut Fake, groups: &[&str]) -> Result<bool> {
-    let groups: Vec<String> = groups.iter().map(|id| (*id).to_owned()).collect();
+fn act(fake: &mut Fake, action: Action, apps: &[&str]) -> Result<bool> {
+    let ids: Vec<String> = apps.iter().map(|id| (*id).to_owned()).collect();
     let request = Request {
-        groups: &groups,
+        action,
+        apps: &ids,
         refresh: false,
         root: true,
     };
-    Ok(install(fake, &catalogue()?, &apps(), &request)?)
+    Ok(super::run(fake, &catalogue()?, &self::apps(), &request)?)
+}
+
+fn run(fake: &mut Fake, apps: &[&str]) -> Result<bool> {
+    act(fake, Action::Install, apps)
 }
 
 #[test]
-fn only_catalogue_groups_from_root() -> Result<()> {
+fn only_catalogue_apps_from_root() -> Result<()> {
     let catalogue = catalogue()?;
     let mut fake = Fake::default();
-    let groups = |ids: &[&str]| ids.iter().map(|id| (*id).to_owned()).collect::<Vec<_>>();
-    let ask = |fake: &mut Fake, ids: &[&str], root: bool| {
-        let groups = groups(ids);
-        install(
+    let ask = |fake: &mut Fake, action: Action, ids: &[&str], root: bool| {
+        let ids: Vec<String> = ids.iter().map(|id| (*id).to_owned()).collect();
+        super::run(
             fake,
             &catalogue,
             &apps(),
             &Request {
-                groups: &groups,
+                action,
+                apps: &ids,
                 refresh: true,
                 root,
             },
         )
     };
     assert_eq!(
-        ask(&mut fake, &["office", "--help"], true),
-        Err(Refused::UnknownGroup("--help".into()))
+        ask(&mut fake, Action::Install, &["office", "--help"], true),
+        Err(Refused::UnknownApp("--help".into()))
     );
-    assert_eq!(ask(&mut fake, &[], true), Err(Refused::NoGroups));
-    assert_eq!(ask(&mut fake, &["office"], false), Err(Refused::NotRoot));
+    assert_eq!(
+        ask(&mut fake, Action::Remove, &["task-gnome-desktop"], true),
+        Err(Refused::UnknownApp("task-gnome-desktop".into()))
+    );
+    assert_eq!(
+        ask(&mut fake, Action::Install, &[], true),
+        Err(Refused::NoApps)
+    );
+    assert_eq!(
+        ask(&mut fake, Action::Remove, &["office"], false),
+        Err(Refused::NotRoot)
+    );
     assert!(fake.commands.is_empty() && fake.events.is_empty());
     Ok(())
 }
 
 #[test]
-fn a_complete_group_reports_its_progress() -> Result<()> {
+fn a_complete_app_reports_its_progress() -> Result<()> {
     let mut fake = Fake {
         states: vec![set(&[]), set(&["vlc", "tillyos-apps-media"])],
         ..Fake::default()
     };
     assert!(run(&mut fake, &["media"])?);
     assert_eq!(fake.events.first(), Some(&Event::Started));
-    assert!(fake.events.contains(&Event::Group { index: 0 }));
+    assert!(fake.events.contains(&Event::App { index: 0 }));
     assert_eq!(
         fake.events.last(),
         Some(&Event::Finished {
@@ -167,12 +196,13 @@ fn an_unreachable_vendor_does_not_hold_back_the_rest() -> Result<()> {
         states: vec![set(&[])],
         ..Fake::default()
     };
-    assert!(!run(&mut fake, &["essentials"])?);
+    assert!(!run(&mut fake, &["chrome", "mailspring"])?);
     assert!(fake.ran("download-file"), "Mailspring is still downloaded");
-    assert!(
-        fake.ran("tillyos-apps-essentials"),
-        "and the group package installed"
-    );
+    assert!(fake.ran("tillyos-apps-mailspring"), "and installed");
+    assert!(fake.events.contains(&Event::Finished {
+        index: 1,
+        complete: false
+    }));
     Ok(())
 }
 
@@ -285,7 +315,7 @@ fn desktop_variants_and_flathub() -> Result<()> {
 }
 
 #[test]
-fn missing_applications_leave_the_group_incomplete() -> Result<()> {
+fn missing_packages_leave_the_app_incomplete() -> Result<()> {
     let mut fake = Fake {
         states: vec![set(&["vim", "tmux"])],
         ..Fake::default()
@@ -294,5 +324,88 @@ fn missing_applications_leave_the_group_incomplete() -> Result<()> {
     assert!(fake.events.iter().any(
         |event| matches!(event, Event::Output { line } if line.starts_with("Not installed: "))
     ));
+    Ok(())
+}
+
+#[test]
+fn removing_takes_only_the_apps_own_packages() -> Result<()> {
+    let mut fake = Fake {
+        states: vec![
+            set(&["vlc", "tillyos-apps-media", "gnome-shell"]),
+            set(&["gnome-shell"]),
+        ],
+        ..Fake::default()
+    };
+    assert!(act(&mut fake, Action::Remove, &["media"])?);
+    let remove = fake
+        .commands
+        .last()
+        .ok_or_else(|| Error::invalid("nothing ran"))?;
+    assert_eq!(remove.program, "dpkg", "dpkg removes only what it is given");
+    assert_eq!(remove.args, ["--remove", "vlc", "tillyos-apps-media"]);
+    Ok(())
+}
+
+#[test]
+fn a_removal_that_takes_other_software_is_refused() -> Result<()> {
+    let mut fake = Fake {
+        states: vec![set(&["git", "devscripts"])],
+        also_removes: set(&["devscripts", "task-gnome-desktop"]),
+        ..Fake::default()
+    };
+    assert!(!act(&mut fake, Action::Remove, &["git"])?);
+    assert!(fake.commands.is_empty(), "nothing is removed");
+    assert!(fake.events.contains(&Event::Blocked {
+        index: 0,
+        packages: vec!["devscripts".into(), "task-gnome-desktop".into()],
+    }));
+    Ok(())
+}
+
+#[test]
+fn base_system_packages_stay() -> Result<()> {
+    // wget and file are standard Debian packages: removing the transfer
+    // tools leaves them.
+    let installed = set(&["wget", "file", "curl", "7zip"]);
+    let mut fake = Fake {
+        states: vec![installed, set(&["wget", "file"])],
+        base: set(&["wget", "file"]),
+        ..Fake::default()
+    };
+    assert!(act(&mut fake, Action::Remove, &["files"])?);
+    assert_eq!(
+        fake.commands.last().map(|command| command.args.clone()),
+        Some(vec!["--remove".into(), "curl".into(), "7zip".into()])
+    );
+    // An app that is all base system cannot be removed.
+    let mut fake = Fake {
+        states: vec![set(&["wget"])],
+        base: set(&["wget"]),
+        ..Fake::default()
+    };
+    assert!(!act(&mut fake, Action::Remove, &["files"])?);
+    assert!(fake.commands.is_empty());
+    assert!(fake.events.contains(&Event::Blocked {
+        index: 0,
+        packages: Vec::new()
+    }));
+    Ok(())
+}
+
+#[test]
+fn removing_what_is_already_gone() -> Result<()> {
+    // Only the app's own package is left: it goes, and that is all.
+    let mut fake = Fake {
+        states: vec![set(&["tillyos-apps-media"]), set(&[])],
+        ..Fake::default()
+    };
+    assert!(act(&mut fake, Action::Remove, &["media"])?);
+    assert_eq!(
+        fake.commands.last().map(|command| command.args.clone()),
+        Some(vec!["--remove".into(), "tillyos-apps-media".into()])
+    );
+    let mut fake = Fake::default();
+    assert!(act(&mut fake, Action::Remove, &["media"])?);
+    assert!(fake.commands.is_empty());
     Ok(())
 }

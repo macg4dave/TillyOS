@@ -2,8 +2,8 @@
 //! `/usr/share/tillyos-apps/catalogue.toml`) and the vendor repository
 //! descriptions next to it. TillyOS Software Centre, `tillyos-apps`, the
 //! installer's software questions and the `tillyos-apps-*` packages all read
-//! it, so what a group is and how it installs is written down once. The
-//! file's own header describes each field.
+//! it, so what an application is and how it installs is written down once.
+//! The file's own header describes each field.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Component, Path, PathBuf};
@@ -28,10 +28,10 @@ pub const CATALOGUE: &str = "catalogue.toml";
 #[serde(deny_unknown_fields, rename_all = "kebab-case")]
 pub struct Catalogue {
     pub installer: InstallerText,
-    #[serde(rename = "subject")]
-    pub subjects: Vec<Subject>,
-    #[serde(rename = "group")]
-    pub groups: Vec<Group>,
+    #[serde(rename = "category")]
+    pub categories: Vec<Category>,
+    #[serde(rename = "app")]
+    pub apps: Vec<App>,
     #[serde(rename = "release", default)]
     pub releases: Vec<Release>,
 }
@@ -46,24 +46,33 @@ pub struct InstallerText {
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "kebab-case")]
-pub struct Subject {
+pub struct Category {
     pub id: String,
     pub name: String,
 }
 
+/// One application as people know it. Its packages install and remove
+/// together.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "kebab-case")]
-pub struct Group {
+pub struct App {
     pub id: String,
-    pub subject: String,
-    pub purpose: String,
-    pub software: String,
+    pub category: String,
+    pub name: String,
+    /// One short sentence: what it is for.
+    pub summary: String,
+    /// The freedesktop icon name its desktop file uses.
+    #[serde(default)]
+    pub icon: Option<String>,
     pub packages: Vec<String>,
     /// Estimated download in bytes.
     pub download: u64,
     #[serde(default)]
     pub recommended: bool,
-    /// The `tillyos-repo-NAME` vendor repository the group needs.
+    /// Debian architectures it is offered on; empty for all.
+    #[serde(default)]
+    pub architectures: Vec<String>,
+    /// The `tillyos-repo-NAME` vendor repository it needs.
     #[serde(default)]
     pub repository: Option<String>,
     #[serde(default)]
@@ -127,20 +136,33 @@ pub struct Release {
     pub environment: BTreeMap<String, String>,
 }
 
-impl Group {
-    /// The `tillyos-apps-*` package that recommends the group's packages.
+/// Packages the catalogue may never install or remove as an application:
+/// TillyOS's own and Debian's desktop tasks.
+pub fn is_protected(package: &str) -> bool {
+    ["tillyos-", "task-"]
+        .iter()
+        .any(|prefix| package.starts_with(prefix))
+}
+
+impl App {
+    /// The `tillyos-apps-*` package that recommends the app's packages.
     pub fn package_name(&self) -> String {
         format!("tillyos-apps-{}", self.id)
     }
 
-    /// The installer's label: "purpose — software". Debconf separates
-    /// choices with commas, so the label has none.
+    /// The installer's label: "name — summary". Debconf separates choices
+    /// with commas, so the label has none.
     pub fn installer_label(&self) -> String {
-        format!("{} — {}", self.purpose, self.software.replace(',', ""))
+        format!("{} — {}", self.name, self.summary.replace(',', ""))
     }
 
-    /// The packages the group installs on a system with `installed`: the
-    /// first desktop variant whose `when` is installed applies.
+    /// Whether it is offered on Debian architecture `arch`.
+    pub fn supports(&self, arch: &str) -> bool {
+        self.architectures.is_empty() || self.architectures.iter().any(|item| item == arch)
+    }
+
+    /// The packages it installs on a system with `installed`: the first
+    /// desktop variant whose `when` is installed applies.
     pub fn packages_for(&self, installed: &BTreeSet<String>) -> Vec<String> {
         let Some(variant) = self
             .desktop
@@ -156,19 +178,19 @@ impl Group {
         }
     }
 
-    /// Whether everything the group installs on this system is installed.
+    /// Whether everything it installs on this system is installed.
     pub fn is_installed(&self, installed: &BTreeSet<String>) -> bool {
         self.packages_for(installed)
             .iter()
             .all(|package| installed.contains(package))
     }
 
-    /// Text that search matches: subject, columns and package names.
-    pub fn search_text(&self, subject: &str) -> String {
+    /// Text that search matches: category, name, summary and package names.
+    pub fn search_text(&self, category: &str) -> String {
         format!(
-            "{subject} {} {} {}",
-            self.purpose,
-            self.software,
+            "{category} {} {} {}",
+            self.name,
+            self.summary,
             self.packages.join(" ")
         )
         .to_lowercase()
@@ -189,19 +211,17 @@ impl Catalogue {
         Ok(catalogue)
     }
 
-    pub fn group(&self, id: &str) -> Option<&Group> {
-        self.groups.iter().find(|group| group.id == id)
+    pub fn app(&self, id: &str) -> Option<&App> {
+        self.apps.iter().find(|app| app.id == id)
     }
 
-    pub fn subject(&self, id: &str) -> Option<&Subject> {
-        self.subjects.iter().find(|subject| subject.id == id)
+    pub fn category(&self, id: &str) -> Option<&Category> {
+        self.categories.iter().find(|category| category.id == id)
     }
 
-    /// The groups of one subject, in catalogue order.
-    pub fn groups_in<'a>(&'a self, subject: &'a str) -> impl Iterator<Item = &'a Group> {
-        self.groups
-            .iter()
-            .filter(move |group| group.subject == subject)
+    /// The apps of one category, in catalogue order.
+    pub fn apps_in<'a>(&'a self, category: &'a str) -> impl Iterator<Item = &'a App> {
+        self.apps.iter().filter(move |app| app.category == category)
     }
 
     pub fn release(&self, package: &str) -> Option<&Release> {
@@ -210,17 +230,17 @@ impl Catalogue {
             .find(|release| release.package == package)
     }
 
-    /// The upstream release files a group installs.
-    pub fn releases_for<'a>(&'a self, group: &'a Group) -> impl Iterator<Item = &'a Release> {
+    /// The upstream release files an app installs.
+    pub fn releases_for<'a>(&'a self, app: &'a App) -> impl Iterator<Item = &'a Release> {
         self.releases
             .iter()
-            .filter(|release| group.packages.contains(&release.package))
+            .filter(|release| app.packages.contains(&release.package))
     }
 
-    /// The group's packages and those of the groups it includes.
-    pub fn all_packages(&self, group: &Group) -> BTreeSet<String> {
-        let mut packages: BTreeSet<String> = group.packages.iter().cloned().collect();
-        for included in group.includes.iter().filter_map(|id| self.group(id)) {
+    /// The app's packages and those of the apps it includes.
+    pub fn all_packages(&self, app: &App) -> BTreeSet<String> {
+        let mut packages: BTreeSet<String> = app.packages.iter().cloned().collect();
+        for included in app.includes.iter().filter_map(|id| self.app(id)) {
             packages.extend(included.packages.iter().cloned());
         }
         packages
@@ -228,92 +248,108 @@ impl Catalogue {
 
     /// Check what the programs that read the catalogue rely on: identifiers
     /// they put in package names, file names and debconf questions; each
-    /// package in one group; references that resolve; pins that are pins.
+    /// package in one app and none of TillyOS's own; references that
+    /// resolve; pins that are pins.
     fn validate(&self) -> Result<()> {
-        let mut subjects = BTreeSet::new();
-        for subject in &self.subjects {
-            ensure(is_identifier(&subject.id), || {
-                format!("subject {:?}: invalid id", subject.id)
+        let mut categories = BTreeSet::new();
+        for category in &self.categories {
+            ensure(is_identifier(&category.id), || {
+                format!("category {:?}: invalid id", category.id)
             })?;
-            ensure(subject.id == subject.name.to_lowercase(), || {
+            ensure(category.id == category.name.to_lowercase(), || {
                 format!(
-                    "subject {:?}: id must be the name in lower case",
-                    subject.id
+                    "category {:?}: id must be the name in lower case",
+                    category.id
                 )
             })?;
-            ensure(subjects.insert(subject.id.as_str()), || {
-                format!("subject {:?} is repeated", subject.id)
+            ensure(categories.insert(category.id.as_str()), || {
+                format!("category {:?} is repeated", category.id)
             })?;
         }
-        let ids: BTreeSet<&str> = self.groups.iter().map(|group| group.id.as_str()).collect();
-        ensure(ids.len() == self.groups.len(), || {
-            "a group id is repeated".into()
+        let ids: BTreeSet<&str> = self.apps.iter().map(|app| app.id.as_str()).collect();
+        ensure(ids.len() == self.apps.len(), || {
+            "an app id is repeated".into()
         })?;
         let mut owners: BTreeMap<&str, &str> = BTreeMap::new();
-        for group in &self.groups {
-            let id = group.id.as_str();
-            let fail = |message: &str| Error::invalid(format!("group {id:?}: {message}"));
+        for app in &self.apps {
+            let id = app.id.as_str();
+            let fail = |message: &str| Error::invalid(format!("app {id:?}: {message}"));
             if !is_identifier(id) {
                 return Err(fail("invalid id"));
             }
-            if !subjects.contains(group.subject.as_str()) {
-                return Err(fail("unknown subject"));
+            if !categories.contains(app.category.as_str()) {
+                return Err(fail("unknown category"));
             }
-            if group.purpose.trim().is_empty() || group.software.trim().is_empty() {
-                return Err(fail("purpose and software are required"));
+            if app.name.trim().is_empty() || app.summary.trim().is_empty() {
+                return Err(fail("name and summary are required"));
             }
-            if group.purpose.contains(',') {
-                return Err(fail(
-                    "the installer's choices cannot have a comma in purpose",
-                ));
+            if app.name.contains(',') {
+                return Err(fail("the installer's choices cannot have a comma in name"));
             }
-            if group.packages.is_empty() || group.download == 0 {
+            if app.icon.as_deref().is_some_and(|icon| !is_icon_name(icon)) {
+                return Err(fail("icon is an icon name, not a path"));
+            }
+            if !app.architectures.iter().all(|arch| is_identifier(arch)) {
+                return Err(fail("invalid architecture"));
+            }
+            if app.packages.is_empty() || app.download == 0 {
                 return Err(fail("packages and a download estimate are required"));
             }
-            for package in &group.packages {
+            for package in &app.packages {
+                if is_protected(package) {
+                    return Err(fail(&format!("{package} is part of the system")));
+                }
                 if let Some(other) = owners.insert(package, id) {
-                    return Err(fail(&format!("{package} is already in group {other:?}")));
+                    return Err(fail(&format!("{package} is already in app {other:?}")));
                 }
             }
-            if group
+            if app
                 .repository
                 .as_deref()
                 .is_some_and(|name| !is_identifier(name))
             {
                 return Err(fail("invalid repository name"));
             }
-            for included in &group.includes {
+            for included in &app.includes {
                 if included == id || !ids.contains(included.as_str()) {
                     return Err(fail(&format!("cannot include {included:?}")));
                 }
             }
-            for variant in &group.desktop {
+            for variant in &app.desktop {
                 // `instead` becomes an alternative in the package's
                 // Recommends, which needs one package on each side.
                 let valid = match (variant.add.is_empty(), variant.instead.len()) {
                     (false, 0) => true,
-                    (true, 1) => group.packages.len() == 1,
+                    (true, 1) => app.packages.len() == 1,
                     _ => false,
                 };
                 if !valid {
                     return Err(fail(
-                        "a desktop variant has `add`, or one `instead` package for a one-package group",
+                        "a desktop variant has `add`, or one `instead` package for a one-package app",
                     ));
                 }
+                if variant
+                    .add
+                    .iter()
+                    .chain(&variant.instead)
+                    .any(|p| is_protected(p))
+                {
+                    return Err(fail("a desktop variant names a system package"));
+                }
             }
-            for app in &group.default_app {
-                if !group.packages.contains(&app.package) || app.types.is_empty() {
+            for default in &app.default_app {
+                if !app.packages.contains(&default.package) || default.types.is_empty() {
                     return Err(fail(
-                        "a default application must be one of the group's packages",
+                        "a default application must be one of the app's packages",
                     ));
                 }
             }
-            for file in &group.config_file {
+            for file in &app.config_file {
                 if !is_config_path(&file.path) {
                     return Err(fail("configuration files go under /etc"));
                 }
             }
-            if group
+            if app
                 .flatpak_remote
                 .as_ref()
                 .is_some_and(|remote| !is_identifier(&remote.name) || !is_https(&remote.url))
@@ -321,16 +357,16 @@ impl Catalogue {
                 return Err(fail("invalid Flatpak remote"));
             }
         }
-        for subject in &self.subjects {
-            ensure(self.groups_in(&subject.id).next().is_some(), || {
-                format!("subject {:?} has no groups", subject.id)
+        for category in &self.categories {
+            ensure(self.apps_in(&category.id).next().is_some(), || {
+                format!("category {:?} has no apps", category.id)
             })?;
         }
         let mut released = BTreeSet::new();
         for release in &self.releases {
             let package = release.package.as_str();
             ensure(owners.contains_key(package), || {
-                format!("release {package:?} is in no group")
+                format!("release {package:?} is in no app")
             })?;
             ensure(released.insert(package), || {
                 format!("release {package:?} is repeated")
@@ -356,6 +392,16 @@ fn is_identifier(text: &str) -> bool {
         && text
             .bytes()
             .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+}
+
+/// A freedesktop icon name, such as `org.gnome.Chess`: safe to join to an
+/// icon directory.
+fn is_icon_name(text: &str) -> bool {
+    !text.is_empty()
+        && !text.starts_with('.')
+        && text
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"-_.+".contains(&byte))
 }
 
 fn is_https(url: &str) -> bool {
@@ -441,33 +487,35 @@ mod tests {
 [installer]
 recommended-summary = "Geany"
 
-[[subject]]
-id = "online"
-name = "Online"
+[[category]]
+id = "internet"
+name = "Internet"
 
-[[group]]
+[[app]]
 id = "chat"
-subject = "online"
-purpose = "Encrypted messaging"
-software = "Dino, for XMPP"
+category = "internet"
+name = "Dino"
+summary = "Encrypted messaging over XMPP"
+icon = "im.dino.Dino"
 packages = ["dino-im"]
 download = 1512520
 recommended = true
 
-[[group.desktop]]
+[[app.desktop]]
 when = "gnome-shell"
 instead = ["chatty"]
 
-[[group]]
+[[app]]
 id = "share"
-subject = "online"
-purpose = "Sharing"
-software = "LocalSend"
+category = "internet"
+name = "LocalSend"
+summary = "Share files with nearby devices"
 packages = ["localsend", "rsync"]
 download = 1
+architectures = ["arm64"]
 includes = ["chat"]
 
-[[group.desktop]]
+[[app.desktop]]
 when = "plasma-desktop"
 add = ["plasma-extra"]
 
@@ -491,15 +539,16 @@ size = 2
     fn the_shipped_catalogue_is_valid() -> Result<()> {
         let catalogue = shipped()?;
         let recommended: BTreeSet<&str> = catalogue
-            .groups
+            .apps
             .iter()
-            .filter(|group| group.recommended)
-            .map(|group| group.id.as_str())
+            .filter(|app| app.recommended)
+            .map(|app| app.id.as_str())
             .collect();
         assert_eq!(
             recommended,
             BTreeSet::from([
-                "essentials",
+                "chrome",
+                "mailspring",
                 "localsend",
                 "editor",
                 "drawing",
@@ -511,9 +560,19 @@ size = 2
             ])
         );
         // The upstream releases are what Recommended relies on for mail and
-        // file sharing.
+        // file sharing; their files are arm64 builds.
         for package in ["localsend", "mailspring", "webmin"] {
             assert!(catalogue.release(package).is_some(), "{package}");
+        }
+        for id in ["localsend", "mailspring"] {
+            let app = catalogue
+                .app(id)
+                .ok_or_else(|| Error::invalid(id.to_owned()))?;
+            assert!(app.supports("arm64") && !app.supports("amd64"), "{id}");
+        }
+        // The offline installation's command-line apps are in the catalogue.
+        for id in crate::policy::OFFLINE_COLLECTIONS {
+            assert!(catalogue.app(id).is_some(), "{id}");
         }
         Ok(())
     }
@@ -522,10 +581,10 @@ size = 2
     fn desktop_variants_add_or_replace() -> Result<()> {
         let catalogue = Catalogue::parse(MINIMAL)?;
         let chat = catalogue
-            .group("chat")
+            .app("chat")
             .ok_or_else(|| Error::invalid("chat"))?;
         let share = catalogue
-            .group("share")
+            .app("share")
             .ok_or_else(|| Error::invalid("share"))?;
         assert_eq!(chat.packages_for(&set(&["gnome-shell"])), ["chatty"]);
         assert_eq!(chat.packages_for(&set(&["plasma-desktop"])), ["dino-im"]);
@@ -537,9 +596,11 @@ size = 2
         assert!(!chat.is_installed(&set(&["dino-im", "gnome-shell"])));
         assert_eq!(
             chat.installer_label(),
-            "Encrypted messaging — Dino for XMPP"
+            "Dino — Encrypted messaging over XMPP"
         );
         assert_eq!(chat.package_name(), "tillyos-apps-chat");
+        assert!(chat.supports("riscv64"));
+        assert!(share.supports("arm64") && !share.supports("amd64"));
         assert_eq!(
             catalogue.all_packages(share),
             set(&["dino-im", "localsend", "rsync"])
@@ -555,11 +616,15 @@ size = 2
     #[test]
     fn invalid_catalogues_are_refused() {
         for (broken, why) in [
-            (MINIMAL.replace("id = \"share\"", "id = \"chat\""), "repeated group"),
-            (MINIMAL.replace("\"rsync\"", "\"dino-im\""), "package in two groups"),
-            (MINIMAL.replace("name = \"Online\"", "name = \"On line\""), "subject name"),
+            (MINIMAL.replace("id = \"share\"", "id = \"chat\""), "repeated app"),
+            (MINIMAL.replace("\"rsync\"", "\"dino-im\""), "package in two apps"),
+            (MINIMAL.replace("\"rsync\"", "\"tillyos-settings\""), "system package"),
+            (MINIMAL.replace("\"chatty\"", "\"task-gnome-desktop\""), "system variant"),
+            (MINIMAL.replace("name = \"Internet\"", "name = \"Inter net\""), "category name"),
             (MINIMAL.replace("includes = [\"chat\"]", "includes = [\"nope\"]"), "include"),
-            (MINIMAL.replace("Encrypted messaging", "Messaging, encrypted"), "comma"),
+            (MINIMAL.replace("name = \"Dino\"", "name = \"Dino, XMPP\""), "comma"),
+            (MINIMAL.replace("im.dino.Dino", "../../etc/passwd"), "icon path"),
+            (MINIMAL.replace("[\"arm64\"]", "[\"ARM 64\"]"), "architecture"),
             (MINIMAL.replace("https://example.org", "http://example.org"), "plain http"),
             (MINIMAL.replace("size = 2", "size = 0"), "release size"),
             (MINIMAL.replace("add = [\"plasma-extra\"]", "instead = [\"x\"]"), "instead"),
@@ -567,13 +632,20 @@ size = 2
             (
                 MINIMAL.replace(
                     "includes = [\"chat\"]",
-                    "includes = [\"chat\"]\n\n[[group.config-file]]\npath = \"/etc/../root/x\"\ncontents = \"\"",
+                    "includes = [\"chat\"]\n\n[[app.config-file]]\npath = \"/etc/../root/x\"\ncontents = \"\"",
                 ),
                 "config path",
             ),
         ] {
             assert!(Catalogue::parse(&broken).is_err(), "{why}");
         }
+    }
+
+    #[test]
+    fn system_packages_are_protected() {
+        assert!(is_protected("tillyos-basesystem"));
+        assert!(is_protected("task-xfce-desktop"));
+        assert!(!is_protected("vlc"));
     }
 
     #[test]

@@ -4,39 +4,51 @@ tillyos-software \- TillyOS Software Centre
 .SH SYNOPSIS
 .B tillyos-software
 .br
-.B tillyos-software install
+.B tillyos-software
+.BR install | remove
 .RB [ \-\-report ]
-.I group
+.I app
 \&...
 .SH DESCRIPTION
 Without arguments,
 .B tillyos-software
-opens TillyOS Software Centre, which lists the TillyOS application groups by
-subject and installs the selected ones. It asks for an administrator's
-password through
+opens TillyOS Software Centre, which shows the applications TillyOS
+recommends by category, each with an Install or Remove button. It asks for
+an administrator's password through
 .BR pkexec (1)
-to install.
+to make changes.
 .TP
 .B install
-Installs the named groups, as root. Group names are the IDs in
+Installs the named apps, as root. App names are the IDs in
 .IR /usr/share/tillyos-apps/catalogue.toml ;
-anything else is refused. For each group it writes the group's
-configuration files, adds its vendor repository, downloads its pinned
-upstream release files (checking their SHA-256), installs its
+anything else is refused. For each app it writes the app's configuration
+files, adds its vendor repository, downloads its pinned upstream release
+files (checking their SHA-256), installs its
 .B tillyos-apps-*
 package with recommendations, and sets its default applications where the
 system has none. With
 .BR \-\-report ,
 it first refreshes the package lists and writes its progress to standard
 output for the window.
+.TP
+.B remove
+Removes the named apps, as root: each app's installed packages and its
+.B tillyos-apps-*
+package. Packages of Debian's base system (essential, or of required,
+important or standard priority) stay. If APT would remove any other package
+with them, the app is left as it is. The removal itself uses
+.BR dpkg (1),
+which removes only the packages it is given.
 .SH EXIT STATUS
 .B install
-exits 0 when every group is complete, 1 when a group is incomplete (try it
+and
+.B remove
+exit 0 when every app is complete, 1 when one is not (installing: try it
 again later), and 2 when the request was refused.
 .SH FILES
 .TP
 .I /usr/share/tillyos-apps/catalogue.toml
-The application groups.
+The applications.
 .TP
 .I /etc/xdg/mimeapps.list
 System default applications.

@@ -1,21 +1,27 @@
-//! `tillyos-software install [--report] GROUP...`: install catalogue groups,
-//! as root. The window runs it through pkexec with `--report` (progress
-//! events on stdout, package lists refreshed first); the installer's finish
-//! hook runs it for each group chosen during installation. Only catalogue
-//! group ids are accepted, so the root side does nothing the catalogue (a
-//! root-owned file) does not describe.
+//! `tillyos-software install|remove [--report] APP...`: install or remove
+//! catalogue apps, as root. The window runs it through pkexec with
+//! `--report` (progress events on stdout; when installing, package lists
+//! refreshed first); the installer's finish hook runs `install` for each app
+//! chosen during installation. Only catalogue app ids are accepted, so the
+//! root side does nothing the catalogue (a root-owned file) does not
+//! describe.
 //!
-//! A group installs in this order, and every step is in the catalogue:
-//! its configuration files, its vendor repository, its upstream release
-//! files, then its `tillyos-apps-*` package with recommendations, and
-//! finally its Flatpak remote and default applications. A failed repository
-//! or release marks the group incomplete but does not stop the rest, so one
-//! unreachable vendor never holds back the others.
+//! An app installs in this order, and every step is in the catalogue: its
+//! configuration files, its vendor repository, its upstream release files,
+//! then its `tillyos-apps-*` package with recommendations, and finally its
+//! Flatpak remote and default applications. A failed repository or release
+//! marks the app incomplete but does not stop the rest, so one unreachable
+//! vendor never holds back the others.
+//!
+//! Removing takes away the app's own packages and its `tillyos-apps-*`
+//! package, and nothing else: packages that belong to Debian's base system
+//! stay, APT first checks that no other package would go with them, and
+//! dpkg, which never removes a package that is not named, does the removal.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-use tillyos::apps::{Catalogue, Group, Release, VendorRepo};
+use tillyos::apps::{App, Catalogue, Release, VendorRepo};
 use tillyos::error::{Error, Result};
 
 use crate::mimeapps;
@@ -67,6 +73,11 @@ impl Command {
 /// real one; the tests record what would happen.
 pub(crate) trait System {
     fn installed(&mut self) -> Result<BTreeSet<String>>;
+    /// Which of `packages` belong to Debian's base system: essential, or of
+    /// required, important or standard priority.
+    fn base_packages(&mut self, packages: &[String]) -> Result<BTreeSet<String>>;
+    /// Every package APT would remove to remove `packages`.
+    fn removal_plan(&mut self, packages: &[String]) -> Result<BTreeSet<String>>;
     /// The installed version of `package`, if any.
     fn version(&mut self, package: &str) -> Result<Option<String>>;
     /// Whether Debian version `a` is at least `b`.
@@ -83,23 +94,31 @@ pub(crate) trait System {
     fn report(&mut self, event: Event);
 }
 
-/// Why the request was refused before anything was installed.
+/// Why the request was refused before anything was done.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Refused {
     NotRoot,
-    NoGroups,
-    UnknownGroup(String),
+    NoApps,
+    UnknownApp(String),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Action {
+    Install,
+    Remove,
 }
 
 pub(crate) struct Request<'a> {
-    pub(crate) groups: &'a [String],
-    /// Refresh all package lists first: the window's lists may be old.
+    pub(crate) action: Action,
+    pub(crate) apps: &'a [String],
+    /// Refresh all package lists before installing: the window's may be old.
     pub(crate) refresh: bool,
     pub(crate) root: bool,
 }
 
-/// Install the requested groups. Ok(true) if every group is complete.
-pub(crate) fn install(
+/// Install or remove the requested apps. Ok(true) if every app is complete:
+/// all installed, or all removed.
+pub(crate) fn run(
     system: &mut dyn System,
     catalogue: &Catalogue,
     share: &Path,
@@ -108,20 +127,20 @@ pub(crate) fn install(
     if !request.root {
         return Err(Refused::NotRoot);
     }
-    if request.groups.is_empty() {
-        return Err(Refused::NoGroups);
+    if request.apps.is_empty() {
+        return Err(Refused::NoApps);
     }
-    let groups = request
-        .groups
+    let apps = request
+        .apps
         .iter()
         .map(|id| {
             catalogue
-                .group(id)
-                .ok_or_else(|| Refused::UnknownGroup(id.clone()))
+                .app(id)
+                .ok_or_else(|| Refused::UnknownApp(id.clone()))
         })
-        .collect::<std::result::Result<Vec<&Group>, Refused>>()?;
+        .collect::<std::result::Result<Vec<&App>, Refused>>()?;
     system.report(Event::Started);
-    if request.refresh {
+    if request.refresh && request.action == Action::Install {
         system.report(Event::Step {
             step: Step::RefreshLists,
         });
@@ -133,16 +152,19 @@ pub(crate) fn install(
         }
     }
     let mut all_complete = true;
-    for (index, group) in groups.into_iter().enumerate() {
-        system.report(Event::Group { index });
-        let complete = GroupInstall {
-            system: &mut *system,
-            catalogue,
-            share,
-            group,
-        }
-        .run()
-        .unwrap_or_else(|error| {
+    for (index, app) in apps.into_iter().enumerate() {
+        system.report(Event::App { index });
+        let outcome = match request.action {
+            Action::Install => AppInstall {
+                system: &mut *system,
+                catalogue,
+                share,
+                app,
+            }
+            .run(),
+            Action::Remove => remove(&mut *system, app, index),
+        };
+        let complete = outcome.unwrap_or_else(|error| {
             system.report(Event::Output {
                 line: error.to_string(),
             });
@@ -154,25 +176,93 @@ pub(crate) fn install(
     Ok(all_complete)
 }
 
-struct GroupInstall<'a> {
+/// Remove the app's packages that are installed and not part of the base
+/// system, with its `tillyos-apps-*` package. Ok(false), with a
+/// [`Event::Blocked`], if that would take any other package with it.
+fn remove(system: &mut dyn System, app: &App, index: usize) -> Result<bool> {
+    let installed = system.installed()?;
+    let mut candidates: Vec<String> = app.packages.clone();
+    for variant in &app.desktop {
+        candidates.extend(variant.add.iter().chain(&variant.instead).cloned());
+    }
+    candidates.retain(|package| installed.contains(package));
+    let base = system.base_packages(&candidates)?;
+    let mut targets: Vec<String> = candidates
+        .iter()
+        .filter(|package| !base.contains(*package))
+        .cloned()
+        .collect();
+    let mut seen = BTreeSet::new();
+    targets.retain(|package| seen.insert(package.clone()));
+    if targets.is_empty() && !candidates.is_empty() {
+        // Nothing of its own to remove: what is installed is the system's.
+        system.report(Event::Blocked {
+            index,
+            packages: Vec::new(),
+        });
+        return Ok(false);
+    }
+    let meta = app.package_name();
+    if installed.contains(&meta) {
+        targets.push(meta);
+    }
+    if targets.is_empty() {
+        return Ok(true);
+    }
+    let others: Vec<String> = system
+        .removal_plan(&targets)?
+        .into_iter()
+        .filter(|package| !targets.contains(package))
+        .collect();
+    if !others.is_empty() {
+        system.report(Event::Output {
+            line: format!("Removing these would also remove: {}", others.join(" ")),
+        });
+        system.report(Event::Blocked {
+            index,
+            packages: others,
+        });
+        return Ok(false);
+    }
+    system.report(Event::Step {
+        step: Step::RemovePackages,
+    });
+    let mut command = Command::new("dpkg", &["--remove"]);
+    command.args.extend(targets.iter().cloned());
+    system.run(command)?;
+    let after = system.installed()?;
+    let left: Vec<&str> = targets
+        .iter()
+        .filter(|package| after.contains(*package))
+        .map(String::as_str)
+        .collect();
+    if !left.is_empty() {
+        system.report(Event::Output {
+            line: format!("Still installed: {}", left.join(" ")),
+        });
+    }
+    Ok(left.is_empty())
+}
+
+struct AppInstall<'a> {
     system: &'a mut dyn System,
     catalogue: &'a Catalogue,
     share: &'a Path,
-    group: &'a Group,
+    app: &'a App,
 }
 
-impl GroupInstall<'_> {
-    /// Ok(false) if part of the group is missing afterwards.
+impl AppInstall<'_> {
+    /// Ok(false) if part of the app is missing afterwards.
     fn run(mut self) -> Result<bool> {
-        let (group, catalogue) = (self.group, self.catalogue);
+        let (app, catalogue) = (self.app, self.catalogue);
         let before = self.system.installed()?;
-        let packages = group.packages_for(&before);
+        let packages = app.packages_for(&before);
         self.config_files(&before)?;
         let mut complete = true;
-        if let Some(name) = &group.repository {
+        if let Some(name) = &app.repository {
             complete &= self.optional(|this| this.repository(name));
         }
-        for release in catalogue.releases_for(group) {
+        for release in catalogue.releases_for(app) {
             complete &= self.optional(|this| this.release(release));
         }
         self.packages(&before, &packages)?;
@@ -180,7 +270,7 @@ impl GroupInstall<'_> {
         self.system.report(Event::Step {
             step: Step::Configure,
         });
-        if let Some(remote) = &group.flatpak_remote
+        if let Some(remote) = &app.flatpak_remote
             && after.contains("flatpak")
         {
             self.system.run(Command::new(
@@ -208,7 +298,7 @@ impl GroupInstall<'_> {
         Ok(complete && missing.is_empty())
     }
 
-    /// Run a step whose failure leaves the group incomplete without
+    /// Run a step whose failure leaves the app incomplete without
     /// stopping it. False if it failed.
     fn optional(&mut self, step: impl FnOnce(&mut Self) -> Result<()>) -> bool {
         match step(self) {
@@ -223,7 +313,7 @@ impl GroupInstall<'_> {
     }
 
     fn config_files(&mut self, installed: &BTreeSet<String>) -> Result<()> {
-        for file in &self.group.config_file {
+        for file in &self.app.config_file {
             let skip = file
                 .unless_installed
                 .as_ref()
@@ -295,24 +385,24 @@ impl GroupInstall<'_> {
         self.system.run(install)
     }
 
-    /// The group package with its recommendations, and the desktop's extra
-    /// packages. APT does not install recommendations again for a group
+    /// The app's package with its recommendations, and the desktop's extra
+    /// packages. APT does not install recommendations again for an app
     /// package that is already installed, so on a retry the packages still
     /// missing are named too.
     fn packages(&mut self, before: &BTreeSet<String>, packages: &[String]) -> Result<()> {
         self.system.report(Event::Step {
             step: Step::InstallPackages,
         });
-        let group_package = self.group.package_name();
-        let mut command = Command::apt(&["--install-recommends", "install", &group_package]);
+        let app_package = self.app.package_name();
+        let mut command = Command::apt(&["--install-recommends", "install", &app_package]);
         for package in packages {
-            let extra = !self.group.packages.contains(package);
+            let extra = !self.app.packages.contains(package);
             if extra && !before.contains(package) {
                 command = command.arg(package.clone());
             }
         }
         self.system.run(command)?;
-        if !before.contains(&group_package) {
+        if !before.contains(&app_package) {
             return Ok(());
         }
         let now = self.system.installed()?;
@@ -333,7 +423,7 @@ impl GroupInstall<'_> {
 
     fn default_apps(&mut self, installed: &BTreeSet<String>) -> Result<()> {
         let defaults: Vec<(&str, &str)> = self
-            .group
+            .app
             .default_app
             .iter()
             .filter(|app| installed.contains(&app.package))
@@ -358,9 +448,9 @@ impl GroupInstall<'_> {
 impl std::fmt::Display for Refused {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Refused::NotRoot => f.write_str("installing needs root"),
-            Refused::NoGroups => f.write_str("no groups given"),
-            Refused::UnknownGroup(id) => write!(f, "unknown group {id:?}"),
+            Refused::NotRoot => f.write_str("installing and removing need root"),
+            Refused::NoApps => f.write_str("no apps given"),
+            Refused::UnknownApp(id) => write!(f, "unknown app {id:?}"),
         }
     }
 }

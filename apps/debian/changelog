@@ -1,3 +1,16 @@
+tillyos-apps (0.4.0) trixie; urgency=medium
+
+  * One tillyos-apps-* package per application: tillyos-apps-chrome and
+    tillyos-apps-mailspring replace tillyos-apps-essentials, and
+    tillyos-apps-supertuxkart and tillyos-apps-luanti replace
+    tillyos-apps-games. The catalogue describes applications with a name,
+    summary, icon, category and architectures.
+  * TillyOS Software Centre shows applications as cards by category, with
+    their icons and an Install or Remove button each. It refuses a removal
+    that would take other software with it.
+
+ -- TillyOS contributors <noreply@github.com>  Thu, 17 Dec 2026 18:00:00 +0000
+
 tillyos-apps (0.3.0) trixie; urgency=medium
 
   * Replace the Python Software Centre with tillyos-software, a native

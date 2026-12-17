@@ -85,7 +85,7 @@ The builder resolves GNOME and Xfce separately with recommendations enabled.
 The [temporary APT preferences](../systems/chromebook_corsola/installer/overlay/usr/share/tillyos/installer/held-back.pref)
 exclude selected extras such as LibreOffice. The builder checks each desktop
 against the finished archive. The installer removes the preferences after
-tasksel. It installs each selected group separately so failed downloads can
+tasksel. It installs each selected application separately so failed downloads can
 be retried in TillyOS Software Centre.
 
 ### Wireless validation

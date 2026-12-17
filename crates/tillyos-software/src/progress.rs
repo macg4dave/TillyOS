@@ -1,16 +1,18 @@
-//! An installation as the window follows it: the installer's events turned
-//! into each group's state and progress, and the command output for the
-//! details view.
+//! A running install or removal as the window follows it: the installer's
+//! events turned into each app's state, progress and problem, and the
+//! command output for the details view.
 
+use crate::install::Action;
+use crate::problem::{self, Problem};
 use crate::protocol::{Event, Stage, Step};
 
 /// The details view keeps the most recent output.
 const LOG_LIMIT: usize = 256 * 1024;
-/// A group's bar: downloading fills this share, installing the rest.
+/// An app's bar: downloading fills this share, installing the rest.
 const DOWNLOAD_SHARE: f32 = 0.4;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum GroupState {
+pub(crate) enum ItemState {
     Waiting,
     Working,
     Complete,
@@ -18,47 +20,52 @@ pub(crate) enum GroupState {
 }
 
 #[derive(Debug, Clone)]
-pub(crate) struct GroupProgress {
+pub(crate) struct Item {
     pub(crate) id: String,
-    pub(crate) state: GroupState,
+    pub(crate) state: ItemState,
     /// 0 to 1, never going back.
     pub(crate) fraction: f32,
+    /// Why it did not finish, once known.
+    pub(crate) problem: Option<Problem>,
 }
 
-/// How an installation ended.
+/// How a job ended.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Ending {
-    /// Authorisation was refused or dismissed: nothing was installed.
+    /// Authorisation was refused or dismissed: nothing changed.
     Cancelled,
     /// The installer could not start or failed before it began; the detail
     /// is the technical reason.
     NotStarted(String),
-    /// It ran; each group says whether it is complete.
+    /// It ran; each app says whether it is complete.
     Ran,
 }
 
+/// One run of the privileged installer: some apps to install, or some to
+/// remove.
 #[derive(Debug, Clone)]
-pub(crate) struct Installation {
-    pub(crate) groups: Vec<GroupProgress>,
+pub(crate) struct Job {
+    pub(crate) action: Action,
+    pub(crate) items: Vec<Item>,
     pub(crate) started: bool,
     current: Option<usize>,
     download: f32,
     install: f32,
     pub(crate) step: Option<Step>,
-    /// APT's own description of what it is doing, shown as given.
-    pub(crate) activity: String,
     pub(crate) log: String,
 }
 
-impl Installation {
-    pub(crate) fn new(ids: &[String]) -> Self {
-        Installation {
-            groups: ids
+impl Job {
+    pub(crate) fn new(action: Action, ids: &[String]) -> Self {
+        Job {
+            action,
+            items: ids
                 .iter()
-                .map(|id| GroupProgress {
+                .map(|id| Item {
                     id: id.clone(),
-                    state: GroupState::Waiting,
+                    state: ItemState::Waiting,
                     fraction: 0.0,
+                    problem: None,
                 })
                 .collect(),
             started: false,
@@ -66,26 +73,35 @@ impl Installation {
             download: 0.0,
             install: 0.0,
             step: None,
-            activity: String::new(),
             log: String::new(),
         }
     }
 
-    /// Apply an event. True if the group list changed shape (a group began
-    /// or finished), which the window shows at once.
+    pub(crate) fn item(&self, id: &str) -> Option<&Item> {
+        self.items.iter().find(|item| item.id == id)
+    }
+
+    /// The app being worked on now.
+    pub(crate) fn current(&self) -> Option<&Item> {
+        self.current
+            .and_then(|index| self.items.get(index))
+            .filter(|item| item.state == ItemState::Working)
+    }
+
+    /// Apply an event. True if an app's state changed, which the window
+    /// shows at once.
     pub(crate) fn apply(&mut self, event: Event) -> bool {
         match event {
             Event::Started => {
                 self.started = true;
                 true
             }
-            Event::Group { index } => {
+            Event::App { index } => {
                 self.current = Some(index);
                 self.download = 0.0;
                 self.install = 0.0;
-                self.activity.clear();
-                if let Some(group) = self.groups.get_mut(index) {
-                    group.state = GroupState::Working;
+                if let Some(item) = self.items.get_mut(index) {
+                    item.state = ItemState::Working;
                 }
                 true
             }
@@ -94,11 +110,7 @@ impl Installation {
                 self.step = Some(step);
                 false
             }
-            Event::Progress {
-                stage,
-                percent,
-                text,
-            } => {
+            Event::Progress { stage, percent, .. } => {
                 let percent = percent.clamp(0.0, 100.0);
                 match stage {
                     Stage::Download => self.download = percent,
@@ -110,42 +122,67 @@ impl Installation {
                 let fraction = (DOWNLOAD_SHARE * self.download
                     + (1.0 - DOWNLOAD_SHARE) * self.install)
                     / 100.0;
-                if let Some(group) = self.current.and_then(|index| self.groups.get_mut(index)) {
-                    // A group runs APT more than once: the bar never goes back.
-                    group.fraction = group.fraction.max(fraction);
+                if let Some(item) = self.current_mut() {
+                    // An app runs APT more than once: the bar never goes back.
+                    item.fraction = item.fraction.max(fraction);
                 }
-                self.activity = text;
                 false
             }
             Event::Output { line } => {
+                let found = problem::from_line(&line);
+                if let (Some(found), Some(item)) = (found, self.current_mut())
+                    && item.problem.is_none()
+                {
+                    item.problem = Some(found);
+                }
                 self.append(&line);
                 false
             }
-            Event::Finished { index, complete } => {
-                if let Some(group) = self.groups.get_mut(index) {
-                    group.state = if complete {
-                        GroupState::Complete
+            Event::Blocked { index, packages } => {
+                if let Some(item) = self.items.get_mut(index) {
+                    item.problem = Some(if packages.is_empty() {
+                        Problem::System
                     } else {
-                        GroupState::Incomplete
-                    };
-                    group.fraction = 1.0;
+                        Problem::Needed(packages)
+                    });
                 }
+                false
+            }
+            Event::Finished { index, complete } => {
+                if let Some(item) = self.items.get_mut(index) {
+                    item.fraction = 1.0;
+                    if complete {
+                        item.state = ItemState::Complete;
+                        item.problem = None;
+                    } else {
+                        item.state = ItemState::Incomplete;
+                        item.problem.get_or_insert(Problem::Unknown);
+                    }
+                }
+                self.step = None;
                 true
             }
         }
     }
 
+    fn current_mut(&mut self) -> Option<&mut Item> {
+        self.current.and_then(|index| self.items.get_mut(index))
+    }
+
     /// The installer exited with `code` (None: killed, or could not run, with
-    /// `error`). Groups it did not finish are incomplete.
+    /// `error`). Apps it did not finish are incomplete.
     pub(crate) fn exited(&mut self, code: Option<i32>, error: Option<String>) -> Ending {
         self.step = None;
-        self.activity.clear();
-        for group in &mut self.groups {
-            if matches!(group.state, GroupState::Waiting | GroupState::Working) {
-                group.state = GroupState::Incomplete;
+        let started = self.started;
+        for item in &mut self.items {
+            if matches!(item.state, ItemState::Waiting | ItemState::Working) {
+                item.state = ItemState::Incomplete;
+                if started {
+                    item.problem.get_or_insert(Problem::Unknown);
+                }
             }
         }
-        if self.started {
+        if started {
             return Ending::Ran;
         }
         // pkexec: 126 when the dialogue is dismissed, 127 when not allowed.
@@ -161,33 +198,6 @@ impl Installation {
                     .to_owned(),
             ),
         }
-    }
-
-    /// Progress over all groups, 0 to 1.
-    pub(crate) fn fraction(&self) -> f32 {
-        if self.groups.is_empty() {
-            return 0.0;
-        }
-        let sum: f32 = self.groups.iter().map(|group| group.fraction).sum();
-        #[allow(clippy::cast_precision_loss)] // A handful of groups.
-        let count = self.groups.len() as f32;
-        sum / count
-    }
-
-    pub(crate) fn complete_count(&self) -> usize {
-        self.groups
-            .iter()
-            .filter(|group| group.state == GroupState::Complete)
-            .count()
-    }
-
-    /// Groups that are not complete, to keep selected or try again.
-    pub(crate) fn incomplete(&self) -> Vec<String> {
-        self.groups
-            .iter()
-            .filter(|group| group.state != GroupState::Complete)
-            .map(|group| group.id.clone())
-            .collect()
     }
 
     fn append(&mut self, line: &str) {
@@ -215,6 +225,7 @@ fn describe(step: &Step) -> String {
         Step::AddRepository(name) => format!("Adding the {name} repository"),
         Step::DownloadRelease(package) => format!("Downloading {package}"),
         Step::InstallPackages => "Installing packages".into(),
+        Step::RemovePackages => "Removing packages".into(),
         Step::Configure => "Configuring".into(),
     }
 }
@@ -223,52 +234,78 @@ fn describe(step: &Step) -> String {
 mod tests {
     use super::*;
 
-    fn run() -> Installation {
-        Installation::new(&["tools".to_owned(), "media".to_owned()])
+    fn job() -> Job {
+        Job::new(Action::Install, &["tools".to_owned(), "media".to_owned()])
     }
 
     #[test]
     fn progress_moves_forward() {
-        let mut run = run();
+        let mut run = job();
         assert!(run.apply(Event::Started));
-        run.apply(Event::Group { index: 0 });
+        run.apply(Event::App { index: 0 });
         run.apply(Event::Progress {
             stage: Stage::Download,
             percent: 50.0,
             text: "File 1 of 2".into(),
         });
-        assert!((run.groups[0].fraction - 0.2).abs() < 1e-6);
+        assert!((run.items[0].fraction - 0.2).abs() < 1e-6);
         run.apply(Event::Progress {
             stage: Stage::Install,
             percent: 50.0,
             text: "Installing vim".into(),
         });
-        assert!((run.groups[0].fraction - 0.7).abs() < 1e-6);
-        assert_eq!(run.activity, "Installing vim");
+        assert!((run.items[0].fraction - 0.7).abs() < 1e-6);
+        assert_eq!(run.current().map(|item| item.id.as_str()), Some("tools"));
         // A second APT command starts again at zero; the bar does not.
         run.apply(Event::Progress {
             stage: Stage::Download,
             percent: 0.0,
             text: String::new(),
         });
-        assert!((run.groups[0].fraction - 0.7).abs() < 1e-6);
+        assert!((run.items[0].fraction - 0.7).abs() < 1e-6);
         run.apply(Event::Finished {
             index: 0,
             complete: true,
         });
-        assert!((run.fraction() - 0.5).abs() < 1e-6);
         assert_eq!(run.exited(Some(1), None), Ending::Ran);
-        assert_eq!(run.groups[1].state, GroupState::Incomplete);
+        assert_eq!(run.items[0].state, ItemState::Complete);
+        assert_eq!(run.items[1].state, ItemState::Incomplete);
+        assert_eq!(run.items[1].problem, Some(Problem::Unknown));
+    }
+
+    #[test]
+    fn failures_are_explained() {
+        let mut run = job();
+        run.apply(Event::Started);
+        run.apply(Event::App { index: 0 });
+        run.apply(Event::Output {
+            line: "E: Failed to fetch https://deb.debian.org/x.deb  Could not resolve 'deb.debian.org'"
+                .into(),
+        });
+        run.apply(Event::Finished {
+            index: 0,
+            complete: false,
+        });
+        assert_eq!(run.items[0].problem, Some(Problem::Network));
+        run.apply(Event::App { index: 1 });
+        run.apply(Event::Blocked {
+            index: 1,
+            packages: vec!["task-xfce-desktop".into()],
+        });
+        run.apply(Event::Finished {
+            index: 1,
+            complete: false,
+        });
         assert_eq!(
-            (run.complete_count(), run.incomplete()),
-            (1, vec!["media".to_owned()])
+            run.items[1].problem,
+            Some(Problem::Needed(vec!["task-xfce-desktop".into()]))
         );
     }
 
     #[test]
     fn refused_or_failed_before_starting() {
-        assert_eq!(run().exited(Some(126), None), Ending::Cancelled);
-        let mut failed = run();
+        assert_eq!(job().exited(Some(126), None), Ending::Cancelled);
+        let mut failed = job();
         failed.apply(Event::Output {
             line: "pkexec: no agent".into(),
         });
@@ -276,15 +313,16 @@ mod tests {
             failed.exited(Some(1), None),
             Ending::NotStarted("pkexec: no agent".into())
         );
+        assert_eq!(failed.items[0].problem, None, "nothing was tried");
         assert_eq!(
-            run().exited(None, Some("No such file".into())),
+            job().exited(None, Some("No such file".into())),
             Ending::NotStarted("No such file".into())
         );
     }
 
     #[test]
     fn the_log_keeps_the_latest_lines() {
-        let mut run = run();
+        let mut run = job();
         for line in 0..20_000 {
             run.apply(Event::Output {
                 line: format!("line {line} ✓"),

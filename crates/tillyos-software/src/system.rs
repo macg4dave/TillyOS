@@ -35,9 +35,63 @@ pub(crate) fn installed_packages() -> Result<BTreeSet<String>> {
         .collect())
 }
 
+/// Package names from `apt-get --simulate remove` (`Remv NAME [...]`).
+pub(crate) fn simulated_removals(plan: &str) -> BTreeSet<String> {
+    plan.lines()
+        .filter_map(|line| {
+            line.strip_prefix("Remv ")
+                .or_else(|| line.strip_prefix("Purg "))
+        })
+        .filter_map(|rest| rest.split_whitespace().next())
+        .map(|name| name.split(':').next().unwrap_or(name).to_owned())
+        .collect()
+}
+
+/// Packages from `dpkg-query -W -f='${Package}\t${Essential}\t${Priority}\n'`
+/// that belong to the base system.
+pub(crate) fn base_from_query(list: &str) -> BTreeSet<String> {
+    list.lines()
+        .filter_map(|line| {
+            let mut fields = line.split('\t');
+            let (package, essential, priority) = (fields.next()?, fields.next()?, fields.next()?);
+            let base =
+                essential == "yes" || matches!(priority, "required" | "important" | "standard");
+            base.then(|| package.to_owned())
+        })
+        .collect()
+}
+
 impl System for Host {
     fn installed(&mut self) -> Result<BTreeSet<String>> {
         installed_packages()
+    }
+
+    fn base_packages(&mut self, packages: &[String]) -> Result<BTreeSet<String>> {
+        if packages.is_empty() {
+            return Ok(BTreeSet::new());
+        }
+        // dpkg-query fails for a package it has never seen, but still lists
+        // the others.
+        let output = Cmd::new("dpkg-query")
+            .args(["-W", "-f=${Package}\\t${Essential}\\t${Priority}\\n"])
+            .args(packages)
+            .capture()?;
+        Ok(base_from_query(&String::from_utf8_lossy(&output.stdout)))
+    }
+
+    fn removal_plan(&mut self, packages: &[String]) -> Result<BTreeSet<String>> {
+        let plan = Cmd::new("apt-get")
+            .args([
+                "--simulate",
+                "-q",
+                "-o",
+                "APT::Get::AutomaticRemove=false",
+                "remove",
+            ])
+            .args(packages)
+            .env("LC_ALL", "C")
+            .text()?;
+        Ok(simulated_removals(&plan))
     }
 
     fn version(&mut self, package: &str) -> Result<Option<String>> {
@@ -66,7 +120,10 @@ impl System for Host {
     }
 
     fn run(&mut self, command: Command) -> Result<()> {
-        let mut cmd = Cmd::new(command.program).env("DEBIAN_FRONTEND", "noninteractive");
+        // The C locale, so the window can recognise the messages (problem.rs).
+        let mut cmd = Cmd::new(command.program)
+            .env("DEBIAN_FRONTEND", "noninteractive")
+            .env("LC_ALL", "C.UTF-8");
         // APT's machine-readable progress, on stdout with its messages.
         let apt = command.program == "apt-get";
         if self.report && apt {
@@ -146,4 +203,29 @@ fn emit(event: &Event) {
     // The window reads until the pipe closes; a closed pipe means it is gone
     // and the installation carries on without it.
     let _ = writeln!(out, "{}", event.to_line()).and_then(|()| out.flush());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn removal_plans_are_read() {
+        let plan = "NOTE: This is only a simulation!\nRemv vlc [3.0.21-1]\n\
+                    Remv task-gnome-desktop:arm64 [3.80]\nPurg x [1]\nInst y (1 Debian)\n";
+        assert_eq!(
+            simulated_removals(plan),
+            BTreeSet::from(["task-gnome-desktop".into(), "vlc".into(), "x".into()])
+        );
+    }
+
+    #[test]
+    fn base_packages_are_essential_or_prioritised() {
+        let list =
+            "wget\t\tstandard\ncurl\t\toptional\ne2fsprogs\tyes\trequired\nkmod\t\timportant\n";
+        assert_eq!(
+            base_from_query(list),
+            BTreeSet::from(["e2fsprogs".into(), "kmod".into(), "wget".into()])
+        );
+    }
 }

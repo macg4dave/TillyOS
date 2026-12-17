@@ -1,15 +1,15 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
-import { BrowseState, View } from "../state.slint";
+import { Store, View } from "../state.slint";
 import { Separator } from "separator.slint";
 import { SidebarRow } from "sidebar-row.slint";
 
-// All software, the selection, then one entry per subject.
+// Everything, what is installed, then one entry per category.
 export component Sidebar inherits Rectangle {
     width: Theme.sidebar-width;
     background: Theme.sidebar-background;
     accessible-role: list;
-    accessible-label: @tr("Subjects");
+    accessible-label: @tr("Categories");
 
     scroll := ScrollView {
         VerticalLayout {
@@ -19,19 +19,17 @@ export component Sidebar inherits Rectangle {
             alignment: start;
 
             SidebarRow {
-                text: @tr("All software");
-                count: BrowseState.group-count;
-                current: BrowseState.view == View.all && BrowseState.query == "";
+                text: @tr("All apps");
+                current: Store.view == View.all && Store.query == "";
                 chosen => {
-                    BrowseState.show(View.all, 0);
+                    Store.show(View.all, 0);
                 }
             }
             SidebarRow {
-                text: @tr("Selected");
-                count: BrowseState.selected-count;
-                current: BrowseState.view == View.selected && BrowseState.query == "";
+                text: Store.installed-count > 0 ? @tr("Installed ({})", Store.installed-count) : @tr("Installed");
+                current: Store.view == View.installed && Store.query == "";
                 chosen => {
-                    BrowseState.show(View.selected, 0);
+                    Store.show(View.installed, 0);
                 }
             }
             Rectangle {
@@ -40,13 +38,11 @@ export component Sidebar inherits Rectangle {
                     width: parent.width;
                 }
             }
-            for subject[index] in BrowseState.subjects: SidebarRow {
-                text: subject.name;
-                count: subject.count;
-                current: BrowseState.view == View.subject && BrowseState.subject == index
-                    && BrowseState.query == "";
+            for name[index] in Store.categories: SidebarRow {
+                text: name;
+                current: Store.view == View.category && Store.category == index && Store.query == "";
                 chosen => {
-                    BrowseState.show(View.subject, index);
+                    Store.show(View.category, index);
                 }
             }
         }

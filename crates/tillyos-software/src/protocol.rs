@@ -7,11 +7,11 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "event", rename_all = "kebab-case")]
 pub(crate) enum Event {
-    /// Authorised: the installation of the requested groups has begun.
+    /// Authorised: work on the requested apps has begun.
     Started,
-    /// The requested group at `index` is next.
-    Group { index: usize },
-    /// A step of the current group (or, before the first, of the whole run).
+    /// The requested app at `index` is next.
+    App { index: usize },
+    /// A step of the current app (or, before the first, of the whole run).
     Step { step: Step },
     /// APT's progress through its current command.
     Progress {
@@ -21,7 +21,11 @@ pub(crate) enum Event {
     },
     /// A line of command output, for the details view.
     Output { line: String },
-    /// The group at `index` is done; `complete` if all of it is installed.
+    /// Removing the app at `index` would also remove these other packages,
+    /// so it was not removed.
+    Blocked { index: usize, packages: Vec<String> },
+    /// The app at `index` is done; `complete` if all of it is installed (or,
+    /// when removing, all of it is gone).
     Finished { index: usize, complete: bool },
 }
 
@@ -33,6 +37,7 @@ pub(crate) enum Step {
     AddRepository(String),
     DownloadRelease(String),
     InstallPackages,
+    RemovePackages,
     Configure,
 }
 
@@ -101,12 +106,19 @@ mod tests {
     fn events_survive_the_stream() {
         for event in [
             Event::Started,
-            Event::Group { index: 1 },
+            Event::App { index: 1 },
+            Event::Blocked {
+                index: 0,
+                packages: vec!["task-gnome-desktop".into()],
+            },
             Event::Step {
                 step: Step::AddRepository("vscode".into()),
             },
             Event::Step {
                 step: Step::InstallPackages,
+            },
+            Event::Step {
+                step: Step::RemovePackages,
             },
             Event::Progress {
                 stage: Stage::Download,

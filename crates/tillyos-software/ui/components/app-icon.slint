@@ -1,0 +1,53 @@
+import { Theme } from "../theme.slint";
+
+// An app's icon, or its first letter on its category's colour when it has
+// none. A green check in the corner marks an installed app.
+export component AppIcon inherits Rectangle {
+    in property <image> icon;
+    in property <bool> has-icon;
+    in property <string> initial;
+    in property <int> tint;
+    in property <bool> installed;
+
+    width: Theme.icon-size;
+    height: Theme.icon-size;
+    accessible-role: none;
+
+    if root.has-icon: Image {
+        width: parent.width;
+        height: parent.height;
+        source: root.icon;
+        image-fit: contain;
+        image-rendering: smooth;
+    }
+    if !root.has-icon: Rectangle {
+        border-radius: Theme.icon-radius;
+        background: Theme.tints[Math.mod(root.tint, Theme.tints.length)];
+        Text {
+            text: root.initial;
+            color: #ffffff;
+            font-size: Theme.initial-font-size;
+            font-weight: Theme.heading-font-weight;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+    if root.installed: Rectangle {
+        x: parent.width - Theme.badge-size + 3px;
+        y: parent.height - Theme.badge-size + 3px;
+        width: Theme.badge-size;
+        height: Theme.badge-size;
+        border-radius: Theme.badge-size / 2;
+        background: Theme.success-badge;
+        border-width: 2px;
+        border-color: Theme.card-background;
+        Text {
+            text: "✓";
+            color: #ffffff;
+            font-size: 11px;
+            font-weight: Theme.heading-font-weight;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+}

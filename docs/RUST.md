@@ -72,7 +72,7 @@ crates/tillyos-cli/   `tillyos` host tool: subcommands such as
 crates/tillyos-settings/ TillyOS Settings: Slint GUI for Chromebook
                       hardware settings (see SLINT.md)
 crates/tillyos-software/ TillyOS Software Centre: Slint GUI and root-side
-                      installer for the application catalogue
+                      installer and remover for the application catalogue
 ```
 
 Add a separate binary crate only for a different deployment target, for
