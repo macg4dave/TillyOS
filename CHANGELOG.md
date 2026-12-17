@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- GNOME starts with a larger 48 px pointer and traditional touchpad
+  scrolling, and the dash shows Chrome, Mailspring, VS Code, Terminal and
+  Files. Applications you have not installed are left out until you
+  install them. Settings you have already changed are kept.
+
 - Choose Skip at network setup to install offline without waiting for Wi-Fi,
   DHCP, time synchronisation or a Debian mirror check.
 

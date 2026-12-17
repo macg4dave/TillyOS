@@ -38,14 +38,16 @@ initramfs, which on Depthcharge writes the other kernel slot.
 - `/usr/share/images/vendor-logos` points to the TillyOS logos. GDM's default
   greeter shows `logo-text-version-64.png` from there, so the login screen
   shows the TillyOS lockup without any GDM change.
-- `20_tillyos-branding.gschema.override` sets two GNOME defaults: the dark-style
-  wallpaper (Debian leaves it at GNOME's Adwaita image) and the `purple`
-  accent colour, the closest GNOME accent to TillyOS lavender. The dark
+- `20_tillyos-branding.gschema.override` sets the GNOME defaults: the
+  dark-style wallpaper (Debian leaves it at GNOME's Adwaita image), the
+  `purple` accent colour (the closest GNOME accent to TillyOS lavender), a
+  48 px pointer, tap to click, traditional touchpad scrolling, and the dash
+  favourites Chrome, Mailspring, VS Code, Terminal and Files. The dark
   wallpaper default applies independently of the system theme alternative.
 
-These are defaults only. A wallpaper, accent colour or theme the user has
-chosen is kept, and so is an administrator's manual `update-alternatives`
-selection. Nothing runs at login or startup. There are no services and no
+These are defaults only. A wallpaper, accent colour, pointer size, scrolling
+direction, dash or theme the user has chosen is kept, and so is an
+administrator's manual `update-alternatives` selection. Nothing runs at login or startup. There are no services and no
 GNOME extensions.
 
 Administrators can run `sudo update-alternatives --config desktop-theme`

@@ -34,7 +34,7 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
     apt-get update && apt-get install -y --no-install-recommends \
       build-essential debhelper dpkg-dev gpg jq \
-      librsvg2-bin libglib2.0-bin gsettings-desktop-schemas
+      librsvg2-bin libglib2.0-bin gsettings-desktop-schemas gnome-shell-common
 USER developer
 
 # The same packages cross-built for ARM64 on the build host's own architecture,
@@ -53,7 +53,7 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     fi && \
     apt-get update && apt-get install -y --no-install-recommends \
       ca-certificates curl git gpg jq make build-essential debhelper dpkg-dev cargo-web rustc-web \
-      librsvg2-bin libglib2.0-bin gsettings-desktop-schemas $cross && \
+      librsvg2-bin libglib2.0-bin gsettings-desktop-schemas gnome-shell-common $cross && \
     useradd --create-home --uid 1000 developer
 USER developer
 

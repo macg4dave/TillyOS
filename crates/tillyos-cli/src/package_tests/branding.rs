@@ -15,6 +15,7 @@ const INTERFACE: &str = "org.gnome.desktop.interface";
 const LIGHT: &str = "picture-uri";
 const DARK: &str = "picture-uri-dark";
 const ACCENT: &str = "accent-color";
+const CURSOR: &str = "cursor-size";
 const AUTOSTART: &str = "/etc/xdg/autostart/org.tillyos.FirstRun.desktop";
 const POLICY: &str = "/usr/share/polkit-1/actions/org.tillyos.settings.policy";
 const SETTINGS: &str = "/usr/bin/tillyos-settings";
@@ -414,6 +415,11 @@ pub(super) fn run(packages: &Path) -> Result<()> {
         &get(gsettings(), INTERFACE, ACCENT)?,
         "'purple'",
         "Default accent",
+    )?;
+    equal(
+        &get(gsettings(), INTERFACE, CURSOR)?,
+        "48",
+        "Default pointer size",
     )?;
     user_preferences()?;
     for file in Cmd::new("dpkg")

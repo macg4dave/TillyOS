@@ -9,6 +9,15 @@ picture-uri-dark='file:///usr/share/desktop-base/tillyos-theme/wallpaper/content
 
 [org.gnome.desktop.interface]
 accent-color='purple'
+cursor-size=48
 
+# Traditional scrolling: moving two fingers down scrolls the page down, as
+# the mouse wheel already does.
 [org.gnome.desktop.peripherals.touchpad]
 tap-to-click=true
+natural-scroll=false
+
+# Applications that are not installed are left out of the dash until they
+# are, so this also suits Minimal and offline installations.
+[org.gnome.shell]
+favorite-apps=['google-chrome.desktop', 'Mailspring.desktop', 'code.desktop', 'org.gnome.Terminal.desktop', 'org.gnome.Nautilus.desktop']
