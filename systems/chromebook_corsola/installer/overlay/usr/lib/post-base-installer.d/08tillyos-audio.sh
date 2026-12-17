@@ -1,17 +1,12 @@
 #!/bin/sh
-# Install the reviewed MT8186 SOF UCM profile (see
-# /usr/share/tillyos/ucm2/PROVENANCE) until Debian's alsa-ucm-conf ships it.
-# Without it the AFE routes stay off and sound servers probe raw PCMs.
+# Before base-installer installs the kernel: the audio and CPU kernel fixes
+# and the desktop defaults. tillyos-basesystem, installed by
+# finish-install.d/07tillyos-packages.sh before the first boot, ships the
+# reviewed MT8186 SOF UCM profile, the Xorg display and the WirePlumber
+# microphone policy.
 set -eu
-profile=MediaTek/mt8186-sof/mt6366-rt1019-rt5682s
-ucm=/target/usr/share/alsa/ucm2
-mkdir -p "$ucm/$profile" "$ucm/conf.d/sof-mt8186_rt10"
-cp /usr/share/tillyos/ucm2/$profile/*.conf "$ucm/$profile/"
-ln -sfn "../../$profile/sof-mt8186-mt6366-rt1019-rt5682s.conf" \
-    "$ucm/conf.d/sof-mt8186_rt10/sof-mt8186_rt1019_rt5682s.conf"
 
-# Install desktop defaults for Xfce and the optional GNOME Camera (tillyos-basesystem
-# ships the Xorg display and WirePlumber microphone policy).
+# Desktop defaults for Xfce and the optional GNOME Camera.
 cp -R /usr/share/tillyos/desktop/. /target/
 
 # The sound card and CPU SVS also need kernel fixes Debian's kernel lacks

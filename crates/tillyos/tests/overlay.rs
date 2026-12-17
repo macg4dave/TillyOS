@@ -1571,8 +1571,10 @@ fn tmp_hook_masks_the_tmpfs_mount_and_replaces_an_existing_unit() -> Result<()> 
     Ok(())
 }
 
+/// tillyos-basesystem ships the reviewed MT8186 UCM profile and its card
+/// link; the installer hook no longer writes unowned copies of them.
 #[test]
-fn audio_hook_installs_the_reviewed_ucm_profile_and_conf_link() -> Result<()> {
+fn audio_hook_installs_desktop_defaults_and_leaves_the_ucm_profile_to_the_package() -> Result<()> {
     let profile = "MediaTek/mt8186-sof/mt6366-rt1019-rt5682s";
     let share = repo().overlay().join("usr/share/tillyos");
     let source = share.join("ucm2");
@@ -1583,29 +1585,42 @@ fn audio_hook_installs_the_reviewed_ucm_profile_and_conf_link() -> Result<()> {
         let (code, stderr) = run_audio_hook(dir.path(), &share, 0, 0)?;
         assert_eq!(code, 0, "{stderr}");
     }
-    let ucm = dir.path().join("target/usr/share/alsa/ucm2");
-    for name in [
-        "HiFi.conf",
-        "init.conf",
-        "sof-mt8186-mt6366-rt1019-rt5682s.conf",
-    ] {
-        assert_eq!(
-            read_text(&ucm.join(profile).join(name))?,
-            read_text(&source.join(profile).join(name))?
-        );
-    }
+    assert!(!dir.path().join("target/usr/share/alsa").exists());
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let install = read_text(&root.join("debian/tillyos-basesystem.install"))?;
+    assert!(install.lines().any(|line| line
+        == format!(
+            "systems/chromebook_corsola/installer/overlay/usr/share/tillyos/ucm2/{profile}/*.conf \
+             usr/share/alsa/ucm2/{profile}/"
+        )));
+    let links = read_text(&root.join("debian/tillyos-basesystem.links"))?;
+    assert!(links.lines().any(|line| line
+        == format!(
+            "usr/share/alsa/ucm2/{profile}/sof-mt8186-mt6366-rt1019-rt5682s.conf \
+             usr/share/alsa/ucm2/conf.d/sof-mt8186_rt10/sof-mt8186_rt1019_rt5682s.conf"
+        )));
+    let mut confs: Vec<_> = fs::read_dir(source.join(profile))
+        .map_err(io(&source))?
+        .filter_map(|entry| entry.ok())
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .collect();
+    confs.sort();
     assert_eq!(
-        fs::read_dir(ucm.join(profile)).map_err(io(&ucm))?.count(),
-        3
+        confs,
+        [
+            "HiFi.conf",
+            "init.conf",
+            "sof-mt8186-mt6366-rt1019-rt5682s.conf"
+        ]
     );
-    let link = ucm.join("conf.d/sof-mt8186_rt10/sof-mt8186_rt1019_rt5682s.conf");
-    assert_eq!(
-        fs::read_link(&link).map_err(io(&link))?,
-        Path::new(
-            "../../MediaTek/mt8186-sof/mt6366-rt1019-rt5682s/sof-mt8186-mt6366-rt1019-rt5682s.conf"
-        )
+    assert!(
+        read_text(
+            &source
+                .join(profile)
+                .join("sof-mt8186-mt6366-rt1019-rt5682s.conf")
+        )?
+        .contains("init.conf")
     );
-    assert!(read_text(&link)?.contains("init.conf"));
     let hifi = read_text(&source.join(profile).join("HiFi.conf"))?;
     // The speaker is enabled only when its UCM device is selected.
     let boot = read_text(&source.join(profile).join("init.conf"))?;
