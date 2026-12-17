@@ -133,7 +133,23 @@ impl Fdt {
             reservations.push((address, size));
         }
 
-        let mut at = off_struct;
+        // Version 16 has no size_dt_struct. Its structure ends before
+        // the strings block. Later headers give an explicit byte count.
+        let available = off_strings
+            .checked_sub(off_struct)
+            .ok_or_else(|| Error::invalid("device tree structure follows strings"))?;
+        let size = if version >= 17 {
+            reader.u32(36)? as usize
+        } else {
+            available
+        };
+        ensure(size <= available, || {
+            "device tree structure overlaps strings".into()
+        })?;
+        let reader = Reader {
+            data: reader.slice(off_struct, size)?,
+        };
+        let mut at = 0;
         let mut stack: Vec<Node> = Vec::new();
         let mut root = None;
         loop {
@@ -362,6 +378,20 @@ mod tests {
             big.as_slice()
         );
         assert_eq!(replaced.reservations, vec![(0x1000, 0x2000)]);
+        Ok(())
+    }
+
+    #[test]
+    fn structure_must_contain_its_end_token_without_borrowing_padding() -> Result<()> {
+        let mut blob = sample().to_bytes()?;
+        let size = Reader { data: &blob }.u32(36)?;
+        // Keep the END token in the file, outside the declared structure.
+        blob[36..40].copy_from_slice(&(size - 4).to_be_bytes());
+        assert!(Fdt::parse(&blob).is_err());
+        blob[36..40].copy_from_slice(&(size + 4).to_be_bytes());
+        assert!(Fdt::parse(&blob).is_err());
+        blob[20..24].copy_from_slice(&16u32.to_be_bytes());
+        assert_eq!(Fdt::parse(&blob)?, sample());
         Ok(())
     }
 
