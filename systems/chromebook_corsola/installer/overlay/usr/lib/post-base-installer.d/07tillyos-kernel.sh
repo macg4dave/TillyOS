@@ -9,7 +9,12 @@ set -eu
 mkdir -p /target/etc/apt/sources.list.d /target/etc/apt/preferences.d
 cp /usr/share/tillyos/kernel-backports.pref /target/etc/apt/preferences.d/tillyos-kernel-backports
 cp /usr/share/tillyos/mesa-backports.pref /target/etc/apt/preferences.d/tillyos-installer-mesa.pref
-mirror=$(awk '$1 == "deb" { print $2; exit }' /target/etc/apt/sources.list)
+# The first "deb" line's URI, after any [options]. No list: the medium.
+mirror=$(awk '$1 == "deb" {
+        i = 2
+        if ($i ~ /^\[/) { while (i < NF && $i !~ /\]$/) i++; i++ }
+        print $i; exit
+    }' /target/etc/apt/sources.list 2>/dev/null || :)
 case "$mirror" in
     http://*|https://*) ;;
     *) logger -t tillyos "Base system from $mirror; kernel from the medium"; exit 0 ;;

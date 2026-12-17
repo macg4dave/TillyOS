@@ -1072,16 +1072,24 @@ fn target_kernel_hook_configures_backports_and_propagates_failures() -> Result<(
         ("file:///cdrom/", 0, 0),
         ("cdrom:[TillyOS]/", 0, 0),
         ("", 0, 0),
+        // The URI follows any options.
+        ("[signed-by=/k.gpg] https://mirror.example/debian", 0, 0),
+        ("[arch=arm64 trusted=yes] cdrom:[TillyOS]/", 0, 0),
+        // base-installer wrote no list: the kernel comes from the medium.
+        ("no list", 0, 0),
     ] {
         let dir = TempDir::new("tillyos-kernel-hook-")?;
         let root = dir.path();
         mkdirs(root, &["target/etc/apt"])?;
-        write(
-            &root.join("target/etc/apt/sources.list"),
-            format!(
-                "# ignored\ndeb-src https://source.example/debian trixie main\ndeb {mirror} trixie main\n"
-            ),
-        )?;
+        if mirror != "no list" {
+            write(
+                &root.join("target/etc/apt/sources.list"),
+                format!(
+                    "# ignored\ndeb-src https://source.example/debian trixie main\ndeb {mirror} trixie main\n"
+                ),
+            )?;
+        }
+        let uri = mirror.rsplit("] ").next().unwrap_or(mirror);
         let r = root.display().to_string();
         let script = original.replace("/target", &format!("{r}/target")).replace(
             "/usr/share/tillyos/",
@@ -1100,7 +1108,7 @@ fn target_kernel_hook_configures_backports_and_propagates_failures() -> Result<(
         );
         let (code, stderr) = run("sh", &harness, &[("RECORD", format!("{r}/updated"))])?;
         assert_eq!(code, expected, "{mirror}: {stderr}");
-        let network = mirror.starts_with("http");
+        let network = uri.starts_with("http");
         assert_eq!(root.join("updated").exists(), network);
         assert_eq!(
             read_text(&root.join("target/etc/apt/preferences.d/tillyos-kernel-backports"))?,
@@ -1114,7 +1122,7 @@ fn target_kernel_hook_configures_backports_and_propagates_failures() -> Result<(
         assert_eq!(sources.exists(), network, "{mirror}");
         if network {
             let source = read_text(&sources)?;
-            assert!(source.contains(&format!("URIs: {mirror}\n")));
+            assert!(source.contains(&format!("URIs: {uri}\n")), "{source}");
             assert!(source.contains("Suites: trixie-backports\n"));
         }
     }
@@ -1135,11 +1143,21 @@ fn finish_hook_adds_backports_on_the_configured_mirror_once() -> Result<()> {
              deb http://mirror.example/debian/ trixie main\n",
             "http://mirror.example/debian/",
         ),
+        // Options before the URI, also on a security line.
+        (
+            "deb [arch=arm64 signed-by=/k.gpg] http://security.example/debian-security trixie-security main\n\
+             deb [signed-by=/k.gpg] https://mirror.example/debian/ trixie main\n",
+            "https://mirror.example/debian/",
+        ),
+        // No list at all.
+        ("", "https://deb.debian.org/debian/"),
     ] {
         let dir = TempDir::new("tillyos-backports-hook-")?;
         let root = dir.path();
         mkdirs(root, &["target/etc/apt"])?;
-        write(&root.join("target/etc/apt/sources.list"), sources_list)?;
+        if !sources_list.is_empty() {
+            write(&root.join("target/etc/apt/sources.list"), sources_list)?;
+        }
         let r = root.display().to_string();
         let script = format!(
             "logger() {{ :; }}\n{}",
