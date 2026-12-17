@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Tilly and Dusty appear above the Recommended apps in Software Centre.
+  Screen readers announce size estimates on the install buttons.
+
 - Software Centre downloads a verified set of 128 px Papirus icons once
   per user and reuses it offline.
 

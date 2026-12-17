@@ -4,20 +4,15 @@ import { Theme } from "../theme.slint";
 import { Activity, Estimate, Store, View } from "../state.slint";
 import { AppCard } from "../components/app-card.slint";
 
-component SizeLabel inherits Text {
-    in property <Estimate> sizes;
-    in property <string> label;
-    text: root.label + " " + (root.sizes.download == 0 ? @tr("Sizes unavailable")
-        : @tr("~{} MB download, ~{} MB on disk", root.sizes.download, root.sizes.disk)
-          + (root.sizes.unknown > 0 ? @tr(" (partial)") : ""));
-    color: Theme.dim-foreground;
-    font-size: Theme.caption-font-size;
-    wrap: word-wrap;
-}
-
 // The apps as a grid of cards, as many columns as fit, under a heading for
 // each category when showing everything.
 export component AppsPage inherits Rectangle {
+    pure function estimate(sizes: Estimate) -> string {
+        return sizes.download == 0 ? @tr("Sizes unavailable")
+            : sizes.unknown > 0 ? @tr("Partial estimate excluding dependencies: {} MB download, {} MB on disk", sizes.download, sizes.disk)
+            : @tr("Estimate excluding dependencies: {} MB download, {} MB on disk", sizes.download, sizes.disk);
+    }
+
     property <length> inner-width: scroll.visible-width - 2 * Theme.page-padding;
     property <int> columns: max(1, Math.floor((root.inner-width + Theme.card-gap) / (Theme.card-min-width + (Store.home ? Theme.card-button-width : 0px) + Theme.card-gap)));
     property <length> card-width: (root.inner-width - (root.columns - 1) * Theme.card-gap) / root.columns;
@@ -31,33 +26,17 @@ export component AppsPage inherits Rectangle {
             alignment: start;
 
             if Store.home: VerticalLayout {
-                spacing: Theme.spacing-small;
-                Text {
-                    text: @tr("Recommended by TillyOS");
-                    color: Theme.foreground;
-                    font-size: Theme.heading-font-size;
-                    font-weight: Theme.heading-font-weight;
-                }
-                Text {
-                    text: Store.missing == 0 ? @tr("All recommendations are installed.")
-                        : @tr("Connect to the internet to install apps. Untick any you want to skip.");
-                    color: Theme.dim-foreground;
-                    wrap: word-wrap;
-                }
-                if Store.missing > 0 && Store.activity == Activity.idle: VerticalLayout {
-                    if Store.selected-count > 0 && Store.selected-count != Store.missing: SizeLabel {
-                        label: @tr("Selected");
-                        sizes: Store.selected-sizes;
-                    }
-                    SizeLabel {
-                        label: @tr("All recommended");
-                        sizes: Store.all-sizes;
-                    }
-                    Text {
-                        text: @tr("Estimates exclude dependencies and packages missing from local lists.");
-                        color: Theme.dim-foreground;
-                        font-size: Theme.caption-font-size;
-                        wrap: word-wrap;
+                spacing: Theme.spacing;
+                Rectangle {
+                    height: max(Theme.banner-min-height, min(root.inner-width / 3.6, Theme.banner-max-height));
+                    border-radius: Theme.card-radius;
+                    clip: true;
+                    accessible-role: none;
+                    Image {
+                        width: parent.width;
+                        height: parent.height;
+                        source: @image-url("../../../../images/banners/software-centre.png");
+                        image-fit: cover;
                     }
                 }
                 if Store.missing > 0: HorizontalLayout {
@@ -65,11 +44,13 @@ export component AppsPage inherits Rectangle {
                     spacing: Theme.spacing-small;
                     AdwButton {
                         suggested: true;
+                        accessible-description: root.estimate(Store.selected-sizes);
                         text: @tr("Install selected ({})", Store.selected-count);
                         enabled: Store.activity == Activity.idle && Store.selected-count > 0;
                         clicked => { Store.batch(false); }
                     }
                     AdwButton {
+                        accessible-description: root.estimate(Store.all-sizes);
                         text: @tr("Install all ({})", Store.missing);
                         enabled: Store.activity == Activity.idle;
                         clicked => { Store.batch(true); }
