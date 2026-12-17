@@ -70,8 +70,9 @@ apps-packages:
 	    linker=$$(printf '%s' "$$target" | tr '[:lower:]-' '[:upper:]_'); \
 	    export "CARGO_TARGET_$${linker}_LINKER=$$(dpkg-architecture -a "$$arch" -qDEB_HOST_GNU_TYPE)-gcc"; \
 	fi; \
-	cargo build --locked --release --bin tillyos-apps --target-dir build/target-apps --target "$$target"; \
-	cd apps && TILLYOS_APPS_BINARY="$(CURDIR)/build/target-apps/$$target/release/tillyos-apps" dpkg-buildpackage --host-arch="$$arch" -b -us -uc
+	cargo build --locked --release --bin tillyos-apps --bin tillyos-software --target-dir build/target-apps --target "$$target"; \
+	bin="$(CURDIR)/build/target-apps/$$target/release"; \
+	cd apps && TILLYOS_APPS_BINARY="$$bin/tillyos-apps" TILLYOS_SOFTWARE_BINARY="$$bin/tillyos-software" dpkg-buildpackage --host-arch="$$arch" -b -us -uc
 	rm -rf $(APPS_PACKAGES_DIR) && mkdir -p $(APPS_PACKAGES_DIR)
 	version=$$(dpkg-parsechangelog -l apps/debian/changelog -S Version); \
 	mv tillyos-apps*_$${version}_*.deb tillyos-repo-*_$${version}_all.deb $(APPS_PACKAGES_DIR)/ && \

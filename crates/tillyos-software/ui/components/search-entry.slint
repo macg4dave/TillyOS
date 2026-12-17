@@ -1,0 +1,42 @@
+import { Theme } from "../theme.slint";
+
+// A libadwaita search entry. `text` follows Rust's state; `edited` reports
+// what the user types.
+export component SearchEntry inherits Rectangle {
+    in-out property <string> text;
+    in property <string> placeholder;
+    callback edited(string);
+
+    width: Theme.search-width;
+    height: Theme.button-height;
+    border-radius: Theme.button-radius;
+    background: Theme.field-background;
+    border-width: input.has-focus ? Theme.focus-width : 0;
+    border-color: Theme.focus-ring;
+
+    HorizontalLayout {
+        padding-left: Theme.spacing;
+        padding-right: Theme.spacing;
+        input := TextInput {
+            text <=> root.text;
+            single-line: true;
+            vertical-alignment: center;
+            color: Theme.foreground;
+            font-size: Theme.body-font-size;
+            accessible-role: text-input;
+            accessible-label: root.placeholder;
+            edited => {
+                root.edited(self.text);
+            }
+        }
+    }
+
+    if root.text == "": Text {
+        x: Theme.spacing;
+        height: parent.height;
+        text: root.placeholder;
+        color: Theme.dim-foreground;
+        font-size: Theme.body-font-size;
+        vertical-alignment: center;
+    }
+}

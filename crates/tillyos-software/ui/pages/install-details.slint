@@ -1,0 +1,50 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { InstallState } from "../state.slint";
+import { AdwButton } from "../components/adw-button.slint";
+
+// Every command's output, following the newest line, and a way to copy it
+// for a problem report.
+export component InstallDetails inherits VerticalLayout {
+    spacing: Theme.spacing-small;
+
+    HorizontalLayout {
+        Rectangle {
+            horizontal-stretch: 1;
+        }
+        AdwButton {
+            text: @tr("Copy details");
+            clicked => {
+                log.select-all();
+                log.copy();
+                log.clear-selection();
+            }
+        }
+    }
+    Rectangle {
+        height: Theme.log-height;
+        background: Theme.log-background;
+        border-radius: Theme.button-radius;
+        border-width: 1px;
+        border-color: Theme.card-border;
+        scroll := ScrollView {
+            content-height: max(self.visible-height, log.preferred-height + 2 * Theme.spacing-small);
+            log := TextInput {
+                x: Theme.spacing-small;
+                y: Theme.spacing-small;
+                width: scroll.visible-width - 2 * Theme.spacing-small;
+                text: InstallState.log;
+                read-only: true;
+                single-line: false;
+                wrap: word-wrap;
+                color: Theme.foreground;
+                font-family: "monospace";
+                font-size: Theme.caption-font-size;
+                accessible-label: @tr("Installation details");
+            }
+            changed content-height => {
+                self.content-y = min(0px, self.visible-height - self.content-height);
+            }
+        }
+    }
+}

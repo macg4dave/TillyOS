@@ -1,0 +1,63 @@
+// TillyOS Software Centre: choose groups of applications by subject, then
+// watch them install. Rust owns all state (see src/app.rs); this file and
+// its pages show it and report what the user does.
+
+import { Theme } from "theme.slint";
+import { AppearanceState, BrowseState, InstallState, Navigation, Page } from "state.slint";
+import { SearchEntry } from "components/search-entry.slint";
+import { Separator } from "components/separator.slint";
+import { BrowsePage } from "pages/browse-page.slint";
+import { InstallPage } from "pages/install-page.slint";
+
+export { AppearanceState, BrowseState, InstallState, Navigation }
+export { GroupItem, GroupState, Notice, Page, Phase, ProgressItem, Step, SubjectItem, View } from "state.slint";
+
+export component AppWindow inherits Window {
+    title: @tr("TillyOS Software Centre");
+    preferred-width: 1040px;
+    preferred-height: 680px;
+    min-width: 720px;
+    min-height: 480px;
+    background: Theme.window-background;
+    default-font-size: Theme.body-font-size;
+
+    VerticalLayout {
+        Rectangle {
+            height: Theme.header-bar-height;
+            background: Theme.header-bar-background;
+            HorizontalLayout {
+                padding-left: Theme.list-inset;
+                padding-right: Theme.spacing;
+                spacing: Theme.spacing;
+                Text {
+                    text: @tr("Software Centre");
+                    color: Theme.foreground;
+                    font-size: Theme.title-font-size;
+                    font-weight: Theme.heading-font-weight;
+                    vertical-alignment: center;
+                    accessible-role: text;
+                }
+                Rectangle {
+                    horizontal-stretch: 1;
+                }
+                if Navigation.page == Page.browse: VerticalLayout {
+                    alignment: center;
+                    SearchEntry {
+                        text <=> BrowseState.query;
+                        placeholder: @tr("Search all software");
+                        edited(text) => {
+                            BrowseState.search(text);
+                        }
+                    }
+                }
+            }
+        }
+        Separator { }
+        if Navigation.page == Page.browse: BrowsePage {
+            vertical-stretch: 1;
+        }
+        if Navigation.page == Page.install: InstallPage {
+            vertical-stretch: 1;
+        }
+    }
+}

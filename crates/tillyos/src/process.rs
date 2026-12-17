@@ -110,6 +110,80 @@ impl Cmd {
         Ok(())
     }
 
+    /// Run, passing each line of stdout and stderr to `each` as it arrives,
+    /// for showing a long command's progress. Invalid UTF-8 is replaced.
+    pub fn each_line(self, each: impl FnMut(&str)) -> Result<()> {
+        let (program, expected) = (self.program.clone(), self.expected_exit);
+        match self.lines(each)? {
+            Some(code) if code == expected => Ok(()),
+            code => Err(Error::Command {
+                program,
+                detail: match code {
+                    Some(code) => format!("exit status {code} (expected {expected})"),
+                    None => "ended by a signal".into(),
+                },
+            }),
+        }
+    }
+
+    /// Like [`Cmd::each_line`], for a command whose exit code is an answer:
+    /// returns it (None if a signal ended the command) without checking it.
+    pub fn lines(self, mut each: impl FnMut(&str)) -> Result<Option<i32>> {
+        let mut command = self.command();
+        command
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        let mut child = command
+            .spawn()
+            .map_err(|e| self.failed(format!("cannot start: {e}")))?;
+        let (sender, lines) = mpsc::channel::<String>();
+        let readers: Vec<_> = [
+            child
+                .stdout
+                .take()
+                .map(|pipe| Box::new(pipe) as Box<dyn Read + Send>),
+            child
+                .stderr
+                .take()
+                .map(|pipe| Box::new(pipe) as Box<dyn Read + Send>),
+        ]
+        .into_iter()
+        .flatten()
+        .map(|pipe| {
+            let sender = sender.clone();
+            thread::spawn(move || {
+                let mut reader = std::io::BufReader::new(pipe);
+                let mut line = Vec::new();
+                while std::io::BufRead::read_until(&mut reader, b'\n', &mut line)
+                    .is_ok_and(|n| n > 0)
+                {
+                    let text = String::from_utf8_lossy(&line);
+                    if sender
+                        .send(text.trim_end_matches(['\n', '\r']).to_owned())
+                        .is_err()
+                    {
+                        break;
+                    }
+                    line.clear();
+                }
+            })
+        })
+        .collect();
+        // The channel ends when both readers have reached end of file.
+        drop(sender);
+        for line in lines {
+            each(&line);
+        }
+        for reader in readers {
+            let _ = reader.join();
+        }
+        let status = child
+            .wait()
+            .map_err(|e| self.failed(format!("wait failed: {e}")))?;
+        Ok(status.code())
+    }
+
     /// Run and return the exit code with stderr, for a command whose
     /// non-zero exit is an answer (for example "this tag does not exist").
     /// A command that cannot start or is killed by a signal is still an error.
@@ -281,6 +355,24 @@ fn read_all(mut pipe: impl Read) -> std::io::Result<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn each_line_sees_both_streams_and_checks_the_status() -> Result<()> {
+        let mut lines = Vec::new();
+        Cmd::new("sh")
+            .args(["-c", "echo one; echo two >&2; printf 'three'"])
+            .each_line(|line| lines.push(line.to_owned()))?;
+        lines.sort();
+        assert_eq!(lines, ["one", "three", "two"]);
+        assert!(
+            Cmd::new("sh")
+                .args(["-c", "exit 4"])
+                .each_line(|_| ())
+                .is_err()
+        );
+        Ok(())
+    }
 
     #[test]
     fn probe_returns_the_answer_and_stream_checks_the_status() -> Result<()> {

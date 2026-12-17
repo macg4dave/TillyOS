@@ -1,7 +1,8 @@
 #!/usr/bin/make -f
-# Stage the CLI from the workspace build. The vendor keys are
-# kept armoured in keys/ for review and installed in the binary form the
-# vendors' own packages write.
+# Stage the two binaries from the workspace build (make apps-packages):
+# tillyos-apps and TillyOS Software Centre. Each vendor key is kept armoured
+# in keys/NAME.asc, next to repos/NAME.conf, for review, and installed in the
+# binary form the vendors' own packages write.
 export GNUPGHOME = $(CURDIR)/build/gnupg
 
 %:
@@ -10,9 +11,12 @@ export GNUPGHOME = $(CURDIR)/build/gnupg
 override_dh_auto_build:
 	mkdir -p build/bin build/keys $(GNUPGHOME)
 	install -m 0755 "$(TILLYOS_APPS_BINARY)" build/bin/tillyos-apps
+	install -m 0755 "$(TILLYOS_SOFTWARE_BINARY)" build/bin/tillyos-software
 	chmod 700 $(GNUPGHOME)
-	gpg --batch --yes --dearmor -o build/keys/google-chrome.gpg keys/google-chrome.asc
-	gpg --batch --yes --dearmor -o build/keys/vscode.gpg keys/microsoft.asc
+	for conf in repos/*.conf; do \
+	    name=$$(basename "$$conf" .conf); \
+	    gpg --batch --yes --dearmor -o "build/keys/$$name.gpg" "keys/$$name.asc" || exit 1; \
+	done
 
 override_dh_auto_clean:
 	rm -rf build
@@ -21,7 +25,3 @@ override_dh_auto_clean:
 # Keep debug symbols out of those package sets.
 override_dh_strip:
 	dh_strip --no-automatic-dbgsym
-
-override_dh_fixperms:
-	dh_fixperms
-	chmod 0755 debian/tillyos-apps-common/usr/lib/tillyos-apps/centre

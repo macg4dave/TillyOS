@@ -11,6 +11,11 @@
   optional. In TillyOS Software Centre, browse by subject and compare
   application groups and download sizes side by side.
 
+- TillyOS Software Centre is now a native app in the style of TillyOS
+  Settings. It follows the desktop's light or dark style and shows each
+  group's progress while it installs, with the full output on request.
+  Groups that did not finish stay selected so you can try again.
+
 - Download the installer as one compressed image. GNOME and Xfce install
   offline. With Debian reachable, Software selection also offers KDE Plasma
   and the application collections, including LibreOffice.

@@ -16,9 +16,10 @@ over the system defaults for mail, browser, text and media.
 
 ## Using them
 
-See the [catalogue](../apps/catalogue.tsv) for the subject, group ID,
-description, Debian packages and estimate in bytes. An asterisk marks a
-recommended group. Install Debian applications directly with APT, for example
+The [catalogue](../apps/catalogue.toml) describes every group: its subject,
+ID, Debian packages, download estimate, and what Software Centre does beyond
+APT for it. Its header explains each field. Install Debian applications
+directly with APT, for example
 `sudo apt install tillyos-apps-office`. Run `tillyos-apps status` to inspect
 installed groups. The older `tillyos-apps`, `tillyos-apps-full` and
 `tillyos-apps-extra` bundles remain available for compatibility.
@@ -28,7 +29,7 @@ administration defaults. On fresh installations it restricts Cockpit's
 socket to loopback, sets Webmin's access list to local clients and disables
 Webmin discovery. Chrome and VS Code use signed vendor repositories.
 LocalSend, Mailspring and Webmin use upstream Debian release files with SHA-256
-pins in [centre](../apps/centre). Reselect those groups after a pin update
+pins in the catalogue. Reselect those groups after a pin update
 to install the newer release. These downloads have no automatic vendor
 APT updates. Selecting Flatpak adds Flathub.
 
@@ -150,18 +151,23 @@ every new installation gets: it configures this source for
 
 ## Changing a collection
 
-1. Edit [catalogue.tsv](../apps/catalogue.tsv). Keep one group per application.
-   To recalculate estimates, run `python3 apps/estimate.py` with python3-apt
-   and an isolated ARM64 APT configuration with empty status, Debian trixie,
-   security, updates and both signed vendor indexes. Refresh the asset sizes
-   there when updating upstream download pins.
-2. Run `python3 apps/generate.py` to rebuild the control file and installer
+1. Edit [catalogue.toml](../apps/catalogue.toml). Each package belongs to one
+   group; `tillyos apps generate --check` and the tests refuse a catalogue
+   that breaks the rules in its header. When updating a release pin, set its
+   `version`, `url`, `sha256` and `size` together.
+2. Run `tillyos apps estimate` on Debian or in the development container to
+   refresh the download estimates. It resolves each group with APT for arm64
+   in a private APT directory with an empty package database (Debian trixie,
+   its updates and security archives, and every vendor repository in
+   `apps/repos`), and leaves out what the installer's DVD pool already has.
+3. Run `tillyos apps generate` to rebuild the `tillyos-apps-*` stanzas of
+   [apps/debian/control](../apps/debian/control) and the installer's
    questions. Bump [apps/debian/changelog](../apps/debian/changelog).
-3. Build with `make apps-packages`. Run the test in a disposable ARM64
+4. Build with `make apps-packages`. Run the test in a disposable ARM64
    container: native ARM64, or on an x86-64 host with
    `docker run --platform linux/arm64`, as in the workflow.
 
-A new vendor repository needs a `repos/NAME.conf`, the key in `keys/`, and a
+A new vendor repository needs a `repos/NAME.conf`, its key in `keys/NAME.asc`, and a
 `tillyos-repo-NAME` package with the same postinst and postrm as the
 existing ones. First read how the vendor's own package writes its repository
 configuration. A second source for the same URI with a different

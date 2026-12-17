@@ -71,6 +71,8 @@ crates/tillyos-cli/   `tillyos` host tool: subcommands such as
                       test install|target|update, repo check
 crates/tillyos-settings/ TillyOS Settings: Slint GUI for Chromebook
                       hardware settings (see SLINT.md)
+crates/tillyos-software/ TillyOS Software Centre: Slint GUI and root-side
+                      installer for the application catalogue
 ```
 
 Add a separate binary crate only for a different deployment target, for
@@ -104,6 +106,8 @@ create a crate or binary per operation.
 | Crate | Why |
 | --- | --- |
 | `serde`, `serde_json` | Typed lock files and JSON reports |
+| `toml` | The application catalogue, `apps/catalogue.toml`, which people edit by hand |
+| `zbus` | D-Bus: desktop services in TillyOS Settings, and the desktop's light or dark style (XDG settings portal) in Software Centre |
 | `sha2` | SHA-256 for pins, checksums and reports |
 | `crc32fast` | GPT header/table and FIT `crc32` hash verification |
 | `i-slint-common` | Not called: enables Slint's `fontconfig-dlopen`, so TillyOS Settings loads fontconfig at run time and builds without `libfontconfig-dev` |

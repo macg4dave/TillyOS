@@ -1,0 +1,732 @@
+# TillyOS application catalogue: the one description of the optional
+# software. TillyOS Software Centre, `tillyos-apps status`, the installer's
+# software questions and the tillyos-apps-* packages all come from it.
+# After editing, run `tillyos apps generate` (see docs/APPS.md); CI checks
+# that the generated files match.
+#
+# [[subject]]  A sidebar entry and installer question, in display order.
+#              `id` is `name` in lower case: the installer derives the
+#              question's name from the visible name.
+#
+# [[group]]    One checkbox: the tillyos-apps-ID package, which recommends
+#              `packages`. Each package is in one group only.
+#   purpose, software   The two columns Software Centre shows. The installer
+#                       shows "purpose — software" without commas.
+#   download            Estimated download in bytes, outside the installer's
+#                       DVD pool (`tillyos apps estimate` refreshes it).
+#   recommended         Selected by the Recommended profile.
+#   repository          The tillyos-repo-NAME vendor repository to add first.
+#   includes            Other groups this one depends on.
+#   [[group.desktop]]   On a desktop that has package `when` installed, also
+#                       install `add`, or install `instead` in place of the
+#                       group's single package. The first match applies.
+#   [[group.default-app]]  Default application for `types`, set in
+#                       /etc/xdg/mimeapps.list once `package` is installed,
+#                       for types the system has no default for yet.
+#   [[group.config-file]]  Written before installing, if absent, unless
+#                       package `unless-installed` is already installed.
+#   [group.flatpak-remote] Added system-wide once flatpak is installed.
+#
+# [[release]]  A package from an upstream release file rather than an APT
+#              archive, pinned by SHA-256. A newer installed version is kept.
+#              `environment` is passed to its maintainer scripts.
+
+[installer]
+# The Recommended profile, in the installer's words.
+recommended-summary = "Chrome, Mailspring, LocalSend, Geany, Drawing, VLC, Microsoft Visual Studio Code and command-line tools including Vim, jq and wget"
+
+[[subject]]
+id = "online"
+name = "Online"
+
+[[subject]]
+id = "productivity"
+name = "Productivity"
+
+[[subject]]
+id = "design"
+name = "Design"
+
+[[subject]]
+id = "media"
+name = "Media"
+
+[[subject]]
+id = "development"
+name = "Development"
+
+[[subject]]
+id = "learning"
+name = "Learning"
+
+[[subject]]
+id = "administration"
+name = "Administration"
+
+[[subject]]
+id = "games"
+name = "Games"
+
+[[group]]
+id = "essentials"
+subject = "online"
+purpose = "Internet essentials"
+software = "Chrome and Mailspring"
+packages = ["google-chrome-stable", "mailspring"]
+download = 331372604
+recommended = true
+repository = "google-chrome"
+
+[[group.default-app]]
+package = "mailspring"
+desktop-file = "Mailspring.desktop"
+types = ["x-scheme-handler/mailto"]
+
+[[group.default-app]]
+package = "google-chrome-stable"
+desktop-file = "google-chrome.desktop"
+types = ["x-scheme-handler/http", "x-scheme-handler/https", "text/html"]
+
+[[group]]
+id = "internet"
+subject = "online"
+purpose = "Alternative email"
+software = "Thunderbird"
+packages = ["thunderbird"]
+download = 71235364
+
+[[group]]
+id = "chat"
+subject = "online"
+purpose = "Encrypted messaging"
+software = "Dino for XMPP"
+packages = ["dino-im"]
+download = 1512520
+
+[[group]]
+id = "torrent"
+subject = "online"
+purpose = "BitTorrent"
+software = "Transmission"
+packages = ["transmission-gtk"]
+download = 1691284
+
+[[group]]
+id = "remote"
+subject = "online"
+purpose = "Remote desktop"
+software = "Remmina with RDP and VNC"
+packages = ["remmina", "remmina-plugin-rdp", "remmina-plugin-vnc"]
+download = 1281128
+
+[[group]]
+id = "cloud"
+subject = "online"
+purpose = "Cloud files"
+software = "Nextcloud and rclone"
+packages = ["nextcloud-desktop", "rclone"]
+download = 122430660
+
+[[group]]
+id = "localsend"
+subject = "online"
+purpose = "Nearby file sharing"
+software = "LocalSend"
+packages = ["localsend"]
+download = 24645086
+recommended = true
+
+[[group]]
+id = "sync"
+subject = "online"
+purpose = "Peer-to-peer folder sync"
+software = "Syncthing"
+packages = ["syncthing"]
+download = 7635912
+
+[[group]]
+id = "phone"
+subject = "online"
+purpose = "Android integration"
+software = "GSConnect or KDE Connect"
+packages = ["kdeconnect"]
+download = 47061524
+# GNOME has its own KDE Connect client.
+[[group.desktop]]
+when = "gnome-shell"
+instead = ["gnome-shell-extension-gsconnect"]
+
+[[group]]
+id = "editor"
+subject = "productivity"
+purpose = "Text editing"
+software = "Geany"
+packages = ["geany"]
+download = 4969432
+recommended = true
+
+[[group.default-app]]
+package = "geany"
+desktop-file = "geany.desktop"
+types = ["text/plain"]
+
+[[group]]
+id = "office"
+subject = "productivity"
+purpose = "Office suite"
+software = "LibreOffice Writer, Calc and Impress"
+packages = ["libreoffice-writer", "libreoffice-calc", "libreoffice-impress", "libreoffice-gtk3"]
+download = 126255288
+
+[[group.desktop]]
+when = "plasma-desktop"
+add = ["libreoffice-plasma"]
+
+[[group]]
+id = "notes"
+subject = "productivity"
+purpose = "Handwriting and PDF annotation"
+software = "Xournal++"
+packages = ["xournalpp"]
+download = 79037804
+
+[[group]]
+id = "planning"
+subject = "productivity"
+purpose = "Mind maps"
+software = "Minder"
+packages = ["minder"]
+download = 984320
+
+[[group]]
+id = "passwords"
+subject = "productivity"
+purpose = "Passwords"
+software = "KeePassXC"
+packages = ["keepassxc"]
+download = 25946000
+
+[[group]]
+id = "books"
+subject = "productivity"
+purpose = "E-books"
+software = "Calibre"
+packages = ["calibre"]
+download = 212134376
+
+[[group]]
+id = "pdf"
+subject = "productivity"
+purpose = "Combine and reorder PDFs"
+software = "PDF Arranger"
+packages = ["pdfarranger"]
+download = 3021356
+
+[[group]]
+id = "research"
+subject = "productivity"
+purpose = "Bibliographies"
+software = "JabRef"
+packages = ["jabref"]
+download = 199707496
+
+[[group]]
+id = "writing"
+subject = "productivity"
+purpose = "Markdown writing"
+software = "Apostrophe"
+packages = ["apostrophe"]
+download = 51446480
+
+[[group]]
+id = "translate"
+subject = "productivity"
+purpose = "Translation"
+software = "Dialect"
+packages = ["dialect"]
+download = 1220580
+
+[[group]]
+id = "drawing"
+subject = "design"
+purpose = "Quick image edits"
+software = "Drawing"
+packages = ["drawing"]
+download = 3391752
+recommended = true
+
+[[group]]
+id = "photo"
+subject = "design"
+purpose = "Photo retouching"
+software = "GIMP"
+packages = ["gimp"]
+download = 27725368
+
+[[group]]
+id = "raw"
+subject = "design"
+purpose = "RAW photography"
+software = "darktable"
+packages = ["darktable"]
+download = 7628556
+
+[[group]]
+id = "vector"
+subject = "design"
+purpose = "Vector graphics"
+software = "Inkscape"
+packages = ["inkscape"]
+download = 37141292
+
+[[group]]
+id = "painting"
+subject = "design"
+purpose = "Digital painting"
+software = "Krita"
+packages = ["krita"]
+download = 179878788
+
+[[group]]
+id = "model"
+subject = "design"
+purpose = "3D modelling and animation"
+software = "Blender"
+packages = ["blender"]
+download = 126744348
+
+[[group]]
+id = "cad"
+subject = "design"
+purpose = "Mechanical design"
+software = "FreeCAD"
+packages = ["freecad"]
+download = 343392124
+
+[[group]]
+id = "printing"
+subject = "design"
+purpose = "3D printing"
+software = "PrusaSlicer"
+packages = ["prusa-slicer"]
+download = 179303872
+
+[[group]]
+id = "publishing"
+subject = "design"
+purpose = "Page layout"
+software = "Scribus"
+packages = ["scribus"]
+download = 83239896
+
+[[group]]
+id = "media"
+subject = "media"
+purpose = "Media playback"
+software = "VLC"
+packages = ["vlc"]
+download = 34777536
+recommended = true
+
+[[group.default-app]]
+package = "vlc"
+desktop-file = "vlc.desktop"
+types = [
+    "video/mp4", "video/webm", "video/x-matroska", "video/x-msvideo",
+    "audio/mpeg", "audio/flac", "audio/ogg", "audio/x-wav",
+]
+
+[[group]]
+id = "audio"
+subject = "media"
+purpose = "Audio editing"
+software = "Audacity"
+packages = ["audacity"]
+download = 29047396
+
+[[group]]
+id = "studio"
+subject = "media"
+purpose = "Music production"
+software = "Ardour"
+packages = ["ardour"]
+download = 47401092
+
+[[group]]
+id = "score"
+subject = "media"
+purpose = "Sheet music"
+software = "MuseScore"
+packages = ["musescore"]
+download = 65372830
+
+[[group]]
+id = "video"
+subject = "media"
+purpose = "Video editing"
+software = "Shotcut"
+packages = ["shotcut"]
+download = 116191332
+
+[[group]]
+id = "record"
+subject = "media"
+purpose = "Recording and streaming"
+software = "OBS Studio"
+packages = ["obs-studio"]
+download = 82491068
+
+[[group]]
+id = "podcasts"
+subject = "media"
+purpose = "Podcasts"
+software = "gPodder"
+packages = ["gpodder"]
+download = 2061296
+
+[[group]]
+id = "tags"
+subject = "media"
+purpose = "Music tagging"
+software = "MusicBrainz Picard"
+packages = ["picard"]
+download = 25444144
+
+[[group]]
+id = "vscode"
+subject = "development"
+purpose = "Code editing"
+software = "Microsoft Visual Studio Code"
+packages = ["code"]
+download = 237338870
+recommended = true
+repository = "vscode"
+
+[[group]]
+id = "git"
+subject = "development"
+purpose = "Version control"
+software = "Git, GitHub CLI, Git LFS and Meld"
+packages = ["git", "gh", "git-lfs", "meld"]
+download = 45748412
+
+[[group]]
+id = "python"
+subject = "development"
+purpose = "Python"
+software = "pip and virtual environments"
+packages = ["python3-pip", "python3-venv"]
+download = 18456544
+
+[[group]]
+id = "web"
+subject = "development"
+purpose = "Web development"
+software = "Node.js and npm"
+packages = ["nodejs", "npm"]
+download = 53275076
+
+[[group]]
+id = "rust"
+subject = "development"
+purpose = "Rust"
+software = "Cargo, Clippy and rustfmt"
+packages = ["rustc-web", "cargo-web", "rust-web-clippy", "rustfmt-web"]
+download = 181360896
+
+[[group]]
+id = "cpp"
+subject = "development"
+purpose = "C and C++"
+software = "GCC, CMake, Ninja and GDB"
+packages = ["build-essential", "cmake", "ninja-build", "gdb", "pkgconf"]
+download = 24841040
+
+[[group]]
+id = "java"
+subject = "development"
+purpose = "Java"
+software = "OpenJDK 21 and Maven"
+packages = ["openjdk-21-jdk", "maven"]
+download = 143132984
+
+[[group]]
+id = "database"
+subject = "development"
+purpose = "SQLite"
+software = "shell and DB Browser"
+packages = ["sqlite3", "sqlitebrowser"]
+download = 19459184
+
+[[group]]
+id = "docker"
+subject = "development"
+purpose = "Containers"
+software = "Docker, Compose and Buildx"
+packages = ["docker.io", "docker-cli", "docker-compose", "docker-buildx"]
+download = 79543724
+
+[[group]]
+id = "android"
+subject = "development"
+purpose = "Android debugging"
+software = "ADB and Fastboot"
+packages = ["adb", "fastboot"]
+download = 1267616
+
+[[group]]
+id = "embedded"
+subject = "development"
+purpose = "Embedded development"
+software = "Arduino and AVR tools"
+packages = ["arduino-core-avr", "arduino-mk", "gcc-avr", "avrdude"]
+download = 136829176
+
+[[group]]
+id = "dev"
+subject = "development"
+purpose = "TillyOS builds"
+software = "Toolchains, Docker, QEMU and packaging"
+packages = [
+    "debhelper", "devscripts", "dpkg-dev", "apt-utils", "cgpt", "cpio",
+    "depthcharge-tools", "dosfstools", "e2fsprogs", "gpg", "gpg-agent", "kmod",
+    "librsvg2-bin", "mtools", "openssl", "shellcheck", "u-boot-tools",
+    "vboot-kernel-utils", "xorriso", "xz-utils", "zstd",
+]
+download = 450337468
+includes = ["git", "rust", "cpp", "docker", "tools", "files", "virtual"]
+
+[[group]]
+id = "math"
+subject = "learning"
+purpose = "Numerical mathematics"
+software = "GNU Octave"
+packages = ["octave"]
+download = 120805620
+
+[[group]]
+id = "data"
+subject = "learning"
+purpose = "Data science"
+software = "JupyterLab, NumPy, pandas and Matplotlib"
+packages = ["jupyterlab", "python3-numpy", "python3-pandas", "python3-matplotlib"]
+download = 386986692
+
+[[group]]
+id = "stars"
+subject = "learning"
+purpose = "Astronomy"
+software = "Stellarium"
+packages = ["stellarium"]
+download = 321569196
+
+[[group]]
+id = "electronics"
+subject = "learning"
+purpose = "Circuit and PCB design"
+software = "KiCad"
+packages = ["kicad"]
+download = 142922024
+
+[[group]]
+id = "maps"
+subject = "learning"
+purpose = "Geographic mapping"
+software = "QGIS"
+packages = ["qgis"]
+download = 343579512
+
+[[group]]
+id = "children"
+subject = "learning"
+purpose = "Children's learning"
+software = "GCompris"
+packages = ["gcompris-qt"]
+download = 65025108
+
+[[group]]
+id = "learn"
+subject = "learning"
+purpose = "Learn programming"
+software = "Thonny"
+packages = ["thonny"]
+download = 37590072
+
+[[group]]
+id = "speech"
+subject = "learning"
+purpose = "Additional speech synthesis"
+software = "Festival"
+packages = ["festival", "speech-dispatcher-festival"]
+download = 7233760
+
+[[group]]
+id = "cockpit"
+subject = "administration"
+purpose = "System console"
+software = "Cockpit"
+packages = ["cockpit"]
+download = 7322088
+
+# Cockpit answers on this computer only. Written before cockpit-ws is
+# installed, so its socket never listens on the network.
+[[group.config-file]]
+path = "/etc/systemd/system/cockpit.socket.d/10-tillyos-local.conf"
+unless-installed = "cockpit-ws"
+contents = """
+[Socket]
+ListenStream=
+ListenStream=127.0.0.1:9090
+"""
+
+[[group]]
+id = "webmin"
+subject = "administration"
+purpose = "Local administration"
+software = "Webmin"
+packages = ["webmin"]
+download = 25644358
+
+[[group]]
+id = "tools"
+subject = "administration"
+purpose = "Terminal"
+software = "Vim, tmux, jq and search tools"
+packages = ["vim", "tmux", "bash-completion", "jq", "yq", "fzf", "ripgrep", "fd-find", "bat", "tree"]
+download = 16157572
+recommended = true
+
+[[group]]
+id = "files"
+subject = "administration"
+purpose = "Transfers and archives"
+software = "wget, curl, rsync and 7-Zip"
+packages = ["wget", "curl", "rsync", "pv", "file", "zip", "unzip", "7zip"]
+download = 818860
+recommended = true
+
+[[group]]
+id = "monitor"
+subject = "administration"
+purpose = "System inspection"
+software = "btop, ncdu, lsof and Fastfetch"
+packages = ["btop", "ncdu", "lsof", "fastfetch"]
+download = 1054316
+recommended = true
+
+[[group]]
+id = "disks"
+subject = "administration"
+purpose = "Disk partitions and health"
+software = "GParted and SMART"
+packages = ["gparted", "smartmontools"]
+download = 4363392
+
+[[group]]
+id = "backup"
+subject = "administration"
+purpose = "Backups and recovery"
+software = "Déjà Dup and TestDisk"
+packages = ["deja-dup", "testdisk"]
+download = 5668772
+
+[[group]]
+id = "network"
+subject = "administration"
+purpose = "Network diagnostics"
+software = "Wireshark, MTR and DNS tools"
+packages = ["wireshark", "mtr-tiny", "bind9-dnsutils"]
+download = 42324260
+
+[[group]]
+id = "virtual"
+subject = "administration"
+purpose = "Virtual machines"
+software = "Virt-manager, QEMU and libvirt"
+packages = ["virt-manager", "qemu-system-arm", "libvirt-daemon-system"]
+download = 82525620
+
+[[group]]
+id = "flatpak"
+subject = "administration"
+purpose = "Flatpak"
+software = "Flathub and Flatseal"
+packages = ["flatpak", "flatseal"]
+download = 26378200
+
+[group.flatpak-remote]
+name = "flathub"
+url = "https://dl.flathub.org/repo/flathub.flatpakrepo"
+
+# The desktop's software centre shows Flatpak applications too.
+[[group.desktop]]
+when = "plasma-desktop"
+add = ["plasma-discover-backend-flatpak"]
+
+[[group.desktop]]
+when = "gnome-software"
+add = ["gnome-software-plugin-flatpak"]
+
+[[group]]
+id = "server"
+subject = "administration"
+purpose = "Home file server"
+software = "Samba and NFS network services"
+packages = ["samba", "nfs-kernel-server"]
+download = 11209300
+
+[[group]]
+id = "vpn"
+subject = "administration"
+purpose = "VPN connections"
+software = "WireGuard and OpenVPN"
+packages = ["wireguard-tools", "network-manager-openvpn"]
+download = 95821300
+
+[[group]]
+id = "classic"
+subject = "games"
+purpose = "Classic games"
+software = "Chess, solitaire and puzzles"
+packages = ["gnome-chess", "aisleriot", "sgt-puzzles"]
+download = 182054484
+
+[[group]]
+id = "retro"
+subject = "games"
+purpose = "Retro gaming"
+software = "RetroArch"
+packages = ["retroarch"]
+download = 208676976
+
+[[group]]
+id = "games"
+subject = "games"
+purpose = "Kart racing and sandbox worlds"
+software = "SuperTuxKart and Luanti"
+packages = ["supertuxkart", "luanti"]
+download = 657973816
+
+[[release]]
+package = "localsend"
+version = "1.19.1"
+url = "https://github.com/localsend/localsend/releases/download/v1.19.1/LocalSend-1.19.1-linux-arm-64.deb"
+sha256 = "de0d03fa5d00d2769009cb9f5457e25bb5268b4ba721cb55327ba965184d6095"
+size = 24645086
+
+[[release]]
+package = "mailspring"
+version = "2.0.2"
+url = "https://github.com/Foundry376/Mailspring/releases/download/2.0.2/mailspring-2.0.2-arm64.deb"
+sha256 = "50500ba39dc3239c24e82cd4f78f427fa6591d8419d1df5660f84def46c48874"
+size = 187884416
+
+# Webmin's setup.sh honours these on a fresh installation: administration
+# from this computer only, and no UDP discovery.
+[[release]]
+package = "webmin"
+version = "2.680"
+url = "https://github.com/webmin/webmin/releases/download/2.680/webmin_2.680_all.deb"
+sha256 = "70ef66513dc8fb073f6971f0cb7c26219487aacf5d5ac0da074b047f8f021a17"
+size = 25644358
+environment = { allow = "127.0.0.1 ::1", listen = "0" }

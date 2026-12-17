@@ -153,7 +153,11 @@ fn no_top_row_means_none() -> Result<()> {
 #[test]
 fn rule_maps_function_keys_and_caps_lock() -> Result<()> {
     let rule = magneton()?.rule(settings(TopRowMode::Function, SearchKeyMode::CapsLock));
-    assert!(rule.contains("KERNELS==\"ec@0:keyboard-controller\""));
+    // Only the keyboard's own input device, never cros_ec_buttons.
+    assert!(rule.contains(
+        "DEVPATH==\"*/ec@0:keyboard-controller/input/input*/event*\", ATTRS{name}==\"cros_ec\""
+    ));
+    assert!(!rule.contains("KERNELS=="));
     assert!(rule.contains("ENV{KEYBOARD_KEY_02}=\"f1\""));
     assert!(rule.contains("ENV{KEYBOARD_KEY_04}=\"f10\""));
     assert!(rule.contains("ENV{KEYBOARD_KEY_01}=\"capslock\""));

@@ -1,0 +1,70 @@
+// Design tokens, after GNOME's libadwaita and matching TillyOS Settings:
+// sizes, type and colours for light and dark. Every component takes its
+// look from here.
+
+import { Palette } from "std-widgets.slint";
+import { AppearanceState } from "state.slint";
+
+export global Theme {
+    out property <bool> dark: AppearanceState.known
+        ? AppearanceState.dark
+        : Palette.color-scheme == ColorScheme.dark;
+
+    // Sizes
+    out property <length> spacing: 12px;
+    out property <length> spacing-small: 6px;
+    out property <length> page-padding: 24px;
+    out property <length> progress-max-width: 720px;
+    out property <length> sidebar-width: 220px;
+    out property <length> sidebar-row-height: 40px;
+    out property <length> sidebar-radius: 6px;
+    out property <length> header-bar-height: 47px;
+    out property <length> button-height: 34px;
+    out property <length> button-radius: 6px;
+    out property <length> button-padding: 16px;
+    out property <length> card-radius: 12px;
+    out property <length> row-min-height: 56px;
+    out property <length> row-padding: 10px;
+    out property <length> list-inset: 20px;
+    out property <length> column-header-height: 36px;
+    out property <length> size-column-width: 90px;
+    out property <length> check-size: 20px;
+    out property <length> status-icon-width: 18px;
+    out property <length> search-width: 280px;
+    out property <length> bar-thickness: 10px;
+    out property <length> row-bar-thickness: 4px;
+    out property <length> log-height: 260px;
+    out property <length> focus-width: 2px;
+
+    // Type
+    out property <length> display-font-size: 26px;
+    out property <length> title-font-size: 20px;
+    out property <length> body-font-size: 15px;
+    out property <length> caption-font-size: 13px;
+    out property <int> heading-font-weight: 700;
+    out property <int> emphasis-font-weight: 600;
+
+    // Colours (libadwaita 1.7), with the purple TillyOS accent.
+    out property <color> accent: #9141ac;
+    out property <color> accent-hover: #a352be;
+    out property <color> accent-foreground: #ffffff;
+    out property <color> focus-ring: accent.with-alpha(0.5);
+    out property <color> window-background: dark ? #222226 : #fafafb;
+    out property <color> sidebar-background: dark ? #2e2e32 : #ebebed;
+    out property <color> header-bar-background: dark ? #2e2e32 : #ffffff;
+    out property <color> card-background: dark ? #36363a : #ffffff;
+    out property <color> card-border: dark ? #00000024 : #00000612;
+    out property <color> separator: dark ? #ffffff17 : #0000061a;
+    out property <color> foreground: dark ? #ffffff : #000006cc;
+    out property <color> dim-foreground: dark ? #ffffff8c : #0000068c;
+    out property <color> hover: dark ? #ffffff0f : #0000060f;
+    out property <color> selected: dark ? #ffffff1a : #0000061a;
+    out property <color> chosen: dark ? #9141ac33 : #9141ac14;
+    out property <color> button-background: dark ? #ffffff1a : #0000061a;
+    out property <color> button-hover: dark ? #ffffff26 : #00000626;
+    out property <color> field-background: dark ? #ffffff14 : #0000060f;
+    out property <color> trough: dark ? #ffffff1f : #00000614;
+    out property <color> success: dark ? #8ff0a4 : #1b8553;
+    out property <color> error: dark ? #ff938c : #c01c28;
+    out property <color> log-background: dark ? #1a1a1d : #f3f3f5;
+}

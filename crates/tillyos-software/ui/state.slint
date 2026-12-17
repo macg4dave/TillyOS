@@ -1,0 +1,122 @@
+// State shared between Rust and the UI. Rust owns the values and sets them;
+// the UI shows them and raises the callbacks. Closed sets are enums, so all
+// wording stays in the .slint files.
+
+export enum Page {
+    browse,
+    install,
+}
+
+// Which groups the list shows (see browse.rs).
+export enum View {
+    all,
+    selected,
+    subject,
+}
+
+// What the last installation left to say on the browse page.
+export enum Notice {
+    none,
+    complete,
+    incomplete,
+    cancelled,
+    failed,
+}
+
+export enum Phase {
+    authorising,
+    installing,
+    complete,
+    incomplete,
+}
+
+export enum GroupState {
+    waiting,
+    working,
+    complete,
+    incomplete,
+}
+
+export enum Step {
+    none,
+    refresh-lists,
+    add-repository,
+    download-release,
+    install-packages,
+    configure,
+}
+
+export struct SubjectItem {
+    name: string,
+    count: int,
+}
+
+export struct GroupItem {
+    id: string,
+    purpose: string,
+    software: string,
+    megabytes: int,
+    installed: bool,
+    selected: bool,
+}
+
+export struct ProgressItem {
+    purpose: string,
+    software: string,
+    state: GroupState,
+    // 0 to 1
+    fraction: float,
+}
+
+// The desktop's light or dark preference, when Rust can read it.
+export global AppearanceState {
+    in property <bool> known;
+    in property <bool> dark;
+}
+
+export global Navigation {
+    in property <Page> page: Page.browse;
+}
+
+export global BrowseState {
+    in property <[SubjectItem]> subjects;
+    in property <int> group-count;
+    in property <View> view: View.all;
+    // The subject's index, when view is subject.
+    in property <int> subject;
+    in-out property <string> query;
+    // The groups the list shows.
+    in property <[GroupItem]> groups;
+    in property <int> selected-count;
+    in property <int> download-megabytes;
+    in property <Notice> notice: Notice.none;
+    in property <int> notice-complete;
+    in property <int> notice-remaining;
+    // A failure's technical detail, shown as given.
+    in property <string> notice-detail;
+
+    callback show(View, int);
+    callback search(string);
+    callback toggle(string);
+    callback choose-recommended();
+    callback clear();
+    callback install();
+}
+
+export global InstallState {
+    in property <Phase> phase: Phase.authorising;
+    in property <[ProgressItem]> groups;
+    in property <float> fraction;
+    in property <int> complete-count;
+    in property <Step> step: Step.none;
+    // The repository or package the step is about.
+    in property <string> step-subject;
+    // APT's own description of its work, shown as given.
+    in property <string> activity;
+    in property <string> log;
+
+    callback retry();
+    callback done();
+    // Raised by Rust (on the UI thread) when the installer has exited.
+    callback exited();
+}

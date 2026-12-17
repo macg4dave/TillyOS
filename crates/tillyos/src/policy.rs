@@ -31,12 +31,14 @@ pub const DVD_VOLUME_ID: &str = "TILLYOS_13_ARM64";
 /// recommendations (other languages, server software), except for the
 /// desktops: each offered desktop goes on the medium with every
 /// recommendation an online installation installs (dvd::pin).
-pub const DVD_PACKAGES: [&str; 40] = [
+pub const DVD_PACKAGES: [&str; 42] = [
     "task-desktop",
     "task-gnome-desktop",
     "task-xfce-desktop",
     "task-laptop",
     "task-english",
+    // tasksel adds it for en_GB: British spelling, hyphenation and Firefox.
+    "task-british-desktop",
     "task-ssh-server",
     "openssh-server",
     "openssh-client",
@@ -70,10 +72,17 @@ pub const DVD_PACKAGES: [&str; 40] = [
     "wireless-regdb",
     "ca-certificates",
     "laptop-detect",
+    // base-installer installs it when hw-detect finds a USB bus.
+    "usbutils",
     "eatmydata",
     "apt-transport-https",
     "systemd-timesyncd",
 ];
+
+/// App collections whose applications go on the medium with every
+/// recommendation: the command-line groups of the Recommended profile. The
+/// pre-pkgsel hook selects them for every installation without a network.
+pub const OFFLINE_COLLECTIONS: [&str; 3] = ["tools", "files", "monitor"];
 
 /// Debian d-i 20250803 release date; fixed timestamps keep builds reproducible.
 pub const SOURCE_DATE_EPOCH: u64 = 1_754_179_200;

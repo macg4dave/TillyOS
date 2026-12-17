@@ -1,0 +1,25 @@
+import { Theme } from "../theme.slint";
+
+// A libadwaita progress bar.
+export component ProgressBar inherits Rectangle {
+    // 0 to 1
+    in property <float> fraction;
+    in property <length> thickness: Theme.bar-thickness;
+
+    height: root.thickness;
+    border-radius: root.thickness / 2;
+    background: Theme.trough;
+    accessible-role: progress-indicator;
+    accessible-value: Math.round(clamp(root.fraction, 0, 1) * 100);
+    accessible-value-minimum: 0;
+    accessible-value-maximum: 100;
+
+    Rectangle {
+        x: 0;
+        width: parent.width * clamp(root.fraction, 0, 1);
+        height: parent.height;
+        border-radius: parent.border-radius;
+        background: Theme.accent;
+        animate width { duration: 250ms; easing: ease-out; }
+    }
+}

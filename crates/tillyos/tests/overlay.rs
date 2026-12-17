@@ -296,34 +296,49 @@ fn packages_hook_installs_every_staged_tillyos_package() -> Result<()> {
     Ok(())
 }
 
-/// ShellMate comes from the TillyOS archive after its source is installed;
-/// an unreachable archive is logged, never fatal.
+/// ShellMate is selected on the Software selection screen and installed from
+/// the medium; the hook updates it from the TillyOS archive. An unreachable
+/// archive is logged, never fatal, and an unselected ShellMate stays out.
 #[test]
-fn shellmate_hook_installs_from_the_medium_and_never_fails_the_installation() -> Result<()> {
-    let script = overlay_file("usr/lib/finish-install.d/08tillyos-shellmate.sh")?;
-    for (case, update, install, calls) in [
+fn shellmate_hook_updates_a_selected_shellmate_and_never_fails_the_installation() -> Result<()> {
+    let hook = overlay_file("usr/lib/finish-install.d/08tillyos-shellmate.sh")?;
+    for (case, selected, update, install, calls) in [
         (
             "ok",
+            true,
             0,
             0,
             "log-output -t tillyos in-target apt-get -o Dir::Etc::sourcelist=sources.list.d/tillyos.sources -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=false -o APT::Update::Error-Mode=any update\napt-install shellmate\n",
         ),
         (
             "offline",
+            true,
             100,
             0,
-            "log-output -t tillyos in-target apt-get -o Dir::Etc::sourcelist=sources.list.d/tillyos.sources -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=false -o APT::Update::Error-Mode=any update\nlogger -t tillyos TillyOS archive refresh failed; installing shellmate from available sources\napt-install shellmate\n",
+            "log-output -t tillyos in-target apt-get -o Dir::Etc::sourcelist=sources.list.d/tillyos.sources -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=false -o APT::Update::Error-Mode=any update\nlogger -t tillyos TillyOS archive refresh failed; keeping shellmate from the medium\napt-install shellmate\n",
         ),
         (
-            "install-fails",
+            "update-fails",
+            true,
             0,
             100,
-            "log-output -t tillyos in-target apt-get -o Dir::Etc::sourcelist=sources.list.d/tillyos.sources -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=false -o APT::Update::Error-Mode=any update\napt-install shellmate\nlogger -t tillyos shellmate was not installed; later: sudo apt install shellmate\n",
+            "log-output -t tillyos in-target apt-get -o Dir::Etc::sourcelist=sources.list.d/tillyos.sources -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=false -o APT::Update::Error-Mode=any update\napt-install shellmate\nlogger -t tillyos shellmate was not updated; later: sudo apt upgrade\n",
+        ),
+        (
+            "not-selected",
+            false,
+            0,
+            0,
+            "logger -t tillyos shellmate was not selected; later: sudo apt install shellmate\n",
         ),
     ] {
         let dir = TempDir::new("tillyos-shellmate-hook-")?;
         let root = dir.path();
-        mkdirs(root, &["bin"])?;
+        mkdirs(root, &["bin", "target/var/lib/dpkg/info"])?;
+        if selected {
+            write(&root.join("target/var/lib/dpkg/info/shellmate.list"), "")?;
+        }
+        let script = hook.replace("/target", &format!("{}/target", root.display()));
         for (name, status) in [
             ("log-output", update.to_string()),
             ("apt-install", install.to_string()),
@@ -2064,7 +2079,11 @@ fn skipped_network_never_probes_the_archive_or_offers_downloads() -> Result<()> 
             .iter()
             .any(|call| call.starts_with("in-target "))
     );
-    assert!(!root.join("target/var/lib/tillyos-apps/selection").exists());
+    // Without a network only the command-line groups on the medium.
+    assert_eq!(
+        read_text(&root.join("target/var/lib/tillyos-apps/selection"))?,
+        "tools\nfiles\nmonitor\n"
+    );
     let menu = read_text(&tasks)?;
     assert!(menu.contains("Task: gnome-desktop") && menu.contains("Task: xfce-desktop"));
     assert!(!menu.contains("Task: kde-desktop"));
@@ -2073,17 +2092,19 @@ fn skipped_network_never_probes_the_archive_or_offers_downloads() -> Result<()> 
 
 #[test]
 fn software_selection_offers_online_software_only_with_a_network() -> Result<()> {
-    const OFFLINE: [&str; 6] = [
+    const OFFLINE: [&str; 7] = [
         "desktop",
         "gnome-desktop",
         "laptop",
+        "shellmate",
         "ssh-server",
         "standard",
         "xfce-desktop",
     ];
     let debian = fixture("debian-tasks.desc")?;
     let lock = repo().dvd_packages_lock()?;
-    let apps = read_text(&repo().root.join("apps/debian/control"))?;
+    let apps = read_text(&repo().root.join("apps/debian/control"))?
+        + &read_text(&repo().root.join("shellmate/debian/control"))?;
     for online in [true, false] {
         let dir = TempDir::new("tillyos-pkgsel-")?;
         let root = dir.path();
@@ -2150,7 +2171,9 @@ fn software_selection_offers_online_software_only_with_a_network() -> Result<()>
                 assert_eq!(fs::read_to_string(&selection).unwrap_or_default(), selected);
             }
         } else {
-            assert!(!selection.exists());
+            // The command-line groups are on the medium and always installed.
+            let offline = tillyos::policy::OFFLINE_COLLECTIONS.map(|group| format!("{group}\n"));
+            assert_eq!(read_text(&selection)?, offline.concat());
         }
         expected.sort_unstable();
         assert_eq!(offered, expected, "online={online}");
@@ -2171,7 +2194,14 @@ fn software_selection_offers_online_software_only_with_a_network() -> Result<()>
         };
         assert_eq!(tests_of("ssh-server"), ["Test-new-install: mark show"]);
         assert_eq!(tests_of("standard"), ["Test-new-install: install skip"]);
-        assert_eq!(tests_of("gnome-desktop"), ["Test-default-desktop: 3 gnome"]);
+        assert_eq!(tests_of("shellmate"), ["Test-new-install: mark show"]);
+        // The common desktop task is installed without a checkbox (language
+        // tasks enhance it) and both desktops are selected, without the
+        // "..." prefix tasksel gives a task with a Parent.
+        assert_eq!(tests_of("desktop"), ["Test-new-install: install skip"]);
+        assert_eq!(tests_of("gnome-desktop"), ["Test-new-install: mark show"]);
+        assert_eq!(tests_of("xfce-desktop"), ["Test-new-install: mark show"]);
+        assert!(!read_text(&tasks)?.contains("Parent: "));
 
         // The build checks exactly the desktops offered offline, and all that
         // is offered offline is on the medium. Collections are always TillyOS's.
@@ -2406,7 +2436,7 @@ fn online_apps_hook_isolates_failures_and_skips_unselected_downloads() -> Result
         let calls = calls(root);
         let actual: Vec<_> = calls
             .iter()
-            .filter_map(|call| call.strip_prefix("in-target /usr/lib/tillyos-apps/centre install "))
+            .filter_map(|call| call.strip_prefix("in-target tillyos-software install "))
             .collect();
         assert_eq!(actual, selected.lines().collect::<Vec<_>>());
     }

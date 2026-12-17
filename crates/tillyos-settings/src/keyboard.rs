@@ -143,7 +143,10 @@ impl ChromebookKeyboard {
         top_row.chain(search).collect()
     }
 
-    /// The udev rule that applies `settings`.
+    /// The udev rule that applies `settings`. It matches the keyboard's own
+    /// input device: the controller's other devices (`cros_ec_buttons`)
+    /// reject the matrix scancodes. Parent keys (ATTRS) all match one parent,
+    /// so the controller is matched in DEVPATH, as the installer's rule does.
     fn rule(&self, settings: KeyboardSettings) -> String {
         let assignments: Vec<String> = self
             .assignments(settings)
@@ -153,8 +156,10 @@ impl ChromebookKeyboard {
         format!(
             "# Written by TillyOS Settings. {settings:?}\n\
              ACTION==\"add|change\", SUBSYSTEM==\"input\", KERNEL==\"event*\", \
-             KERNELS==\"{controller}\", \\\n  {assignments}, RUN{{builtin}}+=\"keyboard\"\n",
+             DEVPATH==\"*/{controller}/input/input*/event*\", ATTRS{{name}}==\"{input_name}\", \
+             \\\n  {assignments}, RUN{{builtin}}+=\"keyboard\"\n",
             controller = self.controller,
+            input_name = self.input_name,
             assignments = assignments.join(", "),
         )
     }

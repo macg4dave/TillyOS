@@ -10,7 +10,7 @@ if ! apt-install tillyos-apps-common; then
 fi
 [ -s "$selection" ] || exit 0
 while IFS= read -r group; do
-    log-output -t tillyos in-target /usr/lib/tillyos-apps/centre install "$group" ||
+    log-output -t tillyos in-target tillyos-software install "$group" ||
         logger -t tillyos "Optional group $group incomplete; retry in TillyOS Software Centre"
 done <"$selection"
 rm -f "$selection"

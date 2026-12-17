@@ -3,6 +3,7 @@
 //! devices. See docs/RUST.md for the standards this crate follows.
 
 pub mod acquire;
+pub mod apps;
 pub mod board;
 #[cfg(unix)]
 pub mod dvd;

@@ -1,0 +1,54 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { BrowseState, View } from "../state.slint";
+import { Separator } from "separator.slint";
+import { SidebarRow } from "sidebar-row.slint";
+
+// All software, the selection, then one entry per subject.
+export component Sidebar inherits Rectangle {
+    width: Theme.sidebar-width;
+    background: Theme.sidebar-background;
+    accessible-role: list;
+    accessible-label: @tr("Subjects");
+
+    scroll := ScrollView {
+        VerticalLayout {
+            width: scroll.visible-width;
+            padding: Theme.spacing-small;
+            spacing: 2px;
+            alignment: start;
+
+            SidebarRow {
+                text: @tr("All software");
+                count: BrowseState.group-count;
+                current: BrowseState.view == View.all && BrowseState.query == "";
+                chosen => {
+                    BrowseState.show(View.all, 0);
+                }
+            }
+            SidebarRow {
+                text: @tr("Selected");
+                count: BrowseState.selected-count;
+                current: BrowseState.view == View.selected && BrowseState.query == "";
+                chosen => {
+                    BrowseState.show(View.selected, 0);
+                }
+            }
+            Rectangle {
+                height: 2 * Theme.spacing-small + 1px;
+                Separator {
+                    width: parent.width;
+                }
+            }
+            for subject[index] in BrowseState.subjects: SidebarRow {
+                text: subject.name;
+                count: subject.count;
+                current: BrowseState.view == View.subject && BrowseState.subject == index
+                    && BrowseState.query == "";
+                chosen => {
+                    BrowseState.show(View.subject, index);
+                }
+            }
+        }
+    }
+}

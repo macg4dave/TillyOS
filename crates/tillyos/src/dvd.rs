@@ -22,7 +22,7 @@ use crate::error::{Error, IoContext, Result, ensure};
 use crate::fetch::{self, Fetch};
 use crate::fsutil::{TempDir, read_text, sha256_file, write};
 use crate::pin::{self, ARCHIVE_KEYRING, MIRROR, Stanza};
-use crate::policy::{DVD_PACKAGES, DVD_VOLUME_ID, SOURCE_DATE_EPOCH};
+use crate::policy::{DVD_PACKAGES, DVD_VOLUME_ID, OFFLINE_COLLECTIONS, SOURCE_DATE_EPOCH};
 use crate::process::Cmd;
 use crate::repo::{DvdLock, KernelLock, PackageLock, PoolFile, Repo};
 
@@ -356,10 +356,17 @@ impl Apt {
     }
 }
 
-/// Whether a package (or its file name) belongs to the app collections,
-/// whose applications come from the network, not the medium.
+/// Whether a package (or its file name) belongs to the app collections
+/// whose applications come from the network, not the medium. The
+/// command-line collections (`OFFLINE_COLLECTIONS`) and the Software Centre
+/// they need are installed offline, with their recommendations.
 fn is_collection(name: &str) -> bool {
-    name.starts_with("tillyos-apps") || name.starts_with("tillyos-repo-")
+    let package = name.split('_').next().unwrap_or(name);
+    let offline = package == "tillyos-apps-common"
+        || package
+            .strip_prefix("tillyos-apps-")
+            .is_some_and(|group| OFFLINE_COLLECTIONS.contains(&group));
+    (package.starts_with("tillyos-apps") || package.starts_with("tillyos-repo-")) && !offline
 }
 
 /// Every TillyOS package the medium carries: the packages every installation
@@ -690,11 +697,13 @@ fn is_held_back(name: &str, held_back: &[String]) -> bool {
 }
 
 /// The tasks tasksel installs with any desktop on a TillyOS laptop: the
-/// common desktop task, laptop and English support and the SSH server.
-const DESKTOP_COMPANIONS: [&str; 4] = [
+/// common desktop task, laptop and English (and, for en_GB, British desktop)
+/// support and the SSH server.
+const DESKTOP_COMPANIONS: [&str; 5] = [
     "task-desktop",
     "task-laptop",
     "task-english",
+    "task-british-desktop",
     "task-ssh-server",
 ];
 
@@ -783,14 +792,21 @@ fn check_offline_installs(repo: &Repo, tree: &Path, local: &[String], work: &Pat
         .chain(EXCLUDED.iter().map(|name| (*name).to_owned()))
         .chain(local.iter().cloned())
         .collect();
-    for desktop in DESKTOP_TASKS {
+    // The Software selection selects every desktop; each can be unselected.
+    let mut selections: Vec<Vec<&str>> = DESKTOP_TASKS.iter().map(|task| vec![*task]).collect();
+    selections.push(DESKTOP_TASKS.to_vec());
+    for selection in &selections {
+        let desktop = selection.join(" and ");
         note(format!(
             "checking {desktop} installs offline, recommendations included"
         ));
         let mut args: Vec<String> = ["install", "-s", "-q", "-o", "APT::Install-Recommends=true"]
             .map(str::to_owned)
             .to_vec();
-        args.push(desktop.to_owned());
+        for task in selection {
+            args.push((*task).to_owned());
+            args.extend(desktop_extras(task));
+        }
         args.extend(common.iter().cloned());
         apt.text_owned("apt-get", &args).map_err(|error| {
             Error::invalid(format!(
@@ -804,8 +820,10 @@ fn check_offline_installs(repo: &Repo, tree: &Path, local: &[String], work: &Pat
             .map(str::to_owned)
             .to_vec();
         args.extend(DESKTOP_COMPANIONS.iter().map(|name| (*name).to_owned()));
-        args.push(desktop.to_owned());
-        args.extend(desktop_extras(desktop));
+        for task in selection {
+            args.push((*task).to_owned());
+            args.extend(desktop_extras(task));
+        }
         args.extend(local.iter().filter(|name| !is_collection(name)).cloned());
         let installed: Vec<String> = installs(&apt.text_owned("apt-get", &args)?)
             .into_iter()

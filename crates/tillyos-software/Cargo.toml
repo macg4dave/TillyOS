@@ -1,0 +1,51 @@
+[package]
+name = "tillyos-software"
+description = "TillyOS Software Centre: choose and install application groups"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+# The catalogue, command running and file helpers.
+tillyos = { path = "../tillyos" }
+# The installer's progress events to the window, as JSON lines.
+serde.workspace = true
+serde_json.workspace = true
+# The GUI, with the same pins, backend and run-time loading as
+# tillyos-settings (see docs/SLINT.md): Winit + FemtoVG, no Qt. Winit and
+# Glutin load EGL, Wayland, xkbcommon and X11 at run time, so
+# apps/debian/control lists them for tillyos-apps-common; keep the two in step.
+slint = { version = "~1.19.1", default-features = false, features = [
+    "std",
+    "compat-1-2",
+    "accessibility",
+    "backend-winit",
+    "renderer-femtovg",
+    "renderer-software",
+] }
+# Not used directly: loads fontconfig at run time (libfontconfig1 in
+# apps/debian/control). Keep the version equal to slint's.
+i-slint-common = { version = "~1.19.1", default-features = false, features = [
+    "fontconfig-dlopen",
+] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# Whether `install` runs as root.
+rustix = { version = "1", features = ["process"] }
+# The desktop's light or dark preference, from the XDG settings portal.
+zbus = "5"
+
+[build-dependencies]
+slint-build = "~1.19.1"
+
+# The workspace lints, except that unsafe code is denied rather than forbidden:
+# Slint's generated code needs a local allow, which `forbid` refuses. Only
+# src/ui.rs, which holds nothing but the generated code, is exempt.
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"

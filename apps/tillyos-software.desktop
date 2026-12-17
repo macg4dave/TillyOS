@@ -2,7 +2,7 @@
 Type=Application
 Name=TillyOS Software Centre
 Comment=Choose applications by subject
-Exec=/usr/lib/tillyos-apps/centre
+Exec=tillyos-software
 Icon=system-software-install
 Categories=System;
 Terminal=false

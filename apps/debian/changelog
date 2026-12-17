@@ -1,3 +1,15 @@
+tillyos-apps (0.3.0) trixie; urgency=medium
+
+  * Replace the Python Software Centre with tillyos-software, a native
+    Slint app in the style of TillyOS Settings, installed as
+    /usr/bin/tillyos-software. tillyos-apps-common no longer needs Python
+    or GTK.
+  * Describe every group in catalogue.toml, including vendor repositories,
+    pinned release files, desktop variants, default applications and
+    local-only configuration, instead of in program code.
+
+ -- TillyOS contributors <noreply@github.com>  Thu, 17 Dec 2026 12:00:00 +0000
+
 tillyos-apps (0.2.2) trixie; urgency=medium
 
   * Arrange Software Centre groups, applications and sizes in columns.

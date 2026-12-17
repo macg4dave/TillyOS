@@ -46,12 +46,17 @@ tasks=/target/usr/share/tasksel/descs/debian-tasks.desc
 # A second visit may have different connectivity. Always filter the original.
 original=$tasks.tillyos-original
 [ -f "$original" ] || cp "$tasks" "$original"
-# The installer offers only GNOME, Xfce and the SSH server, and with a network
-# KDE Plasma and the TillyOS collections. Keep the tasks tasksel
-# selects by itself (standard utilities with the SSH client, laptop and
-# language support), with standard installed without a checkbox; drop every
-# other task. TillyOS installs the SSH server by default (Debian marks it only
-# on servers); it can still be unselected.
+# The installer offers GNOME, Xfce, the SSH server and ShellMate, all on the
+# medium, and with a network KDE Plasma and the TillyOS collections. Keep the
+# tasks tasksel selects by itself (standard utilities with the SSH client,
+# laptop and language support); drop every other task.
+# - The common desktop task is installed without a checkbox, like standard:
+#   every desktop needs it, and the language tasks that enhance it
+#   (Enhances: desktop) install only when it is selected. Its desktops lose
+#   Parent, which tasksel shows as a "..." prefix under it.
+# - GNOME and Xfce are both selected; KDE Plasma is offered unselected.
+# - TillyOS selects the SSH server (Debian marks it only on servers) and
+#   ShellMate; either can be unselected.
 filtered=$tasks.tillyos
 keep_task() {
     case "$1" in
@@ -81,7 +86,14 @@ while IFS= read -r line || [ -n "$line" ]; do
         '') flush; continue ;;
         'Task: '*) task=${line#Task: } ;;
         'Section: '*) section=${line#Section: } ;;
+        'Parent: desktop') continue ;;
         'Test-new-install: '*) [ "$task" != standard ] || line='Test-new-install: install skip' ;;
+        'Test-desktop: '*) [ "$task" != desktop ] || line='Test-new-install: install skip' ;;
+        'Test-default-desktop: '*)
+            case "$task" in
+                gnome-desktop|xfce-desktop) line='Test-new-install: mark show' ;;
+            esac
+            ;;
         'Test-server: '*) [ "$task" != ssh-server ] || line='Test-new-install: mark show' ;;
     esac
     stanza=${stanza:+$stanza
@@ -94,14 +106,30 @@ while IFS= read -r line || [ -n "$line" ]; do
     fi
 done <"$original" >"$filtered"
 flush >>"$filtered"
+# ShellMate is a TillyOS package on the medium; 08tillyos-shellmate.sh
+# updates it from the TillyOS archive when it was selected here.
+cat >>"$filtered" <<'EOF'
+Task: shellmate
+Relevance: 9
+Description: ShellMate helpers for the Bash terminal
+ System summaries, archive extraction and other helpers for interactive Bash.
+Key:
+  shellmate
+Section: user
+Test-new-install: mark show
+
+EOF
 # The installer's BusyBox grep has no whole-line or context options.
 awk -v online="$online" '
     /^Task: / { task = $2; seen[task] = 1 }
-    task == "ssh-server" && $0 == "Test-new-install: mark show" { ssh = 1 }
-    task == "standard" && $0 == "Test-new-install: install skip" { standard = 1 }
+    /^Parent: / { parent = 1 }
+    $0 == "Test-new-install: mark show" { marked[task] = 1 }
+    $0 == "Test-new-install: install skip" { hidden[task] = 1 }
     END {
-        exit !(seen["desktop"] && seen["gnome-desktop"] && seen["xfce-desktop"] &&
-               (online != "true" || seen["kde-desktop"]) && ssh && standard)
+        exit !(hidden["desktop"] && hidden["standard"] && !parent &&
+               marked["gnome-desktop"] && marked["xfce-desktop"] &&
+               marked["ssh-server"] && marked["shellmate"] &&
+               (online != "true" || seen["kde-desktop"]))
     }
 ' "$filtered"
 if [ "$online" = true ]; then
@@ -138,6 +166,12 @@ if [ "$online" = true ]; then
                 ;;
         esac
     fi
+else
+    # The command-line groups of the Recommended profile are on the medium
+    # (dvd.rs, policy::OFFLINE_COLLECTIONS): without a network every
+    # installation gets them.
+    mkdir -p "${selection%/*}"
+    printf '%s\n' tools files monitor >"$selection"
 fi
 mv "$filtered" "$tasks"
 

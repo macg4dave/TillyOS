@@ -1,0 +1,63 @@
+import { Theme } from "../theme.slint";
+
+// One entry of the sidebar: a name and how many groups it holds.
+export component SidebarRow inherits Rectangle {
+    in property <string> text;
+    in property <int> count;
+    in property <bool> current;
+    callback chosen();
+
+    height: Theme.sidebar-row-height;
+    border-radius: Theme.sidebar-radius;
+    background: root.current ? Theme.selected : touch.has-hover ? Theme.hover : transparent;
+    accessible-role: list-item;
+    accessible-label: root.text;
+    accessible-description: root.count;
+    accessible-item-selected: root.current;
+    accessible-action-default => {
+        root.chosen();
+    }
+
+    focus := FocusScope {
+        key-pressed(event) => {
+            if event.text == " " || event.text == "\n" {
+                root.chosen();
+                return accept;
+            }
+            reject
+        }
+    }
+
+    touch := TouchArea {
+        clicked => {
+            root.chosen();
+        }
+    }
+
+    HorizontalLayout {
+        padding-left: Theme.spacing;
+        padding-right: Theme.spacing;
+        spacing: Theme.spacing-small;
+        Text {
+            text: root.text;
+            color: Theme.foreground;
+            font-size: Theme.body-font-size;
+            font-weight: root.current ? Theme.heading-font-weight : 400;
+            vertical-alignment: center;
+            overflow: elide;
+            horizontal-stretch: 1;
+        }
+        Text {
+            text: root.count;
+            color: Theme.dim-foreground;
+            font-size: Theme.caption-font-size;
+            vertical-alignment: center;
+        }
+    }
+
+    if focus.has-focus: Rectangle {
+        border-radius: Theme.sidebar-radius;
+        border-width: Theme.focus-width;
+        border-color: Theme.focus-ring;
+    }
+}

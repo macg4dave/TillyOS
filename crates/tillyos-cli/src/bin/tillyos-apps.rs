@@ -3,6 +3,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use tillyos::apps::{CATALOGUE, Catalogue, VendorRepo as Vendor};
 use tillyos::error::{Error, IoContext, Result, ensure};
 use tillyos::fsutil::{TempDir, read, read_text, write};
 use tillyos::process::Cmd;
@@ -20,9 +21,7 @@ const FLATHUB: &str = "https://dl.flathub.org/repo/flathub.flatpakrepo";
 fn main() -> ExitCode {
     let args: Vec<_> = std::env::args().skip(1).collect();
     let args: Vec<_> = args.iter().map(String::as_str).collect();
-    let share = std::env::var_os("TILLYOS_APPS_SHARE")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("/usr/share/tillyos-apps"));
+    let share = tillyos::apps::share_dir();
     let result = match args.as_slice() {
         [] | ["help" | "--help" | "-h"] => {
             println!("{HELP}");
@@ -69,62 +68,6 @@ fn publish_public(path: &Path, contents: impl AsRef<[u8]>) -> Result<()> {
     write(&file, contents)?;
     Cmd::new("chmod").arg("0644").arg(&file).run()?;
     fs::rename(&file, path).at(path)
-}
-
-struct Vendor {
-    config: BTreeMap<String, String>,
-}
-
-impl Vendor {
-    fn open(share: &Path, name: &str) -> Result<Self> {
-        ensure(
-            !name.is_empty()
-                && !name.starts_with('.')
-                && name
-                    .bytes()
-                    .all(|byte| byte.is_ascii_alphanumeric() || b"-_.".contains(&byte)),
-            || format!("Invalid repository name: {name}"),
-        )?;
-        let path = share.join("repos").join(format!("{name}.conf"));
-        let text = read_text(&path).map_err(|error| {
-            Error::invalid(format!(
-                "Unknown repository {name} (install tillyos-repo-{name}): {error}"
-            ))
-        })?;
-        let config = text
-            .lines()
-            .filter(|line| !line.trim_start().starts_with('#'))
-            .filter_map(|line| {
-                let (key, value) = line.split_once('=')?;
-                let value = value
-                    .strip_prefix('"')
-                    .and_then(|value| value.strip_suffix('"'))
-                    .or_else(|| {
-                        value
-                            .strip_prefix('\'')
-                            .and_then(|value| value.strip_suffix('\''))
-                    })
-                    .unwrap_or(value);
-                Some((key.to_owned(), value.to_owned()))
-            })
-            .collect();
-        Ok(Self { config })
-    }
-
-    fn get(&self, field: &str) -> Result<&str> {
-        self.config.get(field).map(String::as_str).ok_or_else(|| {
-            Error::invalid(format!(
-                "Missing {field} in vendor repository configuration"
-            ))
-        })
-    }
-
-    fn supports(&self, arch: &str) -> Result<bool> {
-        Ok(self
-            .get("architectures")?
-            .split_whitespace()
-            .any(|item| item == arch))
-    }
 }
 
 fn repo_add(share: &Path, name: &str) -> Result<()> {
@@ -313,6 +256,14 @@ fn missing_repositories<'a>(
 }
 
 fn status(share: &Path) -> Result<()> {
+    // Packages Software Centre installs from pinned upstream release files
+    // (arm64 builds), outside any APT archive.
+    let catalogue = Catalogue::load(&share.join(CATALOGUE))?;
+    let releases: BTreeSet<&str> = catalogue
+        .releases
+        .iter()
+        .map(|release| release.package.as_str())
+        .collect();
     let package_list = Cmd::new("dpkg-query")
         .args([
             "-W",
@@ -405,7 +356,7 @@ fn status(share: &Path) -> Result<()> {
                     "needs-repo",
                     format!("sudo apt install {repo} && sudo apt update"),
                 )
-            } else if matches!(app, "localsend" | "mailspring" | "webmin") && arch == "arm64" {
+            } else if releases.contains(app) && arch == "arm64" {
                 ("download", "Install from TillyOS Software Centre".into())
             } else if !failed.is_empty() {
                 (

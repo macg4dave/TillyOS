@@ -2,9 +2,9 @@ name: TillyOS application collections
 on:
   push:
     branches: [main]
-    paths: [apps/**, crates/tillyos-cli/src/bin/tillyos-apps.rs, crates/tillyos-cli/src/package.rs, crates/tillyos-cli/src/package_tests/**, crates/tillyos/src/process.rs, .github/workflows/apps.yml, .github/workflows/apt-publish.yml]
+    paths: [apps/**, crates/tillyos-software/**, crates/tillyos/src/apps.rs, crates/tillyos-cli/src/apps.rs, crates/tillyos-cli/src/bin/tillyos-apps.rs, crates/tillyos-cli/src/package.rs, crates/tillyos-cli/src/package_tests/**, crates/tillyos/src/process.rs, Cargo.lock, .github/workflows/apps.yml, .github/workflows/apt-publish.yml]
   pull_request:
-    paths: [apps/**, crates/tillyos-cli/src/bin/tillyos-apps.rs, crates/tillyos-cli/src/package.rs, crates/tillyos-cli/src/package_tests/**, crates/tillyos/src/process.rs, .github/workflows/apps.yml, .github/workflows/apt-publish.yml]
+    paths: [apps/**, crates/tillyos-software/**, crates/tillyos/src/apps.rs, crates/tillyos-cli/src/apps.rs, crates/tillyos-cli/src/bin/tillyos-apps.rs, crates/tillyos-cli/src/package.rs, crates/tillyos-cli/src/package_tests/**, crates/tillyos/src/process.rs, Cargo.lock, .github/workflows/apps.yml, .github/workflows/apt-publish.yml]
   # Weekly: Debian, Google, Microsoft and Flathub change without us.
   schedule:
     - cron: '23 5 * * 1'
@@ -18,15 +18,15 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 15
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Check catalogue, installer questions and Software Centre
+      - name: Check the catalogue, the files generated from it and Software Centre
         run: |
-          python3 apps/generate.py --check
-          python3 apps/test_centre.py
+          cargo run --locked --bin tillyos -- apps generate --check
+          cargo test --locked -p tillyos-software
       - name: Build, lint and check the packages in the pinned Debian base
         run: |
           image=$(awk '/^FROM/ { print $2; exit }' docker/Dockerfile)

@@ -362,7 +362,7 @@ d-i partman/confirm boolean true
 d-i partman/confirm_nooverwrite boolean true
 d-i partman-basicfilesystems/no_swap boolean false
 d-i depthcharge-tools-installer/board string magneton
-tasksel tasksel/first multiselect standard, desktop, gnome-desktop, ssh-server
+tasksel tasksel/first multiselect standard, desktop, gnome-desktop, ssh-server, shellmate
 shared shared/default-x-display-manager select gdm3
 d-i finish-install/reboot_in_progress note
 d-i debian-installer/exit/poweroff boolean true
@@ -1442,17 +1442,13 @@ mod tests {
 
     #[test]
     fn a_package_a_hook_gave_up_on_fails_the_installation_test() {
-        for message in [
-            "ca-certificates not installed",
-            "shellmate was not installed; later: sudo apt install shellmate",
-        ] {
-            let syslog = format!("{SYSLOG}Dec  4 20:43:00 tillyos: {message}\n");
-            let error = check_installer_run(&run(&syslog, UDEBS, &target_status()))
-                .err()
-                .map(|e| e.to_string())
-                .unwrap_or_default();
-            assert!(error.contains(message), "{error}");
-        }
+        let message = "ca-certificates not installed";
+        let syslog = format!("{SYSLOG}Dec  4 20:43:00 tillyos: {message}\n");
+        let error = check_installer_run(&run(&syslog, UDEBS, &target_status()))
+            .err()
+            .map(|e| e.to_string())
+            .unwrap_or_default();
+        assert!(error.contains(message), "{error}");
     }
 
     #[test]

@@ -20,6 +20,7 @@ use tillyos::{
     acquire, emulate, fsutil, hardware, magneton_dtb, media, pin, smoke, target, validate,
 };
 
+mod apps;
 mod artifact;
 mod docker;
 mod images;
@@ -46,6 +47,9 @@ Usage:
       Manage installer artifacts on Windows or Linux (see image --help).
   tillyos repo check
       Check required files, Markdown links, SVG artwork and shell syntax.
+  tillyos apps <generate [--check] | estimate>
+      Derive packages and installer questions from apps/catalogue.toml, or
+      refresh its download estimates (see apps --help).
   tillyos dev test-image
       Incremental test image from this checkout's working tree, built in Docker
       (build/images/tillyos-test; only the newest is kept).
@@ -137,6 +141,8 @@ fn dispatch(args: &[String]) -> Result<String> {
         ["image", "--help" | "-h" | "help"] | ["image"] => images::HELP.into(),
         ["image", rest @ ..] => images::dispatch(rest, || Ok(repo()?.root))?,
         ["repo", "check"] => repo_check::run(&repo()?.root)?,
+        ["apps", "--help" | "-h" | "help"] | ["apps"] => apps::HELP.into(),
+        ["apps", rest @ ..] => apps::dispatch(rest, || Ok(repo()?.root))?,
         ["dev", "--help" | "-h" | "help"] | ["dev"] => test_image::HELP.into(),
         ["dev", rest @ ..] => test_image::dispatch(rest, || Ok(repo()?.root))?,
         ["release", "--help" | "-h" | "help"] | ["release"] => release::HELP.into(),
