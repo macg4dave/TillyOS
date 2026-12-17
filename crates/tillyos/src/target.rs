@@ -340,10 +340,10 @@ pub fn inspect(repo: &Repo, test_dir: &Path, reports: &Path) -> Result<()> {
         .text()?
         .trim()
         .to_owned();
-    ensure(
-        !fs_uuid.is_empty() && read("/etc/fstab")?.contains(&fs_uuid),
-        || "fstab does not identify the new root UUID".into(),
-    )?;
+    let fstab = read("/etc/fstab")?;
+    ensure(fstab_mounts_root(&fstab, &fs_uuid), || {
+        "fstab does not identify the new root UUID".into()
+    })?;
     let swap = Cmd::new("blkid")
         .args(["-p", "-o", "export", "-O"])
         .arg((parts[3].first * 512).to_string())
@@ -352,7 +352,7 @@ pub fn inspect(repo: &Repo, test_dir: &Path, reports: &Path) -> Result<()> {
         .arg(&image)
         .text()?;
     let swap_uuid = swap_uuid(&swap)?;
-    ensure(fstab_mounts_swap(&read("/etc/fstab")?, &swap_uuid), || {
+    ensure(fstab_mounts_swap(&fstab, &swap_uuid), || {
         format!("fstab does not enable the swap partition {swap_uuid}")
     })?;
     let root_ids = [
@@ -485,17 +485,30 @@ fn swap_uuid(export: &str) -> Result<String> {
     }
 }
 
-/// Whether an fstab enables swap on `UUID=<uuid>` (case-insensitive UUID).
-fn fstab_mounts_swap(fstab: &str, uuid: &str) -> bool {
-    fstab.lines().any(|line| {
-        let fields: Vec<&str> = line.split_whitespace().collect();
-        !line.trim_start().starts_with('#')
-            && fields.len() >= 3
-            && fields[2] == "swap"
-            && fields[0]
-                .strip_prefix("UUID=")
-                .is_some_and(|value| value.eq_ignore_ascii_case(uuid))
+/// Mount point and filesystem type for automatic entries matching this UUID.
+fn fstab_entries<'a>(fstab: &'a str, uuid: &'a str) -> impl Iterator<Item = (&'a str, &'a str)> {
+    fstab.lines().filter_map(move |line| {
+        let mut fields = line.split_whitespace().take_while(|s| !s.starts_with('#'));
+        let source = fields.next()?;
+        let id = source
+            .strip_prefix("UUID=")
+            .or_else(|| source.strip_prefix("/dev/disk/by-uuid/"))?;
+        if id.is_empty() || !id.eq_ignore_ascii_case(uuid) {
+            return None;
+        }
+        let mount = fields.next()?;
+        let kind = fields.next()?;
+        let options = fields.next()?;
+        (!options.split(',').any(|option| option == "noauto")).then_some((mount, kind))
     })
+}
+
+fn fstab_mounts_root(fstab: &str, uuid: &str) -> bool {
+    fstab_entries(fstab, uuid).any(|(mount, kind)| mount == "/" && kind != "swap")
+}
+
+fn fstab_mounts_swap(fstab: &str, uuid: &str) -> bool {
+    fstab_entries(fstab, uuid).any(|(_, kind)| kind == "swap")
 }
 
 /// Modules absent from a `debugfs ls -p` listing (`/inode/mode/uid/gid/name/size/`),
@@ -700,6 +713,26 @@ mod tests {
             assert!(!fstab_mounts_swap(bad, &uuid), "{bad}");
         }
         Ok(())
+    }
+
+    #[test]
+    fn root_uuid_must_identify_the_active_root_entry() {
+        assert!(fstab_mounts_root(
+            "/dev/disk/by-uuid/abcd / ext4 defaults",
+            "abcd"
+        ));
+        assert!(fstab_mounts_root("UUID=ABCD\t/ ext4 defaults 0 1", "abcd"));
+        for bad in [
+            "# UUID=abcd / ext4 defaults",
+            "UUID=other / ext4 defaults # abcd",
+            "UUID=abcd /home ext4 defaults",
+            "UUID=abcd1 / ext4 defaults",
+            "UUID=abcd / swap sw",
+            "UUID=abcd / ext4 # defaults",
+        ] {
+            assert!(!fstab_mounts_root(bad, "abcd"), "{bad}");
+        }
+        assert!(!fstab_mounts_swap("UUID=abcd none swap sw,noauto", "abcd"));
     }
 
     #[test]

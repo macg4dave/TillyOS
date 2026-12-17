@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Installer image checks reject missing or duplicate partition IDs. Target
+  inspection checks the root and swap entries in fstab and ignores comments
+  and disabled entries.
+
 - The installer recognises preseeded Debian mirrors with APT options and
   preserves custom Debian sources when an archive refresh fails.
 

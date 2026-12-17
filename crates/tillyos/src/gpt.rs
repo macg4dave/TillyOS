@@ -130,7 +130,7 @@ pub fn read(path: &Path) -> Result<Vec<Partition>> {
     let table_lba = u64_at(&header, 72);
     let count = u32_at(&header, 80) as usize;
     let width = u32_at(&header, 84) as usize;
-    ensure(count <= 128 && width == 128, || {
+    ensure((1..=128).contains(&count) && width == 128, || {
         "unexpected GPT table geometry".into()
     })?;
     let table = read_at(&mut file, path, sector(table_lba)?, count * width)?;
@@ -147,6 +147,7 @@ pub fn read(path: &Path) -> Result<Vec<Partition>> {
         || "invalid GPT usable range".into(),
     )?;
     let mut parts = Vec::new();
+    let mut ids = std::collections::BTreeSet::new();
     for entry in table.chunks_exact(width) {
         if entry[..16] == [0; 16] {
             continue;
@@ -163,6 +164,13 @@ pub fn read(path: &Path) -> Result<Vec<Partition>> {
         type_guid.copy_from_slice(&entry[..16]);
         let mut unique_guid = [0; 16];
         unique_guid.copy_from_slice(&entry[16..32]);
+        // The boot command line selects the root partition by PARTUUID.
+        ensure(unique_guid != [0; 16] && ids.insert(unique_guid), || {
+            format!(
+                "missing or duplicate GPT PARTUUID {}",
+                guid_string(&unique_guid)
+            )
+        })?;
         parts.push(Partition {
             first,
             last,
@@ -222,11 +230,15 @@ mod tests {
 
     /// 2048-sector disk with two kernel partitions (64-127, second_start-255).
     fn fixture(second_start: u64) -> Vec<u8> {
+        fixture_with_id(second_start, 2)
+    }
+
+    fn fixture_with_id(second_start: u64, second_id: u8) -> Vec<u8> {
         let mut table = vec![0u8; 128 * 128];
         for (index, first, last) in [(0usize, 64u64, 127u64), (1, second_start, 255)] {
             let e = index * 128;
             table[e..e + 16].copy_from_slice(&CHROMEOS_KERNEL);
-            table[e + 16] = index as u8 + 1;
+            table[e + 16] = if index == 0 { 1 } else { second_id };
             put64(&mut table, e + 32, first);
             put64(&mut table, e + 40, last);
             put64(&mut table, e + 48, 0x111 << 48);
@@ -269,6 +281,17 @@ mod tests {
             guid_string(&LINUX_SWAP),
             "0657fd6d-a4ab-43c4-84e5-0933c84b4f4f"
         );
+    }
+
+    #[test]
+    fn valid_checksums_do_not_make_ambiguous_partition_ids_bootable() -> Result<()> {
+        let dir = TempDir::new("tillyos-gpt-")?;
+        let path = dir.path().join("disk.img");
+        for id in [0, 1] {
+            write(&path, fixture_with_id(128, id))?;
+            assert!(read(&path).is_err_and(|err| err.to_string().contains("PARTUUID")));
+        }
+        Ok(())
     }
 
     #[test]
