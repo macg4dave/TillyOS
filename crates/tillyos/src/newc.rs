@@ -1,6 +1,7 @@
 //! Reader and writer for concatenated cpio "newc" archives (Linux initramfs).
 
 use std::collections::BTreeMap;
+use std::io::{self, Write};
 
 use crate::error::{Error, Result, ensure};
 
@@ -127,6 +128,13 @@ pub fn parse(data: &[u8]) -> Result<BTreeMap<String, Entry>> {
 /// Serialise `records` as one newc archive with a trailer, padded to 512 bytes.
 pub fn write(records: &[Record]) -> Result<Vec<u8>> {
     let mut out = Vec::new();
+    write_to(records, &mut out).map_err(|err| Error::invalid(err.to_string()))?;
+    Ok(out)
+}
+
+pub(crate) fn write_to(records: &[Record], mut out: impl Write) -> io::Result<()> {
+    let mut offset = 0;
+    let invalid = |msg| io::Error::new(io::ErrorKind::InvalidInput, msg);
     let trailer = Record {
         name: TRAILER.to_owned(),
         fields: [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0],
@@ -135,21 +143,24 @@ pub fn write(records: &[Record]) -> Result<Vec<u8>> {
     for record in records.iter().chain(std::iter::once(&trailer)) {
         let mut fields = record.fields;
         fields[FILESIZE] = u32::try_from(record.data.len())
-            .map_err(|_| Error::invalid(format!("{} is too large for newc", record.name)))?;
+            .map_err(|_| invalid(format!("{} is too large for newc", record.name)))?;
         fields[NAMESIZE] = u32::try_from(record.name.len() + 1)
-            .map_err(|_| Error::invalid("newc name too long"))?;
-        out.extend_from_slice(MAGIC);
+            .map_err(|_| invalid("newc name too long".to_owned()))?;
+        out.write_all(MAGIC)?;
         for field in fields {
-            out.extend_from_slice(format!("{field:08x}").as_bytes());
+            write!(out, "{field:08x}")?;
         }
-        out.extend_from_slice(record.name.as_bytes());
-        out.push(0);
-        out.resize((out.len() + 3) & !3, 0);
-        out.extend_from_slice(&record.data);
-        out.resize((out.len() + 3) & !3, 0);
+        out.write_all(record.name.as_bytes())?;
+        let header = HEADER_LEN + record.name.len() + 1;
+        let aligned = header.next_multiple_of(4);
+        out.write_all(&[0; 4][..1 + aligned - header])?;
+        out.write_all(&record.data)?;
+        let size = record.data.len().next_multiple_of(4);
+        out.write_all(&[0; 3][..size - record.data.len()])?;
+        offset = (offset + aligned + size) % 512;
     }
-    out.resize(out.len().div_ceil(512) * 512, 0);
-    Ok(out)
+    out.write_all(&[0; 512][..(512 - offset) % 512])?;
+    out.flush()
 }
 
 #[cfg(test)]
@@ -219,6 +230,23 @@ mod tests {
         unterminated[HEADER_LEN + 4] = b'x';
         assert!(read(&unterminated).is_err());
         assert!(read(&entry("test\0x", b"data", 0o100644)).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn streamed_archive_matches_newc_layout_across_block_boundaries() -> Result<()> {
+        let mut expected = Vec::new();
+        for n in 0..4 {
+            expected.extend(entry(&"x".repeat(n + 1), &vec![42; 512 + n], 0o100644));
+        }
+        let records = read(&expected)?;
+        let mut trailer = entry(TRAILER, b"", 0);
+        trailer[6..14].copy_from_slice(b"00000000"); // Trailer inode.
+        expected.extend(trailer);
+        expected.resize(expected.len().next_multiple_of(512), 0);
+        assert_eq!(write(&records)?, expected);
+        let mut short = [0; 512];
+        assert!(write_to(&records, &mut short[..]).is_err());
         Ok(())
     }
 

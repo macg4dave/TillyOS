@@ -11,6 +11,7 @@ use std::os::unix::fs::symlink;
 use std::path::{Component, Path, PathBuf};
 
 use crate::error::{Error, IoContext, Result, ensure};
+#[cfg(test)]
 use crate::fsutil::write;
 use crate::media::append_cpio;
 use crate::newc::{self, Record};
@@ -45,6 +46,7 @@ pub fn assemble(
         .stdin(ramdisk_xz.to_vec())
         .output()?;
     let mut records = newc::read(&cpio)?;
+    drop(cpio);
     add_network_choice(&mut records)?;
     let old_abi = installed_abi(&records)?;
     ensure(old_abi != abi, || {
@@ -88,7 +90,9 @@ pub fn assemble(
 
     let filtered = replace_kernel(records, &old_abi, &controls)?;
     let archive = work.join("initrd.cpio");
-    write(&archive, newc::write(&filtered)?)?;
+    let file = fs::File::create(&archive).at(&archive)?;
+    newc::write_to(&filtered, std::io::BufWriter::new(file)).at(&archive)?;
+    drop(filtered);
     append_cpio(&stage, &archive)?;
     append_cpio(overlay, &archive)?;
     let initrd = work.join("initrd.xz");

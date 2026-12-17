@@ -114,6 +114,7 @@ pub fn validate(repo: &Repo, image: &Path, reports: &Path) -> Result<Summary> {
         .stdin(ramdisk.to_vec())
         .output()?;
     let entries = newc::parse(&cpio)?;
+    drop(cpio);
     check_usrmerge(&entries)?;
     check_frontends(&entries)?;
     check_overlay(&repo.overlay(), &entries, variant)?;
