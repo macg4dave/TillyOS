@@ -17,11 +17,13 @@
 //! package, and nothing else: packages that belong to Debian's base system
 //! stay, APT first checks that no other package would go with them, and
 //! dpkg, which never removes a package that is not named, does the removal.
+//! Dependencies the removal leaves needed by nothing go too, as `apt
+//! autoremove` would remove them.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-use tillyos::apps::{App, Catalogue, Release, VendorRepo};
+use tillyos::apps::{App, Catalogue, Release, VendorRepo, is_protected};
 use tillyos::error::{Error, Result};
 
 use crate::mimeapps;
@@ -78,6 +80,9 @@ pub(crate) trait System {
     fn base_packages(&mut self, packages: &[String]) -> Result<BTreeSet<String>>;
     /// Every package APT would remove to remove `packages`.
     fn removal_plan(&mut self, packages: &[String]) -> Result<BTreeSet<String>>;
+    /// The packages `apt autoremove` would remove now: installed only as
+    /// dependencies, and needed by nothing any more.
+    fn autoremovable(&mut self) -> Result<BTreeSet<String>>;
     /// The installed version of `package`, if any.
     fn version(&mut self, package: &str) -> Result<Option<String>>;
     /// Whether Debian version `a` is at least `b`.
@@ -111,7 +116,7 @@ pub(crate) enum Action {
 pub(crate) struct Request<'a> {
     pub(crate) action: Action,
     pub(crate) apps: &'a [String],
-    /// Refresh all package lists before installing: the window's may be old.
+    /// Refresh all package lists before installing: they may be old.
     pub(crate) refresh: bool,
     pub(crate) root: bool,
 }
@@ -227,9 +232,11 @@ fn remove(system: &mut dyn System, app: &App, index: usize) -> Result<bool> {
     system.report(Event::Step {
         step: Step::RemovePackages,
     });
+    let orphans = system.autoremovable()?;
     let mut command = Command::new("dpkg", &["--remove"]);
     command.args.extend(targets.iter().cloned());
     system.run(command)?;
+    remove_new_orphans(system, &orphans);
     let after = system.installed()?;
     let left: Vec<&str> = targets
         .iter()
@@ -242,6 +249,36 @@ fn remove(system: &mut dyn System, app: &App, index: usize) -> Result<bool> {
         });
     }
     Ok(left.is_empty())
+}
+
+/// Remove the dependencies the removal left needed by nothing, as `apt
+/// autoremove` would, but only those: what was already unneeded before
+/// stays for the administrator to decide. Failing here leaves the app
+/// removed, so it only reports.
+fn remove_new_orphans(system: &mut dyn System, before: &BTreeSet<String>) {
+    let cleanup = |system: &mut dyn System| -> Result<()> {
+        let candidates: Vec<String> = system
+            .autoremovable()?
+            .into_iter()
+            .filter(|package| !before.contains(package) && !is_protected(package))
+            .collect();
+        let base = system.base_packages(&candidates)?;
+        let orphans: Vec<String> = candidates
+            .into_iter()
+            .filter(|package| !base.contains(package))
+            .collect();
+        if orphans.is_empty() {
+            return Ok(());
+        }
+        let mut command = Command::new("dpkg", &["--remove"]);
+        command.args.extend(orphans);
+        system.run(command)
+    };
+    if let Err(error) = cleanup(system) {
+        system.report(Event::Output {
+            line: format!("Unneeded dependencies stay installed: {error}"),
+        });
+    }
 }
 
 struct AppInstall<'a> {

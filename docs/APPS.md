@@ -24,8 +24,9 @@ architecture. It reads what is installed from dpkg each time, so it agrees
 with `apt`.
 
 Removing is safe for the system. Software Centre removes an application's
-own packages and its `tillyos-apps-*` package, and nothing else. Packages of
-Debian's base system stay. If APT would have to remove anything more, for
+own packages and its `tillyos-apps-*` package, with the dependencies that
+only it needed, as `apt autoremove` would. Packages of Debian's base system
+stay, and so do dependencies that were unneeded before. If APT would have to remove anything more, for
 example a desktop or another application that needs the package, the card
 says which software needs it and nothing is removed.
 

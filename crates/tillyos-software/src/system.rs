@@ -4,6 +4,7 @@
 use std::collections::BTreeSet;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime};
 
 use tillyos::error::{Error, IoContext, Result};
 use tillyos::fsutil::{TempDir, replace_file};
@@ -33,6 +34,21 @@ pub(crate) fn installed_packages() -> Result<BTreeSet<String>> {
         .filter_map(|line| line.strip_prefix("installed "))
         .map(str::to_owned)
         .collect())
+}
+
+/// Whether APT's package lists in `lists` (`/var/lib/apt/lists`) changed
+/// within `age`. APT dates each list file as the server does, so the
+/// directories it writes them into say when it last did.
+pub(crate) fn lists_are_fresh(lists: &Path, age: Duration) -> bool {
+    [lists.to_owned(), lists.join("partial")]
+        .iter()
+        .filter_map(|dir| std::fs::metadata(dir).ok()?.modified().ok())
+        .max()
+        .is_some_and(|time| {
+            SystemTime::now()
+                .duration_since(time)
+                .is_ok_and(|elapsed| elapsed < age)
+        })
 }
 
 /// Package names from `apt-get --simulate remove` (`Remv NAME [...]`).
@@ -89,6 +105,14 @@ impl System for Host {
                 "remove",
             ])
             .args(packages)
+            .env("LC_ALL", "C")
+            .text()?;
+        Ok(simulated_removals(&plan))
+    }
+
+    fn autoremovable(&mut self) -> Result<BTreeSet<String>> {
+        let plan = Cmd::new("apt-get")
+            .args(["--simulate", "-q", "autoremove"])
             .env("LC_ALL", "C")
             .text()?;
         Ok(simulated_removals(&plan))
@@ -217,6 +241,16 @@ mod tests {
             simulated_removals(plan),
             BTreeSet::from(["task-gnome-desktop".into(), "vlc".into(), "x".into()])
         );
+    }
+
+    #[test]
+    fn fresh_lists_need_no_refresh() -> Result<()> {
+        let dir = TempDir::new("tillyos-software-lists-")?;
+        let hour = Duration::from_secs(3600);
+        assert!(lists_are_fresh(dir.path(), hour));
+        assert!(!lists_are_fresh(dir.path(), Duration::ZERO));
+        assert!(!lists_are_fresh(&dir.path().join("missing"), hour));
+        Ok(())
     }
 
     #[test]

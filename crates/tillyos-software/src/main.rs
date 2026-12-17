@@ -22,11 +22,16 @@ mod protocol;
 mod system;
 mod ui;
 
+use std::path::Path;
 use std::process::ExitCode;
+use std::time::Duration;
 
 use tillyos::apps::{self, CATALOGUE, Catalogue};
 
 use crate::install::Action;
+
+/// Package lists younger than this are not refreshed before installing.
+const LISTS_MAX_AGE: Duration = Duration::from_secs(60 * 60);
 
 const USAGE: &str = "Usage: tillyos-software [install|remove [--report] APP...]";
 
@@ -82,7 +87,9 @@ fn act(action: Action, report: bool, ids: &[String]) -> ExitCode {
     let request = install::Request {
         action,
         apps: ids,
-        refresh: report,
+        // The window's installs refresh old lists first; the installer's
+        // finish hook has just refreshed them.
+        refresh: report && !system::lists_are_fresh(Path::new("/var/lib/apt/lists"), LISTS_MAX_AGE),
         root: is_root(),
     };
     let mut host = system::Host::new(report);

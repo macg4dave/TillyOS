@@ -19,6 +19,10 @@ Section: admin
 Depends: apt, pkexec, ca-certificates, libegl1, libwayland-client0, libwayland-egl1,
          libxkbcommon0, libxkbcommon-x11-0, libx11-6, libx11-xcb1, libxcursor1,
          libxi6, libfontconfig1, ${misc:Depends}, ${shlibs:Depends}
+# APT downloads Debian's AppStream icons with the package lists only when
+# appstream is installed: Software Centre shows them for apps not yet
+# installed.
+Recommends: appstream
 Description: TillyOS Software Centre and application collection tools
  TillyOS Software Centre installs and removes the applications TillyOS
  recommends, with their vendor repositories and pinned upstream releases.

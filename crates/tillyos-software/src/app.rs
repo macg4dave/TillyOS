@@ -105,7 +105,34 @@ pub(crate) fn run() -> Result<(), String> {
         state.set_categories(ModelRc::new(VecModel::from(names)));
         controller.render(&window);
     }
+    let _watch = watch_dpkg(&window, &controller);
     window.run().map_err(|e| e.to_string())
+}
+
+/// dpkg's record of what is installed; it changes with every installation.
+const DPKG_STATUS: &str = "/var/lib/dpkg/status";
+/// How often to look for changes made outside the window.
+const WATCH: Duration = Duration::from_secs(3);
+
+/// Show installations and removals made with APT or another program while
+/// the window is open. The timer runs while the returned value lives.
+fn watch_dpkg(window: &ui::AppWindow, controller: &Rc<RefCell<Controller>>) -> slint::Timer {
+    let modified = || {
+        std::fs::metadata(DPKG_STATUS)
+            .and_then(|metadata| metadata.modified())
+            .ok()
+    };
+    let mut seen = modified();
+    let reread = handler(window, controller, |c, _, ()| c.reread_installed());
+    let timer = slint::Timer::default();
+    timer.start(slint::TimerMode::Repeated, WATCH, move || {
+        let now = modified();
+        if now != seen {
+            seen = now;
+            reread(());
+        }
+    });
+    timer
 }
 
 /// This computer's Debian architecture.
@@ -285,10 +312,16 @@ impl Controller {
                     store.set_notice(ui::Notice::Problems);
                 }
             }
-            Ending::Cancelled => store.set_notice(ui::Notice::Cancelled),
+            // Closing the password prompt, or a failure to start, applies
+            // to what is waiting too: no second prompt straight after.
+            Ending::Cancelled => {
+                store.set_notice(ui::Notice::Cancelled);
+                self.queue.clear();
+            }
             Ending::NotStarted(detail) => {
                 store.set_notice(ui::Notice::Failed);
                 store.set_notice_detail(detail.as_str().into());
+                self.queue.clear();
             }
         }
         self.start_next(window);
@@ -353,6 +386,55 @@ impl Controller {
         }
     }
 
+    fn problem_item(&self, problem: &Problem) -> (ui::Problem, String) {
+        let simple = |problem| (problem, String::new());
+        match problem {
+            Problem::Network => simple(ui::Problem::Network),
+            Problem::Busy => simple(ui::Problem::Busy),
+            Problem::Space => simple(ui::Problem::Space),
+            Problem::Interrupted => simple(ui::Problem::Interrupted),
+            Problem::Unavailable => simple(ui::Problem::Unavailable),
+            Problem::Conflict => simple(ui::Problem::Conflict),
+            Problem::Needed(packages) => (ui::Problem::Needed, self.software_names(packages)),
+            Problem::System => simple(ui::Problem::System),
+            Problem::Unknown => simple(ui::Problem::Unknown),
+        }
+    }
+
+    /// Packages as people know them: a catalogue app's name for its
+    /// packages, otherwise the package name.
+    fn software_names(&self, packages: &[String]) -> String {
+        let catalogue = &self.browser.catalogue;
+        let mut names: Vec<&str> = Vec::new();
+        for package in packages {
+            let name = package
+                .strip_prefix("tillyos-apps-")
+                .and_then(|id| catalogue.app(id))
+                .or_else(|| {
+                    catalogue
+                        .apps
+                        .iter()
+                        .find(|app| app.packages.contains(package))
+                })
+                .map_or(package.as_str(), |app| app.name.as_str());
+            if !names.contains(&name) {
+                names.push(name);
+            }
+        }
+        names.join(", ")
+    }
+
+    /// Ask dpkg again: something besides this window may have installed or
+    /// removed packages.
+    fn reread_installed(&mut self) {
+        if self.running.is_none()
+            && let Ok(installed) = installed_packages()
+        {
+            self.browser.set_installed(installed);
+            self.icons.forget_missing();
+        }
+    }
+
     /// An app as its card shows it.
     fn item(&self, app: &App) -> ui::AppItem {
         // dpkg is asked again when the job ends; until then an app the job
@@ -387,7 +469,7 @@ impl Controller {
         };
         let (problem, detail) = match self.problems.get(&app.id) {
             None => (ui::Problem::None, String::new()),
-            Some(problem) => problem_item(problem),
+            Some(problem) => self.problem_item(problem),
         };
         let icon = self.icons.image(app);
         ui::AppItem {
@@ -409,21 +491,6 @@ impl Controller {
             problem,
             problem_detail: detail.into(),
         }
-    }
-}
-
-fn problem_item(problem: &Problem) -> (ui::Problem, String) {
-    let simple = |problem| (problem, String::new());
-    match problem {
-        Problem::Network => simple(ui::Problem::Network),
-        Problem::Busy => simple(ui::Problem::Busy),
-        Problem::Space => simple(ui::Problem::Space),
-        Problem::Interrupted => simple(ui::Problem::Interrupted),
-        Problem::Unavailable => simple(ui::Problem::Unavailable),
-        Problem::Conflict => simple(ui::Problem::Conflict),
-        Problem::Needed(packages) => (ui::Problem::Needed, packages.join(", ")),
-        Problem::System => simple(ui::Problem::System),
-        Problem::Unknown => simple(ui::Problem::Unknown),
     }
 }
 
@@ -454,13 +521,15 @@ fn follow(weak: &Weak<ui::AppWindow>, shared: &Shared, action: Action, ids: &[St
                 })
                 .map_err(|error| error.to_string())
         });
+    // Asked before taking the lock, which the window waits for.
+    let installed = installed_packages().ok();
     {
         let mut running = lock();
         let ending = match outcome {
             Ok(code) => running.job.exited(code, None),
             Err(error) => running.job.exited(None, Some(error)),
         };
-        running.ended = Some((ending, installed_packages().ok()));
+        running.ended = Some((ending, installed));
     }
     notify();
 }

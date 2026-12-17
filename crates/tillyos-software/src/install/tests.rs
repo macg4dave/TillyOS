@@ -21,6 +21,8 @@ struct Fake {
     base: BTreeSet<String>,
     /// What APT would remove besides the packages asked for.
     also_removes: BTreeSet<String>,
+    /// What `apt autoremove` would remove, each answer in turn.
+    orphans: Vec<BTreeSet<String>>,
 }
 
 fn set(names: &[&str]) -> BTreeSet<String> {
@@ -44,6 +46,13 @@ impl System for Fake {
     }
     fn removal_plan(&mut self, packages: &[String]) -> Result<BTreeSet<String>> {
         Ok(packages.iter().chain(&self.also_removes).cloned().collect())
+    }
+    fn autoremovable(&mut self) -> Result<BTreeSet<String>> {
+        Ok(if self.orphans.len() > 1 {
+            self.orphans.remove(0)
+        } else {
+            self.orphans.first().cloned().unwrap_or_default()
+        })
     }
     fn version(&mut self, package: &str) -> Result<Option<String>> {
         Ok(self.versions.get(package).cloned())
@@ -407,5 +416,37 @@ fn removing_what_is_already_gone() -> Result<()> {
     let mut fake = Fake::default();
     assert!(act(&mut fake, Action::Remove, &["media"])?);
     assert!(fake.commands.is_empty());
+    Ok(())
+}
+
+#[test]
+fn only_the_dependencies_a_removal_leaves_behind_go() -> Result<()> {
+    let mut fake = Fake {
+        states: vec![
+            set(&["vlc", "libvlc5", "old-lib", "libc6"]),
+            set(&["old-lib"]),
+        ],
+        // old-lib was unneeded before; libvlc5 and the base libc6 only after.
+        orphans: vec![
+            set(&["old-lib"]),
+            set(&["old-lib", "libvlc5", "libc6", "tillyos-x"]),
+        ],
+        base: set(&["libc6"]),
+        ..Fake::default()
+    };
+    assert!(act(&mut fake, Action::Remove, &["media"])?);
+    let removals: Vec<Vec<String>> = fake
+        .commands
+        .iter()
+        .filter(|command| command.program == "dpkg")
+        .map(|command| command.args.clone())
+        .collect();
+    assert_eq!(
+        removals,
+        [
+            vec!["--remove".to_owned(), "vlc".to_owned()],
+            vec!["--remove".to_owned(), "libvlc5".to_owned()]
+        ]
+    );
     Ok(())
 }

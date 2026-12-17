@@ -1,11 +1,17 @@
 import { Theme } from "../theme.slint";
 
 // A libadwaita search entry. `text` follows Rust's state; `edited` reports
-// what the user types.
+// what the user types, and the clear button.
 export component SearchEntry inherits Rectangle {
     in-out property <string> text;
     in property <string> placeholder;
     callback edited(string);
+
+    function clear() {
+        root.text = "";
+        root.edited("");
+        input.focus();
+    }
 
     width: Theme.search-width;
     height: Theme.button-height;
@@ -27,6 +33,27 @@ export component SearchEntry inherits Rectangle {
             accessible-label: root.placeholder;
             edited => {
                 root.edited(self.text);
+            }
+        }
+        if root.text != "": Rectangle {
+            width: 20px;
+            accessible-role: button;
+            accessible-label: @tr("Clear search");
+            accessible-action-default => {
+                root.clear();
+            }
+            clear-touch := TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                    root.clear();
+                }
+            }
+            Text {
+                text: "✕";
+                color: clear-touch.has-hover ? Theme.foreground : Theme.dim-foreground;
+                font-size: Theme.caption-font-size;
+                horizontal-alignment: center;
+                vertical-alignment: center;
             }
         }
     }
