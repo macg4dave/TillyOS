@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Magneton thermal setup reuses legacy device-tree identifiers and preserves
+  custom calibration references when the kernel's sensor layout differs.
+
 - Installer image checks reject missing or duplicate partition IDs. Target
   inspection checks the root and swap entries in fstab and ignores comments
   and disabled entries.

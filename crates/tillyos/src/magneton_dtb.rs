@@ -106,6 +106,7 @@ fn be_cells(values: &[u32]) -> Vec<u8> {
     values.iter().flat_map(|v| v.to_be_bytes()).collect()
 }
 
+#[cfg(test)]
 fn cells(value: &[u8]) -> Vec<u32> {
     value
         .as_chunks::<4>()
@@ -117,10 +118,26 @@ fn cells(value: &[u8]) -> Vec<u32> {
 }
 
 fn cell(node: &Node, name: &str) -> Option<u32> {
-    match cells(node.prop(name)?).as_slice() {
-        [value] => Some(*value),
-        _ => None,
-    }
+    Some(u32::from_be_bytes(node.prop(name)?.try_into().ok()?))
+}
+
+fn cell_pair(node: &Node, name: &str) -> Option<[u32; 2]> {
+    let ([a, b], []) = node.prop(name)?.as_chunks::<4>() else {
+        return None;
+    };
+    Some([u32::from_be_bytes(*a), u32::from_be_bytes(*b)])
+}
+
+fn phandle(node: &Node) -> Option<u32> {
+    cell(node, "phandle").or_else(|| cell(node, "linux,phandle"))
+}
+
+fn allocate_phandle(last: &mut u32) -> Result<u32> {
+    ensure(*last < u32::MAX - 1, || {
+        "no usable device tree phandle left".into()
+    })?;
+    *last += 1;
+    Ok(*last)
 }
 
 fn max_phandle(node: &Node) -> u32 {
@@ -172,7 +189,7 @@ pub fn prepare_installer_trees(dir: &Path) -> Result<()> {
 
 fn configure_thermal(fdt: &mut Fdt, critical: u32) -> Result<Vec<String>> {
     let mut notes = Vec::new();
-    let mut next = max_phandle(&fdt.root) + 1;
+    let mut last = max_phandle(&fdt.root);
     for zone in ZONES {
         let z = format!("/thermal-zones/{zone}-thermal");
         let temperature = |trip: &str| {
@@ -190,11 +207,10 @@ fn configure_thermal(fdt: &mut Fdt, critical: u32) -> Result<Vec<String>> {
             continue;
         }
         let alert1 = require_mut(fdt, &format!("{z}/trips/trip-alert1"))?;
-        let handle = match cell(alert1, "phandle") {
+        let handle = match phandle(alert1) {
             Some(handle) => handle,
             None => {
-                let handle = next;
-                next += 1;
+                let handle = allocate_phandle(&mut last)?;
                 alert1.set_prop("phandle", be_cells(&[handle]));
                 handle
             }
@@ -215,17 +231,28 @@ fn configure_thermal(fdt: &mut Fdt, critical: u32) -> Result<Vec<String>> {
 /// 0x1bc. Returns false, changing nothing, if the tree does not use the
 /// upstream cells.
 pub fn patch_calibration(fdt: &mut Fdt) -> Result<bool> {
-    let upstream = fdt
-        .node(&format!("{EFUSE}/lvts1-calib@1cc"))
-        .and_then(|n| n.prop("reg"))
-        .is_some_and(|reg| cells(reg) == [0x1cc, 0x14])
-        && fdt.node(&format!("{EFUSE}/lvts1-calib@1bc")).is_none()
-        && fdt.node(LVTS).is_some();
-    if !upstream {
+    let upstream = |name: &str, offset| {
+        let node = fdt.node(&format!("{EFUSE}/{name}"))?;
+        if cell_pair(node, "reg")? != [offset, 0x14] {
+            return None;
+        }
+        phandle(node)
+    };
+    let (Some(first), Some(second)) = (
+        upstream("lvts1-calib@1cc", 0x1cc),
+        upstream("lvts2-calib@2f8", 0x2f8),
+    ) else {
+        return Ok(false);
+    };
+    if fdt.node(LVTS).and_then(|n| cell_pair(n, "nvmem-cells")) != Some([first, second])
+        || fdt.node(&format!("{EFUSE}/lvts1-calib@1bc")).is_some()
+        || fdt.node(&format!("{EFUSE}/lvts2-calib@1d0")).is_some()
+    {
         return Ok(false);
     }
-    let one = max_phandle(&fdt.root) + 1;
-    let two = one + 1;
+    let mut last = max_phandle(&fdt.root);
+    let one = allocate_phandle(&mut last)?;
+    let two = allocate_phandle(&mut last)?;
     let efuse = require_mut(fdt, EFUSE)?;
     for (name, reg, handle) in [
         ("lvts1-calib@1bc", 0x1bc, one),
@@ -243,9 +270,9 @@ pub fn patch_calibration(fdt: &mut Fdt) -> Result<bool> {
     require_mut(fdt, LVTS)?.set_prop("nvmem-cells", be_cells(&[one, two]));
     if let Some(svs) = fdt.node_mut(SVS)
         && svs.prop_strings("nvmem-cell-names") == ["svs-calibration-data", "t-calibration-data"]
-        && let [own, _] = cells(svs.prop("nvmem-cells").unwrap_or_default()).as_slice()
+        && let Some([own, thermal]) = cell_pair(svs, "nvmem-cells")
+        && thermal == first
     {
-        let own = *own;
         svs.set_prop("nvmem-cells", be_cells(&[own, one]));
     }
     Ok(true)
@@ -681,6 +708,53 @@ mod tests {
                 [82_000]
             );
         }
+        Ok(())
+    }
+
+    #[test]
+    fn calibration_preserves_custom_cells_and_references() -> Result<()> {
+        for case in ["different-reg", "custom-reference", "existing-destination"] {
+            let mut tree = fixture();
+            match case {
+                "different-reg" => require_mut(&mut tree, &format!("{EFUSE}/lvts2-calib@2f8"))?
+                    .set_prop("reg", be_cells(&[0x2f8, 0x10])),
+                "custom-reference" => {
+                    require_mut(&mut tree, LVTS)?.set_prop("nvmem-cells", be_cells(&[0x10, 0x12]))
+                }
+                _ => require_mut(&mut tree, EFUSE)?.children.push(node(
+                    "lvts2-calib@1d0",
+                    vec![],
+                    vec![],
+                )),
+            }
+            let before = tree.clone();
+            assert!(!patch_calibration(&mut tree)?, "{case}");
+            assert_eq!(tree, before);
+        }
+        let mut tree = fixture();
+        require_mut(&mut tree, SVS)?.set_prop("nvmem-cells", be_cells(&[0x12, 0x11]));
+        assert!(patch_calibration(&mut tree)?);
+        assert_eq!(get(&tree, SVS, "nvmem-cells"), [0x12, 0x11]);
+        Ok(())
+    }
+
+    #[test]
+    fn thermal_map_reuses_legacy_handle_and_allocation_never_wraps() -> Result<()> {
+        let mut tree = fixture();
+        let zone = format!("/thermal-zones/{}-thermal", ZONES[0]);
+        require_mut(&mut tree, &format!("{zone}/trips/trip-alert1"))?
+            .set_prop("linux,phandle", be_cells(&[0x80]));
+        configure_thermal(&mut tree, 100_000)?;
+        assert_eq!(
+            get(&tree, &format!("{zone}/cooling-maps/map0"), "trip"),
+            [0x80]
+        );
+
+        let mut full = fixture();
+        full.root.set_prop("phandle", be_cells(&[u32::MAX - 2]));
+        let before = full.clone();
+        assert!(patch_calibration(&mut full).is_err());
+        assert_eq!(full, before);
         Ok(())
     }
 
