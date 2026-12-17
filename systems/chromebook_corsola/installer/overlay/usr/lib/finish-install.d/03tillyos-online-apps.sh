@@ -2,7 +2,8 @@
 # Complete the desktop first. Failed optional groups remain available in
 # Software Centre after boot, even when the network drops during installation.
 set -eu
-rm -f /target/etc/apt/preferences.d/tillyos-installer-held-back.pref
+rm -f /target/etc/apt/preferences.d/tillyos-installer-held-back.pref \
+    /target/etc/apt/preferences.d/tillyos-installer-prefer-medium.pref
 selection=/target/var/lib/tillyos-apps/selection
 if ! apt-install tillyos-apps-common; then
     logger -t tillyos "Software Centre unavailable; install tillyos-apps-common later"

@@ -145,11 +145,13 @@ awk -v online="$online" '
 # desktop choices before any optional application questions can fail.
 mv "$filtered" "$tasks"
 
-# Hold back recommendations the desktops do without, while tasksel runs.
-# 03tillyos-online-apps.sh removes this and completes the chosen collections.
+# Hold back recommendations the desktops do without, and take every package
+# the medium has from it, while tasksel runs. 03tillyos-online-apps.sh
+# removes both and completes the chosen collections.
 preferences=/target/etc/apt/preferences.d
 mkdir -p "$preferences"
 cp /usr/share/tillyos/installer/held-back.pref "$preferences/tillyos-installer-held-back.pref"
+cp /usr/share/tillyos/installer/prefer-medium.pref "$preferences/tillyos-installer-prefer-medium.pref"
 
 if [ "$online" = true ]; then
     # Keep optional downloads out of tasksel's desktop transaction. The

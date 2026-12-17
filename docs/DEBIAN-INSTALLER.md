@@ -87,8 +87,11 @@ The installer declines Debian's package-usage survey.
 The builder resolves GNOME and Xfce separately with recommendations enabled.
 The [temporary APT preferences](../systems/chromebook_corsola/installer/overlay/usr/share/tillyos/installer/held-back.pref)
 exclude selected extras such as LibreOffice. The builder checks each desktop
-against the finished archive. The installer removes the preferences after
-tasksel. It installs each selected application separately so failed downloads can
+against the finished archive. While tasksel runs, a
+[second preference](../systems/chromebook_corsola/installer/overlay/usr/share/tillyos/installer/prefer-medium.pref)
+takes every package the DVD has from it, even when Debian's archive has a
+newer update, so only packages missing from the medium are downloaded. The
+installer removes both preferences after tasksel. It installs each selected application separately so failed downloads can
 be retried in TillyOS Software Centre.
 
 ### Wireless validation

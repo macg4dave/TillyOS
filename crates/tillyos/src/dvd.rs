@@ -38,6 +38,8 @@ const BASE_PRIORITIES: [&str; 3] = ["required", "important", "standard"];
 /// Recommendations the desktops do without (APT preferences in the overlay).
 /// The pre-pkgsel hook applies the same file, so the medium leaves them out.
 const HELD_BACK: &str = "usr/share/tillyos/installer/held-back.pref";
+/// The Release file's Label: the installer's prefer-medium.pref pins it.
+pub const LABEL: &str = "TillyOS DVD";
 /// What the pre-pkgsel hook adds to the Xfce task instead of xfce4-goodies.
 /// labwc is the compositor `startxfce4 --wayland` runs: without it the
 /// Xfce (Wayland) session in the login screen fails (issue #110).
@@ -913,7 +915,7 @@ fn write_release(dists: &Path, work: &Path) -> Result<()> {
     let field = |name: &str, value: &str| format!("APT::FTPArchive::Release::{name}={value}");
     let release = Cmd::new("apt-ftparchive")
         .args(["-o", &field("Origin", "Debian")])
-        .args(["-o", &field("Label", "TillyOS DVD")])
+        .args(["-o", &field("Label", LABEL)])
         .args(["-o", &field("Suite", "stable")])
         .args(["-o", &field("Codename", SUITE)])
         .args(["-o", &field("Architectures", "arm64")])

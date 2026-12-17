@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- The online installer installs the desktop from the DVD again instead of
+  downloading newer copies of about 1,350 packages from Debian. Debian's
+  updates arrive after installation, as before. Wi-Fi power saving is now
+  turned off during installation as intended: the installer's `iw` was
+  missing its execute permission.
+
 - New versions are tested as numbered betas (`1.2.0-beta.1`, `beta.2`, …)
   before the stable release. Betas are pre-releases with installer logs on the
   USB stick, and the latest stable release stays the default download.

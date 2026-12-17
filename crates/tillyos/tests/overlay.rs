@@ -2220,6 +2220,12 @@ fn software_selection_offers_online_software_only_with_a_network() -> Result<()>
         let pin =
             read_text(&root.join("target/etc/apt/preferences.d/tillyos-installer-held-back.pref"))?;
         assert!(pin.contains("Package: libreoffice*") && pin.contains("Pin-Priority: -1"));
+        // tasksel takes what the medium has from it, not newer Debian updates.
+        let medium = read_text(
+            &root.join("target/etc/apt/preferences.d/tillyos-installer-prefer-medium.pref"),
+        )?;
+        let rule = format!("Package: *\nPin: release l={}\nPin-Priority: 990\n", tillyos::dvd::LABEL);
+        assert!(medium.contains(&rule), "{medium}");
 
         let result = task_stanzas(&read_text(&tasks)?);
         let mut offered: Vec<&str> = result
@@ -2519,6 +2525,8 @@ fn online_apps_hook_isolates_failures_and_skips_unselected_downloads() -> Result
         )?;
         let pin = root.join("target/etc/apt/preferences.d/tillyos-installer-held-back.pref");
         write(&pin, "Package: libreoffice*\n")?;
+        let medium = root.join("target/etc/apt/preferences.d/tillyos-installer-prefer-medium.pref");
+        write(&medium, "Package: *\n")?;
         let selection = root.join("target/var/lib/tillyos-apps/selection");
         write(&selection, selected)?;
         mock_bin(root, "apt-install", "exit 0")?;
@@ -2542,7 +2550,7 @@ fn online_apps_hook_isolates_failures_and_skips_unselected_downloads() -> Result
         ));
         let (code, stderr) = run("sh", &script, &env)?;
         assert_eq!(code, 0, "{stderr}");
-        assert!(!pin.exists());
+        assert!(!pin.exists() && !medium.exists());
         let calls = calls(root);
         let actual: Vec<_> = calls
             .iter()
