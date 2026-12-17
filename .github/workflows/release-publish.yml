@@ -1,0 +1,125 @@
+# Publish a draft release that the Release workflow (release.yml) created,
+# after its image has passed the hardware test (docs/RELEASING.md). Started
+# by hand only:
+#   gh workflow run release-publish.yml -f version=1.2.0-beta.1
+# It checks the draft again before publishing: built from a commit on main,
+# every file listed in SHA256SUMS and matching it, every file attested by the
+# Release workflow for that commit, and, for a stable release, SHA256SUMS
+# signed with the committed release key. Publishing creates the tag vVERSION
+# at the built commit. A beta becomes a pre-release and the current stable
+# release stays latest; a stable release becomes latest.
+name: Publish release
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version of the tested draft, X.Y.Z or X.Y.Z-beta.N
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: release-publish
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'macg4dave/TillyOS' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      attestations: read
+    env:
+      VERSION: ${{ inputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Check the draft release
+        id: draft
+        run: |
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-beta\.[1-9][0-9]*)?$ ]]; then
+            echo "::error::The version must be X.Y.Z or X.Y.Z-beta.N (got '$VERSION')"
+            exit 1
+          fi
+          beta=false
+          if [[ "$VERSION" == 0.* || "$VERSION" == *-beta.* ]]; then beta=true; fi
+          release=$(gh release view "v$VERSION" --json isDraft,isPrerelease,targetCommitish) || {
+            echo "::error::No release v$VERSION: run the Release workflow first"
+            exit 1
+          }
+          [ "$(jq -r .isDraft <<<"$release")" = true ] || { echo "::error::v$VERSION is already published"; exit 1; }
+          [ "$(jq -r .isPrerelease <<<"$release")" = "$beta" ] || {
+            echo "::error::The draft's pre-release flag does not match version $VERSION"
+            exit 1
+          }
+          target=$(jq -r .targetCommitish <<<"$release")
+          [[ "$target" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::The draft targets '$target', not a commit"; exit 1; }
+          status=$(gh api "repos/$GITHUB_REPOSITORY/compare/$target...main" --jq .status)
+          [[ "$status" == ahead || "$status" == identical ]] || {
+            echo "::error::Commit $target is not on main ($status)"
+            exit 1
+          }
+          existing=$(git ls-remote --tags origin "refs/tags/v$VERSION")
+          [ -z "$existing" ] || { echo "::error::Tag v$VERSION already exists"; exit 1; }
+          stable="v${VERSION%%-beta.*}"
+          if [ "$stable" != "v$VERSION" ] && gh release view "$stable" >/dev/null 2>&1; then
+            echo "::error::Release $stable already exists; this beta is out of date"
+            exit 1
+          fi
+          {
+            echo "beta=$beta"
+            echo "target=$target"
+          } >>"$GITHUB_OUTPUT"
+      - name: Check the draft's files
+        env:
+          BETA: ${{ steps.draft.outputs.beta }}
+          TARGET: ${{ steps.draft.outputs.target }}
+        run: |
+          dir="$RUNNER_TEMP/assets"
+          gh release download "v$VERSION" --dir "$dir"
+          cd "$dir"
+          sha256sum --check --ignore-missing SHA256SUMS
+          extra=(SHA256SUMS)
+          if [ "$BETA" != true ]; then extra+=(SHA256SUMS.gpg tillyos-release-signing-key.asc); fi
+          for file in *; do
+            if printf '%s\n' "${extra[@]}" | grep -qxF -- "$file"; then continue; fi
+            awk -v f="$file" '$2 == f { found = 1 } END { exit !found }' SHA256SUMS ||
+              { echo "::error::$file is not listed in SHA256SUMS"; exit 1; }
+          done
+          for file in "${extra[@]}"; do
+            [ -f "$file" ] || { echo "::error::The draft has no $file"; exit 1; }
+          done
+          for file in *; do
+            gh attestation verify "$file" --repo "$GITHUB_REPOSITORY" \
+              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" \
+              --source-ref refs/heads/main --source-digest "$TARGET" >/dev/null
+            echo "attested: $file"
+          done
+          if [ "$BETA" != true ]; then
+            cmp tillyos-release-signing-key.asc "$GITHUB_WORKSPACE/keys/tillyos-release-signing-key.asc"
+            export GNUPGHOME="$RUNNER_TEMP/gnupg"
+            mkdir -m 700 "$GNUPGHOME"
+            gpg --batch --quiet --import "$GITHUB_WORKSPACE/keys/tillyos-release-signing-key.asc"
+            gpg --batch --verify SHA256SUMS.gpg SHA256SUMS
+          fi
+      - name: Publish the release
+        env:
+          BETA: ${{ steps.draft.outputs.beta }}
+          TARGET: ${{ steps.draft.outputs.target }}
+        run: |
+          flags=(--latest)
+          if [ "$BETA" = true ]; then flags=(--prerelease --latest=false); fi
+          gh release edit "v$VERSION" --draft=false "${flags[@]}"
+          tag=$(git ls-remote origin "refs/tags/v$VERSION" | cut -f1)
+          [ "$tag" = "$TARGET" ] || { echo "::error::Tag v$VERSION is at '$tag', not $TARGET"; exit 1; }
+          gh release view "v$VERSION" --json url --jq .url >>"$GITHUB_STEP_SUMMARY"
+  # Releases published with GITHUB_TOKEN do not trigger release event
+  # workflows. Run the same notifier after publishing.
+  website:
+    needs: publish
+    permissions: {}
+    uses: ./.github/workflows/website.yml
+    secrets:
+      WEBSITE_TOKEN: ${{ secrets.WEBSITE_TOKEN }}

@@ -6,23 +6,45 @@ fixes reach installed systems as package updates through the TillyOS APT
 archive and Debian's own updates. A minor or patch image release
 (`1.1.0`, `1.0.1`) uses the same steps when a new image is worth it.
 
-Only publish an image after it has been tested on the hardware.
+Only publish an image after it has been tested on the hardware. The Release
+workflow therefore only creates a **draft**; a second workflow publishes it
+once the draft's image has passed on a Chromebook.
 
-## Beta releases (0.Y.Z)
+## Versions: betas and stable releases
 
-Any version with major number 0 (for example `0.5.0`) is a **beta, live-testing
-release**. The release workflow treats it differently:
+Each new image version is tested by testers as one or more numbered betas,
+then released as stable:
+
+```text
+1.1.0-beta.1 → 1.1.0-beta.2 → 1.1.0 → 1.2.0-beta.1 → … → 1.2.0
+```
+
+- **Stable `X.Y.Z`** (1.0 and later): no log volume, `SHA256SUMS` signed with
+  the [release signing key](#release-signing-key), marked as the **latest**
+  release.
+- **Beta `X.Y.Z-beta.N`**: a live-testing build of the coming `X.Y.Z`. Use
+  `beta.2`, `beta.3`, … for further test builds of the same version. A beta of
+  `X.Y.Z` cannot be built once `X.Y.Z` itself is released. Versions `0.Y.Z`
+  (such as `0.5.0`) were betas too.
+
+A beta is different in these ways:
 
 - The image keeps the 128 MiB `TILLYOSLOG` diagnostic log volume (the same
   `--debugvol` build as `make installer-build`), so testers can attach
-  installer logs to bug reports. A 1.0 or later release ships without it.
-- It is published as a GitHub **pre-release** titled `TillyOS X.Y.Z (beta)`,
-  never marked as the latest release. Its notes start with a beta warning and
-  explain how to collect the logs.
+  installer logs to bug reports.
+- It is published as a GitHub **pre-release** titled `TillyOS X.Y.Z beta N`
+  and is never marked as the latest release, so the current stable release
+  stays the default download. Its notes start with a beta warning and
+  explain how to collect the logs. `SHA256SUMS` is not signed.
 
 The steps below are the same for betas. The beta still needs its hardware
 smoke test, but known gaps are acceptable when they are listed under
 *Known issues* in the CHANGELOG section.
+
+Neither workflow publishes packages to the APT archive. The TillyOS packages
+on an image are the ones already built from `main`, where the package
+workflows publish them to every installed system (see
+[After the release](#after-the-release)).
 
 ## Before the release
 
@@ -34,11 +56,14 @@ smoke test, but known gaps are acceptable when they are listed under
    change. Add a `debian/changelog` entry using `YYYY.M.D.N`, with `N` starting
    at 1 each UTC day. The installer release uses its own `X.Y.Z` version.
 3. **Release notes:** rename `## Unreleased` in [CHANGELOG.md](../CHANGELOG.md)
-   to `## X.Y.Z` (the script uses that section, up to the next `## ` heading,
-   as the release notes) and add a new empty `## Unreleased` above it. The
-   notes are read on the release page, so write a short summary for users
-   (what is new, known issues) and use absolute links
-   (`https://github.com/macg4dave/TillyOS/blob/vX.Y.Z/…`): relative links break there.
+   to `## VERSION` (`## 1.2.0-beta.1` or `## 1.2.0`; the script uses that
+   section, up to the next `## ` heading, as the release notes) and add a new
+   empty `## Unreleased` above it. The notes are read on the release page, so
+   write a short summary for users (what is new, known issues) and use
+   absolute links (`https://github.com/macg4dave/TillyOS/blob/vVERSION/…`):
+   relative links break there. A beta lists what changed since the previous
+   beta. The stable section sums up everything since the previous stable
+   release, including what its betas brought.
 4. **Commit and push** to `main`. The release is built from `main` as it is
    when the workflow starts.
 5. Check redistribution rights and notices for anything new on the medium
@@ -47,15 +72,17 @@ smoke test, but known gaps are acceptable when they are listed under
 
 ## Building and publishing
 
-Releases are built and published by the
-[Release workflow](../.github/workflows/release.yml) on GitHub's native ARM64
-runners. Nothing is built or uploaded from your computer. Start it from the
-**Actions → Release → Run workflow** page, or:
+Releases are built by the [Release workflow](../.github/workflows/release.yml)
+on GitHub's native ARM64 runners and published by the
+[Publish release workflow](../.github/workflows/release-publish.yml). Nothing
+is built or uploaded from your computer. Start them from **Actions → Run
+workflow**, or:
 
 ```sh
-gh workflow run release.yml -f version=1.0.0             # build and publish
-gh workflow run release.yml -f version=1.0.0 -f draft=true   # publish as a draft to check first
-gh run watch                                             # follow it
+gh workflow run release.yml -f version=1.2.0-beta.1          # build a draft
+gh run watch                                                 # follow it
+# download the draft's image, test it on the hardware, then:
+gh workflow run release-publish.yml -f version=1.2.0-beta.1  # publish it
 ```
 
 The workflow runs three jobs, each with its own time limit: `build` (steps 1
@@ -86,12 +113,25 @@ It takes from about an hour to several hours. It:
    [release signing key](#release-signing-key) as `SHA256SUMS.gpg` and attaches
    the public key. Then attests the files' build provenance, so anyone can
    check a download with `gh attestation verify <file> --repo macg4dave/TillyOS`.
-6. Creates the tag `vX.Y.Z` at the built commit and publishes the release
-   (marked latest, or as a pre-release for a beta; a draft if asked).
+6. Creates a **draft** release `vVERSION` targeting the built commit (a
+   pre-release draft for a beta). Drafts are visible only to maintainers and
+   have no tag yet.
+
+Download the draft's image (`gh release download vVERSION --pattern '*.zst'
+--pattern SHA256SUMS`) and run the hardware test from
+[Before the release](#before-the-release). If it passes, run the Publish
+release workflow. It refuses a release that is not a draft, whose commit is
+not on `main`, or whose files do not match `SHA256SUMS`, the Release
+workflow's attestations for that commit or, for a stable release, the
+signature by the committed release key. Then it creates the tag `vVERSION` at
+the built commit, publishes the release (a beta as a pre-release, leaving the
+current stable release as latest; a stable release as latest) and refreshes
+the website.
 
 If a step fails, nothing is published. Fix the problem, push, and run the
-workflow again. If a draft turns out to be wrong, delete it with
-`gh release delete vX.Y.Z --cleanup-tag` before running it again.
+workflow again. If a draft fails the hardware test, delete it with
+`gh release delete vVERSION --yes` and build the next beta number (or, for a
+stable release, the same version again once fixed).
 
 ### Release signing key
 

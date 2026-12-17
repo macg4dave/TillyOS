@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- New versions are tested as numbered betas (`1.2.0-beta.1`, `beta.2`, …)
+  before the stable release. Betas are pre-releases with installer logs on the
+  USB stick, and the latest stable release stays the default download.
+
 - Expand **Show installation details** to follow recent package activity
   inside the graphical installer.
 - The online installer keeps the editable TillyOS hostname suggestion and

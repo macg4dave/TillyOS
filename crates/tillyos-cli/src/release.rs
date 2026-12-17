@@ -21,16 +21,17 @@ use crate::test_image::IMAGE;
 
 pub(crate) const HELP: &str = "\
 Usage:
-  tillyos release <X.Y.Z> [--dry-run]
+  tillyos release <VERSION> [--dry-run]
       Build the installer image from a clean clone of HEAD and publish it as
-      GitHub release vX.Y.Z (asks first). --dry-run builds and prepares the
-      files in build/release/vX.Y.Z only. A 0.Y.Z version is a beta: the
-      image keeps the TILLYOSLOG diagnostic log volume and is published as a
-      GitHub pre-release. See docs/RELEASING.md.
-  tillyos release check <X.Y.Z>
-      Check that the release notes in CHANGELOG.md are
-      ready for release X.Y.Z, and print the build settings for it as
-      KEY=value lines (BETA, DEBUGVOL, TITLE). Used by the release workflow.
+      GitHub release vVERSION (asks first). --dry-run builds and prepares the
+      files in build/release/vVERSION only. VERSION is X.Y.Z for a stable
+      release or X.Y.Z-beta.N for the Nth beta of X.Y.Z (0.Y.Z is also a
+      beta). A beta keeps the TILLYOSLOG diagnostic log volume and is
+      published as a GitHub pre-release. See docs/RELEASING.md.
+  tillyos release check <VERSION>
+      Check that the release notes in CHANGELOG.md are ready for release
+      VERSION, and print the build settings for it as KEY=value lines (BETA,
+      DEBUGVOL, TITLE, STABLE_TAG). Used by the release workflow.
   tillyos release prepare <X.Y.Z> <built-image-dir> <out-dir> <commit>
       Prepare one compressed image, SHA256SUMS, build report and pinned sources
       in <out-dir>/assets and the release notes in <out-dir>/notes.md.";
@@ -44,9 +45,10 @@ pub(crate) fn dispatch(args: &[&str], root: impl FnOnce() -> Result<PathBuf>) ->
             check(version, &read("CHANGELOG.md")?)?;
             let beta = is_beta(version);
             Ok(format!(
-                "BETA={beta}\nDEBUGVOL={}\nTITLE={}",
+                "BETA={beta}\nDEBUGVOL={}\nTITLE={}\nSTABLE_TAG=v{}",
                 debugvol(beta),
-                title(version)
+                title(version),
+                stable_version(version)
             ))
         }
         ["prepare", version, built, out, commit] => {
@@ -375,29 +377,45 @@ fn debugvol(beta: bool) -> &'static str {
     if beta { "--debugvol" } else { "" }
 }
 
-/// `X.Y.Z`, each part one or more digits.
+/// Separates a stable version from its beta number: `1.2.0-beta.1`.
+const BETA_SUFFIX: &str = "-beta.";
+
+/// `X.Y.Z` or `X.Y.Z-beta.N`: each part one or more digits, N from 1 with
+/// no leading zero.
 fn parse_version(version: &str) -> Result<&str> {
-    let parts: Vec<_> = version.split('.').collect();
+    let digits = |part: &str| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit());
+    let parts: Vec<_> = stable_version(version).split('.').collect();
     ensure(
         parts.len() == 3
-            && parts
-                .iter()
-                .all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit())),
-        || format!("the version must be X.Y.Z (got '{version}')\n{HELP}"),
+            && parts.iter().all(|part| digits(part))
+            && beta_number(version).is_none_or(|n| digits(n) && !n.starts_with('0')),
+        || format!("the version must be X.Y.Z or X.Y.Z-beta.N (got '{version}')\n{HELP}"),
     )?;
     Ok(version)
 }
 
-/// 0.Y.Z versions are betas (live-testing releases).
+/// The stable release a version leads to: `1.2.0` for `1.2.0-beta.3`.
+fn stable_version(version: &str) -> &str {
+    version
+        .split_once(BETA_SUFFIX)
+        .map_or(version, |(stable, _)| stable)
+}
+
+/// `N` of `X.Y.Z-beta.N`.
+fn beta_number(version: &str) -> Option<&str> {
+    version.split_once(BETA_SUFFIX).map(|(_, number)| number)
+}
+
+/// Betas (live-testing releases) are `X.Y.Z-beta.N`, and every 0.Y.Z.
 fn is_beta(version: &str) -> bool {
-    version.starts_with("0.")
+    version.starts_with("0.") || beta_number(version).is_some()
 }
 
 fn title(version: &str) -> String {
-    if is_beta(version) {
-        format!("TillyOS {version} (beta)")
-    } else {
-        format!("TillyOS {version}")
+    match beta_number(version) {
+        Some(number) => format!("TillyOS {} beta {number}", stable_version(version)),
+        None if is_beta(version) => format!("TillyOS {version} (beta)"),
+        None => format!("TillyOS {version}"),
     }
 }
 
@@ -540,7 +558,7 @@ mod tests {
 
     #[test]
     fn versions_are_three_numbers() {
-        for good in ["1.0.0", "10.2.33"] {
+        for good in ["1.0.0", "10.2.33", "1.2.0-beta.1", "1.2.0-beta.12"] {
             assert!(parse_version(good).is_ok(), "{good}");
         }
         for bad in [
@@ -553,6 +571,14 @@ mod tests {
             "1.0.",
             "1.0.0~dev1",
             "1.a.0",
+            "1.2.0-beta",
+            "1.2.0-beta.",
+            "1.2.0-beta.0",
+            "1.2.0-beta.01",
+            "1.2.0-beta.1a",
+            "1.2.0-rc.1",
+            "1.2-beta.1",
+            "1.2.0-beta.1-beta.2",
         ] {
             assert!(parse_version(bad).is_err(), "{bad}");
         }
@@ -694,5 +720,23 @@ mod tests {
         assert!(beta.contains("live-testing release"));
         assert!(beta.contains("blob/v0.5.0/readme.md#reporting-problems"));
         assert!(beta.contains("`TILLYOSLOG`"));
+    }
+
+    #[test]
+    fn numbered_betas_lead_to_their_stable_release() {
+        assert!(is_beta("1.2.0-beta.1") && is_beta("2.0.0-beta.10"));
+        assert_eq!(stable_version("1.2.0-beta.3"), "1.2.0");
+        assert_eq!(stable_version("1.1.0"), "1.1.0");
+        assert_eq!(title("1.2.0-beta.3"), "TillyOS 1.2.0 beta 3");
+        assert_eq!(debugvol(is_beta("1.2.0-beta.1")), "--debugvol");
+        let changelog = "## Unreleased\n\n## 1.2.0-beta.1\n- try\n\n## 1.1.0\n- done\n";
+        assert_eq!(
+            check("1.2.0-beta.1", changelog).ok().as_deref(),
+            Some("- try")
+        );
+        assert!(check("1.2.0", changelog).is_err());
+        let beta_notes = notes("1.2.0-beta.1", "abc", "img", "- try", "f00", true);
+        assert!(beta_notes.starts_with("> [!WARNING]") && !beta_notes.contains("SHA256SUMS.gpg"));
+        assert!(beta_notes.contains("blob/v1.2.0-beta.1/readme.md"));
     }
 }

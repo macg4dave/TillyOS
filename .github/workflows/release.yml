@@ -1,25 +1,24 @@
-# Build the TillyOS installer image on GitHub and publish it as a GitHub
-# release (docs/RELEASING.md). Started by hand only:
-#   gh workflow run release.yml -f version=0.5.0
+# Build the TillyOS installer image on GitHub and create it as a draft
+# GitHub release (docs/RELEASING.md). Started by hand only:
+#   gh workflow run release.yml -f version=1.2.0-beta.1
 # The image is built from main as it is when the workflow starts, with the
 # same steps as the installer candidate workflow, tested in emulation, then
-# published with a build provenance attestation. 0.Y.Z versions are betas:
-# they keep the TILLYOSLOG log volume and are published as pre-releases.
-# Stable (1.0+) releases also sign SHA256SUMS with the release key in the
+# attached to a draft release with a build provenance attestation. After the
+# draft's image passes on the hardware, release-publish.yml publishes it.
+# X.Y.Z-beta.N (and 0.Y.Z) versions are betas: they keep the TILLYOSLOG log
+# volume and become pre-releases that are never marked latest. Stable X.Y.Z
+# releases also sign SHA256SUMS with the release key in the
 # TILLYOS_RELEASE_SIGNING_KEY secret, which must match
-# keys/tillyos-release-signing-key.asc.
+# keys/tillyos-release-signing-key.asc. Nothing here publishes packages to
+# the APT archive.
 name: Release
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: Version X.Y.Z (0.Y.Z is a beta pre-release)
+        description: Version X.Y.Z (stable) or X.Y.Z-beta.N (beta pre-release)
         required: true
         type: string
-      draft:
-        description: Create a draft release to check and publish by hand
-        type: boolean
-        default: false
 permissions:
   contents: read
 concurrency:
@@ -61,6 +60,32 @@ jobs:
           fi
           if lookup=$(gh release view "v$VERSION" 2>&1); then
             echo "::error::Release v$VERSION already exists"
+            exit 1
+          elif [[ "$lookup" != 'release not found' ]]; then
+            printf '%s\n' "$lookup" >&2
+            echo "::error::Could not check the GitHub release"
+            exit 1
+          fi
+      # 1.2.0-beta.N tests what becomes 1.2.0, so it must come before 1.2.0.
+      - name: A beta must come before its stable release
+        if: steps.check.outputs.BETA == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STABLE_TAG: ${{ steps.check.outputs.STABLE_TAG }}
+        run: |
+          [ "$STABLE_TAG" != "v$VERSION" ] || exit 0
+          if git ls-remote --exit-code --tags origin "refs/tags/$STABLE_TAG" >/dev/null; then
+            echo "::error::$STABLE_TAG is already released; a beta needs a newer version"
+            exit 1
+          else
+            status=$?
+            if [ "$status" -ne 2 ]; then
+              echo "::error::Could not check the remote tag (git exit $status)"
+              exit "$status"
+            fi
+          fi
+          if lookup=$(gh release view "$STABLE_TAG" 2>&1); then
+            echo "::error::Release $STABLE_TAG already exists; a beta needs a newer version"
             exit 1
           elif [[ "$lookup" != 'release not found' ]]; then
             printf '%s\n' "$lookup" >&2
@@ -288,25 +313,21 @@ jobs:
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
         with:
           subject-path: ${{ env.OUT }}/assets/*
-      - name: Publish the GitHub release
+      # Always a draft: the tag vVERSION is created at the built commit only
+      # when release-publish.yml publishes it after the hardware test.
+      - name: Create the draft GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
           TITLE: ${{ needs.build.outputs.title }}
           BETA: ${{ needs.build.outputs.beta }}
-          DRAFT: ${{ inputs.draft }}
         run: |
-          flags=(--latest)
-          if [ "$BETA" = true ]; then flags=(--prerelease --latest=false); fi
-          if [ "$DRAFT" = true ]; then flags+=(--draft); fi
+          flags=(--draft)
+          if [ "$BETA" = true ]; then flags+=(--prerelease); fi
           gh release create "v$VERSION" --target "$GITHUB_SHA" --title "$TITLE" \
             --notes-file "$OUT/notes.md" "${flags[@]}" "$OUT"/assets/*
-          gh release view "v$VERSION" --json url --jq .url >>"$GITHUB_STEP_SUMMARY"
-  # Releases created with GITHUB_TOKEN do not trigger release event workflows.
-  # Run the same notifier after publishing, without affecting the release.
-  website:
-    needs: publish
-    if: ${{ !inputs.draft }}
-    permissions: {}
-    uses: ./.github/workflows/website.yml
-    secrets:
-      WEBSITE_TOKEN: ${{ secrets.WEBSITE_TOKEN }}
+          {
+            echo "Draft release: $(gh release view "v$VERSION" --json url --jq .url)"
+            echo
+            echo "Test the image on the hardware, then publish it with:"
+            echo "\`gh workflow run release-publish.yml -f version=$VERSION\`"
+          } >>"$GITHUB_STEP_SUMMARY"

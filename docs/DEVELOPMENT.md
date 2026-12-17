@@ -210,7 +210,9 @@ does not rebuild the installer image.
 On `main`, [core packages](../.github/workflows/core-packages.yml), the kernel,
 application and ShellMate workflows publish to the APT archive when their
 version is new, one publish at a time. The [Release](../.github/workflows/release.yml)
-workflow rebuilds and tests the image from everything. A new push to a pull
+workflow rebuilds and tests the image from everything and creates a draft
+release, which [Publish release](../.github/workflows/release-publish.yml)
+publishes after the hardware test. A new push to a pull
 request cancels its older runs; runs on `main` always finish.
 [OpenSSF Scorecard](../.github/workflows/scorecard.yml) scores the repository's
 security practices on `main` and weekly, and reports to the Security tab.
