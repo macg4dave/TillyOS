@@ -15,20 +15,31 @@
     # when all five CPU zones have working sensors and passive cooling.
     modprobe lvts_thermal 2>/dev/null || :
     zones=0
+    seen=
+    duplicate=false
     for zone in /sys/class/thermal/thermal_zone*; do
         [ -r "$zone/type" ] || continue
-        case "$(cat "$zone/type")" in
+        name=$(cat "$zone/type" 2>/dev/null) || continue
+        case "$name" in
             cpu-big[01]-thermal|cpu-little[012]-thermal) ;;
             *) continue ;;
         esac
+        case " $seen " in
+            *" $name "*) duplicate=true; continue ;;
+        esac
+        seen="$seen $name"
         [ "$(cat "$zone/sustainable_power" 2>/dev/null)" = 1500 ] || continue
-        [ -e "$zone/cdev0/cur_state" ] || continue
+        state=$(cat "$zone/cdev0/cur_state" 2>/dev/null) || continue
+        case "$state" in ''|*[!0-9]*) continue ;; esac
+        [ -w "$zone/policy" ] || continue
         echo power_allocator 2>/dev/null >"$zone/policy" || continue
         temp=$(cat "$zone/temp" 2>/dev/null) || continue
         [ "$temp" -gt 0 ] && [ "$temp" -lt 82000 ] || continue
         zones=$((zones + 1))
     done
-    if [ "$zones" -eq 5 ]; then
+    if [ "$duplicate" = true ]; then
+        logger -t tillyos "Keeping default CPU governors (duplicate CPU thermal zone)"
+    elif [ "$zones" -eq 5 ]; then
         for policy in /sys/devices/system/cpu/cpufreq/policy*; do
             [ -e "$policy/scaling_governor" ] || continue
             if echo performance 2>/dev/null >"$policy/scaling_governor"; then

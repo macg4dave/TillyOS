@@ -924,11 +924,25 @@ modprobe() {
                     write(&zone.join("type"), format!("cpu-{name}-thermal\n"))?;
                     write(&zone.join("sustainable_power"), "1500\n")?;
                     write(&zone.join("cdev0/cur_state"), "0\n")?;
+                    write(&zone.join("policy"), "step_wise\n")?;
                     write(&zone.join("temp"), "55000\n")?;
                 }
-                let sensor = root.join("sys/class/thermal/thermal_zone4/temp");
-                for (temp, expected) in [("85000", "schedutil"), ("55000", "performance")] {
-                    write(&sensor, format!("{temp}\n"))?;
+                let zone = root.join("sys/class/thermal/thermal_zone4");
+                let policy = zone.join("policy");
+                fs::remove_file(&policy).map_err(io(&policy))?;
+                for (name, state, temp, has_policy, expected) in [
+                    ("big1", "0", "55000", false, "schedutil"),
+                    ("big0", "0", "55000", true, "schedutil"),
+                    ("big1", "-1", "55000", true, "schedutil"),
+                    ("big1", "0", "82000", true, "schedutil"),
+                    ("big1", "0", "55000", true, "performance"),
+                ] {
+                    if has_policy {
+                        write(&policy, "step_wise\n")?;
+                    }
+                    write(&zone.join("type"), format!("cpu-{name}-thermal\n"))?;
+                    write(&zone.join("cdev0/cur_state"), format!("{state}\n"))?;
+                    write(&zone.join("temp"), format!("{temp}\n"))?;
                     let (code, stderr) =
                         run_with_installer_grep(&format!("{mocks}\n{script}\n"), &env)?;
                     assert_eq!(code, 0, "{stderr}");
@@ -936,9 +950,10 @@ modprobe() {
                         let path = root.join(format!(
                             "sys/devices/system/cpu/cpufreq/policy{cpu}/scaling_governor"
                         ));
-                        assert_eq!(read_text(&path)?.trim(), expected);
+                        assert_eq!(read_text(&path)?.trim(), expected, "{name} {state} {temp}");
                     }
                 }
+                assert_eq!(read_text(&policy)?, "power_allocator\n");
             }
             assert_eq!(
                 log.contains("CPU frequency scaling: mtk-cpufreq"),

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The installer keeps the default CPU governors if Magneton reports
+  duplicate CPU thermal zones or an unreadable cooling state.
+
 - Skipping network setup keeps ShellMate on the DVD version. Going back
   and choosing Skip also removes the installer's Debian mirror during
   software selection and restores it for first boot.
