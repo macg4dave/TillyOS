@@ -165,7 +165,7 @@ if [ "$online" = true ]; then
     # Recommended or Minimal. Software Centre offers every other application
     # after installation.
     if ask tillyos/profile && [ "$RET" = Recommended ]; then
-        awk '/^\*/ {print substr($1,2)}' "$catalogue/apps.map" >"$selection"
+        awk -F '\t' '{ print $1 }' "$catalogue/apps.map" >"$selection"
     fi
 else
     # The command-line groups of the Recommended profile are on the medium

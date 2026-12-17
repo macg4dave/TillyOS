@@ -1,8 +1,8 @@
 //! The application catalogue (`apps/catalogue.toml`, installed as
 //! `/usr/share/tillyos-apps/catalogue.toml`) and the vendor repository
 //! descriptions next to it. TillyOS Software Centre, `tillyos-apps`, the
-//! installer's software questions and the `tillyos-apps-*` packages all read
-//! it, so what an application is and how it installs is written down once.
+//! installer's Recommended profile and the `tillyos-apps-*` packages all
+//! read it, so what an application is and how it installs is written down once.
 //! The file's own header describes each field.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -36,7 +36,7 @@ pub struct Catalogue {
     pub releases: Vec<Release>,
 }
 
-/// Wording the installer's questions take from the catalogue.
+/// Wording the installer's software question takes from the catalogue.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "kebab-case")]
 pub struct InstallerText {
@@ -65,8 +65,6 @@ pub struct App {
     #[serde(default)]
     pub icon: Option<String>,
     pub packages: Vec<String>,
-    /// Estimated download in bytes.
-    pub download: u64,
     #[serde(default)]
     pub recommended: bool,
     /// Debian architectures it is offered on; empty for all.
@@ -130,8 +128,6 @@ pub struct Release {
     pub version: String,
     pub url: String,
     pub sha256: String,
-    /// The file's size in bytes, for the download estimates.
-    pub size: u64,
     #[serde(default)]
     pub environment: BTreeMap<String, String>,
 }
@@ -148,12 +144,6 @@ impl App {
     /// The `tillyos-apps-*` package that recommends the app's packages.
     pub fn package_name(&self) -> String {
         format!("tillyos-apps-{}", self.id)
-    }
-
-    /// The installer's label: "name — summary". Debconf separates choices
-    /// with commas, so the label has none.
-    pub fn installer_label(&self) -> String {
-        format!("{} — {}", self.name, self.summary.replace(',', ""))
     }
 
     /// Whether it is offered on Debian architecture `arch`.
@@ -256,12 +246,6 @@ impl Catalogue {
             ensure(is_identifier(&category.id), || {
                 format!("category {:?}: invalid id", category.id)
             })?;
-            ensure(category.id == category.name.to_lowercase(), || {
-                format!(
-                    "category {:?}: id must be the name in lower case",
-                    category.id
-                )
-            })?;
             ensure(categories.insert(category.id.as_str()), || {
                 format!("category {:?} is repeated", category.id)
             })?;
@@ -283,17 +267,14 @@ impl Catalogue {
             if app.name.trim().is_empty() || app.summary.trim().is_empty() {
                 return Err(fail("name and summary are required"));
             }
-            if app.name.contains(',') {
-                return Err(fail("the installer's choices cannot have a comma in name"));
-            }
             if app.icon.as_deref().is_some_and(|icon| !is_icon_name(icon)) {
                 return Err(fail("icon is an icon name, not a path"));
             }
             if !app.architectures.iter().all(|arch| is_identifier(arch)) {
                 return Err(fail("invalid architecture"));
             }
-            if app.packages.is_empty() || app.download == 0 {
-                return Err(fail("packages and a download estimate are required"));
+            if app.packages.is_empty() {
+                return Err(fail("packages are required"));
             }
             for package in &app.packages {
                 if is_protected(package) {
@@ -375,9 +356,8 @@ impl Catalogue {
                 is_https(&release.url)
                     && release.sha256.len() == 64
                     && release.sha256.bytes().all(|b| b.is_ascii_hexdigit())
-                    && !release.version.is_empty()
-                    && release.size > 0,
-                || format!("release {package:?}: needs an https URL, SHA-256, version and size"),
+                    && !release.version.is_empty(),
+                || format!("release {package:?}: needs an https URL, SHA-256 and version"),
             )?;
         }
         Ok(())
@@ -498,7 +478,6 @@ name = "Dino"
 summary = "Encrypted messaging over XMPP"
 icon = "im.dino.Dino"
 packages = ["dino-im"]
-download = 1512520
 recommended = true
 
 [[app.desktop]]
@@ -511,7 +490,6 @@ category = "internet"
 name = "LocalSend"
 summary = "Share files with nearby devices"
 packages = ["localsend", "rsync"]
-download = 1
 architectures = ["arm64"]
 includes = ["chat"]
 
@@ -524,7 +502,6 @@ package = "localsend"
 version = "1.19.1"
 url = "https://example.org/localsend.deb"
 sha256 = "de0d03fa5d00d2769009cb9f5457e25bb5268b4ba721cb55327ba965184d6095"
-size = 2
 "#;
 
     fn set(names: &[&str]) -> BTreeSet<String> {
@@ -594,10 +571,6 @@ size = 2
         );
         assert!(chat.is_installed(&set(&["gnome-shell", "chatty"])));
         assert!(!chat.is_installed(&set(&["dino-im", "gnome-shell"])));
-        assert_eq!(
-            chat.installer_label(),
-            "Dino — Encrypted messaging over XMPP"
-        );
         assert_eq!(chat.package_name(), "tillyos-apps-chat");
         assert!(chat.supports("riscv64"));
         assert!(share.supports("arm64") && !share.supports("amd64"));
@@ -620,15 +593,12 @@ size = 2
             (MINIMAL.replace("\"rsync\"", "\"dino-im\""), "package in two apps"),
             (MINIMAL.replace("\"rsync\"", "\"tillyos-settings\""), "system package"),
             (MINIMAL.replace("\"chatty\"", "\"task-gnome-desktop\""), "system variant"),
-            (MINIMAL.replace("name = \"Internet\"", "name = \"Inter net\""), "category name"),
             (MINIMAL.replace("includes = [\"chat\"]", "includes = [\"nope\"]"), "include"),
-            (MINIMAL.replace("name = \"Dino\"", "name = \"Dino, XMPP\""), "comma"),
             (MINIMAL.replace("im.dino.Dino", "../../etc/passwd"), "icon path"),
             (MINIMAL.replace("[\"arm64\"]", "[\"ARM 64\"]"), "architecture"),
             (MINIMAL.replace("https://example.org", "http://example.org"), "plain http"),
-            (MINIMAL.replace("size = 2", "size = 0"), "release size"),
             (MINIMAL.replace("add = [\"plasma-extra\"]", "instead = [\"x\"]"), "instead"),
-            (MINIMAL.replace("download = 1\n", "download = 1\ncolour = 1\n"), "unknown key"),
+            (MINIMAL.replace("recommended = true\n", "recommended = true\ncolour = 1\n"), "unknown key"),
             (
                 MINIMAL.replace(
                     "includes = [\"chat\"]",

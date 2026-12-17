@@ -11,6 +11,8 @@ tillyos-apps (0.4.0) trixie; urgency=medium
   * tillyos-apps-common recommends appstream, so APT downloads Debian's
     application icons with the package lists and Software Centre can show
     them for applications that are not installed yet.
+  * The catalogue no longer carries download estimates or release file
+    sizes: only the installer's Custom profile, now removed, showed them.
 
  -- TillyOS contributors <noreply@github.com>  Thu, 17 Dec 2026 18:00:00 +0000
 

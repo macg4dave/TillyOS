@@ -30,14 +30,13 @@ stay, and so do dependencies that were unneeded before. If APT would have to rem
 example a desktop or another application that needs the package, the card
 says which software needs it and nothing is removed.
 
-The download estimates include dependencies outside the DVD pool. Shared
-dependencies can reduce the total. Existing personal file associations take
-precedence over the system defaults for mail, browser, text and media.
+Existing personal file associations take precedence over the system
+defaults for mail, browser, text and media.
 
 ## Using them
 
 The catalogue describes every application: its name, summary, icon,
-category, Debian packages, supported architectures, download estimate, and
+category, Debian packages, supported architectures, and
 what Software Centre does beyond APT for it. Its header explains each field.
 Each application has a `tillyos-apps-ID` package, so you can also install
 it with APT, for example `sudo apt install tillyos-apps-office` for
@@ -186,16 +185,12 @@ program changes.
    not be in one; `tillyos apps generate --check` and the tests refuse a
    catalogue that breaks the rules in its header. Keep an application's `id`
    when renaming it: it names its package. When updating a release pin, set
-   its `version`, `url`, `sha256` and `size` together.
-2. Run `tillyos apps estimate` on Debian or in the development container to
-   refresh the download estimates. It resolves each application with APT for arm64
-   in a private APT directory with an empty package database (Debian trixie,
-   its updates and security archives, and every vendor repository in
-   `apps/repos`), and leaves out what the installer's DVD pool already has.
-3. Run `tillyos apps generate` to rebuild the `tillyos-apps-*` stanzas of
+   its `version`, `url` and `sha256` together.
+2. Run `tillyos apps generate` to rebuild the `tillyos-apps-*` stanzas of
    [apps/debian/control](../apps/debian/control) and the installer's
-   questions. Bump [apps/debian/changelog](../apps/debian/changelog).
-4. Build with `make apps-packages`. Run the test in a disposable ARM64
+   software question and Recommended list. Bump
+   [apps/debian/changelog](../apps/debian/changelog).
+3. Build with `make apps-packages`. Run the test in a disposable ARM64
    container: native ARM64, or on an x86-64 host with
    `docker run --platform linux/arm64`, as in the workflow.
 

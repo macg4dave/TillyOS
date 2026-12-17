@@ -2507,7 +2507,7 @@ fn installer_has_progress_messages_for_each_setup_hook() -> Result<()> {
 #[test]
 fn online_apps_hook_isolates_failures_and_skips_unselected_downloads() -> Result<()> {
     let original = overlay_file("usr/lib/finish-install.d/03tillyos-online-apps.sh")?;
-    for selected in ["", "chrome\noffice\n"] {
+    for selected in ["", "chrome\nmedia\n"] {
         let dir = TempDir::new("tillyos-online-apps-")?;
         let root = dir.path();
         mkdirs(
@@ -2556,7 +2556,7 @@ fn online_apps_hook_isolates_failures_and_skips_unselected_downloads() -> Result
         if selected.is_empty() {
             assert!(names.is_empty());
         } else {
-            assert_eq!(names, ["Google Chrome", "LibreOffice"]);
+            assert_eq!(names, ["Google Chrome", "VLC"]);
             assert_eq!(
                 calls
                     .iter()

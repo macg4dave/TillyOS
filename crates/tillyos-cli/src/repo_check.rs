@@ -49,7 +49,6 @@ pub(crate) fn run(root: &Path) -> Result<String> {
         ("apps/tillyos-apps", "the tillyos-apps Rust binary"),
         ("apps/centre", "tillyos-software (crates/tillyos-software)"),
         ("apps/generate.py", "tillyos apps generate"),
-        ("apps/estimate.py", "tillyos apps estimate"),
         ("apps/test_centre.py", "cargo test -p tillyos-software"),
         ("apps/catalogue.tsv", "apps/catalogue.toml"),
         ("shellmate/build-package.sh", "tillyos package shellmate"),

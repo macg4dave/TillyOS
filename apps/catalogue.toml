@@ -6,7 +6,7 @@
 # change or remove an application.
 #
 # [[category]]  A Software Centre sidebar entry, in display order. `id` is
-#               `name` in lower case.
+#               a lower-case identifier.
 #
 # [[app]]       One application: a card in Software Centre and the
 #               tillyos-apps-ID package, which recommends `packages`. The
@@ -14,14 +14,11 @@
 #               app only, and TillyOS's own (tillyos-*) and Debian's desktop
 #               tasks (task-*) are never in one. `id` stays the same when the
 #               application is renamed: it names the package.
-#   name, summary       What people see. The installer shows
-#                       "name — summary" without commas; name has none.
+#   name, summary       What people see.
 #   icon                Freedesktop icon name from the app's desktop file.
 #                       Software Centre looks for it in the installed icons,
 #                       then in Debian's AppStream icon cache, and otherwise
 #                       draws the name's first letter.
-#   download            Estimated download in bytes, outside the installer's
-#                       DVD pool (`tillyos apps estimate` refreshes it).
 #   recommended         Selected by the installer's Recommended profile.
 #   architectures       Debian architectures it is offered on; all if absent.
 #   repository          The tillyos-repo-NAME vendor repository to add first.
@@ -85,7 +82,6 @@ name = "Google Chrome"
 summary = "Fast web browser from Google"
 icon = "google-chrome"
 packages = ["google-chrome-stable"]
-download = 143488188
 recommended = true
 architectures = ["amd64", "arm64"]
 repository = "google-chrome"
@@ -102,7 +98,6 @@ name = "Mailspring"
 summary = "Email with one inbox for all your accounts"
 icon = "mailspring"
 packages = ["mailspring"]
-download = 187884416
 recommended = true
 architectures = ["arm64"]
 
@@ -118,7 +113,6 @@ name = "Thunderbird"
 summary = "Email, calendars and contacts from Mozilla"
 icon = "thunderbird"
 packages = ["thunderbird"]
-download = 71235364
 
 [[app]]
 id = "localsend"
@@ -127,7 +121,6 @@ name = "LocalSend"
 summary = "Send files to nearby phones and computers"
 icon = "localsend"
 packages = ["localsend"]
-download = 24645086
 recommended = true
 architectures = ["arm64"]
 
@@ -138,7 +131,6 @@ name = "KDE Connect"
 summary = "Share files and notifications with your Android phone"
 icon = "kdeconnect"
 packages = ["kdeconnect"]
-download = 47061524
 # GNOME has its own KDE Connect client.
 [[app.desktop]]
 when = "gnome-shell"
@@ -151,7 +143,6 @@ name = "Dino"
 summary = "Private, encrypted chat over XMPP"
 icon = "im.dino.Dino"
 packages = ["dino-im"]
-download = 1512520
 
 [[app]]
 id = "torrent"
@@ -160,7 +151,6 @@ name = "Transmission"
 summary = "Download files with BitTorrent"
 icon = "transmission"
 packages = ["transmission-gtk"]
-download = 1691284
 
 [[app]]
 id = "remote"
@@ -169,7 +159,6 @@ name = "Remmina"
 summary = "Use other computers' desktops over RDP and VNC"
 icon = "org.remmina.Remmina"
 packages = ["remmina", "remmina-plugin-rdp", "remmina-plugin-vnc"]
-download = 1281128
 
 [[app]]
 id = "cloud"
@@ -178,7 +167,6 @@ name = "Nextcloud"
 summary = "Sync files with your Nextcloud server, with rclone for other clouds"
 icon = "Nextcloud"
 packages = ["nextcloud-desktop", "rclone"]
-download = 122430660
 
 [[app]]
 id = "sync"
@@ -187,7 +175,6 @@ name = "Syncthing"
 summary = "Keep folders in sync between your devices, without a cloud"
 icon = "syncthing"
 packages = ["syncthing"]
-download = 7635912
 
 # Office
 
@@ -198,7 +185,6 @@ name = "LibreOffice"
 summary = "Documents, spreadsheets and presentations"
 icon = "libreoffice-startcenter"
 packages = ["libreoffice-writer", "libreoffice-calc", "libreoffice-impress", "libreoffice-gtk3"]
-download = 126255288
 
 [[app.desktop]]
 when = "plasma-desktop"
@@ -211,7 +197,6 @@ name = "Geany"
 summary = "Lightweight text and code editor"
 icon = "geany"
 packages = ["geany"]
-download = 4969432
 recommended = true
 
 [[app.default-app]]
@@ -226,7 +211,6 @@ name = "Xournal++"
 summary = "Handwritten notes and PDF annotation"
 icon = "com.github.xournalpp.xournalpp"
 packages = ["xournalpp"]
-download = 79037804
 
 [[app]]
 id = "passwords"
@@ -235,7 +219,6 @@ name = "KeePassXC"
 summary = "Keep your passwords in an encrypted vault"
 icon = "keepassxc"
 packages = ["keepassxc"]
-download = 25946000
 
 [[app]]
 id = "pdf"
@@ -244,7 +227,6 @@ name = "PDF Arranger"
 summary = "Merge, split and reorder PDF pages"
 icon = "com.github.jeromerobert.pdfarranger"
 packages = ["pdfarranger"]
-download = 3021356
 
 [[app]]
 id = "books"
@@ -253,7 +235,6 @@ name = "Calibre"
 summary = "Organise, convert and read e-books"
 icon = "calibre-gui"
 packages = ["calibre"]
-download = 212134376
 
 [[app]]
 id = "writing"
@@ -262,7 +243,6 @@ name = "Apostrophe"
 summary = "Distraction-free Markdown writing"
 icon = "org.gnome.gitlab.somas.Apostrophe"
 packages = ["apostrophe"]
-download = 51446480
 
 [[app]]
 id = "planning"
@@ -271,7 +251,6 @@ name = "Minder"
 summary = "Mind maps for planning and brainstorming"
 icon = "com.github.phase1geo.minder"
 packages = ["minder"]
-download = 984320
 
 [[app]]
 id = "translate"
@@ -280,7 +259,6 @@ name = "Dialect"
 summary = "Translate text between languages"
 icon = "app.drey.Dialect"
 packages = ["dialect"]
-download = 1220580
 
 [[app]]
 id = "research"
@@ -289,7 +267,6 @@ name = "JabRef"
 summary = "Manage references and bibliographies"
 icon = "jabref"
 packages = ["jabref"]
-download = 199707496
 
 # Media
 
@@ -300,7 +277,6 @@ name = "VLC"
 summary = "Play almost any video or music file"
 icon = "vlc"
 packages = ["vlc"]
-download = 34777536
 recommended = true
 
 [[app.default-app]]
@@ -318,7 +294,6 @@ name = "Audacity"
 summary = "Record and edit audio"
 icon = "audacity"
 packages = ["audacity"]
-download = 29047396
 
 [[app]]
 id = "video"
@@ -327,7 +302,6 @@ name = "Shotcut"
 summary = "Edit videos"
 icon = "org.shotcut.Shotcut"
 packages = ["shotcut"]
-download = 116191332
 
 [[app]]
 id = "record"
@@ -336,7 +310,6 @@ name = "OBS Studio"
 summary = "Record your screen and stream live"
 icon = "com.obsproject.Studio"
 packages = ["obs-studio"]
-download = 82491068
 
 [[app]]
 id = "podcasts"
@@ -345,7 +318,6 @@ name = "gPodder"
 summary = "Subscribe to and listen to podcasts"
 icon = "gpodder"
 packages = ["gpodder"]
-download = 2061296
 
 [[app]]
 id = "tags"
@@ -354,7 +326,6 @@ name = "MusicBrainz Picard"
 summary = "Tag and organise your music collection"
 icon = "org.musicbrainz.Picard"
 packages = ["picard"]
-download = 25444144
 
 [[app]]
 id = "score"
@@ -363,7 +334,6 @@ name = "MuseScore"
 summary = "Write, play and print sheet music"
 icon = "mscore"
 packages = ["musescore"]
-download = 65372830
 
 [[app]]
 id = "studio"
@@ -372,7 +342,6 @@ name = "Ardour"
 summary = "Record, mix and produce music"
 icon = "ardour"
 packages = ["ardour"]
-download = 47401092
 
 # Graphics
 
@@ -383,7 +352,6 @@ name = "Drawing"
 summary = "Quick sketches and simple image edits"
 icon = "com.github.maoschanz.drawing"
 packages = ["drawing"]
-download = 3391752
 recommended = true
 
 [[app]]
@@ -393,7 +361,6 @@ name = "GIMP"
 summary = "Retouch photos and edit images"
 icon = "gimp"
 packages = ["gimp"]
-download = 27725368
 
 [[app]]
 id = "vector"
@@ -402,7 +369,6 @@ name = "Inkscape"
 summary = "Vector graphics and illustration"
 icon = "org.inkscape.Inkscape"
 packages = ["inkscape"]
-download = 37141292
 
 [[app]]
 id = "painting"
@@ -411,7 +377,6 @@ name = "Krita"
 summary = "Digital painting and illustration"
 icon = "krita"
 packages = ["krita"]
-download = 179878788
 
 [[app]]
 id = "raw"
@@ -420,7 +385,6 @@ name = "darktable"
 summary = "Develop and organise RAW photos"
 icon = "darktable"
 packages = ["darktable"]
-download = 7628556
 
 [[app]]
 id = "model"
@@ -429,7 +393,6 @@ name = "Blender"
 summary = "3D modelling, animation and rendering"
 icon = "blender"
 packages = ["blender"]
-download = 126744348
 
 [[app]]
 id = "cad"
@@ -438,7 +401,6 @@ name = "FreeCAD"
 summary = "Design 3D parts for engineering and making"
 icon = "org.freecad.FreeCAD"
 packages = ["freecad"]
-download = 343392124
 
 [[app]]
 id = "printing"
@@ -447,7 +409,6 @@ name = "PrusaSlicer"
 summary = "Prepare models for 3D printing"
 icon = "PrusaSlicer"
 packages = ["prusa-slicer"]
-download = 179303872
 
 [[app]]
 id = "publishing"
@@ -456,7 +417,6 @@ name = "Scribus"
 summary = "Page layout for flyers, magazines and books"
 icon = "scribus"
 packages = ["scribus"]
-download = 83239896
 
 # Development
 
@@ -467,7 +427,6 @@ name = "Visual Studio Code"
 summary = "Microsoft's code editor"
 icon = "vscode"
 packages = ["code"]
-download = 237338870
 recommended = true
 architectures = ["amd64", "arm64", "armhf"]
 repository = "vscode"
@@ -478,7 +437,6 @@ category = "development"
 name = "Git"
 summary = "Version control with GitHub CLI, Git LFS and Meld"
 packages = ["git", "gh", "git-lfs", "meld"]
-download = 45748412
 
 [[app]]
 id = "python"
@@ -486,7 +444,6 @@ category = "development"
 name = "Python tools"
 summary = "pip and virtual environments"
 packages = ["python3-pip", "python3-venv"]
-download = 18456544
 
 [[app]]
 id = "web"
@@ -494,7 +451,6 @@ category = "development"
 name = "Node.js"
 summary = "JavaScript runtime with npm"
 packages = ["nodejs", "npm"]
-download = 53275076
 
 [[app]]
 id = "rust"
@@ -502,7 +458,6 @@ category = "development"
 name = "Rust"
 summary = "Rust compiler with Cargo, Clippy and rustfmt"
 packages = ["rustc-web", "cargo-web", "rust-web-clippy", "rustfmt-web"]
-download = 181360896
 
 [[app]]
 id = "cpp"
@@ -510,7 +465,6 @@ category = "development"
 name = "C and C++ tools"
 summary = "GCC, CMake, Ninja and GDB"
 packages = ["build-essential", "cmake", "ninja-build", "gdb", "pkgconf"]
-download = 24841040
 
 [[app]]
 id = "java"
@@ -518,7 +472,6 @@ category = "development"
 name = "Java"
 summary = "OpenJDK 21 with Maven"
 packages = ["openjdk-21-jdk", "maven"]
-download = 143132984
 
 [[app]]
 id = "database"
@@ -527,7 +480,6 @@ name = "DB Browser for SQLite"
 summary = "Create and browse SQLite databases"
 icon = "sqlitebrowser"
 packages = ["sqlite3", "sqlitebrowser"]
-download = 19459184
 
 [[app]]
 id = "docker"
@@ -535,7 +487,6 @@ category = "development"
 name = "Docker"
 summary = "Run containers, with Compose and Buildx"
 packages = ["docker.io", "docker-cli", "docker-compose", "docker-buildx"]
-download = 79543724
 
 [[app]]
 id = "android"
@@ -543,7 +494,6 @@ category = "development"
 name = "Android tools"
 summary = "ADB and Fastboot for phones and tablets"
 packages = ["adb", "fastboot"]
-download = 1267616
 
 [[app]]
 id = "embedded"
@@ -551,7 +501,6 @@ category = "development"
 name = "Arduino tools"
 summary = "Build and upload programs for AVR boards"
 packages = ["arduino-core-avr", "arduino-mk", "gcc-avr", "avrdude"]
-download = 136829176
 
 [[app]]
 id = "dev"
@@ -564,7 +513,6 @@ packages = [
     "librsvg2-bin", "mtools", "openssl", "shellcheck", "u-boot-tools",
     "vboot-kernel-utils", "xorriso", "xz-utils", "zstd",
 ]
-download = 450337468
 includes = ["git", "rust", "cpp", "docker", "tools", "files", "virtual"]
 
 # Education
@@ -576,7 +524,6 @@ name = "GCompris"
 summary = "Learning games for children aged 2 to 10"
 icon = "gcompris-qt"
 packages = ["gcompris-qt"]
-download = 65025108
 
 [[app]]
 id = "learn"
@@ -585,7 +532,6 @@ name = "Thonny"
 summary = "Learn to program in Python"
 icon = "thonny"
 packages = ["thonny"]
-download = 37590072
 
 [[app]]
 id = "stars"
@@ -594,7 +540,6 @@ name = "Stellarium"
 summary = "A planetarium on your computer"
 icon = "stellarium"
 packages = ["stellarium"]
-download = 321569196
 
 [[app]]
 id = "math"
@@ -603,7 +548,6 @@ name = "GNU Octave"
 summary = "Numerical computing that runs most MATLAB scripts"
 icon = "org.octave.Octave"
 packages = ["octave"]
-download = 120805620
 
 [[app]]
 id = "data"
@@ -611,7 +555,6 @@ category = "education"
 name = "JupyterLab"
 summary = "Python notebooks with NumPy, pandas and Matplotlib"
 packages = ["jupyterlab", "python3-numpy", "python3-pandas", "python3-matplotlib"]
-download = 386986692
 
 [[app]]
 id = "electronics"
@@ -620,7 +563,6 @@ name = "KiCad"
 summary = "Design circuits and printed circuit boards"
 icon = "kicad"
 packages = ["kicad"]
-download = 142922024
 
 [[app]]
 id = "maps"
@@ -629,7 +571,6 @@ name = "QGIS"
 summary = "View, edit and analyse maps"
 icon = "qgis"
 packages = ["qgis"]
-download = 343579512
 
 [[app]]
 id = "speech"
@@ -637,7 +578,6 @@ category = "education"
 name = "Festival voices"
 summary = "More text-to-speech voices for reading aloud"
 packages = ["festival", "speech-dispatcher-festival"]
-download = 7233760
 
 # Games
 
@@ -648,7 +588,6 @@ name = "SuperTuxKart"
 summary = "Kart racing with Tux and friends"
 icon = "supertuxkart"
 packages = ["supertuxkart"]
-download = 627000000
 
 [[app]]
 id = "luanti"
@@ -657,7 +596,6 @@ name = "Luanti"
 summary = "Build and explore worlds made of blocks"
 icon = "luanti"
 packages = ["luanti"]
-download = 31000000
 
 [[app]]
 id = "classic"
@@ -666,7 +604,6 @@ name = "Classic games"
 summary = "Chess, solitaire and a collection of puzzles"
 icon = "org.gnome.Chess"
 packages = ["gnome-chess", "aisleriot", "sgt-puzzles"]
-download = 182054484
 
 [[app]]
 id = "retro"
@@ -675,7 +612,6 @@ name = "RetroArch"
 summary = "Play classic console games"
 icon = "retroarch"
 packages = ["retroarch"]
-download = 208676976
 
 # System
 
@@ -685,7 +621,6 @@ category = "system"
 name = "Terminal toolkit"
 summary = "Vim, tmux, ripgrep, fzf, jq and more for the command line"
 packages = ["vim", "tmux", "bash-completion", "jq", "yq", "fzf", "ripgrep", "fd-find", "bat", "tree"]
-download = 16157572
 recommended = true
 
 [[app]]
@@ -694,7 +629,6 @@ category = "system"
 name = "Download and archive tools"
 summary = "wget, curl, rsync and 7-Zip for the command line"
 packages = ["wget", "curl", "rsync", "pv", "file", "zip", "unzip", "7zip"]
-download = 818860
 recommended = true
 
 [[app]]
@@ -704,7 +638,6 @@ name = "System monitor tools"
 summary = "btop, ncdu, lsof and Fastfetch for the command line"
 icon = "btop"
 packages = ["btop", "ncdu", "lsof", "fastfetch"]
-download = 1054316
 recommended = true
 
 [[app]]
@@ -714,7 +647,6 @@ name = "Flathub"
 summary = "Get more apps from Flathub, with Flatseal for their permissions"
 icon = "com.github.tchx84.Flatseal"
 packages = ["flatpak", "flatseal"]
-download = 26378200
 
 [app.flatpak-remote]
 name = "flathub"
@@ -736,7 +668,6 @@ name = "Déjà Dup"
 summary = "Simple backups, with TestDisk to recover lost files"
 icon = "org.gnome.DejaDup"
 packages = ["deja-dup", "testdisk"]
-download = 5668772
 
 [[app]]
 id = "disks"
@@ -745,7 +676,6 @@ name = "GParted"
 summary = "Partition disks and check their health"
 icon = "gparted"
 packages = ["gparted", "smartmontools"]
-download = 4363392
 
 [[app]]
 id = "virtual"
@@ -754,7 +684,6 @@ name = "Virtual Machine Manager"
 summary = "Run other operating systems in virtual machines"
 icon = "virt-manager"
 packages = ["virt-manager", "qemu-system-arm", "libvirt-daemon-system"]
-download = 82525620
 
 [[app]]
 id = "vpn"
@@ -762,7 +691,6 @@ category = "system"
 name = "VPN support"
 summary = "Connect to WireGuard and OpenVPN networks"
 packages = ["wireguard-tools", "network-manager-openvpn"]
-download = 95821300
 
 [[app]]
 id = "network"
@@ -771,7 +699,6 @@ name = "Wireshark"
 summary = "Inspect network traffic, with MTR and DNS tools"
 icon = "org.wireshark.Wireshark"
 packages = ["wireshark", "mtr-tiny", "bind9-dnsutils"]
-download = 42324260
 
 [[app]]
 id = "server"
@@ -779,7 +706,6 @@ category = "system"
 name = "Home file server"
 summary = "Share folders on your network with Samba and NFS"
 packages = ["samba", "nfs-kernel-server"]
-download = 11209300
 
 [[app]]
 id = "cockpit"
@@ -787,7 +713,6 @@ category = "system"
 name = "Cockpit"
 summary = "Manage this computer from a web browser"
 packages = ["cockpit"]
-download = 7322088
 
 # Cockpit answers on this computer only. Written before cockpit-ws is
 # installed, so its socket never listens on the network.
@@ -806,21 +731,18 @@ category = "system"
 name = "Webmin"
 summary = "Web-based administration for this computer"
 packages = ["webmin"]
-download = 25644358
 
 [[release]]
 package = "localsend"
 version = "1.19.1"
 url = "https://github.com/localsend/localsend/releases/download/v1.19.1/LocalSend-1.19.1-linux-arm-64.deb"
 sha256 = "de0d03fa5d00d2769009cb9f5457e25bb5268b4ba721cb55327ba965184d6095"
-size = 24645086
 
 [[release]]
 package = "mailspring"
 version = "2.0.2"
 url = "https://github.com/Foundry376/Mailspring/releases/download/2.0.2/mailspring-2.0.2-arm64.deb"
 sha256 = "50500ba39dc3239c24e82cd4f78f427fa6591d8419d1df5660f84def46c48874"
-size = 187884416
 
 # Webmin's setup.sh honours these on a fresh installation: administration
 # from this computer only, and no UDP discovery.
@@ -829,5 +751,4 @@ package = "webmin"
 version = "2.680"
 url = "https://github.com/webmin/webmin/releases/download/2.680/webmin_2.680_all.deb"
 sha256 = "70ef66513dc8fb073f6971f0cb7c26219487aacf5d5ac0da074b047f8f021a17"
-size = 25644358
 environment = { allow = "127.0.0.1 ::1", listen = "0" }

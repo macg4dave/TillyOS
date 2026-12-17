@@ -47,9 +47,9 @@ Usage:
       Manage installer artifacts on Windows or Linux (see image --help).
   tillyos repo check
       Check required files, Markdown links, SVG artwork and shell syntax.
-  tillyos apps <generate [--check] | estimate>
-      Derive packages and installer questions from apps/catalogue.toml, or
-      refresh its download estimates (see apps --help).
+  tillyos apps generate [--check]
+      Derive packages and the installer's software question from
+      apps/catalogue.toml (see apps --help).
   tillyos dev test-image
       Incremental test image from this checkout's working tree, built in Docker
       (build/images/tillyos-test; only the newest is kept).
