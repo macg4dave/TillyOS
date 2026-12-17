@@ -21,6 +21,13 @@ export component StatusBar inherits VerticalLayout {
             padding-right: Theme.page-padding;
             spacing: Theme.spacing-small;
             if root.details-open: InstallDetails { }
+            if Store.transfers != "": Text {
+                text: Store.transfers;
+                color: Theme.foreground;
+                font-size: Theme.body-font-size;
+                wrap: word-wrap;
+                accessible-role: text;
+            }
             HorizontalLayout {
                 spacing: Theme.spacing;
                 Text {

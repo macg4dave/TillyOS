@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Software Centre downloads up to two upstream release files at once.
+  Each download shows the percentage, size, speed and estimated time left.
+
 - Software Centre fits the updated banner to its original proportions.
   The catalogue drops Education, Games, Blender, FreeCAD and PrusaSlicer.
   Applications already installed stay on the computer.
