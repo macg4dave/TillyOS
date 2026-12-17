@@ -101,6 +101,63 @@ fn preseed_has_no_account_disk_or_confirmation_answers() -> Result<()> {
 }
 
 #[test]
+fn network_choice_skips_dhcp_and_ntp_only_on_explicit_skip() -> Result<()> {
+    let templates = overlay_file("usr/share/tillyos/installer/network.templates")?;
+    assert!(templates.contains("Template: tillyos/skip\nType: text\nDescription: Skip\n"));
+    let script = overlay_file("usr/lib/tillyos/network-choice.sh")?.replace(
+        ". /usr/share/debconf/confmodule",
+        r#"
+db_fget() { RET=$PRESEEDED; }
+db_get() {
+    case "$1" in
+        netcfg/enable) RET=true ;;
+        tillyos/network-choice) RET=$CHOICE ;;
+    esac
+}
+db_capb() { :; }
+db_settitle() { :; }
+db_register() { echo "register $*" >&2; }
+db_input() { echo "input $*" >&2; }
+db_go() { return "$GO"; }
+db_set() { echo "set $*" >&2; }
+db_fset() { echo "fset $*" >&2; }
+"#,
+    );
+    let dir = TempDir::new("tillyos-network-")?;
+    mock_bin(dir.path(), "debconf-loadtemplate", "exit 0")?;
+    for (frontend, go, choice, preseeded, skip) in [
+        ("gtk", 0, "", false, false),
+        ("gtk", 30, "", false, true),
+        ("newt", 30, "", false, true),
+        ("text", 0, "Skip", false, true),
+        ("text", 0, "Continue", false, false),
+        ("gtk", 30, "", true, false),
+    ] {
+        let mut env = path_env(dir.path());
+        env.extend([
+            ("DEBIAN_FRONTEND", frontend.into()),
+            ("GO", go.to_string()),
+            ("CHOICE", choice.into()),
+            ("PRESEEDED", preseeded.to_string()),
+        ]);
+        let (code, log) = run("sh", &script, &env)?;
+        assert_eq!(code, 0, "{log}");
+        if preseeded {
+            assert!(log.is_empty(), "{log}");
+        } else if frontend == "text" {
+            assert!(log.contains("input critical tillyos/network-choice"));
+        } else {
+            assert!(log.starts_with("register tillyos/skip debconf/button-goback\n"));
+            assert!(log.ends_with("register debconf/button-goback debconf/button-goback\n"));
+        }
+        assert_eq!(log.contains("set netcfg/enable false"), skip);
+        assert_eq!(log.contains("set clock-setup/ntp false"), skip);
+        assert_eq!(log.contains("fset clock-setup/ntp seen true"), skip);
+    }
+    Ok(())
+}
+
+#[test]
 fn hostname_default_preserves_explicit_answers_and_uses_fresh_randomness() -> Result<()> {
     let preseed = overlay_file("preseed.cfg")?;
     assert!(preseed.contains("d-i netcfg/get_hostname string tillyos\n"));
@@ -1938,6 +1995,7 @@ db_go() { :; }
 db_get() {
     case "$1" in
         pkgsel/run_tasksel) RET=$TEST_RUN_TASKSEL ;;
+        netcfg/enable) RET=true; [ ! -f "$TEST_ROOT/skip" ] || RET=false ;;
         tillyos/profile) RET=$TEST_PROFILE ;;
         tillyos/subjects) RET='Productivity, Administration' ;;
         tillyos/groups-productivity) RET=$(awk -F '\t' '$1 == "office" {print $2}' "$catalogue/apps.map") ;;
@@ -1987,6 +2045,30 @@ fn task_stanzas(desc: &str) -> Vec<(String, String, Vec<String>, Vec<String>)> {
             (field("Task: "), field("Section: "), tests, keys)
         })
         .collect()
+}
+
+#[test]
+fn skipped_network_never_probes_the_archive_or_offers_downloads() -> Result<()> {
+    let dir = TempDir::new("tillyos-network-skip-")?;
+    let root = dir.path();
+    mkdirs(root, &["target/usr/share/tasksel/descs"])?;
+    let tasks = root.join("target/usr/share/tasksel/descs/debian-tasks.desc");
+    write(&tasks, fixture("debian-tasks.desc")?)?;
+    write(&root.join("skip"), "1")?;
+    mock_bin(root, "apt-install", "exit 0")?;
+    mock_bin(root, "in-target", "exit 0")?;
+    let (code, stderr) = run_pre_pkgsel(root, true, "Recommended")?;
+    assert_eq!(code, 0, "{stderr}");
+    assert!(
+        !calls(root)
+            .iter()
+            .any(|call| call.starts_with("in-target "))
+    );
+    assert!(!root.join("target/var/lib/tillyos-apps/selection").exists());
+    let menu = read_text(&tasks)?;
+    assert!(menu.contains("Task: gnome-desktop") && menu.contains("Task: xfce-desktop"));
+    assert!(!menu.contains("Task: kde-desktop"));
+    Ok(())
 }
 
 #[test]

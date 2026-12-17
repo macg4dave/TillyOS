@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Choose Skip at network setup to install offline without waiting for Wi-Fi,
+  DHCP, time synchronisation or a Debian mirror check.
+
 - Choose Recommended, Minimal or Custom applications online. Recommended
   includes Chrome, Mailspring, LocalSend, Geany, Drawing, VLC, VS Code
   and terminal tools including Vim, jq and wget. LibreOffice is

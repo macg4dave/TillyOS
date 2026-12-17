@@ -1,0 +1,24 @@
+Template: tillyos/network-title
+Type: text
+Description: Network setup
+
+Template: tillyos/skip
+Type: text
+Description: Skip
+
+Template: tillyos/network
+Type: note
+Description: Connect to a network?
+ Choose Continue to set up Wi-Fi or Ethernet. A connection lets you
+ install KDE Plasma and additional applications.
+ .
+ Choose Skip to install GNOME or Xfce offline. You can connect later
+ in Settings.
+
+Template: tillyos/network-choice
+Type: select
+Choices: Continue, Skip
+Default: Continue
+Description: Connect to a network?
+ Continue to set up Wi-Fi or Ethernet, or skip network setup and
+ install GNOME or Xfce offline. You can connect later in Settings.

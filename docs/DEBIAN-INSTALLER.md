@@ -427,8 +427,9 @@ and open a [bug report](https://github.com/macg4dave/TillyOS/issues/new?template
    medium: Alt+F2 and Alt+F1). Record `dmesg | grep tillyos:`; expect
    `tillyos: installer frontend gtk`.
 3. Language, location and keyboard steps complete.
-4. Wi-Fi: your network appears and the WPA connection succeeds (the
-   installer does not ask for a mirror).
+4. At **Network setup**, choose **Continue** for Wi-Fi or Ethernet, or
+   **Skip** to install offline. Both paths ask for a hostname. You can
+   connect from Settings after installation.
 5. Continue to "Partition disks" and choose manual partitioning. Confirm the
    external installation drive is **not** listed and the eMMC is. **Do not
    write anything.** Press Go Back, switch to a shell with Alt+F2, and run

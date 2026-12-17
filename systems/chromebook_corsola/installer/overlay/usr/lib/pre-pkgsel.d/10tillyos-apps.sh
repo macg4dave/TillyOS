@@ -8,21 +8,24 @@ db_get pkgsel/run_tasksel
 
 apt-install tasksel
 
-# The medium carries GNOME, Xfce and the TillyOS core. KDE Plasma and the
-# applications of the TillyOS collections come from Debian's archive, so they
-# are offered only if it can be reached now.
-. /usr/lib/tillyos/debian-sources.sh
-online=true
-if [ -e "$debian_sources" ] &&
-   ! log-output -t tillyos in-target apt-get \
-       -o Dir::Etc::sourcelist=sources.list.d/debian.sources \
-       -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=false \
-       -o Acquire::Retries=1 -o Acquire::https::Timeout=20 \
-       -o APT::Update::Error-Mode=any update; then
-    online=false
-    # Install from the medium only; 09tillyos-debian-sources.sh adds it again.
-    rm -f "$debian_sources"
-    logger -t tillyos "Debian's archive is not reachable: offering only the software on the medium"
+# Skip uses only the medium. For other installations, offer KDE and
+# optional downloads only if Debian is reachable. The finish hook adds
+# the normal sources for first boot in either case.
+online=false
+if ! db_get netcfg/enable || [ "$RET" != false ]; then
+    . /usr/lib/tillyos/debian-sources.sh
+    online=true
+    if [ -e "$debian_sources" ] &&
+       ! log-output -t tillyos in-target apt-get \
+           -o Dir::Etc::sourcelist=sources.list.d/debian.sources \
+           -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=false \
+           -o Acquire::Retries=1 -o Acquire::https::Timeout=20 \
+           -o APT::Update::Error-Mode=any update; then
+        online=false
+        # Install from the medium only; 09tillyos-debian-sources.sh adds it again.
+        rm -f "$debian_sources"
+        logger -t tillyos "Debian's archive is not reachable: offering only the software on the medium"
+    fi
 fi
 
 # Visual Studio Code (the extra collection) updates from Microsoft's
