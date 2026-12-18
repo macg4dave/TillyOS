@@ -26,6 +26,7 @@ fn key_repeat_cannot_confirm_removal() -> Result<(), Box<dyn std::error::Error>>
 fn check_removal(key: &str) -> Result<(), Box<dyn std::error::Error>> {
     let app = AppWindow::new()?;
     let store = app.global::<Store>();
+    store.set_package_status(PackageStatus::Ready);
     store.set_view(View::Installed);
     store.set_sections(ModelRc::from([Section {
         apps: ModelRc::from([AppItem {

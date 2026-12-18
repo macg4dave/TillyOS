@@ -4,7 +4,7 @@
 // user does.
 
 import { Theme } from "theme.slint";
-import { Activity, AppearanceState, Notice, Store } from "state.slint";
+import { Activity, AppearanceState, Notice, PackageStatus, Store } from "state.slint";
 import { SearchEntry } from "components/search-entry.slint";
 import { Separator, VerticalSeparator } from "components/separator.slint";
 import { Sidebar } from "components/sidebar.slint";
@@ -12,7 +12,7 @@ import { StatusBar } from "components/status-bar.slint";
 import { AppsPage } from "pages/apps-page.slint";
 
 export { AppearanceState, Store }
-export { Activity, Estimate, AppItem, AppState, Notice, Problem, Section, View } from "state.slint";
+export { Activity, Estimate, AppItem, AppState, Notice, PackageStatus, Problem, Section, View } from "state.slint";
 
 export component AppWindow inherits Window {
     title: @tr("TillyOS Software Centre");
@@ -64,7 +64,18 @@ export component AppWindow inherits Window {
             VerticalSeparator { }
             VerticalLayout {
                 horizontal-stretch: 1;
-                AppsPage {
+                if Store.package-status != PackageStatus.ready: Text {
+                    vertical-stretch: 1;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                    wrap: word-wrap;
+                    accessible-role: text;
+                    color: Theme.foreground;
+                    text: Store.package-status == PackageStatus.checking
+                        ? @tr("Checking installed apps…")
+                        : @tr("Couldn't read the installed apps. Retrying…");
+                }
+                if Store.package-status == PackageStatus.ready: AppsPage {
                     vertical-stretch: 1;
                 }
                 if Store.activity != Activity.idle || Store.notice != Notice.none: StatusBar { }

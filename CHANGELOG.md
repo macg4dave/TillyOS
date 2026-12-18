@@ -4,8 +4,9 @@
 
 ### Software Centre
 
-- Cached icons appear on launch. External package changes refresh in the
-  background, and failed checks retry automatically.
+- Cached icons appear on first display. The window opens while Software
+  Centre checks installed apps. It retries failed checks automatically
+  and picks up external package changes in the background.
 - Download estimates include pinned releases and apps removed in the
   current session. The progress bar tracks the app separately from setup
   of its software source.

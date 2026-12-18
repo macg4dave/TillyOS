@@ -10,6 +10,12 @@ export enum View {
     category,
 }
 
+export enum PackageStatus {
+    checking,
+    retrying,
+    ready,
+}
+
 export enum AppState {
     available,
     installed,
@@ -96,6 +102,7 @@ export struct Estimate {
 }
 
 export global Store {
+    in property <PackageStatus> package-status;
     in property <Estimate> selected-sizes;
     in property <Estimate> all-sizes;
     callback icons-ready(string);

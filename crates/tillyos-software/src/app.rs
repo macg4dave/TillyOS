@@ -66,16 +66,12 @@ struct Controller {
 pub(crate) fn run() -> Result<(), String> {
     let catalogue =
         Catalogue::load(&apps::share_dir().join(CATALOGUE)).map_err(|e| e.to_string())?;
-    // Without dpkg's answer nothing shows as installed; installing still works.
-    let snapshot = Snapshot::read();
-    let mut watcher = Watcher::default();
-    let installed = watcher.accept(snapshot).unwrap_or_default();
     // Creating the window starts the platform, which set_xdg_app_id needs;
     // the ID still takes effect because the window is not shown yet.
     let window = ui::AppWindow::new().map_err(|e| e.to_string())?;
     slint::set_xdg_app_id(APP_ID).map_err(|e| e.to_string())?;
-    let browser = Browser::new(catalogue, &architecture(), installed);
-    let controller = Rc::new(RefCell::new(Controller::new(browser, watcher)));
+    let browser = Browser::new(catalogue, &architecture(), BTreeSet::new());
+    let controller = Rc::new(RefCell::new(Controller::new(browser)));
     let packages = controller.borrow().browser.packages_for_estimates();
     let weak = window.as_weak();
     thread::spawn(move || {
@@ -165,12 +161,20 @@ impl Snapshot {
 
 #[derive(Default)]
 struct Watcher {
+    status: ui::PackageStatus,
     seen: Option<SystemTime>,
     pending: Option<std::sync::mpsc::Receiver<Snapshot>>,
 }
 
 impl Watcher {
     fn accept(&mut self, snapshot: Snapshot) -> Option<BTreeSet<String>> {
+        // Keep the last known list during a transient refresh failure.
+        // On startup an empty list is only valid after a successful query.
+        if snapshot.packages.is_some() {
+            self.status = ui::PackageStatus::Ready;
+        } else if self.status != ui::PackageStatus::Ready {
+            self.status = ui::PackageStatus::Retrying;
+        }
         self.seen = snapshot.stamp.filter(|_| snapshot.packages.is_some());
         snapshot.packages
     }
@@ -186,7 +190,7 @@ fn watch_dpkg(window: &ui::AppWindow, controller: &Rc<RefCell<Controller>>) -> s
     let weak = window.as_weak();
     let controller = Rc::clone(controller);
     let timer = slint::Timer::default();
-    timer.start(slint::TimerMode::Repeated, WATCH, move || {
+    let check = move || {
         let mut c = controller.borrow_mut();
         if c.running.is_some()
             || c.watcher.pending.is_some()
@@ -203,7 +207,9 @@ fn watch_dpkg(window: &ui::AppWindow, controller: &Rc<RefCell<Controller>>) -> s
                     .upgrade_in_event_loop(|window| window.global::<ui::Store>().invoke_changed());
             }
         });
-    });
+    };
+    check();
+    timer.start(slint::TimerMode::Repeated, WATCH, check);
     timer
 }
 
@@ -289,7 +295,7 @@ fn connect(window: &ui::AppWindow, controller: &Rc<RefCell<Controller>>) {
         c.browser.toggle(&id)
     }));
     state.on_batch(handler(window, controller, |c, w, all| {
-        if c.running.is_some() {
+        if c.running.is_some() || c.watcher.status != ui::PackageStatus::Ready {
             return;
         }
         for app in c.browser.missing(all) {
@@ -322,10 +328,10 @@ fn connect(window: &ui::AppWindow, controller: &Rc<RefCell<Controller>>) {
 }
 
 impl Controller {
-    fn new(browser: Browser, watcher: Watcher) -> Self {
+    fn new(browser: Browser) -> Self {
         Self {
             browser,
-            watcher,
+            watcher: Watcher::default(),
             sizes: BTreeMap::new(),
             icons: Icons::new(Path::new("/")),
             queue: Vec::new(),
@@ -344,7 +350,8 @@ impl Controller {
             .as_ref()
             .and_then(|job| job.item(id))
             .is_some_and(|item| matches!(item.state, ItemState::Waiting | ItemState::Working));
-        if self.browser.app(id).is_none()
+        if self.watcher.status != ui::PackageStatus::Ready
+            || self.browser.app(id).is_none()
             || busy
             || self.queue.iter().any(|(_, queued)| queued == id)
         {
@@ -481,17 +488,21 @@ impl Controller {
             View::Installed => (ui::View::Installed, 0),
             View::Category(index) => (ui::View::Category, count(index)),
         };
+        store.set_view(view);
+        store.set_category(category);
+        if self.browser.query().is_empty() && !store.get_query().is_empty() {
+            store.set_query(SharedString::new());
+        }
+        store.set_package_status(self.watcher.status);
+        if self.watcher.status != ui::PackageStatus::Ready {
+            return;
+        }
         if self.running.is_none() {
             store.set_selected_sizes(self.estimate(false));
             store.set_all_sizes(self.estimate(true));
         }
         store.set_missing(count(self.browser.missing(true).count()));
         store.set_selected_count(count(self.browser.missing(false).count()));
-        store.set_view(view);
-        store.set_category(category);
-        if self.browser.query().is_empty() && !store.get_query().is_empty() {
-            store.set_query(SharedString::new());
-        }
         store.set_installed_count(count(self.browser.installed_count()));
         let sections: Vec<(String, Vec<ui::AppItem>)> = self
             .browser
@@ -830,7 +841,13 @@ fn missing_metadata_is_not_a_zero_size() {
 fn watcher_only_acknowledges_successful_reads() {
     let stamp = Some(SystemTime::now());
     let mut watcher = Watcher::default();
-    for packages in [Some(BTreeSet::new()), None] {
+    use ui::PackageStatus::{Checking, Ready, Retrying};
+    assert_eq!(watcher.status, Checking);
+    for (packages, status) in [
+        (None, Retrying),
+        (Some(BTreeSet::new()), Ready),
+        (None, Ready),
+    ] {
         let (tx, rx) = std::sync::mpsc::channel();
         watcher.pending = Some(rx);
         assert!(watcher.poll().is_none());
@@ -842,6 +859,7 @@ fn watcher_only_acknowledges_successful_reads() {
             .is_ok()
         );
         assert_eq!(watcher.poll(), packages);
+        assert_eq!(watcher.status, status);
         assert_eq!(watcher.seen, packages.and(stamp));
         assert!(watcher.pending.is_none());
     }
@@ -851,7 +869,7 @@ fn watcher_only_acknowledges_successful_reads() {
 fn test_controller() -> tillyos::error::Result<Controller> {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../apps/catalogue.toml");
     let browser = Browser::new(Catalogue::load(&path)?, "arm64", BTreeSet::new());
-    Ok(Controller::new(browser, Watcher::default()))
+    Ok(Controller::new(browser))
 }
 
 #[test]
