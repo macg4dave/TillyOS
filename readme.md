@@ -11,6 +11,7 @@
 </p>
 <p align="center">
   <a href="docs/WHATS-NEW.md">What’s new</a> ·
+  <a href="#create-your-installation-usb">Create a USB</a> ·
   <a href="docs/DEVICES.md">Compatibility</a> ·
   <a href="docs/FEATURES.md">Features</a> ·
   <a href="#frequently-asked-questions">FAQ</a> ·
@@ -108,13 +109,83 @@ Open Chrome in ChromeOS, enter `chrome://system` in the address bar, then search
 | Step | What you need to do |
 | --- | --- |
 | 1. Prepare | Back up your files, create ChromeOS recovery media and check compatibility. |
-| 2. Download | Visit [download options](docs/DOWNLOAD.md), read the notes and check that installer assets are available. |
-| 3. Install | Follow the [step-by-step installation guide](docs/INSTALL.md) to enable Developer Mode, write a USB drive and start the installer. |
+| 2. Download | Get the latest installer from [GitHub Releases](https://github.com/macg4dave/TillyOS/releases/latest). |
+| 3. Make a USB | Follow the [instructions for Windows, macOS or Linux](#create-your-installation-usb) below. |
+| 4. Install | Follow the [installation guide](docs/INSTALL.md) to prepare your Chromebook and run the installer. |
 
 > [!WARNING]
 > Enabling Developer Mode deletes local ChromeOS data. Installing TillyOS on the internal drive replaces ChromeOS and erases its contents. Read the full guide before proceeding.
 
 **[Read the installation guide →](docs/INSTALL.md)**
+
+## Create your installation USB
+
+You can do this on a Windows PC, a Mac or a Linux computer. You will need a **16 GB or larger USB stick** (a USB SSD or SD card also works) and enough free space on your computer to extract the image.
+
+**[Download TillyOS →](https://github.com/macg4dave/TillyOS/releases/latest)**
+
+Under **Assets**, download the file ending in `.img.zst` and the `SHA256SUMS` file. Do not download the source code archives. If a release supplies numbered parts instead, follow its instructions to join them first.
+
+> [!WARNING]
+> Writing the image erases everything on the selected USB drive. Back up its files and disconnect any other external drives before you begin. Keep your ChromeOS recovery drive separate.
+
+Choose the instructions for the computer you are using:
+
+<details>
+<summary><strong>Windows</strong> — 7-Zip and Rufus</summary>
+
+1. Download and install [7-Zip](https://www.7-zip.org/). In File Explorer, right-click the downloaded `.img.zst` file and choose **7-Zip → Extract Here** (under **Show more options** on Windows 11).
+2. [Check the extracted `.img` file](docs/INSTALL.md#verify-the-image).
+3. Download the standalone version of [Rufus](https://rufus.ie/) and open it. Insert your USB stick.
+4. Under **Device**, select your USB stick. Check its name and size.
+5. Click **SELECT** and open the extracted `.img` file.
+6. Click **START** and confirm. If asked, choose **DD Image mode**.
+7. Wait until Rufus finishes, then safely eject the drive.
+
+If Rufus reports **Access is denied**, close any windows or programs using the drive and check the [image-writing troubleshooting notes](docs/DEBIAN-INSTALLER.md#write-the-image-windows-rufus).
+
+</details>
+
+<details>
+<summary><strong>macOS</strong> — Keka and balenaEtcher</summary>
+
+1. Download [Keka](https://www.keka.io/) and open the downloaded `.img.zst` file with it to extract the `.img` file.
+2. [Check the extracted `.img` file](docs/INSTALL.md#verify-the-image).
+3. Download [balenaEtcher](https://etcher.balena.io/) for your Mac (Intel or Apple Silicon), install it and open it.
+4. Insert your USB stick. Click **Flash from file** and select the extracted `.img` file.
+5. Click **Select target**, choose your USB stick and check its name and size.
+6. Click **Flash!** and enter your Mac password if asked.
+7. Let Etcher finish writing and validating the image, then safely eject the drive.
+
+</details>
+
+<details>
+<summary><strong>Linux</strong> — GNOME Disks</summary>
+
+1. Install Zstandard and GNOME Disks using your distribution's package manager. On Debian:
+
+   ```sh
+   sudo apt install zstd gnome-disk-utility
+   ```
+
+2. Open a terminal in the folder containing the download and extract it (use the filename of your downloaded release):
+
+   ```sh
+   zstd -d tillyos-1.1.0-magneton-dvd-arm64.img.zst
+   ```
+
+3. [Check the extracted `.img` file](docs/INSTALL.md#verify-the-image).
+4. Insert your USB stick and open **Disks** from your application menu.
+5. Select the USB stick in the left-hand panel. Check its name and size.
+6. Open the drive menu (⋮), choose **Restore Disk Image…** and select the extracted `.img` file.
+7. Click **Start Restoring…**, confirm and wait until it finishes. Eject the drive.
+
+</details>
+
+> [!TIP]
+> Your computer may ask to format the USB drive after writing it, or report that some partitions cannot be read. Cancel or ignore these messages. Do not format the drive after a successful write — it is ready for the Chromebook.
+
+**Ready to install?** Follow the [installation guide](docs/INSTALL.md#2-prepare-your-chromebook) to enable Developer Mode and external boot, then [start the installer](docs/INSTALL.md#5-start-the-installer). TillyOS installs offline.
 
 ## Frequently asked questions
 

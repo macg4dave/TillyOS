@@ -84,30 +84,41 @@ Read the release notes. Do not download source archives instead of installer ima
 - `SHA256SUMS`, the checksums.
 - `SHA256SUMS.gpg` and `tillyos-release-signing-key.asc`, the signature of the checksums and the key that made it (optional, see below).
 
-Decompress the `.img.zst` file with a tool that supports Zstandard, for example a current version of [7-Zip](https://www.7-zip.org/). You should then have:
+Extract the `.img.zst` file using the [instructions for your operating system](../readme.md#create-your-installation-usb). Before writing it to a USB drive, you should have:
 
 ```text
 tillyos-1.1.0-magneton-dvd-arm64.img
 ```
 
-Check the image against `SHA256SUMS` before writing it. On Windows, open PowerShell in the download folder:
+### Verify the image
+
+Check the extracted `.img` file against `SHA256SUMS` before writing it. Open a terminal in the download folder and use your operating system's command (replace the example filename if using a different release).
+
+**Windows (PowerShell)**
 
 ```powershell
 Get-FileHash .\tillyos-1.1.0-magneton-dvd-arm64.img -Algorithm SHA256
 ```
 
-Compare the hash with the `.img` line in `SHA256SUMS` (case does not matter). If it differs, download the image again and do not use the damaged copy. On Linux, `sha256sum --check --ignore-missing SHA256SUMS` does the comparison for you.
+**macOS (Terminal)**
+
+```sh
+shasum -a 256 tillyos-1.1.0-magneton-dvd-arm64.img
+```
+
+**Linux (Terminal)**
+
+```sh
+sha256sum tillyos-1.1.0-magneton-dvd-arm64.img
+```
+
+Compare the displayed hash with the matching `.img` line in `SHA256SUMS` (case does not matter). If it differs, download the image again and do not use the damaged copy.
 
 To confirm that `SHA256SUMS` itself came from TillyOS, check its signature with GnuPG as described in [checking a download](RELEASING.md#release-signing-key), or run `gh attestation verify <file> --repo macg4dave/TillyOS`.
 
 ## 4. Make the installation USB
 
-On Windows, use [Rufus](https://rufus.ie/). Download the standalone version from its website rather than the Microsoft Store version.
-
-1. Insert the USB drive you want to use for TillyOS.
-2. Open Rufus and select the drive under **Device**. Check its name and capacity carefully.
-3. Click **SELECT** and open the extracted `.img` file.
-4. Click **START**. Choose DD image mode if asked.
+Follow the [USB preparation instructions for Windows, macOS or Linux](../readme.md#create-your-installation-usb), using the verified `.img` file from step 3. If you have already extracted and checked it, skip those steps. Writing the image erases the selected drive.
 
 <!-- SCREENSHOT: ../images/screenshots/rufus.png — Rufus with the correct raw image and example USB device selected, before START. -->
 
