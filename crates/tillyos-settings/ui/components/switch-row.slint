@@ -37,7 +37,7 @@ export component SwitchRow inherits Rectangle {
                 font-size: Theme.body-font-size;
                 wrap: word-wrap;
             }
-            Text {
+            if root.subtitle != "": Text {
                 text: root.subtitle;
                 color: Theme.foreground;
                 opacity: Theme.dim-opacity;

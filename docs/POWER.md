@@ -29,13 +29,14 @@ Actual battery life varies with screen brightness, apps and battery health.*
 Choose a mode in **TillyOS Settings → Power**. It takes effect immediately
 and stays selected after sleep or a restart.
 
-Automatic shows the profile in use. By default it starts in Balanced on battery,
+Automatic shows the mode in use. By default it starts in Balanced on battery,
 switches to Extreme after a minute of light use and favours Balanced
 during audio playback. At 10% it switches to Extreme. It never changes the
 screen brightness.
 
 Open **Automatic settings** to choose the modes for **Plugged in** and
-**On battery**, including light use, audio playback and demanding work.
+**On Battery**, where light use, playing audio and heavy use can each have
+their own.
 **Restore defaults** resets these choices for the whole computer. It
 keeps your selected power mode.
 
@@ -131,7 +132,7 @@ defaults. Extreme also turns off GNOME animations when chosen in Settings.
   events and samples CPU load and audio playback every three seconds on
   battery. Each battery reading goes through the embedded controller, so it
   reads the charge every 30 seconds, and for a few samples after UPower
-  reports a charger change. Six seconds of high CPU use selects the demanding work mode until demand has
+  reports a charger change. Six seconds of high CPU use selects the heavy use mode until demand has
   eased for 15 seconds. Low battery takes priority until charging or 13%.
 - Every mode is one transaction. Before TillyOS first changes a file in a
   boot it records the kernel's value in `/run/tillyos/power-baseline`, so

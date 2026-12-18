@@ -10,6 +10,9 @@
   Settings, turn it off or choose whether it shows the battery icon, the time
   or both. It appears after the next login, unless you have changed which
   GNOME extensions are on.
+- Pages scroll when the window is too short for them, so no setting is cut
+  off. The Power page is shorter and its descriptions match what each setting
+  does.
 - Automatic power mode no longer changes the screen brightness. GNOME dimmed
   the screen whenever Automatic switched to Extreme, and Automatic dimmed it
   at 10% battery.

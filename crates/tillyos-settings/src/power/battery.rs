@@ -101,10 +101,10 @@ impl Summary {
     pub(crate) fn health_text(&self) -> String {
         match (self.health, self.cycles) {
             (Some(health), Some(cycles)) => format!(
-                "{health}% of its original capacity · {cycles} charge {}",
+                "{health}% of original capacity · {cycles} charge {}",
                 plural(cycles, "cycle", "cycles")
             ),
-            (Some(health), None) => format!("{health}% of its original capacity"),
+            (Some(health), None) => format!("{health}% of original capacity"),
             (None, Some(cycles)) => {
                 format!("{cycles} charge {}", plural(cycles, "cycle", "cycles"))
             }
@@ -118,7 +118,7 @@ impl Summary {
         let state = match self.state {
             State::Discharging => match (self.watts, self.hours_left) {
                 (Some(w), Some(h)) => {
-                    format!("using {w:.1} W · about {} left at this rate", duration(h))
+                    format!("about {} left · using {w:.1} W", duration(h))
                 }
                 (Some(w), None) => format!("using {w:.1} W"),
                 _ => "on battery".to_owned(),
@@ -383,11 +383,11 @@ mod tests {
         assert!((watts - 2.4134).abs() < 0.001, "{watts}");
         assert_eq!(
             summary.health_text(),
-            "97% of its original capacity · 113 charge cycles"
+            "97% of original capacity · 113 charge cycles"
         );
         assert_eq!(
             summary.use_text(),
-            "76% · using 2.4 W · about 15 h 20 min left at this rate"
+            "76% · about 15 h 20 min left · using 2.4 W"
         );
         assert_eq!(kernel_limit(dir.path()), None);
         assert!(summary.report(None).contains("not supported"));

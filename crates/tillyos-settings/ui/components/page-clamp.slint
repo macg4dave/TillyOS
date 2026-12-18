@@ -1,21 +1,64 @@
+import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 
 // A page's body: a centred column no wider than page-max-width, like
-// libadwaita's AdwClamp. Pages put their preferences groups inside.
+// libadwaita's AdwClamp. It scrolls when the window is too short for it.
+// Pages put their preferences groups inside.
 export component PageClamp inherits Rectangle {
     background: Theme.window-background;
+    vertical-stretch: 1;
+    horizontal-stretch: 1;
 
-    HorizontalLayout {
-        padding: Theme.page-padding;
-        alignment: center;
+    public function scroll-to-top() {
+        scroll.content-y = 0px;
+    }
 
-        VerticalLayout {
-            max-width: Theme.page-max-width;
-            horizontal-stretch: 1;
-            spacing: Theme.page-padding;
-            alignment: start;
+    function scroll-by(distance: length) {
+        scroll.content-y = max(min(scroll.content-y + distance, 0px),
+            min(scroll.visible-height - scroll.content-height, 0px));
+    }
 
-            @children
+    // Keys that the focused control has not used.
+    FocusScope {
+        focus-on-tab-navigation: false;
+        key-pressed(event) => {
+            if event.text == Key.PageDown {
+                root.scroll-by(-0.9 * scroll.visible-height);
+                return accept;
+            }
+            if event.text == Key.PageUp {
+                root.scroll-by(0.9 * scroll.visible-height);
+                return accept;
+            }
+            if event.text == Key.DownArrow {
+                root.scroll-by(-Theme.row-min-height);
+                return accept;
+            }
+            if event.text == Key.UpArrow {
+                root.scroll-by(Theme.row-min-height);
+                return accept;
+            }
+            reject
+        }
+
+        scroll := ScrollView {
+            width: 100%;
+            height: 100%;
+            horizontal-scrollbar-policy: always-off;
+            content-width: self.visible-width;
+            content-height: max(self.visible-height, column.preferred-height);
+
+            column := VerticalLayout {
+                width: min(parent.width, Theme.page-max-width + 2 * Theme.page-padding);
+                height: self.preferred-height;
+                x: (parent.width - self.width) / 2;
+                y: 0;
+                padding: Theme.page-padding;
+                spacing: Theme.page-padding;
+                alignment: start;
+
+                @children
+            }
         }
     }
 }

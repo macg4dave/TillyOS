@@ -4,44 +4,23 @@ import { PageClamp } from "../components/page-clamp.slint";
 import { PreferencesGroup } from "../components/preferences-group.slint";
 import { BoxedList } from "../components/boxed-list.slint";
 import { ChoiceRow } from "../components/choice-row.slint";
+import { ComboRow } from "../components/combo-row.slint";
 import { ApplyStatus } from "../components/apply-status.slint";
 import { SwitchRow } from "../components/switch-row.slint";
-
-import { ComboBox } from "std-widgets.slint";
 import { AdwButton } from "../components/adw-button.slint";
 
-component ModeRow inherits HorizontalLayout {
-    in property <string> label;
+// The mode Automatic uses in one situation.
+component ModeRow inherits ComboRow {
     in property <string> setting;
     in property <PowerProfile> mode;
-    padding-left: Theme.row-padding;
-    padding-right: Theme.row-padding;
-    height: 48px;
-    spacing: Theme.spacing;
-    Text {
-        text: root.label;
-        color: Theme.foreground;
-        font-size: Theme.body-font-size;
-        vertical-alignment: center;
-        horizontal-stretch: 1;
-        wrap: word-wrap;
-    }
-    VerticalLayout {
-        alignment: center;
-        ComboBox {
-            accessible-label: root.label;
-            min-width: 140px;
-            enabled: PowerState.apply-state != ApplyState.applying;
-            model: [@tr("Normal"), @tr("Balanced"), @tr("Extreme")];
-            current-index: root.mode == PowerProfile.normal ? 0 : root.mode == PowerProfile.balanced ? 1 : 2;
-            selected(value) => {
-                PowerState.default-requested(root.setting, self.current-index == 0 ? PowerProfile.normal
-                    : self.current-index == 1 ? PowerProfile.balanced : PowerProfile.extreme);
-            }
-        }
+    options: [@tr("Normal"), @tr("Balanced"), @tr("Extreme")];
+    current: root.mode == PowerProfile.normal ? 0 : root.mode == PowerProfile.balanced ? 1 : 2;
+    enabled: PowerState.apply-state != ApplyState.applying;
+    selected(index) => {
+        PowerState.default-requested(root.setting, index == 0 ? PowerProfile.normal
+            : index == 1 ? PowerProfile.balanced : PowerProfile.extreme);
     }
 }
-
 // A boxed-list row that only shows a value under its title.
 component InfoRow inherits Rectangle {
     in property <string> title;
@@ -76,10 +55,42 @@ component InfoRow inherits Rectangle {
     }
 }
 
-// Power profiles. A change applies at once and is kept after a restart.
+// Why the last mode change failed or was incomplete, next to what was changed.
+component ModeStatus inherits VerticalLayout {
+    if PowerState.apply-state == ApplyState.failed: ApplyStatus {
+        state: PowerState.apply-state;
+        detail: PowerState.error-detail;
+    }
+    if PowerState.apply-state != ApplyState.failed && PowerState.partial-detail != "": VerticalLayout {
+        spacing: 2px;
+        Text {
+            text: @tr("Some settings could not be changed:");
+            color: Theme.foreground;
+            font-size: Theme.caption-font-size;
+            wrap: word-wrap;
+        }
+        Text {
+            text: PowerState.partial-detail;
+            color: Theme.foreground;
+            opacity: Theme.dim-opacity;
+            font-size: Theme.caption-font-size;
+            wrap: word-wrap;
+        }
+    }
+}
+
+// Power modes, the battery and the top-bar indicator. Automatic's own
+// settings replace them while `editing`.
 export component PowerPage inherits PageClamp {
     property <bool> editing;
     property <bool> busy: PowerState.apply-state == ApplyState.applying;
+    property <bool> has-status: PowerState.apply-state == ApplyState.failed || PowerState.partial-detail != "";
+
+    function edit(on: bool) {
+        root.editing = on;
+        root.scroll-to-top();
+    }
+
     Timer {
         interval: 2s;
         running: !root.busy && PowerState.available;
@@ -101,12 +112,11 @@ export component PowerPage inherits PageClamp {
 
     if !PowerState.available: PreferencesGroup {
         title: @tr("Power Mode");
-        description: @tr("Power modes are unavailable on this computer.");
+        description: @tr("Not available on this computer.");
     }
 
     if PowerState.available && !root.editing: PreferencesGroup {
         title: @tr("Power Mode");
-        description: @tr("Changes apply at once and are kept after a restart.");
 
         BoxedList {
             ChoiceRow {
@@ -114,7 +124,7 @@ export component PowerPage inherits PageClamp {
                     : PowerState.active-profile == PowerProfile.normal ? @tr("Automatic · Normal")
                     : PowerState.active-profile == PowerProfile.extreme ? @tr("Automatic · Extreme")
                     : @tr("Automatic · Balanced");
-                subtitle: @tr("Adjusts to your battery.");
+                subtitle: @tr("Switches between the modes below to suit what you're doing.");
                 selected: PowerState.profile == PowerProfile.automatic;
                 enabled: !root.busy;
                 separator: true;
@@ -122,7 +132,7 @@ export component PowerPage inherits PageClamp {
             }
             ChoiceRow {
                 title: @tr("Normal");
-                subtitle: @tr("Full everyday performance.");
+                subtitle: @tr("Full speed.");
                 selected: PowerState.profile == PowerProfile.normal;
                 enabled: !root.busy;
                 separator: true;
@@ -130,7 +140,7 @@ export component PowerPage inherits PageClamp {
             }
             ChoiceRow {
                 title: @tr("Balanced");
-                subtitle: @tr("Longer battery life with little effect on speed.");
+                subtitle: @tr("Slightly slower, to save power.");
                 selected: PowerState.profile == PowerProfile.balanced;
                 enabled: !root.busy;
                 separator: true;
@@ -138,19 +148,29 @@ export component PowerPage inherits PageClamp {
             }
             ChoiceRow {
                 title: @tr("Extreme");
-                subtitle: @tr("The longest battery life, for browsing, reading and messages. Dims the screen when chosen; change the brightness as usual.");
+                subtitle: @tr("Slowest, to save the most power. Also dims the screen and turns off GNOME animations.");
                 selected: PowerState.profile == PowerProfile.extreme;
                 enabled: !root.busy;
                 chosen => { PowerState.profile-requested(PowerProfile.extreme); }
+            }
+        }
+        if root.has-status: ModeStatus { }
+        HorizontalLayout {
+            alignment: start;
+            AdwButton {
+                text: @tr("Automatic settings");
+                enabled: !root.busy;
+                clicked => { root.edit(true); }
             }
         }
     }
 
     if PowerState.battery-present && !root.editing: PreferencesGroup {
         title: @tr("Battery");
+
         BoxedList {
             InfoRow {
-                title: @tr("Now");
+                title: @tr("Charge");
                 value: PowerState.battery-use;
                 separator: PowerState.battery-health != "" || PowerState.charge-limit-available;
             }
@@ -161,65 +181,60 @@ export component PowerPage inherits PageClamp {
             }
             if PowerState.charge-limit-available: SwitchRow {
                 title: @tr("Limit charging to {}%", PowerState.charge-limit-end);
-                subtitle: @tr("Helps the battery last longer if the computer is usually plugged in. Applies while TillyOS is running or asleep.");
+                subtitle: @tr("Reduces battery wear. The limit doesn't apply while the computer is off.");
                 checked <=> PowerState.charge-limit-enabled;
                 enabled: PowerState.charge-limit-state != ApplyState.applying;
                 toggled(on) => { PowerState.charge-limit-requested(on); }
             }
         }
-    }
-
-    if PowerState.charge-limit-state == ApplyState.failed: ApplyStatus {
-        state: PowerState.charge-limit-state;
-        detail: PowerState.charge-limit-error;
-        message: @tr("The charge limit was not changed.");
+        if PowerState.charge-limit-state == ApplyState.failed: ApplyStatus {
+            state: PowerState.charge-limit-state;
+            detail: PowerState.charge-limit-error;
+        }
     }
 
     if PowerState.battery-present && PowerState.top-bar-available && !root.editing: PreferencesGroup {
         title: @tr("Top Bar");
+
         BoxedList {
             SwitchRow {
                 title: @tr("Show power indicator");
                 subtitle: PowerState.top-bar-enabled && !PowerState.top-bar-icon && !PowerState.top-bar-time
-                    ? @tr("Nothing to show. Turn on the battery icon or the time remaining.")
-                    : @tr("A battery indicator in the top bar, with a menu to change the power mode.");
-                separator: true;
+                    ? @tr("Hidden until you turn on the icon or the time.")
+                    : @tr("Replaces GNOME's battery icon. Click it to change the power mode.");
+                separator: PowerState.top-bar-enabled;
                 checked <=> PowerState.top-bar-enabled;
                 enabled: PowerState.top-bar-state != ApplyState.applying;
                 toggled(on) => { PowerState.top-bar-requested(on); }
             }
-            SwitchRow {
+            if PowerState.top-bar-enabled: SwitchRow {
                 title: @tr("Show battery icon");
-                subtitle: @tr("The battery with its percentage and charging status.");
                 separator: true;
                 checked <=> PowerState.top-bar-icon;
-                enabled: PowerState.top-bar-enabled && PowerState.top-bar-state != ApplyState.applying;
+                enabled: PowerState.top-bar-state != ApplyState.applying;
                 toggled(on) => { PowerState.top-bar-icon-requested(on); }
             }
-            SwitchRow {
+            if PowerState.top-bar-enabled: SwitchRow {
                 title: @tr("Show battery time remaining");
-                subtitle: @tr("The estimated time left, or the time until charged.");
+                subtitle: @tr("When plugged in, shows the time until charged.");
                 checked <=> PowerState.top-bar-time;
-                enabled: PowerState.top-bar-enabled && PowerState.top-bar-state != ApplyState.applying;
+                enabled: PowerState.top-bar-state != ApplyState.applying;
                 toggled(on) => { PowerState.top-bar-time-requested(on); }
             }
         }
-    }
-
-    if PowerState.top-bar-state == ApplyState.failed: ApplyStatus {
-        state: PowerState.top-bar-state;
-        detail: PowerState.top-bar-error;
-    }
-
-    if PowerState.available: HorizontalLayout {
-        spacing: Theme.spacing;
-        AdwButton {
-            text: root.editing ? @tr("Back to power modes") : @tr("Automatic settings");
-            enabled: !root.busy;
-            clicked => { root.editing = !root.editing; }
+        if PowerState.top-bar-state == ApplyState.failed: ApplyStatus {
+            state: PowerState.top-bar-state;
+            detail: PowerState.top-bar-error;
         }
-        Rectangle { horizontal-stretch: 1; }
-        if root.editing: AdwButton {
+    }
+
+    if root.editing: HorizontalLayout {
+        alignment: space-between;
+        AdwButton {
+            text: @tr("Back");
+            clicked => { root.edit(false); }
+        }
+        AdwButton {
             text: @tr("Restore defaults");
             enabled: !root.busy;
             clicked => { PowerState.default-requested("reset", PowerProfile.automatic); }
@@ -227,44 +242,41 @@ export component PowerPage inherits PageClamp {
     }
 
     if root.editing: PreferencesGroup {
-        title: @tr("Plugged in");
-        description: @tr("These choices apply to everyone using Automatic on this computer.");
+        title: @tr("Automatic");
+        description: @tr("Choose the mode for each situation. These settings are shared by all users.");
+
         BoxedList {
-            ModeRow { label: @tr("Power mode"); setting: "charging"; mode: PowerState.charging; }
+            ModeRow { title: @tr("Plugged in"); setting: "charging"; mode: PowerState.charging; }
         }
+        if root.has-status: ModeStatus { }
     }
 
     if root.editing: PreferencesGroup {
-        title: @tr("On battery");
-        description: @tr("Automatic uses Extreme at 10%. At 2%, the computer shuts down in any mode.");
+        title: @tr("On Battery");
+        description: @tr("At 10% charge, Automatic switches to Extreme.");
+
         BoxedList {
-            ModeRow { label: @tr("Default mode"); setting: "battery"; mode: PowerState.battery; }
-            ModeRow { label: @tr("Light use after one minute"); setting: "quiet"; mode: PowerState.quiet; }
-            ModeRow { label: @tr("Audio playback"); setting: "playback"; mode: PowerState.playback; }
-            ModeRow { label: @tr("Demanding work"); setting: "busy"; mode: PowerState.busy; }
+            ModeRow {
+                title: @tr("Light use");
+                subtitle: @tr("After a minute with little processor use.");
+                setting: "quiet";
+                mode: PowerState.quiet;
+                separator: true;
+            }
+            ModeRow {
+                title: @tr("Playing audio");
+                setting: "playback";
+                mode: PowerState.playback;
+                separator: true;
+            }
+            ModeRow {
+                title: @tr("Heavy use");
+                subtitle: @tr("After a few seconds of high processor use.");
+                setting: "busy";
+                mode: PowerState.busy;
+                separator: true;
+            }
+            ModeRow { title: @tr("Everything else"); setting: "battery"; mode: PowerState.battery; }
         }
-    }
-
-    if PowerState.apply-state != ApplyState.failed && PowerState.partial-detail != "": VerticalLayout {
-        spacing: 2px;
-        Text {
-            text: @tr("Some power-saving settings could not be changed on this computer:");
-            color: Theme.foreground;
-            font-size: Theme.caption-font-size;
-            wrap: word-wrap;
-        }
-        Text {
-            text: PowerState.partial-detail;
-            color: Theme.foreground;
-            opacity: Theme.dim-opacity;
-            font-size: Theme.caption-font-size;
-            wrap: word-wrap;
-        }
-    }
-
-    ApplyStatus {
-        state: PowerState.apply-state;
-        detail: PowerState.error-detail;
-        message: @tr("The power mode was not changed. The previous settings are still in use.");
     }
 }

@@ -89,8 +89,8 @@ function describe({state, percent, time, limit}) {
 }
 
 const ARROWS = {charging: 'up', discharging: 'down'};
-// In em, so that it follows the text size.
-const ICON_HEIGHT = 1.1;
+// As tall as GNOME's own panel icons, in em so that it follows the text size.
+const ICON_HEIGHT = 1.091;
 
 const BatteryIcon = GObject.registerClass(
 class BatteryIcon extends St.DrawingArea {
@@ -108,7 +108,7 @@ class BatteryIcon extends St.DrawingArea {
         this._percent = charge;
         this._arrow = arrow;
         const width = ICON_HEIGHT * aspectRatio(arrow !== null);
-        this.style = `width: ${width.toFixed(2)}em; height: ${ICON_HEIGHT}em;`;
+        this.style = `width: ${width.toFixed(3)}em; height: ${ICON_HEIGHT}em;`;
         this.queue_repaint();
     }
 
