@@ -1,3 +1,18 @@
+tillyos-apps (0.4.10) trixie; urgency=medium
+
+  * Show cached Software Centre icons at once and check installed apps in
+    the background.
+  * Group rapid install requests into one authorisation and allow queued
+    apps to be cancelled.
+  * Make removal safer: require a separate confirming key press and keep
+    dpkg-protected packages.
+  * Refresh missing or outdated package lists and explain authorisation,
+    package lock and checksum failures.
+  * Match search words in any order, including desktop-specific packages.
+  * Restore missing tools when retrying an incomplete collection.
+
+ -- TillyOS contributors <noreply@github.com>  Fri, 18 Dec 2026 16:08:40 +0000
+
 tillyos-apps (0.4.9) trixie; urgency=medium
 
   * Download up to two upstream releases in parallel and show live progress.
