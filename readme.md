@@ -126,7 +126,7 @@ Under **Assets** in [the latest release](https://github.com/macg4dave/TillyOS/re
 <details>
 <summary><strong>macOS</strong></summary>
 
-1. Extract the `.img.zst` with [Keka](https://www.keka.io/). For ZIP archives, use [The Unarchiver](https://theunarchiver.com/).
+1. Extract the `.img.zst` with [Keka](https://www.keka.io/).
 2. Open [balenaEtcher](https://etcher.balena.io/) and click **Flash from file**.
 3. Choose the extracted `.img` file, then **Select target** and pick your USB drive.
 4. Click **Flash!** and wait for validation to finish.
