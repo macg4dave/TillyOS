@@ -323,7 +323,9 @@ impl AppInstall<'_> {
     fn run(mut self) -> Result<bool> {
         let (app, catalogue) = (self.app, self.catalogue);
         let before = self.system.installed()?;
-        let packages = app.packages_for(&before);
+        let packages: Vec<_> = crate::components(catalogue, app)
+            .flat_map(|part| part.packages_for(&before))
+            .collect();
         self.config_files(&before)?;
         let mut complete = true;
         if let Some(name) = &app.repository {
@@ -332,8 +334,7 @@ impl AppInstall<'_> {
         for release in catalogue.releases_for(app) {
             complete &= self.optional(|this| this.release(release));
         }
-        self.packages(&before, &packages)?;
-        let after = self.system.installed()?;
+        let after = self.packages(&before, &packages)?;
         self.system.report(Event::Step {
             step: Step::Configure,
         });
@@ -448,36 +449,42 @@ impl AppInstall<'_> {
     /// packages. APT does not install recommendations again for an app
     /// package that is already installed, so on a retry the packages still
     /// missing are named too.
-    fn packages(&mut self, before: &BTreeSet<String>, packages: &[String]) -> Result<()> {
+    fn packages(
+        &mut self,
+        before: &BTreeSet<String>,
+        packages: &[String],
+    ) -> Result<BTreeSet<String>> {
         self.system.report(Event::Step {
             step: Step::InstallPackages,
         });
         let app_package = self.app.package_name();
         let mut command = Command::apt(&["--install-recommends", "install", &app_package]);
-        for package in packages {
-            let extra = !self.app.packages.contains(package);
-            if extra && !before.contains(package) {
-                command = command.arg(package.clone());
+        // APT pulls in the included collections through Depends. Naming
+        // their ordinary packages here would mark them manually installed.
+        for part in crate::components(self.catalogue, self.app).filter(|p| !p.desktop.is_empty()) {
+            for package in part.packages_for(before) {
+                if !part.packages.contains(&package) && !before.contains(&package) {
+                    command = command.arg(package);
+                }
             }
         }
         self.system.run(command)?;
-        if !before.contains(&app_package) {
-            return Ok(());
-        }
         let now = self.system.installed()?;
-        let retry: Vec<&str> = packages
+        if !before.contains(&app_package) {
+            return Ok(now);
+        }
+        let missing: Vec<_> = packages
             .iter()
             .filter(|package| !now.contains(*package) && self.catalogue.release(package).is_none())
-            .map(String::as_str)
+            .cloned()
             .collect();
-        if retry.is_empty() {
-            return Ok(());
+        if missing.is_empty() {
+            return Ok(now);
         }
-        let mut command = Command::apt(&["install"]);
-        command
-            .args
-            .extend(retry.iter().map(|package| (*package).to_owned()));
-        self.system.run(command)
+        let mut retry = Command::apt(&["install"]);
+        retry.args.extend(missing);
+        self.system.run(retry)?;
+        self.system.installed()
     }
 
     fn default_apps(&mut self, installed: &BTreeSet<String>) -> Result<()> {

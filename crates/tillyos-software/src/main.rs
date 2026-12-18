@@ -28,7 +28,7 @@ use std::path::Path;
 use std::process::ExitCode;
 use std::time::Duration;
 
-use tillyos::apps::{self, CATALOGUE, Catalogue};
+use tillyos::apps::{self, App, CATALOGUE, Catalogue};
 
 use crate::install::Action;
 
@@ -36,6 +36,12 @@ use crate::install::Action;
 const LISTS_MAX_AGE: Duration = Duration::from_secs(60 * 60);
 
 const USAGE: &str = "Usage: tillyos-software [install|remove [--report] APP...]";
+
+/// As in Catalogue::all_packages, include each directly referenced app.
+/// Keep the app objects so desktop variants can be resolved individually.
+fn components<'a>(catalogue: &'a Catalogue, app: &'a App) -> impl Iterator<Item = &'a App> {
+    std::iter::once(app).chain(app.includes.iter().filter_map(|id| catalogue.app(id)))
+}
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();

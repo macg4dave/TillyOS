@@ -399,9 +399,9 @@ impl Controller {
     fn refresh_installed(&mut self, installed: BTreeSet<String>) {
         // A terminal or a later job can resolve a previous failure.
         self.problems.retain(|id, _| {
-            self.browser
-                .app(id)
-                .is_some_and(|app| self.browser.is_installed(app) == app.is_installed(&installed))
+            self.browser.app(id).is_some_and(|app| {
+                self.browser.is_installed(app) == self.browser.is_installed_with(app, &installed)
+            })
         });
         self.browser.set_installed(installed);
         self.icons.forget_missing();

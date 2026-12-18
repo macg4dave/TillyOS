@@ -301,6 +301,51 @@ fn a_retry_names_the_missing_applications() -> Result<()> {
 }
 
 #[test]
+fn build_tools_retry_repairs_missing_included_packages() -> Result<()> {
+    let catalogue = catalogue()?;
+    let dev = catalogue
+        .app("dev")
+        .ok_or_else(|| Error::invalid("missing build tools"))?;
+    let mut complete = catalogue.all_packages(dev);
+    complete.insert(dev.package_name());
+    let mut partial = complete.clone();
+    assert!(partial.remove("git"));
+    let mut first = Fake {
+        states: vec![set(&[]), partial.clone()],
+        ..Fake::default()
+    };
+    assert!(!run(&mut first, &["dev"])?);
+    assert!(
+        !first.ran("git"),
+        "APT should handle recommendations initially"
+    );
+    assert!(first.events.contains(&Event::Output {
+        line: "Not installed: git".into()
+    }));
+
+    let mut retry = Fake {
+        states: vec![partial.clone(), partial, complete.clone()],
+        ..Fake::default()
+    };
+    assert!(run(&mut retry, &["dev"])?);
+    assert_eq!(
+        retry.commands.last(),
+        Some(&Command::apt(&["install", "git"]))
+    );
+
+    let mut remove = Fake {
+        states: vec![complete, set(&["git"])],
+        ..Fake::default()
+    };
+    assert!(act(&mut remove, Action::Remove, &["dev"])?);
+    assert!(
+        !remove.ran("git"),
+        "included tools are separately removable"
+    );
+    Ok(())
+}
+
+#[test]
 fn cockpit_is_local_before_it_is_installed() -> Result<()> {
     let mut fake = Fake {
         states: vec![set(&[]), set(&["cockpit"])],

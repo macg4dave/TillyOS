@@ -72,7 +72,11 @@ impl Browser {
     }
 
     pub(crate) fn is_installed(&self, app: &App) -> bool {
-        app.is_installed(&self.installed)
+        self.is_installed_with(app, &self.installed)
+    }
+
+    pub(crate) fn is_installed_with(&self, app: &App, installed: &BTreeSet<String>) -> bool {
+        crate::components(&self.catalogue, app).all(|part| part.is_installed(installed))
     }
 
     /// The apps this computer is offered, in catalogue order.
@@ -118,7 +122,8 @@ impl Browser {
 
     pub(crate) fn packages(&self, all: bool) -> BTreeSet<String> {
         self.missing(all)
-            .flat_map(|app| app.packages_for(&self.installed))
+            .flat_map(|app| crate::components(&self.catalogue, app))
+            .flat_map(|part| part.packages_for(&self.installed))
             .filter(|name| !self.installed.contains(name))
             .collect()
     }
@@ -128,7 +133,8 @@ impl Browser {
     pub(crate) fn packages_for_estimates(&self) -> BTreeSet<String> {
         self.offered()
             .filter(|app| app.recommended)
-            .flat_map(|app| app.packages_for(&self.installed))
+            .flat_map(|app| crate::components(&self.catalogue, app))
+            .flat_map(|part| part.packages_for(&self.installed))
             .filter(|name| self.catalogue.release(name).is_none())
             .collect()
     }
@@ -271,6 +277,23 @@ mod tests {
         assert_eq!(browser.installed_count(), 1);
         browser.show(View::Category(99));
         assert_eq!(browser.view(), View::All);
+        Ok(())
+    }
+
+    #[test]
+    fn build_tools_require_the_included_collections() -> Result<()> {
+        let mut browser = browser("arm64", &[])?;
+        let dev = browser
+            .app("dev")
+            .ok_or_else(|| tillyos::error::Error::invalid("missing build tools"))?;
+        let mut packages = browser.catalogue.all_packages(dev);
+        packages.remove("git");
+        browser.set_installed(packages.clone());
+        browser.show(View::Installed);
+        assert!(!ids(&browser.sections()).contains(&"dev".to_owned()));
+        packages.insert("git".into());
+        browser.set_installed(packages);
+        assert!(ids(&browser.sections()).contains(&"dev".to_owned()));
         Ok(())
     }
 

@@ -18,6 +18,8 @@
 - Missing APT indexes trigger a refresh. The window explains authorisation
   failures, package locks and failed download verification. Failure details
   survive queued operations, and resolved errors clear from the cards.
+- Software Centre checks all collections included in TillyOS build tools.
+  Retrying an incomplete installation restores missing tools.
 
 ## 1.1.0
 
