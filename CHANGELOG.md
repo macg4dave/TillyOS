@@ -7,6 +7,8 @@
 - The GNOME top bar shows the battery time remaining. Click it to change the
   power mode. Turn it on or off under Power in TillyOS Settings. It appears
   after the next login, unless you have changed which GNOME extensions are on.
+- Automatic power mode no longer wakes the processor twice a second while
+  nothing changes.
 
 ### Package downloads
 

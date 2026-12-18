@@ -108,6 +108,7 @@ create a crate or binary per operation.
 | `serde`, `serde_json` | Typed lock files and JSON reports |
 | `toml` | The application catalogue, `apps/catalogue.toml`, which people edit by hand |
 | `zbus` | D-Bus: desktop services in TillyOS Settings, and the desktop's light or dark style (XDG settings portal) in Software Centre |
+| `blocking` | Not called: holds `zbus`'s thread pool at 1.6, because 1.7.0 leaves an idle thread waking twice a second |
 | `sha2` | SHA-256 for pins, checksums and reports |
 | `crc32fast` | GPT header/table and FIT `crc32` hash verification |
 | `i-slint-common` | Not called: enables Slint's `fontconfig-dlopen`, so TillyOS Settings loads fontconfig at run time and builds without `libfontconfig-dev` |

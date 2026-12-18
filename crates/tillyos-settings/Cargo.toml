@@ -37,6 +37,11 @@ serde_json.workspace = true
 [target.'cfg(target_os = "linux")'.dependencies]
 rustix = { version = "1", features = ["fs"] }
 zbus = "5"
+# Not used directly: holds back zbus's thread pool for the whole workspace.
+# In 1.7.0 an idle pool thread never ends and wakes twice a second, all the
+# time, in the power services too. Before allowing a newer version, check that
+# `power watch` has no `blocking-1` thread a second after it starts.
+blocking = "~1.6.2"
 
 [build-dependencies]
 slint-build = "~1.19.1"
