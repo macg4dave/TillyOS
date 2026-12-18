@@ -123,6 +123,16 @@ impl Browser {
             .collect()
     }
 
+    /// Include installed recommendations so removing one doesn't leave
+    /// its reinstall estimate unavailable until the next launch.
+    pub(crate) fn packages_for_estimates(&self) -> BTreeSet<String> {
+        self.offered()
+            .filter(|app| app.recommended)
+            .flat_map(|app| app.packages_for(&self.installed))
+            .filter(|name| self.catalogue.release(name).is_none())
+            .collect()
+    }
+
     /// What the window shows now.
     pub(crate) fn sections(&self) -> Vec<Section<'_>> {
         if !self.query.is_empty() {
@@ -214,6 +224,9 @@ mod tests {
             ]
         );
         assert!(!browser.packages(true).contains("vlc"));
+        let estimates = browser.packages_for_estimates();
+        assert!(estimates.contains("vlc"));
+        assert!(!estimates.contains("localsend"));
         browser.toggle("chrome");
         assert!(!browser.packages(false).contains("google-chrome-stable"));
         assert_eq!(browser.missing(false).count(), 8);

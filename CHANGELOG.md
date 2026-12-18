@@ -17,6 +17,10 @@ Centre checks the result.
 Software Centre refreshes missing APT package indexes even after a recent
 cache clean. It also preserves packages that dpkg marks as protected.
 
+Software Centre uses cached icons on first display. Download estimates
+include pinned releases such as LocalSend and Mailspring and retain size
+information for apps removed during the session.
+
 ## 1.1.0
 
 TillyOS 1.1.0 installs offline on the Magneton Chromebook. The installer

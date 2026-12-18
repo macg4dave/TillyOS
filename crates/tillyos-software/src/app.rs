@@ -76,7 +76,7 @@ pub(crate) fn run() -> Result<(), String> {
     slint::set_xdg_app_id(APP_ID).map_err(|e| e.to_string())?;
     let browser = Browser::new(catalogue, &architecture(), installed);
     let controller = Rc::new(RefCell::new(Controller::new(browser, watcher)));
-    let packages = controller.borrow().browser.packages(true);
+    let packages = controller.borrow().browser.packages_for_estimates();
     let weak = window.as_weak();
     thread::spawn(move || {
         if packages.is_empty() {
@@ -92,16 +92,22 @@ pub(crate) fn run() -> Result<(), String> {
             });
         }
     });
-    let weak = window.as_weak();
-    thread::spawn(move || {
-        if let Some(path) = crate::icons::prepare() {
-            let _ = weak.upgrade_in_event_loop(move |window| {
-                window
-                    .global::<ui::Store>()
-                    .invoke_icons_ready(path.to_string_lossy().as_ref().into());
+    if let Some(dest) = crate::icons::cache_path() {
+        if dest.is_dir() {
+            controller.borrow_mut().icons.pack = Some(dest);
+        } else {
+            let weak = window.as_weak();
+            thread::spawn(move || {
+                if let Some(path) = crate::icons::prepare(dest) {
+                    let _ = weak.upgrade_in_event_loop(move |window| {
+                        window
+                            .global::<ui::Store>()
+                            .invoke_icons_ready(path.to_string_lossy().as_ref().into());
+                    });
+                }
             });
         }
-    });
+    }
     follow_appearance(&window);
     connect(&window, &controller);
     {
@@ -486,7 +492,12 @@ impl Controller {
         let mut download = 0u64;
         let mut disk = 0u64;
         for name in self.browser.packages(all) {
-            if let Some((bytes, kib)) = self.sizes.get(&name) {
+            if let Some(release) = self.browser.catalogue.release(&name) {
+                // Pinned downloads have a known file size, but no installed
+                // size in the catalogue. APT may list a different version.
+                download = download.saturating_add(release.bytes);
+                result.unknown += 1;
+            } else if let Some((bytes, kib)) = self.sizes.get(&name) {
                 download = download.saturating_add(*bytes);
                 disk = disk.saturating_add(*kib);
             } else {
@@ -807,12 +818,46 @@ fn watcher_only_acknowledges_successful_reads() {
     }
 }
 
+#[cfg(test)]
+fn test_controller() -> tillyos::error::Result<Controller> {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../apps/catalogue.toml");
+    let browser = Browser::new(Catalogue::load(&path)?, "arm64", BTreeSet::new());
+    Ok(Controller::new(browser, Watcher::default()))
+}
+
+#[test]
+fn estimates_include_pinned_downloads_and_follow_selection() -> tillyos::error::Result<()> {
+    let mut c = test_controller()?;
+    let ids: Vec<_> = c
+        .browser
+        .missing(true)
+        .filter(|app| app.id != "localsend")
+        .map(|app| app.id.clone())
+        .collect();
+    for id in ids {
+        c.browser.toggle(&id);
+    }
+    let bytes = c
+        .browser
+        .catalogue
+        .release("localsend")
+        .ok_or_else(|| tillyos::error::Error::invalid("missing release"))?
+        .bytes;
+    c.sizes.insert("localsend".into(), (1, 1));
+    let selected = c.estimate(false);
+    assert_eq!(selected.download as u64, bytes.div_ceil(1_000_000));
+    assert_eq!(selected.unknown, 1);
+    assert!(c.estimate(true).download > selected.download);
+    c.browser
+        .set_installed(BTreeSet::from(["localsend".into()]));
+    assert_eq!(c.estimate(false).download, 0);
+    Ok(())
+}
+
 #[test]
 fn only_local_requests_can_be_cancelled_and_retries_clear_old_errors() -> tillyos::error::Result<()>
 {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../apps/catalogue.toml");
-    let browser = Browser::new(Catalogue::load(&path)?, "arm64", BTreeSet::new());
-    let mut c = Controller::new(browser, Watcher::default());
+    let mut c = test_controller()?;
     let card = |c: &Controller| c.browser.app("media").map(|app| c.item(app));
     c.queue = vec![
         (Action::Install, "tools".into()),

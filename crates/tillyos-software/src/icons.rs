@@ -6,6 +6,7 @@
 //! `swcatalog/icons/ORIGIN/SIZE/`. The window draws a letter for an app
 //! with neither.
 
+use std::cell::OnceCell;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -25,17 +26,25 @@ const CACHES: [&str; 4] = [
 pub(crate) struct Finder {
     root: PathBuf,
     /// AppStream icons by package.
-    cache: BTreeMap<String, PathBuf>,
+    cache: OnceCell<BTreeMap<String, PathBuf>>,
 }
 
 impl Finder {
-    /// Read the AppStream icon caches below `root` (`/` on a real system).
     pub(crate) fn new(root: &Path) -> Self {
+        Self {
+            root: root.to_owned(),
+            cache: OnceCell::new(),
+        }
+    }
+
+    // A complete pack or a theme icon avoids enumerating the system's
+    // AppStream directories entirely.
+    fn appstream(&self) -> BTreeMap<String, PathBuf> {
         let mut cache = BTreeMap::new();
         // Least preferred first, so the preferred size and origin win.
         for size in CACHE_SIZES.iter().rev() {
             for base in CACHES.iter().rev() {
-                let Ok(origins) = std::fs::read_dir(root.join(base)) else {
+                let Ok(origins) = std::fs::read_dir(self.root.join(base)) else {
                     continue;
                 };
                 for origin in origins.flatten() {
@@ -55,17 +64,18 @@ impl Finder {
                 }
             }
         }
-        Finder {
-            root: root.to_owned(),
-            cache,
-        }
+        cache
     }
 
     /// The best icon for an app with icon name `icon` whose main package is
     /// `package`.
     pub(crate) fn find(&self, icon: Option<&str>, package: &str) -> Option<PathBuf> {
-        icon.and_then(|name| self.themed(name))
-            .or_else(|| self.cache.get(package).cloned())
+        icon.and_then(|name| self.themed(name)).or_else(|| {
+            self.cache
+                .get_or_init(|| self.appstream())
+                .get(package)
+                .cloned()
+        })
     }
 
     fn themed(&self, name: &str) -> Option<PathBuf> {
@@ -87,7 +97,7 @@ impl Finder {
 
 const PACK: &str = "2cfce28ad3ab02139962ce8b88728abbde7080f14349d2e9dfafa8e911b55b92";
 
-fn cache_path() -> Option<PathBuf> {
+pub(crate) fn cache_path() -> Option<PathBuf> {
     let absolute = |key| {
         std::env::var_os(key)
             .map(PathBuf::from)
@@ -99,11 +109,10 @@ fn cache_path() -> Option<PathBuf> {
 
 /// Run on a worker. Publish the whole pack atomically so concurrent windows
 /// never see an incomplete download. No network request on a cache hit.
-pub(crate) fn prepare() -> Option<PathBuf> {
+pub(crate) fn prepare(dest: PathBuf) -> Option<PathBuf> {
     use tillyos::fsutil::{TempDir, sha256_file};
     use tillyos::process::Cmd;
 
-    let dest = cache_path()?;
     if dest.is_dir() {
         return Some(dest);
     }
@@ -201,6 +210,7 @@ mod tests {
             finder.find(Some("geany"), "geany"),
             Some(root.join("usr/share/pixmaps/geany.png"))
         );
+        assert!(finder.cache.get().is_none(), "theme hits need no index");
         assert_eq!(
             finder.find(Some("gimp"), "gimp"),
             Some(root.join("var/lib/swcatalog/icons/debian-trixie-main/128x128/gimp_gimp.png"))

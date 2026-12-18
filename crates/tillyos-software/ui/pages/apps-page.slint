@@ -9,6 +9,7 @@ import { AppCard } from "../components/app-card.slint";
 export component AppsPage inherits Rectangle {
     pure function estimate(sizes: Estimate) -> string {
         return sizes.download == 0 ? @tr("Sizes unavailable")
+            : sizes.disk == 0 && sizes.unknown > 0 ? @tr("Partial estimate excluding dependencies: {} MB download, disk space unknown", sizes.download)
             : sizes.unknown > 0 ? @tr("Partial estimate excluding dependencies: {} MB download, {} MB on disk", sizes.download, sizes.disk)
             : @tr("Estimate excluding dependencies: {} MB download, {} MB on disk", sizes.download, sizes.disk);
     }
