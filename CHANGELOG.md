@@ -21,6 +21,8 @@
   survive queued operations, and resolved errors clear from the cards.
 - Software Centre checks all collections included in TillyOS build tools.
   Retrying an incomplete installation restores missing tools.
+- Search matches words in any order and recognises desktop-specific
+  packages such as GSConnect. New results start at the top of the list.
 
 ## 1.1.0
 

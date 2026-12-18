@@ -19,6 +19,15 @@ export component AppsPage inherits Rectangle {
     property <length> card-width: (root.inner-width - (root.columns - 1) * Theme.card-gap) / root.columns;
     property <int> shown: Store.sections.length == 1 ? Store.sections[0].apps.length : 1;
 
+    // Start new results at the top. Package progress and card updates
+    // should leave the reader's scroll position alone.
+    property <View> view: Store.view;
+    property <int> category: Store.category;
+    property <string> query: Store.query;
+    changed view => { scroll.content-y = 0px; }
+    changed category => { scroll.content-y = 0px; }
+    changed query => { scroll.content-y = 0px; }
+
     scroll := ScrollView {
         VerticalLayout {
             width: scroll.visible-width;

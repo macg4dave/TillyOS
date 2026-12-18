@@ -32,6 +32,9 @@ pub(crate) struct Browser {
     view: View,
     /// Lower-case search text; while it is not empty it replaces the view.
     query: String,
+    /// Matching catalogue rows, in display order. Progress updates redraw
+    /// the window but don't change which apps match.
+    matches: Vec<usize>,
 }
 
 impl Browser {
@@ -43,6 +46,7 @@ impl Browser {
             excluded: BTreeSet::new(),
             view: View::Recommended,
             query: String::new(),
+            matches: Vec::new(),
         }
     }
 
@@ -61,14 +65,47 @@ impl Browser {
         };
         self.view = if valid { view } else { View::All };
         self.query.clear();
+        self.matches.clear();
     }
 
     pub(crate) fn search(&mut self, text: &str) {
         self.query = text.trim().to_lowercase();
+        self.update_matches();
+    }
+
+    fn update_matches(&mut self) {
+        self.matches.clear();
+        if self.query.is_empty() {
+            return;
+        }
+        let terms: Vec<_> = self.query.split_whitespace().collect();
+        for (index, app) in self.catalogue.apps.iter().enumerate() {
+            if !app.supports(&self.arch) {
+                continue;
+            }
+            let category = self
+                .catalogue
+                .category(&app.category)
+                .map_or("", |category| category.name.as_str());
+            let mut text = app.search_text(category);
+            if !app.desktop.is_empty() {
+                // Include the active desktop's alternative or extra packages.
+                for package in app.packages_for(&self.installed) {
+                    if !app.packages.contains(&package) {
+                        text.push(' ');
+                        text.push_str(&package);
+                    }
+                }
+            }
+            if terms.iter().all(|term| text.contains(term)) {
+                self.matches.push(index);
+            }
+        }
     }
 
     pub(crate) fn set_installed(&mut self, installed: BTreeSet<String>) {
         self.installed = installed;
+        self.update_matches();
     }
 
     pub(crate) fn is_installed(&self, app: &App) -> bool {
@@ -142,19 +179,13 @@ impl Browser {
     /// What the window shows now.
     pub(crate) fn sections(&self) -> Vec<Section<'_>> {
         if !self.query.is_empty() {
-            let apps = self
-                .offered()
-                .filter(|app| {
-                    let category = self
-                        .catalogue
-                        .category(&app.category)
-                        .map_or("", |category| category.name.as_str());
-                    app.search_text(category).contains(&self.query)
-                })
-                .collect();
             return vec![Section {
                 category: None,
-                apps,
+                apps: self
+                    .matches
+                    .iter()
+                    .map(|&index| &self.catalogue.apps[index])
+                    .collect(),
             }];
         }
         match self.view {
@@ -277,6 +308,22 @@ mod tests {
         assert_eq!(browser.installed_count(), 1);
         browser.show(View::Category(99));
         assert_eq!(browser.view(), View::All);
+        Ok(())
+    }
+
+    #[test]
+    fn search_combines_terms_and_tracks_desktop_changes() -> Result<()> {
+        let mut browser = browser("arm64", &[])?;
+        browser.search("  video   VLC ");
+        assert_eq!(ids(&browser.sections()), ["media"]);
+        browser.search("VLC nonexistent-term");
+        assert!(ids(&browser.sections()).is_empty());
+        browser.search("GSConnect");
+        assert!(ids(&browser.sections()).is_empty());
+        browser.set_installed(BTreeSet::from(["gnome-shell".into()]));
+        assert_eq!(ids(&browser.sections()), ["phone"]);
+        browser.set_installed(BTreeSet::new());
+        assert!(ids(&browser.sections()).is_empty());
         Ok(())
     }
 
