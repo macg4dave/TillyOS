@@ -210,10 +210,9 @@ pub(crate) fn run(
 /// [`Event::Blocked`], if that would take any other package with it.
 fn remove(system: &mut dyn System, app: &App, index: usize) -> Result<bool> {
     let installed = system.installed()?;
-    let mut candidates: Vec<String> = app.packages.clone();
-    for variant in &app.desktop {
-        candidates.extend(variant.add.iter().chain(&variant.instead).cloned());
-    }
+    // Match the packages used by the card and installation. A different
+    // desktop's client may have been installed independently.
+    let mut candidates = app.packages_for(&installed);
     candidates.retain(|package| installed.contains(package));
     let base = system.base_packages(&candidates)?;
     let mut targets: Vec<String> = candidates

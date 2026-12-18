@@ -74,18 +74,8 @@ pub(crate) fn run() -> Result<(), String> {
     // the ID still takes effect because the window is not shown yet.
     let window = ui::AppWindow::new().map_err(|e| e.to_string())?;
     slint::set_xdg_app_id(APP_ID).map_err(|e| e.to_string())?;
-    let controller = Rc::new(RefCell::new(Controller {
-        browser: Browser::new(catalogue, &architecture(), installed),
-        watcher,
-        sizes: BTreeMap::new(),
-        icons: Icons::new(Path::new("/")),
-        queue: Vec::new(),
-        running: None,
-        job: None,
-        problems: BTreeMap::new(),
-        log: String::new(),
-        rendered: Rendered::default(),
-    }));
+    let browser = Browser::new(catalogue, &architecture(), installed);
+    let controller = Rc::new(RefCell::new(Controller::new(browser, watcher)));
     let packages = controller.borrow().browser.packages(true);
     let weak = window.as_weak();
     thread::spawn(move || {
@@ -297,7 +287,6 @@ fn connect(window: &ui::AppWindow, controller: &Rc<RefCell<Controller>>) {
             return;
         }
         for app in c.browser.missing(all) {
-            c.problems.remove(&app.id);
             c.queue.push((Action::Install, app.id.clone()));
         }
         c.start_next(w);
@@ -326,6 +315,21 @@ fn connect(window: &ui::AppWindow, controller: &Rc<RefCell<Controller>>) {
 }
 
 impl Controller {
+    fn new(browser: Browser, watcher: Watcher) -> Self {
+        Self {
+            browser,
+            watcher,
+            sizes: BTreeMap::new(),
+            icons: Icons::new(Path::new("/")),
+            queue: Vec::new(),
+            running: None,
+            job: None,
+            problems: BTreeMap::new(),
+            log: String::new(),
+            rendered: Rendered::default(),
+        }
+    }
+
     fn enqueue(&mut self, window: &ui::AppWindow, action: Action, id: &str) {
         // An app the running job has not finished yet.
         let busy = self
@@ -339,26 +343,33 @@ impl Controller {
         {
             return;
         }
-        self.problems.remove(id);
         self.queue.push((action, id.to_owned()));
         self.start_next(window);
     }
 
-    /// Start a job with every queued app of the first queued action, unless
-    /// one is running.
-    fn start_next(&mut self, window: &ui::AppWindow) {
-        if self.running.is_some() {
-            return;
-        }
-        let Some(&(action, _)) = self.queue.first() else {
-            return;
-        };
+    // Only local queue entries can still be cancelled. Once handed to
+    // pkexec the entire batch belongs to the helper.
+    fn take_batch(&mut self) -> Option<(Action, Vec<String>)> {
+        let action = self.queue.first()?.0;
         let (now, later): (Vec<_>, Vec<_>) = self
             .queue
             .drain(..)
             .partition(|(queued, _)| *queued == action);
         self.queue = later;
         let ids: Vec<String> = now.into_iter().map(|(_, id)| id).collect();
+        for id in &ids {
+            self.problems.remove(id);
+        }
+        Some((action, ids))
+    }
+
+    fn start_next(&mut self, window: &ui::AppWindow) {
+        if self.running.is_some() {
+            return;
+        }
+        let Some((action, ids)) = self.take_batch() else {
+            return;
+        };
         let job = Job::new(action, &ids);
         let shared = Arc::new(Mutex::new(Running {
             job: job.clone(),
@@ -614,6 +625,7 @@ impl Controller {
                 .into(),
             tint: count(self.browser.category_index(app)),
             state,
+            can_cancel: queued.is_some() && in_job.is_none(),
             fraction,
             problem,
             problem_detail: detail.into(),
@@ -793,4 +805,30 @@ fn watcher_only_acknowledges_successful_reads() {
         assert_eq!(watcher.seen, packages.and(stamp));
         assert!(watcher.pending.is_none());
     }
+}
+
+#[test]
+fn only_local_requests_can_be_cancelled_and_retries_clear_old_errors() -> tillyos::error::Result<()>
+{
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../apps/catalogue.toml");
+    let browser = Browser::new(Catalogue::load(&path)?, "arm64", BTreeSet::new());
+    let mut c = Controller::new(browser, Watcher::default());
+    let card = |c: &Controller| c.browser.app("media").map(|app| c.item(app));
+    c.queue = vec![
+        (Action::Install, "tools".into()),
+        (Action::Install, "media".into()),
+        (Action::Remove, "editor".into()),
+    ];
+    assert!(card(&c).is_some_and(|item| item.can_cancel));
+    c.problems.insert("media".into(), Problem::Network);
+    let (action, ids) = c
+        .take_batch()
+        .ok_or_else(|| tillyos::error::Error::invalid("missing batch"))?;
+    assert_eq!(ids, ["tools", "media"]);
+    assert_eq!(c.queue, [(Action::Remove, "editor".to_owned())]);
+    c.job = Some(Job::new(action, &ids));
+    assert!(card(&c).is_some_and(|item| !item.can_cancel
+        && item.state == ui::AppState::WaitingToInstall
+        && item.problem == ui::Problem::None));
+    Ok(())
 }

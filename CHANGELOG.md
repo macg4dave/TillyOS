@@ -7,6 +7,11 @@ retries failed checks. It also stops removal if Debian cannot identify
 which packages belong to the base system. If authorisation fails, the
 window shows the reason when available.
 
+Software Centre offers Cancel while an app is still in the local queue.
+Starting a retry clears the previous error. Removal confirmation stays
+with the selected app, and removal targets the same desktop variant as
+installation.
+
 ## 1.1.0
 
 TillyOS 1.1.0 installs offline on the Magneton Chromebook. The installer

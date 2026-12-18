@@ -12,7 +12,11 @@ export component AppCard inherits Rectangle {
 
     property <bool> working: root.item.state == AppState.installing || root.item.state == AppState.removing;
     property <bool> waiting: root.item.state == AppState.waiting-to-install || root.item.state == AppState.waiting-to-remove;
-    property <bool> confirming;
+    property <string> confirm-id;
+    property <bool> confirming: root.confirm-id != "" && root.confirm-id == root.item.id && root.item.state == AppState.installed;
+    changed confirming => {
+        if !root.confirming { root.confirm-id = ""; }
+    }
     property <string> problem-text: root.item.problem == Problem.network ? @tr("Couldn't download it. Check the internet connection and try again.")
         : root.item.problem == Problem.busy ? @tr("Another program is installing software. Try again when it has finished.")
         : root.item.problem == Problem.space ? @tr("There isn't enough free disk space.")
@@ -36,8 +40,8 @@ export component AppCard inherits Rectangle {
     background: hover.has-hover ? Theme.card-hover : Theme.card-background;
     accessible-role: list-item;
     accessible-label: root.item.name;
-    accessible-description: root.problem-text != "" ? root.problem-text
-        : root.status != "" ? root.status
+    accessible-description: root.status != "" ? root.status
+        : root.problem-text != "" ? root.problem-text
         : root.item.state == AppState.installed ? @tr("Installed. {}", root.item.summary)
         : root.item.summary;
 
@@ -51,7 +55,7 @@ export component AppCard inherits Rectangle {
         interval: 4s;
         running: root.confirming;
         triggered => {
-            root.confirming = false;
+            root.confirm-id = "";
         }
     }
 
@@ -131,14 +135,14 @@ export component AppCard inherits Rectangle {
                 accessible-description: root.item.name;
                 clicked => {
                     if root.confirming {
-                        root.confirming = false;
+                        root.confirm-id = "";
                         Store.remove(root.item.id);
                     } else {
-                        root.confirming = true;
+                        root.confirm-id = root.item.id;
                     }
                 }
             }
-            if root.waiting: AdwButton {
+            if root.item.can-cancel: AdwButton {
                 width: Theme.card-button-width;
                 text: @tr("Cancel");
                 accessible-description: root.item.name;
@@ -146,7 +150,7 @@ export component AppCard inherits Rectangle {
                     Store.cancel(root.item.id);
                 }
             }
-            if root.working: Rectangle {
+            if root.working || (root.waiting && !root.item.can-cancel): Rectangle {
                 width: Theme.card-button-width;
             }
         }

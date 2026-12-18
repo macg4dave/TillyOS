@@ -419,6 +419,30 @@ fn a_removal_that_takes_other_software_is_refused() -> Result<()> {
 }
 
 #[test]
+fn removal_matches_the_desktop_variant_shown_on_the_card() -> Result<()> {
+    let gsconnect = "gnome-shell-extension-gsconnect";
+    for (desktop, target, keep) in [
+        ("gnome-shell", gsconnect, "kdeconnect"),
+        ("plasma-desktop", "kdeconnect", gsconnect),
+    ] {
+        let mut fake = Fake {
+            states: vec![
+                set(&[desktop, target, keep, "tillyos-apps-phone"]),
+                set(&[desktop, keep]),
+            ],
+            ..Fake::default()
+        };
+        assert!(act(&mut fake, Action::Remove, &["phone"])?);
+        assert_eq!(fake.commands.len(), 1);
+        assert_eq!(
+            fake.commands[0].args,
+            ["--remove", target, "tillyos-apps-phone"]
+        );
+    }
+    Ok(())
+}
+
+#[test]
 fn base_system_packages_stay() -> Result<()> {
     // wget and file are standard Debian packages: removing the transfer
     // tools leaves them.
