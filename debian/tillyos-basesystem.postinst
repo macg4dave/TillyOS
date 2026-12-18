@@ -62,6 +62,18 @@ if [ "$1" = configure ]; then
     if [ -d /run/systemd/system ]; then
         systemctl daemon-reload || true
     fi
+
+    # A single HTTPS connection to Debian's archives is very slow on Magneton
+    # (issue #112). Earlier installers wrote HTTPS addresses; switch Debian's
+    # own to HTTP once. APT verifies the archives' signatures either way. Other
+    # mirrors, and HTTPS chosen again later, are kept.
+    if [ -n "${2:-}" ] && dpkg --compare-versions "$2" lt 2026.12.18.1~; then
+        for sources in /etc/apt/sources.list.d/debian.sources \
+            /etc/apt/sources.list.d/tillyos-kernel-backports.sources; do
+            [ -f "$sources" ] && [ ! -L "$sources" ] || continue
+            sed -i -E 's#^(URIs: )https(://(deb\.debian\.org/debian|security\.debian\.org/debian-security)/?)$#\1http\2#' "$sources"
+        done
+    fi
 fi
 
 #DEBHELPER#

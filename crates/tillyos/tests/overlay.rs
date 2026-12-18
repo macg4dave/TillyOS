@@ -1124,7 +1124,7 @@ fn finish_hook_adds_backports_on_the_configured_mirror_once() -> Result<()> {
         // Offline: only the medium; Debian's default mirror is used.
         (
             "deb cdrom:[TillyOS]/ trixie main\n",
-            "https://deb.debian.org/debian/",
+            "http://deb.debian.org/debian/",
         ),
         (
             "deb http://security.debian.org/debian-security trixie-security main\n\
@@ -1138,7 +1138,7 @@ fn finish_hook_adds_backports_on_the_configured_mirror_once() -> Result<()> {
             "https://mirror.example/debian/",
         ),
         // No list at all.
-        ("", "https://deb.debian.org/debian/"),
+        ("", "http://deb.debian.org/debian/"),
     ] {
         let dir = TempDir::new("tillyos-backports-hook-")?;
         let root = dir.path();
@@ -1424,6 +1424,52 @@ fn basesystem_postinst_disables_modemmanager_once() -> Result<()> {
     // Later upgrades keep the user's choice.
     assert!(configure("configure 0.5.1")?.is_empty());
     assert!(configure("configure 0.6.0")?.is_empty());
+    Ok(())
+}
+
+#[test]
+fn basesystem_postinst_switches_debian_sources_to_http_once() -> Result<()> {
+    let root_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let postinst = read_text(&root_dir.join("debian/tillyos-basesystem.postinst"))?;
+    let dir = TempDir::new("tillyos-basesystem-sources-")?;
+    let root = dir.path();
+    let r = root.display().to_string();
+    let script = postinst
+        .replace(" /etc/", &format!(" {r}/etc/"))
+        .replace("=/etc/", &format!("={r}/etc/"))
+        .replace(" /usr/local/", &format!(" {r}/usr/local/"))
+        .replace("=/usr/lib/systemd/", &format!("={r}/usr/lib/systemd/"))
+        .replace("/run/systemd/system", &format!("{r}/run/systemd/system"));
+    let sources_dir = root.join("etc/apt/sources.list.d");
+    mkdirs(root, &["etc/apt/sources.list.d"])?;
+    let debian = sources_dir.join("debian.sources");
+    let backports = sources_dir.join("tillyos-kernel-backports.sources");
+    let tillyos = sources_dir.join("tillyos.sources");
+    let https = "Types: deb\nURIs: https://deb.debian.org/debian/\nSuites: trixie\n\n\
+                 Types: deb\nURIs: https://security.debian.org/debian-security/\n";
+    let mirror = "URIs: https://mirror.example/debian/\n";
+    let archive = "URIs: https://macg4dave.github.io/TillyOS\n";
+    let configure = |args: &str| -> Result<()> {
+        let (status, stderr) = run("sh", &format!("set -- {args}\n{script}"), &[])?;
+        assert_eq!(status, 0, "{stderr}");
+        Ok(())
+    };
+
+    write(&debian, https)?;
+    write(&backports, mirror)?;
+    write(&tillyos, archive)?;
+    // A new installation keeps what the installer wrote.
+    configure("configure")?;
+    assert_eq!(read_text(&debian)?, https);
+    configure("configure 2026.12.17.2")?;
+    assert_eq!(read_text(&debian)?, https.replace("https://", "http://"));
+    // Other mirrors and the TillyOS archive are not Debian's addresses.
+    assert_eq!(read_text(&backports)?, mirror);
+    assert_eq!(read_text(&tillyos)?, archive);
+    // HTTPS chosen again later is kept.
+    write(&debian, https)?;
+    configure("configure 2026.12.18.1")?;
+    assert_eq!(read_text(&debian)?, https);
     Ok(())
 }
 
@@ -2664,11 +2710,11 @@ fn installed_system_gets_debian_sources_once_and_never_fails() -> Result<()> {
                     stanzas,
                     [
                         format!(
-                            "Types: deb\nURIs: https://deb.debian.org/debian/\n\
+                            "Types: deb\nURIs: http://deb.debian.org/debian/\n\
                              Suites: trixie trixie-updates\nComponents: main non-free-firmware\n{keyring}"
                         ),
                         format!(
-                            "Types: deb\nURIs: https://security.debian.org/debian-security/\n\
+                            "Types: deb\nURIs: http://security.debian.org/debian-security/\n\
                              Suites: trixie-security\nComponents: main non-free-firmware\n{keyring}"
                         ),
                     ],

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Package downloads
+
+- Debian packages download over HTTP, which is much faster than a single
+  HTTPS connection on Magneton. APT still verifies Debian's signatures.
+  Existing systems switch once when they update. Other mirrors are kept.
+
 ### Software Centre
 
 - Cached icons appear on first display. The window opens while Software

@@ -12,13 +12,15 @@ if grep -Eq '^[[:space:]]*deb[[:space:]]+(\[[^]]*\][[:space:]]+)?https?://' \
     /target/etc/apt/sources.list 2>/dev/null; then
     exit 0
 fi
-# HTTPS needs the CA bundle; it comes from the medium.
+# Debian's archives use HTTP: APT verifies their signatures, and a single HTTPS
+# connection is very slow on Magneton (issue #112). The TillyOS archive uses
+# HTTPS, which needs the CA bundle; it comes from the medium.
 apt-install ca-certificates || logger -t tillyos "ca-certificates not installed"
 mkdir -p "${sources%/*}"
 keyring=/usr/share/keyrings/debian-archive-keyring.gpg
 printf '%s\n' \
-    'Types: deb' 'URIs: https://deb.debian.org/debian/' 'Suites: trixie trixie-updates' \
+    'Types: deb' 'URIs: http://deb.debian.org/debian/' 'Suites: trixie trixie-updates' \
     'Components: main non-free-firmware' "Signed-By: $keyring" '' \
-    'Types: deb' 'URIs: https://security.debian.org/debian-security/' 'Suites: trixie-security' \
+    'Types: deb' 'URIs: http://security.debian.org/debian-security/' 'Suites: trixie-security' \
     'Components: main non-free-firmware' "Signed-By: $keyring" >"$sources"
 logger -t tillyos "Added Debian trixie, updates and security sources"

@@ -12,7 +12,7 @@ mirror=$(awk '$1 == "deb" {
         if ($i ~ /^\[/) { while (i < NF && $i !~ /\]$/) i++; i++ }
         if ($i ~ /^https?:\/\// && $(i + 1) !~ /security/) { print $i; exit }
     }' /target/etc/apt/sources.list 2>/dev/null || true)
-[ -n "$mirror" ] || mirror=https://deb.debian.org/debian/
+[ -n "$mirror" ] || mirror=http://deb.debian.org/debian/
 mkdir -p /target/etc/apt/sources.list.d
 printf '%s\n' 'Types: deb' "URIs: $mirror" 'Suites: trixie-backports' 'Components: main' \
     'Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg' >"$sources"

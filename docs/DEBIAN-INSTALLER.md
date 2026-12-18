@@ -78,7 +78,9 @@ above.) Near the end,
 [09tillyos-debian-sources.sh](../systems/chromebook_corsola/installer/overlay/usr/lib/finish-install.d/09tillyos-debian-sources.sh)
 gives the installed system `/etc/apt/sources.list.d/debian.sources` with
 Debian trixie, trixie-updates and trixie-security from `deb.debian.org` and
-`security.debian.org`, and Debian's own hook then disables the medium's
+`security.debian.org` over HTTP (a single HTTPS connection to them is very slow
+on Magneton, [#112](https://github.com/macg4dave/TillyOS/issues/112); APT
+verifies their signatures), and Debian's own hook then disables the medium's
 `cdrom:` entry. Updates and other languages come from there after installation.
 
 The installer installs and enables `unattended-upgrades` from the DVD without

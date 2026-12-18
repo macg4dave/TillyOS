@@ -1,3 +1,11 @@
+tillyos (2026.12.18.1) unstable; urgency=medium
+
+  * Download from Debian's archives over HTTP, and switch existing
+    installations from HTTPS once: a single HTTPS connection is very slow
+    on Magneton (Refs #112).
+
+ -- TillyOS contributors <noreply@github.com>  Fri, 18 Dec 2026 16:42:00 +0000
+
 tillyos (2026.12.17.2) unstable; urgency=medium
 
   * Prevent debhelper from inserting commands inside a kernel postinst
