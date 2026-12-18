@@ -310,6 +310,7 @@ fn connect(window: &ui::AppWindow, controller: &Rc<RefCell<Controller>>) {
         let dismiss = handler(window, controller, |c, w, ()| {
             w.global::<ui::Store>().set_notice(ui::Notice::None);
             c.log.clear();
+            c.problems.clear();
         });
         move || dismiss(())
     });
@@ -355,7 +356,7 @@ impl Controller {
 
     // Only local queue entries can still be cancelled. Once handed to
     // pkexec the entire batch belongs to the helper.
-    fn take_batch(&mut self) -> Option<(Action, Vec<String>)> {
+    fn take_batch(&mut self) -> Option<Job> {
         let action = self.queue.first()?.0;
         let (now, later): (Vec<_>, Vec<_>) = self
             .queue
@@ -366,17 +367,21 @@ impl Controller {
         for id in &ids {
             self.problems.remove(id);
         }
-        Some((action, ids))
+        if self.problems.is_empty() {
+            self.log.clear();
+        }
+        Some(Job::new(action, &ids))
     }
 
     fn start_next(&mut self, window: &ui::AppWindow) {
         if self.running.is_some() {
             return;
         }
-        let Some((action, ids)) = self.take_batch() else {
+        let Some(job) = self.take_batch() else {
             return;
         };
-        let job = Job::new(action, &ids);
+        let action = job.action;
+        let ids: Vec<_> = job.items.iter().map(|item| item.id.clone()).collect();
         let shared = Arc::new(Mutex::new(Running {
             job: job.clone(),
             ended: None,
@@ -387,10 +392,50 @@ impl Controller {
         self.running = Some(Arc::clone(&shared));
         let store = window.global::<ui::Store>();
         store.set_notice(ui::Notice::None);
-        store.set_log(SharedString::new());
-        self.log.clear();
         let weak = window.as_weak();
         thread::spawn(move || follow(&weak, &shared, action, &ids));
+    }
+
+    fn refresh_installed(&mut self, installed: BTreeSet<String>) {
+        // A terminal or a later job can resolve a previous failure.
+        self.problems.retain(|id, _| {
+            self.browser
+                .app(id)
+                .is_some_and(|app| self.browser.is_installed(app) == app.is_installed(&installed))
+        });
+        self.browser.set_installed(installed);
+        self.icons.forget_missing();
+    }
+
+    fn record_result(&mut self, mut job: Job, ending: &Ending) -> ui::Notice {
+        // Keep earlier failure details out of pkexec's startup diagnostics.
+        if !self.problems.is_empty() && !self.log.is_empty() {
+            job.prepend_log(std::mem::take(&mut self.log));
+        }
+        self.log = job.log;
+        // Don't prompt again for waiting requests after a dismissal or
+        // authorisation failure.
+        match ending {
+            Ending::Cancelled => {
+                self.queue.clear();
+                return ui::Notice::Cancelled;
+            }
+            Ending::NotStarted(_) => {
+                self.queue.clear();
+                return ui::Notice::Failed;
+            }
+            Ending::Ran => {}
+        }
+        for item in job.items {
+            if let Some(problem) = item.problem {
+                self.problems.insert(item.id, problem);
+            }
+        }
+        if self.problems.is_empty() {
+            ui::Notice::None
+        } else {
+            ui::Notice::Problems
+        }
     }
 
     /// The worker has news: show it, and once the job has ended, take its
@@ -398,8 +443,12 @@ impl Controller {
     fn update(&mut self, window: &ui::AppWindow) {
         let Some(shared) = &self.running else {
             if let Some(installed) = self.watcher.poll() {
-                self.browser.set_installed(installed);
-                self.icons.forget_missing();
+                self.refresh_installed(installed);
+                let store = window.global::<ui::Store>();
+                if self.problems.is_empty() && store.get_notice() == ui::Notice::Problems {
+                    store.set_notice(ui::Notice::None);
+                    self.log.clear();
+                }
             }
             return;
         };
@@ -407,7 +456,6 @@ impl Controller {
             let mut running = shared.lock().unwrap_or_else(PoisonError::into_inner);
             (running.job.clone(), running.ended.take())
         };
-        self.log.clone_from(&job.log);
         let Some((ending, installed)) = ended else {
             self.job = Some(job);
             return;
@@ -415,36 +463,12 @@ impl Controller {
         self.running = None;
         self.job = None;
         if let Some(installed) = self.watcher.accept(installed) {
-            self.browser.set_installed(installed);
-            self.icons.forget_missing();
+            self.refresh_installed(installed);
         }
         let store = window.global::<ui::Store>();
-        match ending {
-            Ending::Ran => {
-                for item in &job.items {
-                    if let Some(problem) = &item.problem {
-                        self.problems.insert(item.id.clone(), problem.clone());
-                    }
-                }
-                if job
-                    .items
-                    .iter()
-                    .any(|item| item.state != ItemState::Complete)
-                {
-                    store.set_notice(ui::Notice::Problems);
-                }
-            }
-            // Closing the password prompt, or a failure to start, applies
-            // to what is waiting too: no second prompt straight after.
-            Ending::Cancelled => {
-                store.set_notice(ui::Notice::Cancelled);
-                self.queue.clear();
-            }
-            Ending::NotStarted(detail) => {
-                store.set_notice(ui::Notice::Failed);
-                store.set_notice_detail(detail.as_str().into());
-                self.queue.clear();
-            }
+        store.set_notice(self.record_result(job, &ending));
+        if let Ending::NotStarted(detail) = ending {
+            store.set_notice_detail(detail.into());
         }
         self.start_next(window);
     }
@@ -540,8 +564,9 @@ impl Controller {
                 .count()
         });
         store.set_waiting_count(count(left_in_job + self.queue.len()));
-        if store.get_log().as_str() != self.log {
-            store.set_log(self.log.as_str().into());
+        let log = self.job.as_ref().map_or(&self.log, |job| &job.log);
+        if store.get_log().as_str() != log {
+            store.set_log(log.as_str().into());
         }
     }
 
@@ -866,14 +891,61 @@ fn only_local_requests_can_be_cancelled_and_retries_clear_old_errors() -> tillyo
     ];
     assert!(card(&c).is_some_and(|item| item.can_cancel));
     c.problems.insert("media".into(), Problem::Network);
-    let (action, ids) = c
+    let batch = c
         .take_batch()
         .ok_or_else(|| tillyos::error::Error::invalid("missing batch"))?;
-    assert_eq!(ids, ["tools", "media"]);
+    assert_eq!(batch.items.len(), 2);
+    assert_eq!(batch.items[0].id, "tools");
     assert_eq!(c.queue, [(Action::Remove, "editor".to_owned())]);
-    c.job = Some(Job::new(action, &ids));
+    c.job = Some(batch);
     assert!(card(&c).is_some_and(|item| !item.can_cancel
         && item.state == ui::AppState::WaitingToInstall
         && item.problem == ui::Problem::None));
+    Ok(())
+}
+
+#[test]
+fn dismissal_stops_the_queue_without_losing_an_earlier_failure() -> tillyos::error::Result<()> {
+    let mut c = test_controller()?;
+    c.problems.insert("media".into(), Problem::Network);
+    c.log = "vlc failed".into();
+    c.queue = vec![
+        (Action::Install, "tools".into()),
+        (Action::Remove, "editor".into()),
+    ];
+    let mut job = c
+        .take_batch()
+        .ok_or_else(|| tillyos::error::Error::invalid("missing batch"))?;
+    assert!(job.log.is_empty());
+    let ending = job.exited(Some(126), None);
+    assert_eq!(c.record_result(job, &ending), ui::Notice::Cancelled);
+    assert!(c.queue.is_empty());
+    assert_eq!(c.log, "vlc failed");
+    Ok(())
+}
+
+#[test]
+fn a_successful_followup_keeps_the_failed_apps_details() -> tillyos::error::Result<()> {
+    let mut c = test_controller()?;
+    c.queue = vec![
+        (Action::Install, "media".into()),
+        (Action::Remove, "editor".into()),
+    ];
+    for complete in [false, true] {
+        let mut job = c
+            .take_batch()
+            .ok_or_else(|| tillyos::error::Error::invalid("missing batch"))?;
+        job.apply(Event::App { index: 0 });
+        job.apply(Event::Output {
+            line: if complete { "removed" } else { "vlc failed" }.into(),
+        });
+        job.apply(Event::Finished { index: 0, complete });
+        assert_eq!(c.record_result(job, &Ending::Ran), ui::Notice::Problems);
+    }
+    assert!(c.log.contains("vlc failed") && c.log.contains("removed"));
+    c.refresh_installed(BTreeSet::from(["geany".into()]));
+    assert!(c.problems.contains_key("media"));
+    c.refresh_installed(BTreeSet::from(["vlc".into()]));
+    assert!(c.problems.is_empty());
     Ok(())
 }

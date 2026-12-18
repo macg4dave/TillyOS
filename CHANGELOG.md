@@ -21,6 +21,10 @@ Software Centre uses cached icons on first display. Download estimates
 include pinned releases such as LocalSend and Mailspring and retain size
 information for apps removed during the session.
 
+Failure details remain available after queued operations finish. Cards
+clear old errors when an external installation or removal changes their
+installed state.
+
 ## 1.1.0
 
 TillyOS 1.1.0 installs offline on the Magneton Chromebook. The installer

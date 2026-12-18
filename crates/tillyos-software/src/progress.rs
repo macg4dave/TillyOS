@@ -263,6 +263,13 @@ impl Job {
         }
     }
 
+    pub(crate) fn prepend_log(&mut self, earlier: String) {
+        let latest = std::mem::replace(&mut self.log, earlier);
+        if !latest.is_empty() {
+            self.append(&latest);
+        }
+    }
+
     fn append(&mut self, line: &str) {
         if !self.log.is_empty() {
             self.log.push('\n');
