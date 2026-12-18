@@ -1,73 +1,48 @@
 # Install TillyOS
 
-[Home](../readme.md) · [Downloads](DOWNLOAD.md) · [Compatibility](DEVICES.md) · [FAQ](FAQ.md) · [Hardware status](../HARDWARE.md) · [Get help](../.github/SUPPORT.md)
-
-For Magneton Chromebooks only. Read the release notes before installing.
+[Home](../readme.md) · [Downloads](DOWNLOAD.md) · [Compatibility](DEVICES.md) · [FAQ](FAQ.md) · [Get help](../.github/SUPPORT.md)
 
 ## Before you start
 
 > [!WARNING]
-> **Installing TillyOS erases ChromeOS and everything stored on the Chromebook.**
+> Enabling Developer Mode erases local ChromeOS data. Installing TillyOS on the internal drive erases ChromeOS and your files.
 
-Before you install:
+You’ll need:
 
-- **Back up your files.** Installing TillyOS on the internal drive erases ChromeOS and everything stored on the Chromebook.
-- **Make a ChromeOS recovery USB drive** so you can return to ChromeOS ([Google's instructions](https://support.google.com/chromebook/answer/1080595)).
-- Read the [known issues](../CHANGELOG.md#known-issues-in-100) first.
-- Report problems. See [Reporting problems](../readme.md#reporting-problems).
+- Your Chromebook and its charger.
+- A USB stick, SD card or external SSD of **2 GB or larger**, with room for the extracted image.
+- A separate [ChromeOS recovery drive](https://support.google.com/chromebook/answer/1080595).
 
-Fixes are distributed through normal software updates. A 0.5.x installation updates to 1.0.0 without reinstalling ([upgrade steps](../CHANGELOG.md#upgrade-from-05x)).
+Back up your files and check the [known issues](../CHANGELOG.md#known-issues) and [hardware status](../HARDWARE.md). Once downloaded, TillyOS installs without internet access.
 
 ## 1. Check your Chromebook
 
-TillyOS currently targets Chromebooks with the **Magneton** hardware codename.
+TillyOS supports **Magneton** Chromebooks only.
 
-| Hardware | Supported target |
-| --- | --- |
-| Device codename | **Magneton** |
-| Platform family | Corsola |
-| Processor | MediaTek MT8186 (ARM64) |
+1. Open Chrome and go to `chrome://system`.
+2. Press **Ctrl+F** and search for `HWID`.
+3. Check that the hardware ID begins with **MAGNETON**. If it doesn’t, stop here.
 
-### Is my Chromebook compatible?
-
-Checking does not require Developer Mode.
-
-1. Open Chrome on your Chromebook.
-2. Type `chrome://system` into the address bar and press Enter.
-3. Press **Ctrl+F** and search for `HWID` (Hardware ID).
-4. Look at the beginning of the hardware ID. It must identify MAGNETON. Do not proceed on another device codename.
-
-See the [Chromebook hardware identification guide](https://docs.chrultrabook.com/docs/getting-started/prerequisites.html) for more help.
+[Check compatibility →](DEVICES.md)
 
 <!-- SCREENSHOT: ../images/screenshots/hardware-id.png — ChromeOS system information showing the MAGNETON HWID, with unnecessary identifying information hidden. -->
-
-You will need:
-
-- Your Chromebook and its charger.
-- A USB stick, USB SSD or microSD card of 2 GB or larger, with room for the extracted image. Writing the installer erases it.
-- A ChromeOS recovery USB drive, in case you need to restore the original system. Use a different drive from the installer.
-- No internet access. TillyOS installs entirely from the installation drive. Connect after installation to get updates and optional software.
-
-> [!WARNING]
-> Turning on Developer Mode deletes local ChromeOS data. Installing TillyOS on the internal drive replaces ChromeOS and deletes its contents.
-[Google's recovery instructions](https://support.google.com/chromebook/answer/1080595)
 
 ## 2. Prepare your Chromebook
 
 ### Turn on Developer Mode
 
-1. Shut down the Chromebook.
-2. Hold **Esc** and **Refresh** (the circular arrow on the top row), then press the power button.
-3. At the recovery screen, press **Ctrl+D** to request Developer Mode. Follow the on-screen confirmation to enable it; on newer firmware use the Developer Mode menu if presented.
-4. Allow ChromeOS to complete the reset. Start ChromeOS again and complete any setup needed to reach the browser.
+1. Shut down your Chromebook.
+2. Hold **Esc** and **Refresh** (⟳), then press the power button.
+3. At the recovery screen, press **Ctrl+D** or choose Developer Mode from the menu. Confirm when asked.
+4. Wait for the reset to finish, then start ChromeOS and complete its setup until you can open Chrome.
 
 <!-- SCREENSHOT: ../images/screenshots/developer-mode.png — photograph the actual Magneton recovery and Developer Mode confirmation screens. -->
 
-Developer Mode allows operating systems such as Debian to boot, but disables normal ChromeOS verified-boot protections. The warning screen at startup is expected.
+Developer Mode reduces ChromeOS verified-boot protections. The startup warning is normal.
 
 ### Allow booting from a USB drive
 
-While still in ChromeOS, open the browser and press **Ctrl+Alt+T**. Enter the following commands, one at a time:
+In Chrome, press **Ctrl+Alt+T** to open the terminal. Enter each command separately:
 
 ```sh
 shell
@@ -76,88 +51,83 @@ sudo crossystem dev_boot_usb=1
 
 ## 3. Download TillyOS
 
-**[Go to TillyOS downloads](https://github.com/macg4dave/TillyOS/releases)**
+**[Download the latest release →](https://github.com/macg4dave/TillyOS/releases/latest)**
 
-Read the release notes. Do not download source archives instead of installer images. For 1.1.0, the expected files are:
-
-- `tillyos-1.1.0-magneton-dvd-arm64.img.zst`, the installer image.
-- `SHA256SUMS`, the checksums.
-- `SHA256SUMS.gpg` and `tillyos-release-signing-key.asc`, the signature of the checksums and the key that made it (optional, see below).
-
-Extract the `.img.zst` file using the [instructions for your operating system](../readme.md#create-your-installation-usb). Before writing it to a USB drive, you should have:
-
-```text
-tillyos-1.1.0-magneton-dvd-arm64.img
-```
+Under **Assets**, download the `.img.zst` and `SHA256SUMS` files. Extract the image using the [Windows, macOS or Linux instructions](../readme.md#create-your-installation-usb). For numbered parts, follow the release notes first.
 
 ### Verify the image
 
-Check the extracted `.img` file against `SHA256SUMS` before writing it. Open a terminal in the download folder and use your operating system's command (replace the example filename if using a different release).
+Open PowerShell or Terminal in your download folder. Use the command for your computer, replacing the filename if needed.
 
-**Windows (PowerShell)**
+**Windows**
 
 ```powershell
 Get-FileHash .\tillyos-1.1.0-magneton-dvd-arm64.img -Algorithm SHA256
 ```
 
-**macOS (Terminal)**
+**macOS**
 
 ```sh
 shasum -a 256 tillyos-1.1.0-magneton-dvd-arm64.img
 ```
 
-**Linux (Terminal)**
+**Linux**
 
 ```sh
 sha256sum tillyos-1.1.0-magneton-dvd-arm64.img
 ```
 
-Compare the displayed hash with the matching `.img` line in `SHA256SUMS` (case does not matter). If it differs, download the image again and do not use the damaged copy.
+Compare the result with the matching `.img` entry in `SHA256SUMS` (ignore letter case). If it differs, don’t use the image; download it again.
 
-To confirm that `SHA256SUMS` itself came from TillyOS, check its signature with GnuPG as described in [checking a download](RELEASING.md#release-signing-key), or run `gh attestation verify <file> --repo macg4dave/TillyOS`.
+For signed checksums, download `SHA256SUMS.gpg` and `tillyos-release-signing-key.asc` too. [Verify the release signature →](RELEASING.md#release-signing-key)
 
 ## 4. Make the installation USB
 
-Follow the [USB preparation instructions for Windows, macOS or Linux](../readme.md#create-your-installation-usb), using the verified `.img` file from step 3. If you have already extracted and checked it, skip those steps. Writing the image erases the selected drive.
+Follow the [USB instructions for your computer](../readme.md#create-your-installation-usb). If you’ve already extracted and verified the image, skip straight to writing it.
+
+> [!WARNING]
+> Writing the image erases the selected drive. Check its name and size before confirming.
 
 <!-- SCREENSHOT: ../images/screenshots/rufus.png — Rufus with the correct raw image and example USB device selected, before START. -->
 
 ## 5. Start the installer
 
-1. Switch off the Chromebook.
+1. Switch off your Chromebook.
 2. Connect the installation drive and power on.
-3. At the Developer Mode screen, press **Ctrl+U** to start from the external drive.
-4. Wait for the Debian language selection screen.
+3. At the Developer Mode screen, press **Ctrl+U**.
+4. Wait for the language selection screen.
 
 <!-- SCREENSHOT: ../images/screenshots/external-boot.png — actual Magneton Developer Mode screen showing the external boot option. -->
 <!-- SCREENSHOT: ../images/screenshots/installer-language.png — real TillyOS installer language screen. -->
 
-The graphical installer is intended to open automatically; it can fall back to a text interface. If the screen remains blank, or external boot fails, stop and see [Need help](#need-help).
+If the graphical installer doesn’t open, it may fall back to text mode. If the screen remains blank, see [Need help](#need-help).
 
 ## 6. Install TillyOS
 
-1. Choose your language, location and keyboard layout.
-2. Follow the prompts for your computer name, account, password and time zone.
-3. At **Partition disks**, check the destination by its size and identity.
-4. Choose guided partitioning on that disk and the **tillyos** recipe.
-5. Let the installer copy and install the software. It asks no software questions.
-
-Every installation gets the GNOME and Xfce desktops. The login screen lets you choose either. Once you are connected, install other software, including the KDE Plasma desktop, in **TillyOS Software Centre**.
+1. Select your language, location and keyboard layout.
+2. Choose a computer name, account, password and time zone.
+3. At **Partition disks**, select the destination drive (usually the Chromebook’s internal storage). Check its name and size.
+4. Choose guided partitioning and the **tillyos** recipe. Confirm only when you’re sure the correct disk is selected.
+5. Wait for installation to finish. GNOME and Xfce install automatically.
 
 <!-- SCREENSHOT: ../images/screenshots/installer-partitioning.png — guided partitioning showing the tillyos recipe and clearly identified target. -->
+
+## After installation
+
+Remove the installation drive when prompted and restart. Boot from the internal drive at the Developer Mode screen.
+
+Choose GNOME or Xfce at login. Connect to the internet, run the software updater and install more apps, including KDE Plasma, from **Software Centre**.
+
+Already running TillyOS? Use your software updater; you don’t need to reinstall. [Upgrading from 0.5.x](../CHANGELOG.md#upgrade-from-05x).
 
 ## Need help?
 
 | Problem | What to try |
 | --- | --- |
-| USB will not boot | Check Developer Mode, external boot, the correct image and its checksum. |
-| Rufus reports Access is denied | Close applications using the drive and use standalone Rufus. See the [image-writing notes](DEBIAN-INSTALLER.md#write-the-image-windows-rufus). |
-| No Wi-Fi after installing | The installation does not need a network. Connect from Settings, or use a compatible USB Ethernet adapter. |
-| Installer does not appear | Stop before changing disks; consult the [installer documentation](DEBIAN-INSTALLER.md). |
-| Want to return to ChromeOS | Follow [Google's recovery instructions](https://support.google.com/chromebook/answer/1080595). Recovery erases the internal drive. |
+| USB won’t boot | Check Developer Mode, USB boot and the image checksum. |
+| Rufus says Access is denied | Use standalone Rufus and close apps using the drive. [More help](DEBIAN-INSTALLER.md#write-the-image-windows-rufus). |
+| No Wi-Fi | Connect in Settings or use a compatible USB Ethernet adapter. |
+| Installer won’t open | Stop before changing disks. [Troubleshooting](DEBIAN-INSTALLER.md). |
+| Return to ChromeOS | Use [Google’s recovery guide](https://support.google.com/chromebook/answer/1080595). This erases the internal drive. |
 
-For installation questions, use [GitHub Discussions](https://github.com/macg4dave/TillyOS/discussions). For more on where to get help, see [SUPPORT.md](../.github/SUPPORT.md).
-
-## After installation
-
-Remove the installation drive when the installer requests it, then restart. At the Developer Mode screen, boot from the internal drive. Once logged in and connected to the internet, use your desktop software updater or `sudo apt update` followed by `sudo apt upgrade`. If installation or boot fails, see [Reporting problems](../readme.md#reporting-problems).
+[Ask a question](https://github.com/macg4dave/TillyOS/discussions) · [Report a problem](../readme.md#reporting-problems)

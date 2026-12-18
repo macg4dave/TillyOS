@@ -16,7 +16,7 @@ Compatibility is based on the hardware codename, not the brand.
 ## Before installing
 
 - Verify that your HWID begins with MAGNETON.
-- Prepare a separate ChromeOS recovery drive and a 16 GB or larger installation drive.
+- Prepare a separate ChromeOS recovery drive and an [installation drive](../INSTALL.md#before-you-start).
 - Read the [hardware test results](../../HARDWARE.md).
 - Read the known issues in the [changelog](../../CHANGELOG.md).
 
