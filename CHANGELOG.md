@@ -17,7 +17,8 @@
 - Removal uses the same desktop variant as installation, preserves
   dpkg-protected packages and keeps APT's architecture selection during
   cleanup. It stops if the base package check fails.
-- Missing APT indexes trigger a refresh. The window explains authorisation
+- Missing APT indexes trigger a refresh. After a missing package or HTTP
+  404, the next install refreshes even recent indexes. The window explains authorisation
   failures, package locks and failed download verification. Failure details
   survive queued operations, and resolved errors clear from the cards.
 - Software Centre checks all collections included in TillyOS build tools.

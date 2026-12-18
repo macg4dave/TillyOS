@@ -4,7 +4,7 @@
 //! - No arguments: the window, as the user (see [`app`]).
 //! - `install|remove [--report] APP...`: install or remove catalogue apps as
 //!   root (see [`install`]); the window runs it through pkexec with
-//!   `--report`.
+//!   `--report` and adds `--refresh` on an install after a missing package.
 //!
 //! Exit status for `install` and `remove`: 0 when every app is complete, 1
 //! when one is not, 2 when the request was refused.
@@ -35,7 +35,8 @@ use crate::install::Action;
 /// Package lists younger than this are not refreshed before installing.
 const LISTS_MAX_AGE: Duration = Duration::from_secs(60 * 60);
 
-const USAGE: &str = "Usage: tillyos-software [install|remove [--report] APP...]";
+const USAGE: &str =
+    "Usage: tillyos-software [install [--report [--refresh]] APP... | remove [--report] APP...]";
 
 /// As in Catalogue::all_packages, include each directly referenced app.
 /// Keep the app objects so desktop variants can be resolved individually.
@@ -92,14 +93,13 @@ fn act(action: Action, report: bool, ids: &[String]) -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    let request = install::Request {
+    let request = request(
         action,
-        apps: ids,
-        // The window's installs refresh old lists first; the installer's
-        // finish hook has just refreshed them.
-        refresh: report && !system::lists_are_fresh(Path::new("/var/lib/apt/lists"), LISTS_MAX_AGE),
-        root: is_root(),
-    };
+        report,
+        ids,
+        is_root(),
+        Path::new("/var/lib/apt/lists"),
+    );
     let mut host = system::Host::new(report);
     match install::run(&mut host, &catalogue, &share, &request) {
         Ok(true) => ExitCode::SUCCESS,
@@ -109,4 +109,49 @@ fn act(action: Action, report: bool, ids: &[String]) -> ExitCode {
             ExitCode::from(2)
         }
     }
+}
+
+fn request<'a>(
+    action: Action,
+    report: bool,
+    ids: &'a [String],
+    root: bool,
+    lists: &Path,
+) -> install::Request<'a> {
+    let (force_refresh, ids) = match ids.split_first() {
+        Some((flag, rest)) if report && action == Action::Install && flag == "--refresh" => {
+            (true, rest)
+        }
+        _ => (false, ids),
+    };
+    install::Request {
+        action,
+        apps: ids,
+        // The window's installs refresh old lists first; the installer's
+        // finish hook has just refreshed them.
+        refresh: report
+            && action == Action::Install
+            && (force_refresh || !system::lists_are_fresh(lists, LISTS_MAX_AGE)),
+        root,
+    }
+}
+
+#[test]
+fn refresh_override_only_applies_to_reported_installs() -> tillyos::error::Result<()> {
+    let dir = tillyos::fsutil::TempDir::new("tillyos-test-lists-")?;
+    tillyos::fsutil::write(&dir.path().join("mirror_Packages"), "Package: example")?;
+    let ids = ["--refresh".to_owned(), "chat".to_owned()];
+    let retry = request(Action::Install, true, &ids, true, dir.path());
+    assert!(retry.refresh);
+    assert_eq!(retry.apps, ["chat"]);
+    assert!(!request(Action::Install, true, &ids[1..], true, dir.path()).refresh);
+    for (action, report) in [(Action::Install, false), (Action::Remove, true)] {
+        let other = request(action, report, &ids, true, dir.path());
+        assert!(!other.refresh);
+        assert_eq!(
+            other.apps, ids,
+            "unknown flags must reach catalogue validation"
+        );
+    }
+    Ok(())
 }

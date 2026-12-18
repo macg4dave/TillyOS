@@ -4,8 +4,12 @@ tillyos-software \- TillyOS Software Centre
 .SH SYNOPSIS
 .B tillyos-software
 .br
-.B tillyos-software
-.BR install | remove
+.B tillyos-software install
+.RB [ \-\-report " [" \-\-refresh ]]
+.I app
+\&...
+.br
+.B tillyos-software remove
 .RB [ \-\-report ]
 .I app
 \&...
@@ -32,11 +36,14 @@ system has none. With
 .BR \-\-report ,
 it first refreshes package lists older than an hour and writes its
 progress to standard output for the window.
+After a package is unavailable, the window adds
+.B \-\-refresh
+to the next reported install to refresh even recent package lists.
 .TP
 .B remove
 Removes the named apps, as root: each app's installed packages and its
 .B tillyos-apps-*
-package. Packages of Debian's base system (essential, or of required,
+package. Packages of Debian's base system (essential, protected, or of required,
 important or standard priority) stay. If APT would remove any other package
 with them, the app is left as it is. The removal itself uses
 .BR dpkg (1),

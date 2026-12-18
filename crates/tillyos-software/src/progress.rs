@@ -185,7 +185,8 @@ impl Job {
                 let found = problem::from_line(&line);
                 if let (Some(found), Some(item)) = (found, self.current_mut())
                     && (item.problem.is_none()
-                        || (item.problem == Some(Problem::Network) && found == Problem::Integrity))
+                        || (item.problem == Some(Problem::Network)
+                            && matches!(found, Problem::Integrity | Problem::Unavailable)))
                 {
                     item.problem = Some(found);
                 }

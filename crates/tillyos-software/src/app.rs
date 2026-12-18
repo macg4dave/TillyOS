@@ -55,6 +55,8 @@ struct Controller {
     /// Apps waiting for a job, in the order they were asked for.
     queue: Vec<(Action, String)>,
     queue_timer: slint::Timer,
+    /// A mirror may drop a version while the local lists still look fresh.
+    refresh_next_install: bool,
     running: Option<Shared>,
     /// The running job as last shown.
     job: Option<Job>,
@@ -362,6 +364,7 @@ impl Controller {
             icons: Icons::new(Path::new("/")),
             queue: Vec::new(),
             queue_timer: slint::Timer::default(),
+            refresh_next_install: false,
             running: None,
             job: None,
             problems: BTreeMap::new(),
@@ -427,7 +430,8 @@ impl Controller {
         let store = window.global::<ui::Store>();
         store.set_notice(ui::Notice::None);
         let weak = window.as_weak();
-        thread::spawn(move || follow(&weak, &shared, action, &ids));
+        let refresh = self.refresh_next_install;
+        thread::spawn(move || follow(&weak, &shared, action, &ids, refresh));
     }
 
     fn refresh_installed(&mut self, installed: BTreeSet<String>) {
@@ -459,6 +463,12 @@ impl Controller {
                 return ui::Notice::Failed;
             }
             Ending::Ran => {}
+        }
+        if job.action == Action::Install {
+            self.refresh_next_install = job
+                .items
+                .iter()
+                .any(|item| item.problem == Some(Problem::Unavailable));
         }
         for item in job.items {
             if let Some(problem) = item.problem {
@@ -713,7 +723,13 @@ impl Controller {
 }
 
 /// The worker: run the installer and keep the shared job up to date.
-fn follow(weak: &Weak<ui::AppWindow>, shared: &Shared, action: Action, ids: &[String]) {
+fn follow(
+    weak: &Weak<ui::AppWindow>,
+    shared: &Shared,
+    action: Action,
+    ids: &[String],
+    refresh: bool,
+) {
     let notify = || {
         let _ = weak.upgrade_in_event_loop(|window| window.global::<ui::Store>().invoke_changed());
     };
@@ -729,6 +745,7 @@ fn follow(weak: &Weak<ui::AppWindow>, shared: &Shared, action: Action, ids: &[St
             Cmd::new("pkexec")
                 .arg(exe)
                 .args([command, "--report"])
+                .args((action == Action::Install && refresh).then_some("--refresh"))
                 .args(ids)
                 .lines(|line| {
                     let changed = lock().job.apply(Event::from_line(line));
@@ -1046,5 +1063,29 @@ fn a_successful_followup_keeps_the_failed_apps_details() -> tillyos::error::Resu
     assert!(c.problems.contains_key("media"));
     c.refresh_installed(BTreeSet::from(["vlc".into()]));
     assert!(c.problems.is_empty());
+    Ok(())
+}
+
+#[test]
+fn missing_archive_requests_a_refresh_on_the_next_install() -> tillyos::error::Result<()> {
+    let mut c = test_controller()?;
+    let mut job = Job::new(Action::Install, &["chat".into()]);
+    job.apply(Event::App { index: 0 });
+    for line in ["E: Failed to fetch chat.deb", "  404  Not Found"] {
+        job.apply(Event::Output { line: line.into() });
+    }
+    job.apply(Event::Finished {
+        index: 0,
+        complete: false,
+    });
+    c.record_result(job, &Ending::Ran);
+    assert!(c.refresh_next_install);
+    let mut retry = Job::new(Action::Install, &["chat".into()]);
+    retry.apply(Event::Finished {
+        index: 0,
+        complete: true,
+    });
+    c.record_result(retry, &Ending::Ran);
+    assert!(!c.refresh_next_install);
     Ok(())
 }

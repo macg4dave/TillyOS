@@ -39,6 +39,8 @@ pub(crate) fn from_line(line: &str) -> Option<Problem> {
         ("No space left on device", Problem::Space),
         ("dpkg was interrupted", Problem::Interrupted),
         ("Hash Sum mismatch", Problem::Integrity),
+        ("404  Not Found", Problem::Unavailable),
+        ("404 Not Found", Problem::Unavailable),
         ("Temporary failure resolving", Problem::Network),
         ("Could not resolve", Problem::Network),
         ("Failed to fetch", Problem::Network),
@@ -66,6 +68,10 @@ mod tests {
     #[test]
     fn apt_messages_become_problems() {
         for (line, problem) in [
+            (
+                "E: Failed to fetch https://example.invalid/chat.deb  404  Not Found",
+                Problem::Unavailable,
+            ),
             (
                 "dpkg: error: dpkg frontend lock was locked by apt process with pid 123",
                 Problem::Busy,
