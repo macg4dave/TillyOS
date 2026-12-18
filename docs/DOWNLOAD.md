@@ -20,7 +20,7 @@ Download the installer (or all numbered parts) and checksums from Assets. Source
 | --- | --- | --- |
 | [Magneton (Corsola)](devices/MAGNETON.md) | ARM64 | `tillyos-X.Y.Z-magneton-dvd-arm64.img.zst` |
 
-DVD refers to the offline package archive. Use a USB drive or SD card of at least 16 GB. Allow space for both compressed and extracted files.
+DVD refers to the offline package archive. Use a USB drive or SD card of 2 GB or larger that can hold the extracted image. Allow space for both compressed and extracted files.
 
 ## Files
 

@@ -44,7 +44,7 @@ See the [Chromebook hardware identification guide](https://docs.chrultrabook.com
 You will need:
 
 - Your Chromebook and its charger.
-- A 16 GB or larger USB stick, USB SSD or microSD card. Writing the installer erases it.
+- A USB stick, USB SSD or microSD card of 2 GB or larger, with room for the extracted image. Writing the installer erases it.
 - A ChromeOS recovery USB drive, in case you need to restore the original system. Use a different drive from the installer.
 - No internet access. TillyOS installs entirely from the installation drive. Connect after installation to get updates and optional software.
 
