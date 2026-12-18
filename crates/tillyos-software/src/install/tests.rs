@@ -491,6 +491,23 @@ fn removing_what_is_already_gone() -> Result<()> {
 }
 
 #[test]
+fn cleanup_keeps_the_architecture_of_newly_unused_libraries() -> Result<()> {
+    use crate::system::simulated_removals;
+    let mut fake = Fake {
+        states: vec![set(&["vlc"]), set(&[])],
+        orphans: vec![
+            simulated_removals("Remv libexample [1]"),
+            simulated_removals("Remv libexample [1]\nRemv libexample:armhf [1]"),
+        ],
+        ..Fake::default()
+    };
+    assert!(act(&mut fake, Action::Remove, &["media"])?);
+    assert_eq!(fake.commands.len(), 2);
+    assert_eq!(fake.commands[1].args, ["--remove", "libexample:armhf"]);
+    Ok(())
+}
+
+#[test]
 fn only_the_dependencies_a_removal_leaves_behind_go() -> Result<()> {
     let mut fake = Fake {
         states: vec![

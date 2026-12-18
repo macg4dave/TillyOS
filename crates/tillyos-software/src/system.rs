@@ -77,7 +77,9 @@ pub(crate) fn simulated_removals(plan: &str) -> BTreeSet<String> {
                 .or_else(|| line.strip_prefix("Purg "))
         })
         .filter_map(|rest| rest.split_whitespace().next())
-        .map(|name| name.split(':').next().unwrap_or(name).to_owned())
+        // Keep APT's architecture qualifier all the way to dpkg --remove.
+        // Two architectures of the same library can be installed together.
+        .map(str::to_owned)
         .collect()
 }
 
@@ -113,7 +115,17 @@ impl System for Host {
             ])
             .args(packages)
             .text()?;
-        Ok(base_from_query(&list))
+        let mut base = base_from_query(&list);
+        // dpkg's Package field omits the architecture. Protect qualified
+        // requests too, without changing the removal target.
+        for package in packages {
+            if let Some((name, _)) = package.split_once(':')
+                && base.contains(name)
+            {
+                base.insert(package.clone());
+            }
+        }
+        Ok(base)
     }
 
     fn removal_plan(&mut self, packages: &[String]) -> Result<BTreeSet<String>> {
@@ -264,7 +276,7 @@ mod tests {
                     Remv task-gnome-desktop:arm64 [3.80]\nPurg x [1]\nInst y (1 Debian)\n";
         assert_eq!(
             simulated_removals(plan),
-            BTreeSet::from(["task-gnome-desktop".into(), "vlc".into(), "x".into()])
+            BTreeSet::from(["task-gnome-desktop:arm64".into(), "vlc".into(), "x".into()])
         );
     }
 
@@ -295,6 +307,12 @@ mod tests {
     fn partial_base_query_is_an_error() -> Result<()> {
         let mut host = Host::new(false);
         assert!(host.base_packages(&["dpkg".into()])?.contains("dpkg"));
+        let arch = Cmd::new("dpkg").arg("--print-architecture").text()?;
+        let qualified = format!("dpkg:{}", arch.trim());
+        assert!(
+            host.base_packages(std::slice::from_ref(&qualified))?
+                .contains(&qualified)
+        );
         assert!(
             host.base_packages(&["dpkg".into(), "tillyos-missing-test-package".into()])
                 .is_err()

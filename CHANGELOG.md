@@ -25,6 +25,9 @@ Failure details remain available after queued operations finish. Cards
 clear old errors when an external installation or removal changes their
 installed state.
 
+On systems with multiple package architectures, dependency cleanup keeps
+the architecture selected by APT.
+
 ## 1.1.0
 
 TillyOS 1.1.0 installs offline on the Magneton Chromebook. The installer
