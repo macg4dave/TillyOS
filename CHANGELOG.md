@@ -2,31 +2,22 @@
 
 ## Unreleased
 
-Software Centre checks for external package changes in the background and
-retries failed checks. It also stops removal if Debian cannot identify
-which packages belong to the base system. If authorisation fails, the
-window shows the reason when available.
+### Software Centre
 
-Software Centre offers Cancel while an app is still in the local queue.
-Starting a retry clears the previous error. Removal confirmation stays
-with the selected app, and removal targets the same desktop variant as
-installation. Holding Enter or Space can no longer confirm removal.
-The status bar shows when package lists are refreshing and when Software
-Centre checks the result.
-
-Software Centre refreshes missing APT package indexes even after a recent
-cache clean. It also preserves packages that dpkg marks as protected.
-
-Software Centre uses cached icons on first display. Download estimates
-include pinned releases such as LocalSend and Mailspring and retain size
-information for apps removed during the session.
-
-Failure details remain available after queued operations finish. Cards
-clear old errors when an external installation or removal changes their
-installed state.
-
-On systems with multiple package architectures, dependency cleanup keeps
-the architecture selected by APT.
+- Cached icons appear on launch. External package changes refresh in the
+  background, and failed checks retry automatically.
+- Download estimates include pinned releases and apps removed in the
+  current session. The progress bar tracks the app separately from setup
+  of its software source.
+- Cancel is available while an app is still in the local queue. Holding
+  Enter or Space no longer confirms removal. Confirmation stays with the
+  selected app.
+- Removal uses the same desktop variant as installation, preserves
+  dpkg-protected packages and keeps APT's architecture selection during
+  cleanup. It stops if the base package check fails.
+- Missing APT indexes trigger a refresh. The window explains authorisation
+  failures, package locks and failed download verification. Failure details
+  survive queued operations, and resolved errors clear from the cards.
 
 ## 1.1.0
 

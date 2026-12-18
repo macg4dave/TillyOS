@@ -1,5 +1,5 @@
 import { Theme } from "../theme.slint";
-import { AppItem, AppState, Problem, Store } from "../state.slint";
+import { Activity, AppItem, AppState, Problem, Store } from "../state.slint";
 import { AdwButton } from "adw-button.slint";
 import { AppIcon } from "app-icon.slint";
 import { ProgressBar } from "progress-bar.slint";
@@ -18,7 +18,8 @@ export component AppCard inherits Rectangle {
         if !root.confirming { root.confirm-id = ""; }
     }
     property <string> problem-text: root.item.problem == Problem.network ? @tr("Couldn't download it. Check the internet connection and try again.")
-        : root.item.problem == Problem.busy ? @tr("Another program is installing software. Try again when it has finished.")
+        : root.item.problem == Problem.integrity ? @tr("The download failed verification. Try again later.")
+        : root.item.problem == Problem.busy ? @tr("Another program is changing packages. Try again when it has finished.")
         : root.item.problem == Problem.space ? @tr("There isn't enough free disk space.")
         : root.item.problem == Problem.interrupted ? @tr("An earlier installation was interrupted. Run “sudo dpkg --configure -a”, then try again.")
         : root.item.problem == Problem.unavailable ? @tr("It isn't available for this computer right now.")
@@ -27,7 +28,10 @@ export component AppCard inherits Rectangle {
         : root.item.problem == Problem.system ? @tr("It is part of the system, so it stays installed.")
         : root.item.problem == Problem.unknown ? @tr("That didn't work. Show details to see why.")
         : "";
-    property <string> status: root.item.state == AppState.installing ? @tr("Installing… {}%", Math.round(root.item.fraction * 100))
+    property <bool> preparing: root.item.state == AppState.installing && Store.activity == Activity.repository;
+    property <string> status: root.preparing ? @tr("Setting up software source…")
+        : root.item.state == AppState.installing && root.item.fraction >= 0.995 ? @tr("Finishing installation…")
+        : root.item.state == AppState.installing ? @tr("Installing… {}%", Math.round(root.item.fraction * 100))
         : root.item.state == AppState.removing ? @tr("Removing…")
         : root.item.state == AppState.waiting-to-install ? @tr("Waiting to install")
         : root.item.state == AppState.waiting-to-remove ? @tr("Waiting to remove")
@@ -101,7 +105,7 @@ export component AppCard inherits Rectangle {
                 font-weight: root.working ? Theme.emphasis-font-weight : 400;
                 overflow: elide;
             }
-            if root.item.state == AppState.installing: VerticalLayout {
+            if root.item.state == AppState.installing && !root.preparing: VerticalLayout {
                 padding-top: 4px;
                 ProgressBar {
                     fraction: root.item.fraction;

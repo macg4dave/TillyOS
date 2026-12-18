@@ -7,6 +7,8 @@
 pub(crate) enum Problem {
     /// A download failed: no network, or a server was unreachable.
     Network,
+    /// The downloaded file did not match the expected checksum.
+    Integrity,
     /// Another program holds the package system's lock.
     Busy,
     /// The disk is full.
@@ -31,9 +33,12 @@ pub(crate) fn from_line(line: &str) -> Option<Problem> {
         ("Could not get lock", Problem::Busy),
         ("Unable to acquire the dpkg frontend lock", Problem::Busy),
         ("dpkg status database is locked", Problem::Busy),
+        ("dpkg frontend lock was locked by", Problem::Busy),
+        ("dpkg database lock was locked by", Problem::Busy),
         ("You don't have enough free space", Problem::Space),
         ("No space left on device", Problem::Space),
         ("dpkg was interrupted", Problem::Interrupted),
+        ("Hash Sum mismatch", Problem::Integrity),
         ("Temporary failure resolving", Problem::Network),
         ("Could not resolve", Problem::Network),
         ("Failed to fetch", Problem::Network),
@@ -41,7 +46,6 @@ pub(crate) fn from_line(line: &str) -> Option<Problem> {
         ("Could not connect", Problem::Network),
         ("Connection timed out", Problem::Network),
         ("Network is unreachable", Problem::Network),
-        ("Hash Sum mismatch", Problem::Network),
         ("Unable to locate package", Problem::Unavailable),
         ("has no installation candidate", Problem::Unavailable),
         ("is not available, but is referred to", Problem::Unavailable),
@@ -62,6 +66,18 @@ mod tests {
     #[test]
     fn apt_messages_become_problems() {
         for (line, problem) in [
+            (
+                "dpkg: error: dpkg frontend lock was locked by apt process with pid 123",
+                Problem::Busy,
+            ),
+            (
+                "dpkg: error: dpkg database lock was locked by another process",
+                Problem::Busy,
+            ),
+            (
+                "E: Failed to fetch https://example.invalid/app.deb Hash Sum mismatch",
+                Problem::Integrity,
+            ),
             (
                 "E: Failed to fetch https://deb.debian.org/pool/main/v/vlc.deb  Temporary failure resolving 'deb.debian.org'",
                 Problem::Network,

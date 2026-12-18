@@ -539,6 +539,9 @@ impl Controller {
             None => ui::Activity::Idle,
             Some(job) if !job.started => ui::Activity::Authorising,
             Some(job) if job.step == Some(Step::RefreshLists) => ui::Activity::Refreshing,
+            Some(job) if matches!(job.step, Some(Step::AddRepository(_))) => {
+                ui::Activity::Repository
+            }
             Some(job) => match job.action {
                 Action::Install => ui::Activity::Installing,
                 Action::Remove => ui::Activity::Removing,
@@ -574,6 +577,7 @@ impl Controller {
         let simple = |problem| (problem, String::new());
         match problem {
             Problem::Network => simple(ui::Problem::Network),
+            Problem::Integrity => simple(ui::Problem::Integrity),
             Problem::Busy => simple(ui::Problem::Busy),
             Problem::Space => simple(ui::Problem::Space),
             Problem::Interrupted => simple(ui::Problem::Interrupted),

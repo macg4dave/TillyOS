@@ -35,6 +35,7 @@ export component StatusBar inherits VerticalLayout {
                     vertical-alignment: center;
                     text: Store.activity == Activity.authorising ? @tr("Waiting for your password…")
                         : Store.activity == Activity.refreshing ? @tr("Checking for the latest versions…") + root.waiting
+                        : Store.activity == Activity.repository ? @tr("Setting up the software source for {}…", Store.activity-name) + root.waiting
                         : root.busy && Store.activity-name == "" ? (Store.waiting-count > 0 ? @tr("Preparing changes…") : @tr("Checking installed apps…"))
                         : Store.activity == Activity.installing ? @tr("Installing {}…", Store.activity-name) + root.waiting
                         : Store.activity == Activity.removing ? @tr("Removing {}…", Store.activity-name) + root.waiting

@@ -49,8 +49,6 @@ pub(crate) struct Job {
     pub(crate) items: Vec<Item>,
     pub(crate) started: bool,
     current: Option<usize>,
-    download: f32,
-    install: f32,
     pub(crate) step: Option<Step>,
     transfers: std::collections::BTreeMap<String, String>,
     pub(crate) log: String,
@@ -71,8 +69,6 @@ impl Job {
                 .collect(),
             started: false,
             current: None,
-            download: 0.0,
-            install: 0.0,
             step: None,
             transfers: Default::default(),
             log: String::new(),
@@ -109,8 +105,6 @@ impl Job {
             Event::App { index } => {
                 self.current = Some(index);
                 self.step = None;
-                self.download = 0.0;
-                self.install = 0.0;
                 if let Some(item) = self.items.get_mut(index) {
                     item.state = ItemState::Working;
                 }
@@ -164,23 +158,23 @@ impl Job {
             }
             Event::Step { step } => {
                 self.append(&format!("▶ {}", describe(&step)));
-                let refresh = step == Step::RefreshLists;
+                let refresh = matches!(step, Step::RefreshLists | Step::AddRepository(_))
+                    || matches!(self.step, Some(Step::AddRepository(_)));
                 self.step = Some(step);
                 // APT may be silent for a while after starting an update.
                 refresh
             }
             Event::Progress { stage, percent, .. } => {
-                let percent = percent.clamp(0.0, 100.0);
-                match stage {
-                    Stage::Download => self.download = percent,
-                    Stage::Install => {
-                        self.download = 100.0;
-                        self.install = percent;
-                    }
+                // Installing the repository package can reach 100% before
+                // APT has even started downloading the application.
+                if matches!(self.step, Some(Step::AddRepository(_))) {
+                    return false;
                 }
-                let fraction = (DOWNLOAD_SHARE * self.download
-                    + (1.0 - DOWNLOAD_SHARE) * self.install)
-                    / 100.0;
+                let progress = percent.clamp(0.0, 100.0) / 100.0;
+                let fraction = match stage {
+                    Stage::Download => DOWNLOAD_SHARE * progress,
+                    Stage::Install => DOWNLOAD_SHARE + (1.0 - DOWNLOAD_SHARE) * progress,
+                };
                 if let Some(item) = self.current_mut() {
                     // An app runs APT more than once: the bar never goes back.
                     item.fraction = item.fraction.max(fraction);
@@ -190,7 +184,8 @@ impl Job {
             Event::Output { line } => {
                 let found = problem::from_line(&line);
                 if let (Some(found), Some(item)) = (found, self.current_mut())
-                    && item.problem.is_none()
+                    && (item.problem.is_none()
+                        || (item.problem == Some(Problem::Network) && found == Problem::Integrity))
                 {
                     item.problem = Some(found);
                 }
@@ -351,6 +346,26 @@ mod tests {
     }
 
     #[test]
+    fn repository_setup_does_not_finish_the_apps_progress_bar() {
+        let mut run = job();
+        run.apply(Event::App { index: 0 });
+        run.apply(Event::Step {
+            step: Step::AddRepository("vscode".into()),
+        });
+        run.apply(crate::protocol::apt_status(
+            "pmstatus:tillyos-repo-vscode:100:Installed",
+        ));
+        assert_eq!(run.items[0].fraction, 0.0);
+        run.apply(Event::Step {
+            step: Step::InstallPackages,
+        });
+        run.apply(crate::protocol::apt_status(
+            "dlstatus:1:50:Downloading code",
+        ));
+        assert!((run.items[0].fraction - 0.2).abs() < 1e-6);
+    }
+
+    #[test]
     fn progress_moves_forward() {
         let mut run = job();
         assert!(run.apply(Event::Started));
@@ -383,6 +398,24 @@ mod tests {
         assert_eq!(run.items[0].state, ItemState::Complete);
         assert_eq!(run.items[1].state, ItemState::Incomplete);
         assert_eq!(run.items[1].problem, Some(Problem::Unknown));
+    }
+
+    #[test]
+    fn verification_errors_override_generic_download_failures() {
+        let mut run = job();
+        run.apply(Event::App { index: 0 });
+        for line in [
+            "E: Failed to fetch app.deb",
+            "  Hash Sum mismatch",
+            "E: Download Failed",
+        ] {
+            run.apply(Event::Output { line: line.into() });
+        }
+        run.apply(Event::Finished {
+            index: 0,
+            complete: false,
+        });
+        assert_eq!(run.items[0].problem, Some(Problem::Integrity));
     }
 
     #[test]
