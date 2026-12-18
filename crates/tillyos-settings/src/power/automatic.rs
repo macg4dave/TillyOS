@@ -1,4 +1,5 @@
-//! Automatic is a selection, never a fourth set of hardware settings.
+//! Automatic is a selection, never a fourth set of hardware settings. It
+//! changes CPU and graphics limits only, never the screen's brightness.
 //! Only explicit user choices touch persistent storage.
 #![cfg_attr(not(target_os = "linux"), allow(dead_code, unused_imports))]
 use std::path::Path;
@@ -7,7 +8,7 @@ use tillyos::error::{Error, Result};
 use tillyos::process::Cmd;
 
 use super::engine::{Kernel, Saved, Store, SystemKernel, Verdict};
-use super::{Context, LOCK, Profile, effective, last_change, measure::Battery, ppd, session};
+use super::{Context, LOCK, Profile, effective, last_change, measure::Battery, ppd};
 
 use super::Defaults;
 
@@ -63,16 +64,12 @@ pub(super) fn initial(context: &Context) -> Profile {
         ..Policy::default()
     }
     .decide(supply(&context.root), None, false, Duration::ZERO)
-    .0
 }
 
 #[derive(Default)]
 struct Policy {
     defaults: Defaults,
     low: bool,
-    // Start unarmed. Booting or restarting the service on a nearly empty
-    // battery must not dim a panel the user already adjusted.
-    armed: bool,
     quiet: Duration,
     busy: Duration,
     boost_left: Duration,
@@ -86,36 +83,30 @@ impl Policy {
         load: Option<u64>,
         media: bool,
         elapsed: Duration,
-    ) -> (Profile, bool) {
-        if power.percent.is_some_and(|p| p >= 13) {
-            self.armed = true;
-        }
+    ) -> Profile {
         if !power.battery {
             *self = Self {
-                armed: self.armed,
                 defaults: self.defaults,
                 ..Self::default()
             };
-            return (self.defaults.charging, false);
+            return self.defaults.charging;
         }
         if let Some(percent) = power.percent {
             self.low = percent <= 10 || (self.low && percent < 13);
         }
         if self.low {
-            let dim = self.armed && power.percent.is_some_and(|p| p <= 10);
-            self.armed &= !dim;
             self.busy = Duration::ZERO;
             self.boost_left = Duration::ZERO;
             self.quiet = Duration::ZERO;
             self.reading = false;
-            return (Profile::Extreme, dim);
+            return Profile::Extreme;
         }
         if media {
             self.reading = false;
             self.quiet = Duration::ZERO;
             self.busy = Duration::ZERO;
             self.boost_left = Duration::ZERO;
-            return (self.defaults.playback, false);
+            return self.defaults.playback;
         }
         if let Some(load) = load {
             if load >= 55 {
@@ -137,14 +128,13 @@ impl Policy {
                 }
             }
         }
-        let target = if !self.boost_left.is_zero() {
+        if !self.boost_left.is_zero() {
             self.defaults.busy
         } else if self.reading {
             self.defaults.quiet
         } else {
             self.defaults.battery
-        };
-        (target, false)
+        }
     }
 }
 
@@ -233,7 +223,7 @@ pub(super) fn select(context: &Context, kernel: &dyn Kernel) -> Result<()> {
         context.record(&context.apply(kernel, previous))?;
         return Err(error);
     }
-    if let Err(error) = ppd::follow_tillyos(target) {
+    if let Err(error) = ppd::keep_balanced() {
         eprintln!("tillyos-settings: {error}");
     }
     Ok(())
@@ -246,24 +236,6 @@ pub(super) fn stop() {
     {
         eprintln!("tillyos-settings: {error}");
     }
-}
-
-fn dim_once(context: &Context, kernel: &dyn Kernel) -> Result<()> {
-    let (Some(panel), Some(percent)) = (
-        &context.caps.backlight,
-        context.config.extreme.brightness_percent,
-    ) else {
-        return Ok(());
-    };
-    let path = panel.dir.join("brightness");
-    let current = kernel
-        .read(&path)?
-        .parse()
-        .map_err(|_| Error::invalid("invalid brightness"))?;
-    if let Some(level) = session::lowered_brightness(current, panel.max, percent) {
-        kernel.write(&path, &level.to_string())?;
-    }
-    Ok(())
 }
 
 // UPower announces charger changes on the system bus. The signal only
@@ -321,7 +293,7 @@ pub(crate) fn monitor() -> Result<()> {
             let load = previous.zip(next).and_then(|(a, b)| utilization(a, b));
             previous = next;
             sampled = now;
-            let (target, dim) = policy.decide(
+            let target = policy.decide(
                 power,
                 load,
                 power.battery && playback(root),
@@ -330,17 +302,11 @@ pub(crate) fn monitor() -> Result<()> {
             let last = last_change(&store);
             let current = super::active_profile(saved, last.as_ref());
             let changed = current != target || last.is_none_or(|o| o.result == Verdict::Failed);
-            if changed || dim {
-                let context = Context::system();
-                if changed {
-                    apply(&context, &SystemKernel, target, current)?;
-                }
-                if dim && let Err(error) = dim_once(&context, &SystemKernel) {
-                    eprintln!("tillyos-settings: {error}");
-                }
+            if changed {
+                apply(&Context::system(), &SystemKernel, target, current)?;
             }
             if (changed || first)
-                && let Err(error) = ppd::follow_tillyos(target)
+                && let Err(error) = ppd::keep_balanced()
             {
                 eprintln!("tillyos-settings: {error}");
             }
@@ -378,9 +344,7 @@ mod tests {
         let dir = TempDir::new("tillyos-defaults-")?;
         let ctx = context(dir.path())?;
         let store = &ctx.store;
-        Saved::default()
-            .choose(Profile::Extreme)
-            .save(&store.saved)?;
+        Saved::choose(Profile::Extreme).save(&store.saved)?;
         for (key, value) in [
             ("charging", "balanced"),
             ("battery", "normal"),
@@ -398,7 +362,7 @@ mod tests {
             ..Policy::default()
         };
         let mut step =
-            |charge, load, media| policy.decide(battery(charge), Some(load), media, SAMPLE).0;
+            |charge, load, media| policy.decide(battery(charge), Some(load), media, SAMPLE);
         assert_eq!(step(50, 20, false), Profile::Normal);
         for _ in 0..20 {
             step(50, 1, false);
@@ -417,7 +381,7 @@ mod tests {
     #[test]
     fn boost_requires_sustained_load_and_expires() {
         let mut policy = Policy::default();
-        let mut sample = |level| policy.decide(battery(75), Some(level), false, SAMPLE).0;
+        let mut sample = |level| policy.decide(battery(75), Some(level), false, SAMPLE);
         assert_eq!(sample(90), Profile::Balanced);
         assert_eq!(sample(5), Profile::Balanced);
         assert_eq!(sample(70), Profile::Balanced);
@@ -433,50 +397,49 @@ mod tests {
         let mut policy = Policy::default();
         for _ in 0..19 {
             assert_eq!(
-                policy.decide(battery(50), Some(3), false, SAMPLE).0,
+                policy.decide(battery(50), Some(3), false, SAMPLE),
                 Profile::Balanced
             );
         }
         assert_eq!(
-            policy.decide(battery(50), Some(3), false, SAMPLE).0,
+            policy.decide(battery(50), Some(3), false, SAMPLE),
             Profile::Extreme
         );
         assert_eq!(
-            policy.decide(battery(50), Some(7), false, SAMPLE).0,
+            policy.decide(battery(50), Some(7), false, SAMPLE),
             Profile::Extreme
         );
         assert_eq!(
-            policy.decide(battery(50), Some(3), true, SAMPLE).0,
+            policy.decide(battery(50), Some(3), true, SAMPLE),
             Profile::Balanced
         );
         assert_eq!(
-            policy.decide(battery(10), Some(95), true, SAMPLE).0,
+            policy.decide(battery(10), Some(95), true, SAMPLE),
             Profile::Extreme
         );
         assert_eq!(
-            policy.decide(Supply::default(), None, true, SAMPLE).0,
+            policy.decide(Supply::default(), None, true, SAMPLE),
             Profile::Normal
         );
         assert_eq!(
-            policy.decide(battery(21), Some(2), false, SAMPLE).0,
+            policy.decide(battery(21), Some(2), false, SAMPLE),
             Profile::Balanced
         );
     }
 
     #[test]
-    fn low_battery_hysteresis_and_single_dim() {
+    fn low_battery_has_hysteresis() {
         let mut policy = Policy::default();
         let mut step = |percent| policy.decide(battery(percent), Some(30), false, SAMPLE);
-        assert_eq!(step(9), (Profile::Extreme, false));
-        assert_eq!(step(12), (Profile::Extreme, false));
-        assert_eq!(step(13), (Profile::Balanced, false));
-        assert_eq!(step(20), (Profile::Balanced, false));
-        assert_eq!(step(10), (Profile::Extreme, true));
-        for percent in [10, 9, 11, 10, 8] {
-            assert!(!step(percent).1);
+        for percent in [9, 12] {
+            assert_eq!(step(percent), Profile::Extreme);
         }
-        assert!(!step(13).1);
-        assert!(step(9).1);
+        for percent in [13, 11] {
+            assert_eq!(step(percent), Profile::Balanced);
+        }
+        for percent in [10, 12] {
+            assert_eq!(step(percent), Profile::Extreme);
+        }
     }
 
     #[test]
@@ -559,12 +522,8 @@ mod tests {
             Profile::Extreme
         );
         let panel = root.join("sys/class/backlight/backlight_lcd0/brightness");
+        // Extreme through Automatic leaves the screen as the user set it.
         assert_eq!(SystemKernel.read(&panel)?, "577");
-        dim_once(&context, &SystemKernel)?;
-        assert_eq!(SystemKernel.read(&panel)?, "52");
-        SystemKernel.write(&panel, "360")?;
-        restore(&context, &SystemKernel, false)?;
-        assert_eq!(SystemKernel.read(&panel)?, "360");
         fake::file(root, "sys/class/power_supply/AC/online", "1")?;
         assert_eq!(initial(&context), Profile::Normal);
         fsutil::replace_file(path, "profile=balanced\nprevious=normal\n")?;

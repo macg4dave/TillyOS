@@ -1,61 +1,31 @@
-//! Keeping power-profiles-daemon in step.
+//! Keeping power-profiles-daemon, and so the desktop, out of power saving.
 //!
-//! GNOME's power menu, GLib's power-saver monitor (which GNOME Software,
-//! localsearch and other apps use to hold back background work) and
-//! GNOME's low-battery power saver all talk to power-profiles-daemon. On
-//! ARM Chromebooks its placeholder driver changes no hardware, so TillyOS
-//! applies the profile and power-profiles-daemon only reports it:
+//! The TillyOS modes do the power saving. power-profiles-daemon always shows
+//! balanced, in every mode: in its power-saver profile GNOME dims the screen
+//! after a short idle, even with `idle-dim` off, and brightens it again at
+//! the next key press. The daemon keeps running, because without it GNOME
+//! does the same whenever the battery is low. On ARM Chromebooks its
+//! placeholder driver changes no hardware.
 //!
-//! | TillyOS  | power-profiles-daemon        |
-//! |----------|------------------------------|
-//! | Normal   | balanced (or performance)    |
-//! | Balanced | balanced                     |
-//! | Extreme  | power-saver                  |
-//!
-//! When power-profiles-daemon's profile changes from the desktop, systemd
-//! runs `power sync` (tillyos-power-sync.path), which follows it.
+//! A profile picked in GNOME Settings is still a choice. systemd then runs
+//! `power sync` (tillyos-power-sync.path), which switches to the matching
+//! TillyOS mode and shows balanced again.
 
 use tillyos::error::{Error, Result};
 use tillyos::process::Cmd;
 
 use super::Profile;
-use super::engine::Saved;
 
 const SERVICE: &str = "org.freedesktop.UPower.PowerProfiles";
 const OBJECT: &str = "/org/freedesktop/UPower/PowerProfiles";
 const INTERFACE: &str = "org.freedesktop.UPower.PowerProfiles";
+const BALANCED: &str = "balanced";
 
-/// power-profiles-daemon's name for `profile`.
-pub(crate) fn name_for(profile: Profile) -> &'static str {
-    match profile {
-        Profile::Normal | Profile::Balanced => "balanced",
-        Profile::Extreme => "power-saver",
-    }
-}
-
-/// True if power-profiles-daemon showing `active` matches `profile`.
-pub(crate) fn agrees(active: &str, profile: Profile) -> bool {
-    match profile {
-        Profile::Normal => active == "balanced" || active == "performance",
-        Profile::Balanced => active == "balanced",
-        Profile::Extreme => active == "power-saver",
-    }
-}
-
-/// The TillyOS profile to switch to when power-profiles-daemon shows
-/// `active`, or `None` to stay. Leaving power saver goes back to the
-/// profile used before Extreme.
-pub(crate) fn profile_to_follow(active: &str, saved: Saved) -> Option<Profile> {
-    if agrees(active, saved.profile) {
-        return None;
-    }
+/// The TillyOS mode that power-profiles-daemon showing `active` asks for.
+/// Balanced is what TillyOS itself shows, so it asks for nothing.
+pub(crate) fn requested(active: &str) -> Option<Profile> {
     match active {
         "power-saver" => Some(Profile::Extreme),
-        "balanced" if saved.profile == Profile::Extreme => Some(match saved.previous {
-            Profile::Extreme => Profile::Balanced,
-            previous => previous,
-        }),
-        "balanced" => None,
         "performance" => Some(Profile::Normal),
         _ => None,
     }
@@ -77,13 +47,12 @@ pub(crate) fn active() -> Result<Option<String>> {
         .ok_or_else(|| Error::invalid(format!("unexpected ActiveProfile {output:?}")))
 }
 
-/// Show `profile` in power-profiles-daemon, if it is running and does not
-/// already agree.
-pub(crate) fn follow_tillyos(profile: Profile) -> Result<()> {
+/// Show balanced in power-profiles-daemon, if it is running.
+pub(crate) fn keep_balanced() -> Result<()> {
     let Some(active) = active()? else {
         return Ok(());
     };
-    if agrees(&active, profile) || held() {
+    if active == BALANCED || held() {
         return Ok(());
     }
     busctl()
@@ -94,8 +63,8 @@ pub(crate) fn follow_tillyos(profile: Profile) -> Result<()> {
             INTERFACE,
             "ActiveProfile",
             "s",
+            BALANCED,
         ])
-        .arg(name_for(profile))
         .run()
 }
 
@@ -137,59 +106,13 @@ fn parse_string_property(output: &str) -> Option<String> {
 mod tests {
     use super::*;
 
-    fn saved(profile: Profile, previous: Profile) -> Saved {
-        Saved {
-            profile,
-            previous,
-            automatic: false,
-        }
-    }
-
     #[test]
-    fn the_desktop_menu_is_followed_only_when_it_disagrees() {
-        use Profile::*;
-        // Choosing Power Saver from the desktop.
-        assert_eq!(
-            profile_to_follow("power-saver", saved(Normal, Normal)),
-            Some(Extreme)
-        );
-        assert_eq!(
-            profile_to_follow("power-saver", saved(Extreme, Balanced)),
-            None
-        );
-        // Leaving Power Saver goes back to what was used before.
-        assert_eq!(
-            profile_to_follow("balanced", saved(Extreme, Balanced)),
-            Some(Balanced)
-        );
-        assert_eq!(
-            profile_to_follow("balanced", saved(Extreme, Normal)),
-            Some(Normal)
-        );
-        // Balanced in the menu covers both Normal and Balanced.
-        assert_eq!(profile_to_follow("balanced", saved(Normal, Normal)), None);
-        assert_eq!(profile_to_follow("balanced", saved(Balanced, Normal)), None);
-        assert_eq!(
-            profile_to_follow("performance", saved(Balanced, Normal)),
-            Some(Normal)
-        );
-        assert_eq!(
-            profile_to_follow("performance", saved(Normal, Normal)),
-            None
-        );
-        assert_eq!(profile_to_follow("turbo", saved(Normal, Normal)), None);
-    }
-
-    #[test]
-    fn what_tillyos_sets_is_what_it_then_agrees_with() {
-        // Otherwise sync would bounce the change back.
-        for profile in Profile::ALL {
-            assert!(agrees(name_for(profile), profile));
-            assert_eq!(
-                profile_to_follow(name_for(profile), saved(profile, Profile::Normal)),
-                None
-            );
-        }
+    fn only_a_choice_made_on_the_desktop_asks_for_a_mode() {
+        assert_eq!(requested("power-saver"), Some(Profile::Extreme));
+        assert_eq!(requested("performance"), Some(Profile::Normal));
+        // What TillyOS shows must not come back as a request.
+        assert_eq!(requested(BALANCED), None);
+        assert_eq!(requested("turbo"), None);
     }
 
     #[test]

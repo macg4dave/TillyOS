@@ -12,6 +12,13 @@ configure | triggered)
     ;;
 esac
 
+# Earlier versions put GNOME in its Power Saver mode in Extreme, and
+# power-profiles-daemon remembers it. Applying the saved mode clears it.
+if [ "$1" = configure ] && [ -n "$2" ] && [ -d /run/systemd/system ]; then
+    tillyos-settings power restore ||
+        echo "tillyos-settings: the power mode was not applied again" >&2
+fi
+
 #DEBHELPER#
 
 exit 0

@@ -31,8 +31,8 @@ and stays selected after sleep or a restart.
 
 Automatic shows the profile in use. By default it starts in Balanced on battery,
 switches to Extreme after a minute of light use and favours Balanced
-during audio playback. At 10% it switches to Extreme and dims the screen
-once. Adjust the brightness whenever you like.
+during audio playback. At 10% it switches to Extreme. It never changes the
+screen brightness.
 
 Open **Automatic settings** to choose the modes for **Plugged in** and
 **On battery**, including light use, audio playback and demanding work.
@@ -43,11 +43,12 @@ At **2% battery**, Magneton requests an orderly shutdown in every power mode.
 Save your work and plug in before then. [Hibernation is unreliable on Magneton](https://github.com/macg4dave/TillyOS/issues/97)
 and may leave the screen black when you turn it back on.
 
-In GNOME's power menu, Extreme shows as **Power Saver** and Normal and Balanced
-as **Balanced**. Changing the mode there leaves Automatic. Picking Power
-Saver there switches to Extreme, and leaving
-it goes back to the mode used before. Apps that hold back background work in
-power-saver mode, such as GNOME Software and file indexing, do so in Extreme.
+These modes replace GNOME's own power saver, which dims the screen after a
+short idle. GNOME stays in **Balanced** in every mode, and its **Power Mode**
+button is hidden while the power indicator is on. If you pick **Power Saver** in GNOME
+Settings, TillyOS switches to Extreme and GNOME returns to Balanced.
+Apps that hold back background work in GNOME's power saver, such as GNOME Software and file
+indexing, don't do so in Extreme.
 
 Extreme dims the screen only at the moment you choose it, and only if the
 screen is brighter than the mode's level. The brightness keys and slider
@@ -58,19 +59,36 @@ your choice.
 The power modes never touch thermal protection, security mitigations,
 networking, audio or input devices, and never stop applications.
 
-## Battery time in the top bar
+## Power indicator in the top bar
 
-In GNOME, the top bar shows how long the battery should last, such as
-**4h 25m**. Click it to see the charge and change the power mode. A tick marks
-your mode, and Automatic also names the profile in use.
+In GNOME, the top bar shows a battery filled to the current charge, with the
+percentage inside. The arrow on its left points up while charging and down on battery.
+Beside it is how long the battery should last, such as **4h 25m**. It replaces
+GNOME's battery icon.
 
-The estimate is the same one as on the Power page and updates every ten
-seconds. For a minute after you unplug or wake the computer, the top bar shows
-the charge while the battery measures its new power use. Plugged in, it shows
-whether the battery is charging or full.
+Click it to change the power mode. A tick marks your mode, and Automatic also
+names the profile in use.
 
-To hide it, turn off **TillyOS Settings → Power → Battery Time**. If you have
-changed which GNOME extensions are on, turn it on there.
+The estimate updates every ten seconds. It is the same one as on the Power
+page, except for a minute after you plug in, unplug or wake the computer. The
+battery's average is out of date then, so the top bar uses the power measured
+since the change.
+
+While charging, it shows the time until the battery is full or reaches your
+charge limit. Click it to see which. Charging slows down as the battery fills,
+so the last part can take longer than shown.
+
+Choose what it shows in **TillyOS Settings → Power → Top Bar**. Changes apply at
+once and are kept for each user:
+
+- **Show power indicator** turns the whole indicator on or off. If you have
+  changed which GNOME extensions are on, turn it on here.
+- **Show battery icon** shows the battery, its percentage and the arrow.
+- **Show battery time remaining** shows the estimate. Without the icon, the
+  percentage takes its place when there is no estimate.
+
+GNOME's own battery icon returns when the indicator is off or has nothing to
+show.
 
 ## Battery health and charge limit
 
@@ -101,20 +119,20 @@ defaults. Extreme also turns off GNOME animations when chosen in Settings.
 - The GNOME top-bar menu changes the mode with
   `tillyos-settings power choose <mode>`, which does the same as the window.
   It shows the output of one `tillyos-settings power watch` process. That
-  process reads the battery every ten seconds on battery and every minute
-  when plugged in. It sleeps in between, and wakes at once when the charger or
+  process reads the battery every ten seconds on battery and every five when
+  plugged in. It sleeps in between, and wakes at once when the charger or
   mode changes. GNOME stops it while the screen is locked.
 - `tillyos-power.service` applies the saved mode at boot;
   `tillyos-power-resume.service` applies it again after resume;
-  `tillyos-power-sync.path` follows power-profiles-daemon's state file when
-  the mode is changed from the desktop.
+  `tillyos-power-sync.path` watches power-profiles-daemon's state file for a
+  mode picked in GNOME Settings. The daemon stays running, because without it
+  GNOME dims the screen on low battery.
 - Only Automatic runs `tillyos-power-auto.service`. It listens for UPower
   events and samples CPU load and audio playback every three seconds on
   battery. Each battery reading goes through the embedded controller, so it
   reads the charge every 30 seconds, and for a few samples after UPower
   reports a charger change. Six seconds of high CPU use selects the demanding work mode until demand has
   eased for 15 seconds. Low battery takes priority until charging or 13%.
-  Automatic only dims on a battery drop, never just because it starts.
 - Every mode is one transaction. Before TillyOS first changes a file in a
   boot it records the kernel's value in `/run/tillyos/power-baseline`, so
   Normal is exactly the state the system booted with. If a CPU setting cannot

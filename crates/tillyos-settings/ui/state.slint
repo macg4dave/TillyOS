@@ -125,10 +125,15 @@ export global PowerState {
     in property <string> charge-limit-error;
     callback charge-limit-requested(enabled: bool);
 
-    // The GNOME top-bar battery time: installed in a GNOME session, and on for this user.
+    // The GNOME top-bar battery indicator: installed in a GNOME session, and on for this user.
     in property <bool> top-bar-available;
     in-out property <bool> top-bar-enabled;
+    // What it shows.
+    in-out property <bool> top-bar-icon;
+    in-out property <bool> top-bar-time;
     in property <ApplyState> top-bar-state;
     in property <string> top-bar-error;
     callback top-bar-requested(enabled: bool);
+    callback top-bar-icon-requested(shown: bool);
+    callback top-bar-time-requested(shown: bool);
 }

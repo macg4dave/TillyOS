@@ -76,8 +76,7 @@ component InfoRow inherits Rectangle {
     }
 }
 
-// Power profiles. A change applies at once and is kept after a restart;
-// the desktop's power menu shows Extreme as Power Saver.
+// Power profiles. A change applies at once and is kept after a restart.
 export component PowerPage inherits PageClamp {
     property <bool> editing;
     property <bool> busy: PowerState.apply-state == ApplyState.applying;
@@ -180,11 +179,29 @@ export component PowerPage inherits PageClamp {
         title: @tr("Top Bar");
         BoxedList {
             SwitchRow {
-                title: @tr("Battery Time");
-                subtitle: @tr("Shows the time left in the top bar, with a menu to change the power mode.");
+                title: @tr("Show power indicator");
+                subtitle: PowerState.top-bar-enabled && !PowerState.top-bar-icon && !PowerState.top-bar-time
+                    ? @tr("Nothing to show. Turn on the battery icon or the time remaining.")
+                    : @tr("A battery indicator in the top bar, with a menu to change the power mode.");
+                separator: true;
                 checked <=> PowerState.top-bar-enabled;
                 enabled: PowerState.top-bar-state != ApplyState.applying;
                 toggled(on) => { PowerState.top-bar-requested(on); }
+            }
+            SwitchRow {
+                title: @tr("Show battery icon");
+                subtitle: @tr("The battery with its percentage and charging status.");
+                separator: true;
+                checked <=> PowerState.top-bar-icon;
+                enabled: PowerState.top-bar-enabled && PowerState.top-bar-state != ApplyState.applying;
+                toggled(on) => { PowerState.top-bar-icon-requested(on); }
+            }
+            SwitchRow {
+                title: @tr("Show battery time remaining");
+                subtitle: @tr("The estimated time left, or the time until charged.");
+                checked <=> PowerState.top-bar-time;
+                enabled: PowerState.top-bar-enabled && PowerState.top-bar-state != ApplyState.applying;
+                toggled(on) => { PowerState.top-bar-time-requested(on); }
             }
         }
     }

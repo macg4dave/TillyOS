@@ -2,15 +2,15 @@
 //!
 //! The window asks the root helper to apply a profile
 //! (`tillyos-settings power set <profile>`). systemd applies the saved
-//! profile at boot (`power boot`) and after resume (`power restore`), and follows the
-//! desktop's power menu, which talks to power-profiles-daemon, when its
-//! state file changes (`power sync`). Only Automatic monitors demand.
+//! profile at boot (`power boot`) and after resume (`power restore`), and
+//! follows a profile picked in the desktop's own settings, when
+//! power-profiles-daemon's state file changes (`power sync`). Only Automatic monitors demand.
 //!
 //! - [`caps`] reads what the hardware and kernel offer;
 //! - [`config`] reads what each profile changes on this board;
 //! - [`plan`] turns the two into writes;
 //! - [`engine`] applies them as one reversible transaction;
-//! - [`ppd`] keeps power-profiles-daemon in step;
+//! - [`ppd`] keeps the desktop's own power saver off;
 //! - [`session`] makes the per-user changes (brightness, animations);
 //! - [`measure`] records power use, for choosing the settings;
 //! - [`battery`] reads the battery's health and UPower's charge limit;
@@ -166,7 +166,7 @@ pub(crate) fn run_root(args: &[String]) -> Result<()> {
                 return automatic::select(&context, &SystemKernel);
             }
             let profile = Profile::parse(profile).ok_or_else(usage)?;
-            set(&context, &SystemKernel, profile, true)
+            set(&context, &SystemKernel, profile)
         }
         [command] if command == "boot" => restore(&context, &SystemKernel, false),
         [command] if command == "restore" => restore(&context, &SystemKernel, true),
@@ -182,8 +182,8 @@ pub(crate) fn usage() -> Error {
     )
 }
 
-/// Apply and save `profile`; tell power-profiles-daemon unless it asked.
-fn set(context: &Context, kernel: &dyn Kernel, profile: Profile, tell_ppd: bool) -> Result<()> {
+/// Apply and save `profile`.
+fn set(context: &Context, kernel: &dyn Kernel, profile: Profile) -> Result<()> {
     let mut saved = Saved::load(&context.store.saved);
     if saved.automatic {
         saved.profile = effective(&context.store, saved);
@@ -197,18 +197,16 @@ fn set(context: &Context, kernel: &dyn Kernel, profile: Profile, tell_ppd: bool)
                 .unwrap_or_else(|| "the profile was not applied".into()),
         ));
     }
-    if let Err(error) = saved.choose(profile).save(&context.store.saved) {
+    if let Err(error) = Saved::choose(profile).save(&context.store.saved) {
         context.record(&context.apply(kernel, saved.profile))?;
         return Err(error);
     }
     if saved.automatic {
         automatic::stop();
     }
-    if tell_ppd {
-        // The desktop's power menu shows the change; not essential.
-        if let Err(error) = ppd::follow_tillyos(profile) {
-            eprintln!("tillyos-settings: power-profiles-daemon: {error}");
-        }
+    // The mode is already in force; not essential.
+    if let Err(error) = ppd::keep_balanced() {
+        eprintln!("tillyos-settings: power-profiles-daemon: {error}");
     }
     Ok(())
 }
@@ -224,7 +222,7 @@ fn restore(context: &Context, kernel: &dyn Kernel, notify_desktop: bool) -> Resu
     };
     let outcome = context.apply_or_recover(kernel, profile, Profile::Normal);
     context.record(&outcome)?;
-    if notify_desktop && let Err(error) = ppd::follow_tillyos(profile) {
+    if notify_desktop && let Err(error) = ppd::keep_balanced() {
         eprintln!("tillyos-settings: power-profiles-daemon: {error}");
     }
     match outcome.result {
@@ -252,26 +250,24 @@ fn reset(context: &Context, kernel: &dyn Kernel) -> Result<()> {
     }
 }
 
-/// power-profiles-daemon's profile changed (the desktop's power menu, or
-/// GNOME's low-battery power saver): follow it if it disagrees.
+/// power-profiles-daemon's profile changed. If it was picked on the
+/// desktop, switch to the matching mode and show balanced again.
 fn sync(kernel: &dyn Kernel) -> Result<()> {
     let Some(active) = ppd::active()? else {
         return Ok(());
     };
     let store = Store::system();
     let context = std::cell::LazyCell::new(Context::system);
-    let mut saved = Saved::load(&store.saved);
-    if saved.automatic {
-        saved.profile = effective(&store, saved);
-        if ppd::agrees(&active, saved.profile)
-            || ppd::held()
-            || (active == "power-saver" && automatic::initial(&context) == Profile::Extreme)
-        {
-            return Ok(());
-        }
+    let saved = Saved::load(&store.saved);
+    // An application can hold a profile for a while; that is not a choice.
+    if ppd::held() {
+        return Ok(());
     }
-    match ppd::profile_to_follow(&active, saved) {
-        Some(profile) => set(&context, kernel, profile, false),
+    match ppd::requested(&active) {
+        Some(profile) if saved.automatic || saved.profile != profile => {
+            set(&context, kernel, profile)
+        }
+        Some(_) => ppd::keep_balanced(),
         None => Ok(()),
     }
 }
@@ -550,9 +546,7 @@ mod tests {
     fn restore_after_reboot_applies_the_saved_profile() -> Result<()> {
         let dir = TempDir::new("tillyos-power-mod-")?;
         let context = context(dir.path())?;
-        Saved::default()
-            .choose(Profile::Extreme)
-            .save(&context.store.saved)?;
+        Saved::choose(Profile::Extreme).save(&context.store.saved)?;
         restore(&context, &SystemKernel, false)?;
         let max = SystemKernel.read(
             &dir.path()

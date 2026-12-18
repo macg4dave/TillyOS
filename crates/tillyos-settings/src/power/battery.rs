@@ -19,10 +19,16 @@ pub(crate) struct Summary {
     /// Today's full charge as a share of the design capacity, in percent.
     pub(crate) health: Option<u8>,
     pub(crate) cycles: Option<u32>,
-    /// Average watts drawn from the battery, only while it powers the computer.
+    /// Average watts into or out of the battery, while charging or
+    /// discharging.
     pub(crate) watts: Option<f64>,
-    /// Hours left at that draw: a projection, not a measurement.
+    /// Hours at that rate until empty or, while charging, until charging
+    /// stops: a projection, not a measurement.
     pub(crate) hours_left: Option<f64>,
+    /// The watt-hours to go until then.
+    pub(crate) energy_left: Option<f64>,
+    /// Where charging stops, in percent, if that is below full.
+    pub(crate) limit: Option<u8>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -61,14 +67,24 @@ impl Summary {
             Some("Discharging") => State::Holding,
             _ => State::Unknown,
         };
-        let watts = if state == State::Discharging {
+        let limit = battery.end_threshold().filter(|limit| *limit < 100);
+        let energy_left = match state {
+            State::Discharging => battery.remaining_wh(),
+            State::Charging => match battery.energy() {
+                (Some(now), Some(full)) => {
+                    Some(full * f64::from(limit.unwrap_or(100)) / 100.0 - now)
+                        .filter(|wh| *wh > 0.0)
+                }
+                _ => None,
+            },
+            _ => None,
+        };
+        let watts = if matches!(state, State::Discharging | State::Charging) {
             battery.average_watts().filter(|w| *w > 0.05)
         } else {
             None
         };
-        let hours_left = watts
-            .and_then(|w| battery.remaining_wh().map(|wh| wh / w))
-            .filter(|h| h.is_finite() && *h < 100.0);
+        let hours_left = energy_left.zip(watts).and_then(|(wh, w)| hours(wh, w));
         Summary {
             percent: battery.capacity(),
             state,
@@ -76,6 +92,8 @@ impl Summary {
             cycles: None,
             watts,
             hours_left,
+            energy_left,
+            limit,
         }
     }
 
@@ -105,7 +123,13 @@ impl Summary {
                 (Some(w), None) => format!("using {w:.1} W"),
                 _ => "on battery".to_owned(),
             },
-            State::Charging => "charging".to_owned(),
+            State::Charging => match (self.hours_left, self.limit) {
+                (Some(h), Some(limit)) => {
+                    format!("charging · about {} until {limit}%", duration(h))
+                }
+                (Some(h), None) => format!("charging · about {} until full", duration(h)),
+                _ => "charging".to_owned(),
+            },
             State::Full => "fully charged".to_owned(),
             State::Holding => "plugged in, not charging".to_owned(),
             State::Unknown => String::new(),
@@ -131,6 +155,18 @@ impl Summary {
         });
         lines.join("\n")
     }
+}
+
+/// Watts into or out of the battery at this moment: jumpy, but right as soon
+/// as the charger is plugged in or unplugged, when the average is not.
+pub(super) fn watts_now(root: &Path) -> Option<f64> {
+    Battery::find(root)?.watts()
+}
+
+/// Hours that `watt_hours` last at `watts`, unless the draw is too small to
+/// project from.
+pub(super) fn hours(watt_hours: f64, watts: f64) -> Option<f64> {
+    Some(watt_hours / watts).filter(|h| watts > 0.05 && h.is_finite() && *h < 100.0)
 }
 
 /// The kernel's charge limit for the battery: its end threshold, or None
@@ -378,6 +414,31 @@ mod tests {
         assert_eq!(summary.use_text(), "76% · plugged in, not charging");
         assert_eq!(kernel_limit(dir.path()), Some(80));
         assert!(summary.report(Some(80)).contains("charge limit: 80%"));
+        Ok(())
+    }
+
+    #[test]
+    fn charging_projects_to_full_or_the_limit() -> Result<()> {
+        let dir = TempDir::new("tillyos-battery-")?;
+        smart_battery(dir.path(), "Charging")?;
+        let battery = "sys/class/power_supply/sbs-6-000b";
+        fake::file(dir.path(), &format!("{battery}/current_avg"), "1000000")?;
+        // 48.6 Wh full, 37.04 Wh now, charging at 12.067 W.
+        let summary = Summary::read(dir.path()).ok_or_else(|| tillyos::Error::invalid("none"))?;
+        assert_eq!(
+            summary.use_text(),
+            "76% · charging · about 55 min until full"
+        );
+        fake::file(
+            dir.path(),
+            &format!("{battery}/charge_control_end_threshold"),
+            "80",
+        )?;
+        let summary = Summary::read(dir.path()).ok_or_else(|| tillyos::Error::invalid("none"))?;
+        assert_eq!(
+            summary.use_text(),
+            "76% · charging · about 10 min until 80%"
+        );
         Ok(())
     }
 

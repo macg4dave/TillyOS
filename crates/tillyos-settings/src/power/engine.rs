@@ -432,13 +432,11 @@ fn rollback(kernel: &dyn Kernel, written: &[(PathBuf, String)]) -> Result<()> {
     }
 }
 
-/// The saved profile, and the profile before Extreme (for leaving Extreme
-/// from the desktop's power menu).
+/// The saved choice.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Saved {
     pub(crate) automatic: bool,
     pub(crate) profile: Profile,
-    pub(crate) previous: Profile,
 }
 
 impl Default for Saved {
@@ -446,7 +444,6 @@ impl Default for Saved {
         Saved {
             automatic: true,
             profile: Profile::Normal,
-            previous: Profile::Normal,
         }
     }
 }
@@ -474,15 +471,9 @@ impl Saved {
             ..Saved::default()
         };
         for line in text.lines() {
-            match line.split_once('=') {
-                Some(("profile", value)) => {
-                    saved.automatic = value.trim() == "automatic";
-                    saved.profile = Profile::parse(value.trim()).unwrap_or(Profile::Normal);
-                }
-                Some(("previous", value)) => {
-                    saved.previous = Profile::parse(value.trim()).unwrap_or(Profile::Normal);
-                }
-                _ => {}
+            if let Some(("profile", value)) = line.split_once('=') {
+                saved.automatic = value.trim() == "automatic";
+                saved.profile = Profile::parse(value.trim()).unwrap_or(Profile::Normal);
             }
         }
         saved
@@ -492,27 +483,21 @@ impl Saved {
         save_choice(
             path,
             format!(
-                "# Written by TillyOS Settings.\nprofile={}\nprevious={}\n",
+                "# Written by TillyOS Settings.\nprofile={}\n",
                 if self.automatic {
                     "automatic"
                 } else {
                     self.profile.as_str()
-                },
-                self.previous.as_str()
+                }
             ),
         )
     }
 
     /// The saved state after choosing `profile`.
-    pub(crate) fn choose(self, profile: Profile) -> Self {
+    pub(crate) fn choose(profile: Profile) -> Self {
         Saved {
             automatic: false,
             profile,
-            previous: if self.profile == Profile::Extreme {
-                self.previous
-            } else {
-                self.profile
-            },
         }
     }
 }
@@ -865,17 +850,15 @@ mod tests {
     }
 
     #[test]
-    fn saved_profiles_remember_what_was_before_extreme() -> Result<()> {
+    fn saved_profiles_survive_the_file() -> Result<()> {
         let dir = TempDir::new("tillyos-power-saved-")?;
         let path = dir.path().join("state/power-profile");
         assert_eq!(Saved::load(&path), Saved::default());
-        let saved = Saved::default()
-            .choose(Profile::Balanced)
-            .choose(Profile::Extreme);
-        assert_eq!(saved.previous, Profile::Balanced);
-        // Re-applying Extreme keeps the profile to go back to.
-        assert_eq!(saved.choose(Profile::Extreme).previous, Profile::Balanced);
+        let saved = Saved::choose(Profile::Extreme);
         saved.save(&path)?;
+        assert_eq!(Saved::load(&path), saved);
+        // Written by an earlier version.
+        fsutil::write(&path, "profile=extreme\nprevious=balanced\n")?;
         assert_eq!(Saved::load(&path), saved);
         fsutil::write(&path, "profile=turbo\n")?;
         assert_eq!(Saved::load(&path).profile, Profile::Normal);

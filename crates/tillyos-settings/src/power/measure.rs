@@ -313,7 +313,7 @@ impl Battery {
     }
 
     /// Watts drawn now.
-    fn watts(&self) -> Option<f64> {
+    pub(super) fn watts(&self) -> Option<f64> {
         if let Some(micro) = self.number("power_now") {
             return Some(micro.abs() / 1e6);
         }

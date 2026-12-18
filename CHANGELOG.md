@@ -4,9 +4,19 @@
 
 ### TillyOS Settings
 
-- The GNOME top bar shows the battery time remaining. Click it to change the
-  power mode. Turn it on or off under Power in TillyOS Settings. It appears
-  after the next login, unless you have changed which GNOME extensions are on.
+- A new battery indicator in the GNOME top bar replaces GNOME's own. It shows
+  the charge inside the battery, an arrow for charging or discharging, and the
+  time remaining. Click it to change the power mode. Under Power in TillyOS
+  Settings, turn it off or choose whether it shows the battery icon, the time
+  or both. It appears after the next login, unless you have changed which
+  GNOME extensions are on.
+- Automatic power mode no longer changes the screen brightness. GNOME dimmed
+  the screen whenever Automatic switched to Extreme, and Automatic dimmed it
+  at 10% battery.
+- The TillyOS power modes replace GNOME's power saver, so GNOME no longer dims
+  an idle screen in Extreme. GNOME's Power Mode button is hidden while the
+  power indicator is on. Picking Power Saver in GNOME Settings switches to
+  Extreme.
 - Automatic power mode no longer wakes the processor twice a second while
   nothing changes.
 

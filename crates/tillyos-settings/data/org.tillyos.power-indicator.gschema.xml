@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- What the power indicator in the GNOME top bar shows, per user. Whether it
+     shows at all is GNOME's own list of enabled extensions. -->
+<schemalist>
+  <schema id="org.tillyos.power-indicator" path="/org/tillyos/power-indicator/">
+    <key name="show-icon" type="b">
+      <default>true</default>
+      <summary>Show the battery icon</summary>
+    </key>
+    <key name="show-time" type="b">
+      <default>true</default>
+      <summary>Show the battery time remaining</summary>
+    </key>
+  </schema>
+</schemalist>

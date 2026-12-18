@@ -39,6 +39,13 @@ pub(crate) fn get_string(schema: &str, key: &str) -> Result<String> {
         .ok_or_else(|| Error::invalid(format!("{schema} {key}: unexpected value {text:?}")))
 }
 
+/// A boolean setting's value.
+pub(crate) fn get_bool(schema: &str, key: &str) -> Result<bool> {
+    let text = get(schema, key)?;
+    text.parse()
+        .map_err(|_| Error::invalid(format!("{schema} {key}: unexpected value {text:?}")))
+}
+
 /// A string array setting's value.
 pub(crate) fn get_string_array(schema: &str, key: &str) -> Result<Vec<String>> {
     let text = get(schema, key)?;

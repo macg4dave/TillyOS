@@ -1,5 +1,5 @@
-// TillyOS Battery Time: the battery time remaining in the top bar, with a
-// menu to change the TillyOS power mode.
+// TillyOS Battery Indicator: the charge and time remaining in the top bar, with
+// a menu to change the TillyOS power mode. Replaces GNOME's battery icon.
 //
 // A thin front end, as docs/RUST.md requires for desktop integration: it
 // shows the lines printed by one `tillyos-settings power watch` process,
@@ -18,17 +18,19 @@ import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import {Extension, gettext as _} from 'resource:///org/gnome/shell/extensions/extension.js';
 
+import {aspectRatio, drawBattery} from './batteryIcon.js';
+
 const PROGRAM = '/usr/bin/tillyos-settings';
 const DESKTOP_ID = 'org.tillyos.Settings.desktop';
 const RESTART_DELAY_S = 30;
 
-// GNOME's own power mode icons. A function, because an extension's gettext
-// works only once GNOME Shell has loaded the extension.
+// A function, because an extension's gettext works only once GNOME Shell has
+// loaded the extension.
 const getModes = () => ({
-    automatic: {name: _('Automatic')},
-    normal: {name: _('Normal'), icon: 'power-profile-performance-symbolic'},
-    balanced: {name: _('Balanced'), icon: 'power-profile-balanced-symbolic'},
-    extreme: {name: _('Extreme'), icon: 'power-profile-power-saver-symbolic'},
+    automatic: _('Automatic'),
+    normal: _('Normal'),
+    balanced: _('Balanced'),
+    extreme: _('Extreme'),
 });
 
 Gio._promisify(Gio.Subprocess.prototype, 'communicate_utf8_async');
@@ -58,39 +60,83 @@ function parseLine(line) {
     }));
 }
 
-/** The short text for the top bar and the full sentence for the menu. */
-function describe({state, percent, time}) {
+/**
+ * The time for the top bar, empty if there is none, and the full sentence for
+ * the menu.
+ */
+function describe({state, percent, time, limit}) {
     const charge = percent === undefined ? '' : `${percent}%`;
     const withCharge = text => charge ? `${text} · ${charge}` : text;
     switch (state) {
     case 'discharging':
         return time
             ? [time, withCharge(_('%s remaining').format(time))]
-            : [charge, withCharge(_('Estimating time remaining…'))];
+            : ['', withCharge(_('Estimating time remaining…'))];
     case 'charging':
-        return [charge ? _('Charging %s').format(charge) : _('Charging'),
-            withCharge(_('Charging'))];
+        if (time) {
+            return [time, withCharge(limit
+                ? _('%s until %s').format(time, `${limit}%`)
+                : _('%s until full').format(time))];
+        }
+        return ['', withCharge(_('Charging'))];
     case 'full':
-        return [_('Full'), _('Fully charged')];
+        return ['', withCharge(_('Fully charged'))];
     case 'holding':
-        return [charge || _('Plugged in'), withCharge(_('Plugged in, not charging'))];
+        return ['', withCharge(_('Plugged in, not charging'))];
     default:
-        return [charge, withCharge(_('Battery time unavailable'))];
+        return ['', withCharge(_('Battery time unavailable'))];
     }
 }
 
+const ARROWS = {charging: 'up', discharging: 'down'};
+// In em, so that it follows the text size.
+const ICON_HEIGHT = 1.1;
+
+const BatteryIcon = GObject.registerClass(
+class BatteryIcon extends St.DrawingArea {
+    _init() {
+        super._init({y_align: Clutter.ActorAlign.CENTER});
+        this.update({});
+    }
+
+    /** Draws again only if something it shows has changed. */
+    update({state, percent}) {
+        const charge = percent === undefined ? null : Number(percent);
+        const arrow = ARROWS[state] ?? null;
+        if (charge === this._percent && arrow === this._arrow)
+            return;
+        this._percent = charge;
+        this._arrow = arrow;
+        const width = ICON_HEIGHT * aspectRatio(arrow !== null);
+        this.style = `width: ${width.toFixed(2)}em; height: ${ICON_HEIGHT}em;`;
+        this.queue_repaint();
+    }
+
+    vfunc_repaint() {
+        const cr = this.get_context();
+        const [, height] = this.get_surface_size();
+        const node = this.get_theme_node();
+        const {red, green, blue, alpha} = node.get_foreground_color();
+        drawBattery(cr, height, {percent: this._percent, arrow: this._arrow},
+            [red, green, blue, alpha].map(value => value / 255), node.get_font());
+        cr.$dispose();
+    }
+});
+
 const PowerIndicator = GObject.registerClass(
 class PowerIndicator extends PanelMenu.Button {
-    _init() {
-        super._init(0.5, _('TillyOS Battery Time'));
-        this._modeInfo = getModes();
+    _init(settings) {
+        super._init(0.5, _('TillyOS Battery Indicator'));
+        this._settings = settings;
+        this._status = null;
+        this._modeNames = getModes();
         this._busy = false;
         this._restartId = 0;
         this._cancellable = new Gio.Cancellable();
 
-        const box = new St.BoxLayout({style_class: 'panel-status-indicators-box'});
-        this._icon = new St.Icon({style_class: 'system-status-icon'});
         this._label = new St.Label({y_align: Clutter.ActorAlign.CENTER});
+        this._icon = new BatteryIcon();
+        const box = new St.BoxLayout({style: 'spacing: 0.4em;'});
         box.add_child(this._icon);
         box.add_child(this._label);
         this.add_child(box);
@@ -101,7 +147,7 @@ class PowerIndicator extends PanelMenu.Button {
         this._modes = new PopupMenu.PopupMenuSection();
         this._modes.addMenuItem(new PopupMenu.PopupSeparatorMenuItem(_('Power Mode')));
         this._items = {};
-        for (const [mode, {name}] of Object.entries(this._modeInfo)) {
+        for (const [mode, name] of Object.entries(this._modeNames)) {
             this._items[mode] = this._modes.addAction(name, () => this._choose(mode));
         }
         this.menu.addMenuItem(this._modes);
@@ -111,6 +157,7 @@ class PowerIndicator extends PanelMenu.Button {
             Shell.AppSystem.get_default().lookup_app(DESKTOP_ID)?.activate());
 
         this.visible = false;
+        this._settings.connectObject('changed', () => this._layout(), this);
         this._watch();
     }
 
@@ -132,13 +179,14 @@ class PowerIndicator extends PanelMenu.Button {
             }
         } catch (error) {
             if (!cancellable.is_cancelled())
-                console.warn(`TillyOS Battery Time: ${error.message}`);
+                console.warn(`TillyOS Battery Indicator: ${error.message}`);
         }
         if (cancellable.is_cancelled())
             return;
         this._process?.force_exit();
         // Never leave an old estimate on screen.
-        this.visible = false;
+        this._status = null;
+        this._layout();
         this._restartId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, RESTART_DELAY_S, () => {
             this._restartId = 0;
             this._watch();
@@ -147,25 +195,48 @@ class PowerIndicator extends PanelMenu.Button {
     }
 
     _update(status) {
-        const {state, mode, profile} = status;
-        this.visible = state !== 'none';
+        const {mode, profile} = status;
+        this._status = status;
+        this._layout();
 
-        const [short, full] = describe(status);
-        this._label.text = short;
-        this._label.visible = short !== '';
+        const [, full] = describe(status);
         this._summary.label.text = full;
 
-        const active = this._modeInfo[profile];
+        const active = this._modeNames[profile];
         this._modes.actor.visible = active !== undefined;
-        this._icon.icon_name = active?.icon ?? 'battery-symbolic';
         for (const [name, item] of Object.entries(this._items)) {
             item.setOrnament(name === mode
                 ? PopupMenu.Ornament.CHECK : PopupMenu.Ornament.NONE);
         }
         // As on the Power page: Automatic also names the mode in use.
         this._items.automatic.label.text = mode === 'automatic' && active
-            ? `${this._modeInfo.automatic.name} · ${active.name}` : this._modeInfo.automatic.name;
-        this.accessible_name = active ? `${full}, ${active.name}` : full;
+            ? `${this._modeNames.automatic} · ${active}` : this._modeNames.automatic;
+        this.accessible_name = active ? `${full}, ${active}` : full;
+    }
+
+    /**
+     * Show the parts the user wants. A hidden part takes no space, and neither
+     * does the gap beside it.
+     */
+    _layout() {
+        const status = this._status;
+        const showIcon = this._settings.get_boolean('show-icon');
+        const showTime = this._settings.get_boolean('show-time');
+        // With nothing to show there must be no empty button.
+        if (!status || status.state === 'none' || (!showIcon && !showTime)) {
+            this.visible = false;
+            return;
+        }
+
+        this._icon.update(status);
+        this._icon.visible = showIcon;
+
+        const [time] = describe(status);
+        // Without the icon, the charge stands in while there is no time.
+        const charge = status.percent === undefined ? _('Battery') : `${status.percent}%`;
+        this._label.text = time || (showIcon ? '' : charge);
+        this._label.visible = showTime && this._label.text !== '';
+        this.visible = true;
     }
 
     async _choose(mode) {
@@ -203,13 +274,90 @@ class PowerIndicator extends PanelMenu.Button {
     }
 });
 
+/**
+ * Keeps one part of GNOME's quick settings hidden. `find` returns it, or
+ * undefined while GNOME Shell is still loading its indicators. `sync` has
+ * GNOME decide again whether to show it.
+ */
+class HiddenPart {
+    constructor(find, sync) {
+        this._settings = Main.panel.statusArea.quickSettings;
+        this._find = find;
+        this._sync = sync;
+        if (this._hide())
+            return;
+        this._indicators = this._settings?._indicators;
+        this._addedId = this._indicators?.connect('child-added', () => {
+            if (this._hide())
+                this._stopWaiting();
+        });
+    }
+
+    _hide() {
+        this._actor = this._settings ? this._find(this._settings) : null;
+        if (!this._actor)
+            return false;
+        // GNOME shows it again whenever what it displays changes.
+        this._visibleId = this._actor.connect('notify::visible', actor => {
+            if (actor.visible)
+                actor.hide();
+        });
+        this._actor.hide();
+        return true;
+    }
+
+    _stopWaiting() {
+        if (this._addedId)
+            this._indicators.disconnect(this._addedId);
+        this._addedId = 0;
+    }
+
+    restore() {
+        this._stopWaiting();
+        if (!this._actor)
+            return;
+        this._actor.disconnect(this._visibleId);
+        this._sync(this._actor);
+        this._actor = null;
+    }
+}
+
+// GNOME's battery icon and percentage in the top bar.
+const hideBattery = () => new HiddenPart(
+    settings => settings._system,
+    indicator => indicator._syncIndicatorsVisible());
+
+// TillyOS keeps power-profiles-daemon at Balanced, so GNOME's Power Mode tile
+// would only ever show that.
+const hidePowerMode = () => new HiddenPart(
+    settings => settings._powerProfiles?.quickSettingsItems[0],
+    tile => tile._sync());
+
 export default class TillyOSPowerExtension extends Extension {
     enable() {
-        this._indicator = new PowerIndicator();
+        this._indicator = new PowerIndicator(this.getSettings());
+        // GNOME's battery is hidden only while this one shows, so there is
+        // always one: the helper may fail or not have reported yet.
+        this._indicator.connect('notify::visible', () => this._syncBattery());
         Main.panel.addToStatusArea(this.uuid, this._indicator);
+        this._powerMode = hidePowerMode();
+        this._syncBattery();
+    }
+
+    _syncBattery() {
+        if (this._indicator.visible) {
+            this._battery ??= hideBattery();
+        } else {
+            this._battery?.restore();
+            this._battery = null;
+        }
     }
 
     disable() {
+        this._powerMode.restore();
+        this._powerMode = null;
+        this._battery?.restore();
+        this._battery = null;
         this._indicator.destroy();
         this._indicator = null;
     }

@@ -17,7 +17,7 @@ use crate::first_run;
 use crate::keyboard::{ChromebookKeyboard, KeyboardChange, SearchKeyMode, TopRowMode};
 use crate::power::{self, Profile};
 use crate::privileged::{self, Change};
-use crate::top_bar;
+use crate::top_bar::{self, PowerPart};
 use crate::ui::{
     AppWindow, AppearanceState, ApplyState, FirmwareState, KeyboardState, Navigation, PowerProfile,
     PowerState, SettingsPage,
@@ -373,31 +373,35 @@ fn connect_power(window: &AppWindow) {
         let profile = profile_from_ui(requested);
         apply_in_background(&weak, move || power::choose(profile), show_power);
     });
-    connect_battery_indicator(window);
+    connect_power_indicator(window);
 }
 
-/// The "Battery Time" switch: the GNOME top-bar extension, per user.
-fn connect_battery_indicator(window: &AppWindow) {
+/// The "Top Bar" switches: the GNOME power indicator and what it shows, per
+/// user. The top bar follows each change at once.
+fn connect_power_indicator(window: &AppWindow) {
     if !top_bar::POWER.is_available() {
         return;
     }
-    window.global::<PowerState>().set_top_bar_available(true);
-    battery_indicator_in_background(window, None);
-    let weak = window.as_weak();
-    window
-        .global::<PowerState>()
-        .on_top_bar_requested(move |on| {
-            if let Some(window) = weak.upgrade() {
-                let state = window.global::<PowerState>();
-                if state.get_top_bar_state() != ApplyState::Applying {
-                    battery_indicator_in_background(&window, Some(on));
-                }
+    let state = window.global::<PowerState>();
+    state.set_top_bar_available(true);
+    power_indicator_in_background(window, None);
+    let request = |part| {
+        let weak = window.as_weak();
+        move |on| {
+            if let Some(window) = weak.upgrade()
+                && window.global::<PowerState>().get_top_bar_state() != ApplyState::Applying
+            {
+                power_indicator_in_background(&window, Some((part, on)));
             }
-        });
+        }
+    };
+    state.on_top_bar_requested(request(PowerPart::Indicator));
+    state.on_top_bar_icon_requested(request(PowerPart::Icon));
+    state.on_top_bar_time_requested(request(PowerPart::Time));
 }
 
-fn battery_indicator_in_background(window: &AppWindow, requested: Option<bool>) {
-    // The switch waits for the first reading too.
+fn power_indicator_in_background(window: &AppWindow, requested: Option<(PowerPart, bool)>) {
+    // The switches wait for the first reading too.
     window
         .global::<PowerState>()
         .set_top_bar_state(ApplyState::Applying);
@@ -405,20 +409,27 @@ fn battery_indicator_in_background(window: &AppWindow, requested: Option<bool>) 
     thread::spawn(move || {
         let (value, outcome, detail) = desktop_value(
             requested,
-            |on| top_bar::POWER.set_enabled(on),
-            || top_bar::POWER.is_enabled(),
+            |(part, on)| part.set_shown(on),
+            || {
+                Ok((
+                    PowerPart::Indicator.is_shown()?,
+                    PowerPart::Icon.is_shown()?,
+                    PowerPart::Time.is_shown()?,
+                ))
+            },
         );
         let _closed = weak.upgrade_in_event_loop(move |window| {
             let state = window.global::<PowerState>();
-            if let Some(on) = value {
-                state.set_top_bar_enabled(on);
+            if let Some((indicator, icon, time)) = value {
+                state.set_top_bar_enabled(indicator);
+                state.set_top_bar_icon(icon);
+                state.set_top_bar_time(time);
             }
             state.set_top_bar_state(outcome);
             state.set_top_bar_error(detail.into());
         });
     });
 }
-
 /// The battery's health and power use, and UPower's charge limit. Readings
 /// wait on the embedded controller and the system bus, so they run off the
 /// UI thread, one periodic reading at a time.

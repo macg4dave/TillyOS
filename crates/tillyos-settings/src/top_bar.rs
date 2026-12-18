@@ -23,13 +23,15 @@ pub(crate) struct Extension {
 pub(crate) const KEYBOARD: Extension = Extension {
     uuid: "tillyos-settings@tillyos.org",
 };
-/// The battery time and power mode menu.
+/// The battery indicator and power mode menu.
 pub(crate) const POWER: Extension = Extension {
     uuid: "tillyos-power@tillyos.org",
 };
 
 const EXTENSIONS_DIR: &str = "/usr/share/gnome-shell/extensions";
 const SCHEMA: &str = "org.gnome.shell";
+/// data/org.tillyos.power-indicator.gschema.xml.
+const POWER_SCHEMA: &str = "org.tillyos.power-indicator";
 const ENABLED: &str = "enabled-extensions";
 const DISABLED: &str = "disabled-extensions";
 
@@ -60,6 +62,40 @@ impl Extension {
                 list.push(self.uuid.to_owned());
             }
         })
+    }
+}
+
+/// The power indicator, and the parts it can show.
+#[derive(Clone, Copy)]
+pub(crate) enum PowerPart {
+    Indicator,
+    Icon,
+    Time,
+}
+
+impl PowerPart {
+    /// The indicator's own setting for a part. The whole indicator has none:
+    /// it shows when its extension is on.
+    fn key(self) -> Option<&'static str> {
+        match self {
+            PowerPart::Indicator => None,
+            PowerPart::Icon => Some("show-icon"),
+            PowerPart::Time => Some("show-time"),
+        }
+    }
+
+    pub(crate) fn is_shown(self) -> Result<bool> {
+        match self.key() {
+            Some(key) => gsettings::get_bool(POWER_SCHEMA, key),
+            None => POWER.is_enabled(),
+        }
+    }
+
+    pub(crate) fn set_shown(self, on: bool) -> Result<()> {
+        match self.key() {
+            Some(key) => gsettings::set(POWER_SCHEMA, key, if on { "true" } else { "false" }),
+            None => POWER.set_enabled(on),
+        }
     }
 }
 
