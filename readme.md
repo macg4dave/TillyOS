@@ -25,14 +25,14 @@
   <a href="LICENSE.md"><img alt="GPLv3" src="https://img.shields.io/badge/licence-GPLv3-555"></a>
 </p>
 
-## TillyOS 1.0.0
+## TillyOS 1.1.0
 
 > [!IMPORTANT]
-> TillyOS 1.0.0 is the first stable release for the Magneton Chromebook. Installing it erases ChromeOS on the internal drive. Read the [known issues](CHANGELOG.md#known-issues-in-100) and [hardware status](HARDWARE.md) before installing.
+> TillyOS 1.1.0 is the stable release for the Magneton Chromebook. Installing it erases ChromeOS on the internal drive. Read the [known issues](CHANGELOG.md#known-issues) and [hardware status](HARDWARE.md) before installing.
 
 ## What's new
 
-**1.0.0:** the first stable release, with the standard Debian Installer, offline desktop installation, Magneton hardware integration, TillyOS Settings, application collections and signed checksums. 0.5.x installations update to it without reinstalling.
+**[TillyOS 1.1.0](https://github.com/macg4dave/TillyOS/releases/tag/v1.1.0)** installs GNOME and Xfce offline. Choose a desktop at login and add apps or KDE Plasma through Software Centre once connected.
 
 [Explore release highlights →](docs/WHATS-NEW.md) · [Download options](docs/DOWNLOAD.md)
 

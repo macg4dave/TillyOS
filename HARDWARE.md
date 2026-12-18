@@ -17,7 +17,7 @@ and [hardware follow-up](https://github.com/macg4dave/TillyOS/blob/0e29cf15362be
 | Component | Current state (owner's Magneton, kernel 7.3.4) | Open issues |
 |---|---|---|
 | External boot | Diagnostic image booted with Ctrl+U and reached the Debian mirror over Wi-Fi (2026-12-02) | [#9](https://github.com/macg4dave/TillyOS/issues/9) |
-| Internal eMMC boot | Installed and booted signed slot 1 into GNOME; not yet repeated with the 0.5.0 image | [#8](https://github.com/macg4dave/TillyOS/issues/8) |
+| Internal eMMC boot | Offline installation, internal boot and login passed on Magneton with 1.1.0. | [#117](https://github.com/macg4dave/TillyOS/issues/117) |
 | Installer display and keyboard | Diagnostic image completed an interactive install on the internal display; graphical frontend only tested in QEMU | [#9](https://github.com/macg4dave/TillyOS/issues/9), [#19](https://github.com/macg4dave/TillyOS/issues/19) |
 | Installation-medium protection | Passed in emulation (run 46978570363); not run on hardware | [#10](https://github.com/macg4dave/TillyOS/issues/10) |
 | Graphics | Panfrost accelerates OpenGL / GLES 3.1. Desktop sessions enable experimental PanVK on the Mali-G52 by default. GNOME Videos uses hardware H.264 decoding. Chrome, Chromium and Firefox ESR used software. | [#75](https://github.com/macg4dave/TillyOS/issues/75), [#106](https://github.com/macg4dave/TillyOS/issues/106), [#107](https://github.com/macg4dave/TillyOS/issues/107) |
@@ -32,7 +32,7 @@ and [hardware follow-up](https://github.com/macg4dave/TillyOS/blob/0e29cf15362be
 | Power modes | [Automatic](https://github.com/macg4dave/TillyOS/issues/94#issuecomment-7755547332) and all three fixed modes passed switching and s2idle resume on Magneton. At equal brightness, Balanced and Extreme used 6.8% and 16.3% less energy than Normal in a [45-second CPU test](https://github.com/macg4dave/TillyOS/issues/86#issuecomment-7747301520) | [#86](https://github.com/macg4dave/TillyOS/issues/86) |
 | Suspend | s2idle resumes with the EC sleep timer disabled. Lid close/open passed on Magneton with `tillyos-basesystem` 2026.12.8.1, which disables touchpad wake. Deep suspend resets the machine. [Known issue — hibernation can fail to restore the session](https://github.com/macg4dave/TillyOS/issues/97). | [#12](https://github.com/macg4dave/TillyOS/issues/12), [#84](https://github.com/macg4dave/TillyOS/issues/84), [#30](https://github.com/macg4dave/TillyOS/issues/30) |
 | Developer Mode screen | Stock 30 s delay; shorter delay needs Ti50 write-protect removal (owner decision) | [#27](https://github.com/macg4dave/TillyOS/issues/27) |
-| Kernel update and rollback | Slot update passed in emulation; not run on the device | [#11](https://github.com/macg4dave/TillyOS/issues/11) |
+| Kernel update and rollback | Kernel update and reboot passed on Magneton with 1.1.0. Failed-slot fallback and recovery remain unverified. | [#117](https://github.com/macg4dave/TillyOS/issues/117), [#11](https://github.com/macg4dave/TillyOS/issues/11) |
 | Boot warnings | Firmware and driver warnings at boot with no known effect; not tracked | [#33](https://github.com/macg4dave/TillyOS/issues/33) (closed) |
 
 ## Recording results

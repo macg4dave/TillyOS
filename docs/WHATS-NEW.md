@@ -2,6 +2,14 @@
 
 [Home](../readme.md) · [Downloads](DOWNLOAD.md) · [What's new](WHATS-NEW.md) · [Compatibility](DEVICES.md) · [Features](FEATURES.md) · [FAQ](FAQ.md)
 
+## TillyOS 1.1.0
+
+Install GNOME and Xfce without a network connection. Choose your desktop at login, then connect to Wi-Fi and use Software Centre to install individual apps or add KDE Plasma.
+
+TillyOS Settings shows battery health and offers a charge limit. Automatic power mode adjusts to your workload and battery level. GNOME and Xfce keep the screen awake and unlocked when idle by default. Turn on automatic locking if you share your workspace.
+
+[Release notes and known issues](https://github.com/macg4dave/TillyOS/releases/tag/v1.1.0) · [Installation guide](INSTALL.md)
+
 ## TillyOS 1.0.0 — first stable release
 
 | Highlight | Details |

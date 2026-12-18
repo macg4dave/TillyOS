@@ -78,22 +78,22 @@ sudo crossystem dev_boot_usb=1
 
 **[Go to TillyOS downloads](https://github.com/macg4dave/TillyOS/releases)**
 
-Read the release notes. Do not download source archives instead of installer images. For 1.0.0, the expected files are:
+Read the release notes. Do not download source archives instead of installer images. For 1.1.0, the expected files are:
 
-- `tillyos-1.0.0-magneton-dvd-arm64.img.zst`, the installer image. If the release lists several `.zst.partNN` files instead, download all of them and join them as its release notes explain.
+- `tillyos-1.1.0-magneton-dvd-arm64.img.zst`, the installer image.
 - `SHA256SUMS`, the checksums.
 - `SHA256SUMS.gpg` and `tillyos-release-signing-key.asc`, the signature of the checksums and the key that made it (optional, see below).
 
 Decompress the `.img.zst` file with a tool that supports Zstandard, for example a current version of [7-Zip](https://www.7-zip.org/). You should then have:
 
 ```text
-tillyos-1.0.0-magneton-dvd-arm64.img
+tillyos-1.1.0-magneton-dvd-arm64.img
 ```
 
 Check the image against `SHA256SUMS` before writing it. On Windows, open PowerShell in the download folder:
 
 ```powershell
-Get-FileHash .\tillyos-1.0.0-magneton-dvd-arm64.img -Algorithm SHA256
+Get-FileHash .\tillyos-1.1.0-magneton-dvd-arm64.img -Algorithm SHA256
 ```
 
 Compare the hash with the `.img` line in `SHA256SUMS` (case does not matter). If it differs, download the image again and do not use the damaged copy. On Linux, `sha256sum --check --ignore-missing SHA256SUMS` does the comparison for you.

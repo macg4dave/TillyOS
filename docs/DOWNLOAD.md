@@ -6,7 +6,7 @@
 
 | Channel | Who it is for | Availability |
 | --- | --- | --- |
-| Stable (1.0 and later) | General use | [1.0.0](https://github.com/macg4dave/TillyOS/releases/latest) |
+| Stable (1.0 and later) | General use | [1.1.0](https://github.com/macg4dave/TillyOS/releases/latest) |
 | Beta (`X.Y.Z-beta.N`) | Testing the next version | Check the published pre-releases |
 | Development | Development builds | [Build instructions](DEVELOPMENT.md) |
 
