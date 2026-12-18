@@ -32,7 +32,7 @@ pub(crate) struct Item {
 /// How a job ended.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Ending {
-    /// Authorisation was refused or dismissed: nothing changed.
+    /// The authorisation prompt was dismissed.
     Cancelled,
     /// The installer could not start or failed before it began; the detail
     /// is the technical reason.
@@ -244,13 +244,17 @@ impl Job {
         // pkexec: 126 when the dialogue is dismissed, 127 when not allowed.
         match (code, error) {
             (_, Some(error)) => Ending::NotStarted(error),
-            (Some(126 | 127), None) => Ending::Cancelled,
+            (Some(126), None) => Ending::Cancelled,
             (_, None) => Ending::NotStarted(
                 self.log
                     .lines()
                     .rev()
                     .find(|line| !line.trim().is_empty())
-                    .unwrap_or_default()
+                    .unwrap_or(if code == Some(127) {
+                        "Authorisation failed."
+                    } else {
+                        "The installer did not start."
+                    })
                     .to_owned(),
             ),
         }
@@ -395,10 +399,15 @@ mod tests {
             line: "pkexec: no agent".into(),
         });
         assert_eq!(
-            failed.exited(Some(1), None),
+            failed.exited(Some(127), None),
             Ending::NotStarted("pkexec: no agent".into())
         );
         assert_eq!(failed.items[0].problem, None, "nothing was tried");
+        for code in [Some(127), Some(1), None] {
+            assert!(
+                matches!(job().exited(code, None), Ending::NotStarted(reason) if !reason.is_empty())
+            );
+        }
         assert_eq!(
             job().exited(None, Some("No such file".into())),
             Ending::NotStarted("No such file".into())

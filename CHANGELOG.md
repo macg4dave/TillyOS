@@ -4,7 +4,8 @@
 
 Software Centre checks for external package changes in the background and
 retries failed checks. It also stops removal if Debian cannot identify
-which packages belong to the base system.
+which packages belong to the base system. If authorisation fails, the
+window shows the reason when available.
 
 ## 1.1.0
 
