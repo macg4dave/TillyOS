@@ -15,7 +15,7 @@ use std::path::Path;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use slint::{
     CloseRequestResponse, ComponentHandle, Image, Model, ModelRc, SharedString, VecModel, Weak,
@@ -42,13 +42,14 @@ struct Running {
     job: Job,
     /// Set by the worker when the installer has exited: how it ended, and
     /// the packages installed now.
-    ended: Option<(Ending, Option<BTreeSet<String>>)>,
+    ended: Option<(Ending, Snapshot)>,
 }
 
 type Shared = Arc<Mutex<Running>>;
 
 struct Controller {
     browser: Browser,
+    watcher: Watcher,
     sizes: BTreeMap<String, (u64, u64)>,
     icons: Icons,
     /// Apps waiting for a job, in the order they were asked for.
@@ -66,13 +67,16 @@ pub(crate) fn run() -> Result<(), String> {
     let catalogue =
         Catalogue::load(&apps::share_dir().join(CATALOGUE)).map_err(|e| e.to_string())?;
     // Without dpkg's answer nothing shows as installed; installing still works.
-    let installed = installed_packages().unwrap_or_default();
+    let snapshot = Snapshot::read();
+    let mut watcher = Watcher::default();
+    let installed = watcher.accept(snapshot).unwrap_or_default();
     // Creating the window starts the platform, which set_xdg_app_id needs;
     // the ID still takes effect because the window is not shown yet.
     let window = ui::AppWindow::new().map_err(|e| e.to_string())?;
     slint::set_xdg_app_id(APP_ID).map_err(|e| e.to_string())?;
     let controller = Rc::new(RefCell::new(Controller {
         browser: Browser::new(catalogue, &architecture(), installed),
+        watcher,
         sizes: BTreeMap::new(),
         icons: Icons::new(Path::new("/")),
         queue: Vec::new(),
@@ -142,23 +146,67 @@ const DPKG_STATUS: &str = "/var/lib/dpkg/status";
 /// How often to look for changes made outside the window.
 const WATCH: Duration = Duration::from_secs(3);
 
-/// Show installations and removals made with APT or another program while
-/// the window is open. The timer runs while the returned value lives.
+fn modified() -> Option<SystemTime> {
+    std::fs::metadata(DPKG_STATUS)
+        .and_then(|m| m.modified())
+        .ok()
+}
+
+struct Snapshot {
+    stamp: Option<SystemTime>,
+    packages: Option<BTreeSet<String>>,
+}
+
+impl Snapshot {
+    fn read() -> Self {
+        // A change during the query must trigger another read.
+        Self {
+            stamp: modified(),
+            packages: installed_packages().ok(),
+        }
+    }
+}
+
+#[derive(Default)]
+struct Watcher {
+    seen: Option<SystemTime>,
+    pending: Option<std::sync::mpsc::Receiver<Snapshot>>,
+}
+
+impl Watcher {
+    fn accept(&mut self, snapshot: Snapshot) -> Option<BTreeSet<String>> {
+        self.seen = snapshot.stamp.filter(|_| snapshot.packages.is_some());
+        snapshot.packages
+    }
+
+    fn poll(&mut self) -> Option<BTreeSet<String>> {
+        let snapshot = self.pending.as_ref()?.try_recv().ok()?;
+        self.pending = None;
+        self.accept(snapshot)
+    }
+}
+
 fn watch_dpkg(window: &ui::AppWindow, controller: &Rc<RefCell<Controller>>) -> slint::Timer {
-    let modified = || {
-        std::fs::metadata(DPKG_STATUS)
-            .and_then(|metadata| metadata.modified())
-            .ok()
-    };
-    let mut seen = modified();
-    let reread = handler(window, controller, |c, _, ()| c.reread_installed());
+    let weak = window.as_weak();
+    let controller = Rc::clone(controller);
     let timer = slint::Timer::default();
     timer.start(slint::TimerMode::Repeated, WATCH, move || {
-        let now = modified();
-        if now != seen {
-            seen = now;
-            reread(());
+        let mut c = controller.borrow_mut();
+        if c.running.is_some()
+            || c.watcher.pending.is_some()
+            || (c.watcher.seen.is_some() && c.watcher.seen == modified())
+        {
+            return;
         }
+        let (tx, rx) = std::sync::mpsc::channel();
+        c.watcher.pending = Some(rx);
+        let weak = weak.clone();
+        thread::spawn(move || {
+            if tx.send(Snapshot::read()).is_ok() {
+                let _ = weak
+                    .upgrade_in_event_loop(|window| window.global::<ui::Store>().invoke_changed());
+            }
+        });
     });
     timer
 }
@@ -316,6 +364,8 @@ impl Controller {
             job: job.clone(),
             ended: None,
         }));
+        // Discard any pre-job query, even if its notification arrives later.
+        self.watcher.pending = None;
         self.job = Some(job);
         self.running = Some(Arc::clone(&shared));
         let store = window.global::<ui::Store>();
@@ -329,7 +379,13 @@ impl Controller {
     /// The worker has news: show it, and once the job has ended, take its
     /// results and start the next.
     fn update(&mut self, window: &ui::AppWindow) {
-        let Some(shared) = &self.running else { return };
+        let Some(shared) = &self.running else {
+            if let Some(installed) = self.watcher.poll() {
+                self.browser.set_installed(installed);
+                self.icons.forget_missing();
+            }
+            return;
+        };
         let (job, ended) = {
             let mut running = shared.lock().unwrap_or_else(PoisonError::into_inner);
             (running.job.clone(), running.ended.take())
@@ -341,7 +397,7 @@ impl Controller {
         };
         self.running = None;
         self.job = None;
-        if let Some(installed) = installed {
+        if let Some(installed) = self.watcher.accept(installed) {
             self.browser.set_installed(installed);
             self.icons.forget_missing();
         }
@@ -505,17 +561,6 @@ impl Controller {
         names.join(", ")
     }
 
-    /// Ask dpkg again: something besides this window may have installed or
-    /// removed packages.
-    fn reread_installed(&mut self) {
-        if self.running.is_none()
-            && let Ok(installed) = installed_packages()
-        {
-            self.browser.set_installed(installed);
-            self.icons.forget_missing();
-        }
-    }
-
     /// An app as its card shows it.
     fn item(&self, app: &App) -> ui::AppItem {
         // dpkg is asked again when the job ends; until then an app the job
@@ -604,7 +649,7 @@ fn follow(weak: &Weak<ui::AppWindow>, shared: &Shared, action: Action, ids: &[St
                 .map_err(|error| error.to_string())
         });
     // Asked before taking the lock, which the window waits for.
-    let installed = installed_packages().ok();
+    let installed = Snapshot::read();
     {
         let mut running = lock();
         let ending = match outcome {
@@ -727,4 +772,25 @@ fn missing_metadata_is_not_a_zero_size() {
         package_sizes("Package: vlc\nSize: 120\nInstalled-Size: 5\n\nPackage: code\nSize: 10");
     assert_eq!(sizes.get("vlc"), Some(&(120, 5)));
     assert!(!sizes.contains_key("code"));
+}
+
+#[test]
+fn watcher_only_acknowledges_successful_reads() {
+    let stamp = Some(SystemTime::now());
+    let mut watcher = Watcher::default();
+    for packages in [Some(BTreeSet::new()), None] {
+        let (tx, rx) = std::sync::mpsc::channel();
+        watcher.pending = Some(rx);
+        assert!(watcher.poll().is_none());
+        assert!(
+            tx.send(Snapshot {
+                stamp,
+                packages: packages.clone()
+            })
+            .is_ok()
+        );
+        assert_eq!(watcher.poll(), packages);
+        assert_eq!(watcher.seen, packages.and(stamp));
+        assert!(watcher.pending.is_none());
+    }
 }

@@ -91,13 +91,13 @@ impl System for Host {
         if packages.is_empty() {
             return Ok(BTreeSet::new());
         }
-        // dpkg-query fails for a package it has never seen, but still lists
-        // the others.
-        let output = Cmd::new("dpkg-query")
+        // Candidates come from installed packages. A partial answer cannot
+        // establish that the missing packages are safe to remove.
+        let list = Cmd::new("dpkg-query")
             .args(["-W", "-f=${Package}\\t${Essential}\\t${Priority}\\n"])
             .args(packages)
-            .capture()?;
-        Ok(base_from_query(&String::from_utf8_lossy(&output.stdout)))
+            .text()?;
+        Ok(base_from_query(&list))
     }
 
     fn removal_plan(&mut self, packages: &[String]) -> Result<BTreeSet<String>> {
@@ -260,6 +260,16 @@ mod tests {
         assert!(!lists_are_fresh(dir.path(), Duration::ZERO));
         assert!(!lists_are_fresh(&dir.path().join("missing"), hour));
         Ok(())
+    }
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn partial_base_query_is_an_error() {
+        let mut host = Host::new(false);
+        assert!(
+            host.base_packages(&["dpkg".into(), "tillyos-missing-test-package".into()])
+                .is_err()
+        );
     }
 
     #[test]

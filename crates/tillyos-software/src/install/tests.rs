@@ -20,6 +20,7 @@ struct Fake {
     events: Vec<Event>,
     /// Packages of the base system.
     base: BTreeSet<String>,
+    unknown_base: Option<String>,
     /// What APT would remove besides the packages asked for.
     also_removes: BTreeSet<String>,
     /// What `apt autoremove` would remove, each answer in turn.
@@ -39,6 +40,13 @@ impl System for Fake {
         })
     }
     fn base_packages(&mut self, packages: &[String]) -> Result<BTreeSet<String>> {
+        if self
+            .unknown_base
+            .as_ref()
+            .is_some_and(|p| packages.contains(p))
+        {
+            return Err(Error::invalid("incomplete package query"));
+        }
         Ok(packages
             .iter()
             .filter(|package| self.base.contains(*package))
@@ -355,6 +363,23 @@ fn missing_packages_leave_the_app_incomplete() -> Result<()> {
     assert!(fake.events.iter().any(
         |event| matches!(event, Event::Output { line } if line.starts_with("Not installed: "))
     ));
+    Ok(())
+}
+
+#[test]
+fn failed_base_lookup_stops_only_the_affected_removal() -> Result<()> {
+    for (unknown, removed) in [("vlc", false), ("libvlc5", true)] {
+        let mut fake = Fake {
+            states: vec![set(&["vlc"]), set(&[])],
+            unknown_base: Some(unknown.into()),
+            orphans: vec![set(&[]), set(&["libvlc5"])],
+            ..Fake::default()
+        };
+        assert_eq!(act(&mut fake, Action::Remove, &["media"])?, removed);
+        assert_eq!(fake.commands.len(), usize::from(removed));
+        assert!(fake.events.iter().any(|event| matches!(event,
+            Event::Output { line } if line.contains("incomplete package query"))));
+    }
     Ok(())
 }
 

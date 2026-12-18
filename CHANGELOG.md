@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+Software Centre checks for external package changes in the background and
+retries failed checks. It also stops removal if Debian cannot identify
+which packages belong to the base system.
+
 ## 1.1.0
 
 TillyOS 1.1.0 installs offline on the Magneton Chromebook. The installer
