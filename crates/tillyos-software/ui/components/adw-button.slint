@@ -35,7 +35,11 @@ export component AdwButton inherits Rectangle {
         enabled: root.enabled;
         key-pressed(event) => {
             if event.text == " " || event.text == "\n" {
-                root.clicked();
+                // Holding the key must never activate a second action
+                // such as Confirm after Remove.
+                if !event.repeat {
+                    root.clicked();
+                }
                 return accept;
             }
             reject

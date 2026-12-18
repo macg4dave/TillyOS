@@ -21,6 +21,8 @@ mod progress;
 mod protocol;
 mod system;
 mod ui;
+#[cfg(test)]
+mod ui_tests;
 
 use std::path::Path;
 use std::process::ExitCode;

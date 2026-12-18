@@ -108,6 +108,7 @@ impl Job {
             }
             Event::App { index } => {
                 self.current = Some(index);
+                self.step = None;
                 self.download = 0.0;
                 self.install = 0.0;
                 if let Some(item) = self.items.get_mut(index) {
@@ -163,8 +164,10 @@ impl Job {
             }
             Event::Step { step } => {
                 self.append(&format!("▶ {}", describe(&step)));
+                let refresh = step == Step::RefreshLists;
                 self.step = Some(step);
-                false
+                // APT may be silent for a while after starting an update.
+                refresh
             }
             Event::Progress { stage, percent, .. } => {
                 let percent = percent.clamp(0.0, 100.0);
@@ -325,6 +328,19 @@ mod tests {
         });
         assert!(run.transfers().starts_with("other"));
         assert!(!run.transfers().contains("left"));
+    }
+
+    #[test]
+    fn refresh_is_visible_until_the_first_app_starts() {
+        let mut run = job();
+        run.apply(Event::Started);
+        assert!(run.apply(Event::Step {
+            step: Step::RefreshLists
+        }));
+        assert_eq!(run.step, Some(Step::RefreshLists));
+        assert!(run.apply(Event::App { index: 0 }));
+        assert_eq!(run.step, None);
+        assert_eq!(run.current().map(|item| item.id.as_str()), Some("tools"));
     }
 
     #[test]

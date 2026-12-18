@@ -10,7 +10,9 @@ window shows the reason when available.
 Software Centre offers Cancel while an app is still in the local queue.
 Starting a retry clears the previous error. Removal confirmation stays
 with the selected app, and removal targets the same desktop variant as
-installation.
+installation. Holding Enter or Space can no longer confirm removal.
+The status bar shows when package lists are refreshing and when Software
+Centre checks the result.
 
 ## 1.1.0
 
