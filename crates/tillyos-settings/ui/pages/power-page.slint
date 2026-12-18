@@ -176,6 +176,24 @@ export component PowerPage inherits PageClamp {
         message: @tr("The charge limit was not changed.");
     }
 
+    if PowerState.battery-present && PowerState.top-bar-available && !root.editing: PreferencesGroup {
+        title: @tr("Top Bar");
+        BoxedList {
+            SwitchRow {
+                title: @tr("Battery Time");
+                subtitle: @tr("Shows the time left in the top bar, with a menu to change the power mode.");
+                checked <=> PowerState.top-bar-enabled;
+                enabled: PowerState.top-bar-state != ApplyState.applying;
+                toggled(on) => { PowerState.top-bar-requested(on); }
+            }
+        }
+    }
+
+    if PowerState.top-bar-state == ApplyState.failed: ApplyStatus {
+        state: PowerState.top-bar-state;
+        detail: PowerState.top-bar-error;
+    }
+
     if PowerState.available: HorizontalLayout {
         spacing: Theme.spacing;
         AdwButton {

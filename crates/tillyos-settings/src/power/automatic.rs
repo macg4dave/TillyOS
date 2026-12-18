@@ -269,8 +269,7 @@ fn dim_once(context: &Context, kernel: &dyn Kernel) -> Result<()> {
 // UPower announces charger changes on the system bus. The signal only
 // wakes the sampler. The kernel supplies the actual battery readings.
 #[cfg(target_os = "linux")]
-fn events() -> std::sync::mpsc::Receiver<()> {
-    let (tx, rx) = std::sync::mpsc::sync_channel(1);
+pub(super) fn on_supply_event(notify: impl Fn() + Send + 'static) {
     std::thread::spawn(move || {
         let Ok(bus) = zbus::blocking::Connection::system() else {
             return;
@@ -284,10 +283,9 @@ fn events() -> std::sync::mpsc::Receiver<()> {
             if signal.is_err() {
                 break;
             }
-            let _ = tx.try_send(());
+            notify();
         }
     });
-    rx
 }
 
 #[cfg(target_os = "linux")]
@@ -296,7 +294,10 @@ pub(crate) fn monitor() -> Result<()> {
     let mut policy = Policy::default();
     let mut previous = None;
     let mut sampled = Instant::now();
-    let events = events();
+    let (tx, events) = std::sync::mpsc::sync_channel(1);
+    on_supply_event(move || {
+        let _ = tx.try_send(());
+    });
     let mut first = true;
     let mut cache = SupplyCache::default();
     let mut event = false;

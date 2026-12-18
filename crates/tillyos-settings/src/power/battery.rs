@@ -29,7 +29,8 @@ pub(crate) struct Summary {
 pub(crate) enum State {
     Discharging,
     Charging,
-    /// Plugged in and not charging: full, or held at a charge limit.
+    Full,
+    /// Plugged in and not charging, such as at a charge limit.
     Holding,
     Unknown,
 }
@@ -37,10 +38,25 @@ pub(crate) enum State {
 impl Summary {
     pub(crate) fn read(root: &Path) -> Option<Self> {
         let battery = Battery::find(root)?;
+        Some(Summary {
+            health: battery.health(),
+            cycles: battery.cycles(),
+            ..Self::charge(&battery)
+        })
+    }
+
+    /// Without health and cycles: every value read is Smart Battery traffic
+    /// through the embedded controller, and those two hardly ever change.
+    pub(super) fn read_charge(root: &Path) -> Option<Self> {
+        Battery::find(root).map(|battery| Self::charge(&battery))
+    }
+
+    fn charge(battery: &Battery) -> Self {
         let state = match battery.status().as_deref() {
             Some("Discharging") if battery.chargers_offline() => State::Discharging,
             Some("Charging") => State::Charging,
-            Some("Full" | "Not charging") => State::Holding,
+            Some("Full") => State::Full,
+            Some("Not charging") => State::Holding,
             // An idle battery with the charger plugged in.
             Some("Discharging") => State::Holding,
             _ => State::Unknown,
@@ -53,14 +69,14 @@ impl Summary {
         let hours_left = watts
             .and_then(|w| battery.remaining_wh().map(|wh| wh / w))
             .filter(|h| h.is_finite() && *h < 100.0);
-        Some(Summary {
+        Summary {
             percent: battery.capacity(),
             state,
-            health: battery.health(),
-            cycles: battery.cycles(),
+            health: None,
+            cycles: None,
             watts,
             hours_left,
-        })
+        }
     }
 
     /// One line for the Power page: health and charge cycles.
@@ -90,6 +106,7 @@ impl Summary {
                 _ => "on battery".to_owned(),
             },
             State::Charging => "charging".to_owned(),
+            State::Full => "fully charged".to_owned(),
             State::Holding => "plugged in, not charging".to_owned(),
             State::Unknown => String::new(),
         };
@@ -126,13 +143,19 @@ fn plural<'a>(n: u32, one: &'a str, many: &'a str) -> &'a str {
     if n == 1 { one } else { many }
 }
 
-/// "3 h 20 min", rounded to five minutes; minutes only under an hour.
-fn duration(hours: f64) -> String {
+/// Whole hours and minutes, rounded to five minutes: an estimate is no
+/// more exact than that.
+pub(super) fn hours_minutes(hours: f64) -> (u32, u32) {
     let minutes = ((hours * 60.0 / 5.0).round() * 5.0).max(5.0);
     // At most 100 hours (see `Summary::read`), so this fits.
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let minutes = minutes as u32;
-    match (minutes / 60, minutes % 60) {
+    (minutes / 60, minutes % 60)
+}
+
+/// "3 h 20 min"; minutes only under an hour.
+fn duration(hours: f64) -> String {
+    match hours_minutes(hours) {
         (0, m) => format!("{m} min"),
         (h, 0) => format!("{h} h"),
         (h, m) => format!("{h} h {m} min"),

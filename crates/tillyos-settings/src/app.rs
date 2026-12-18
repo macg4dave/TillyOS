@@ -371,23 +371,51 @@ fn connect_power(window: &AppWindow) {
         }
         state.set_apply_state(ApplyState::Applying);
         let profile = profile_from_ui(requested);
-        apply_in_background(
-            &weak,
-            move || {
-                if let Some(profile) = profile {
-                    let before = power::current().profile;
-                    privileged::request(Change::Power(profile))?;
-                    power::session_changes(before, profile);
-                } else {
-                    privileged::request(Change::Automatic)?;
-                    if let Err(error) = power::session::animations_restore() {
-                        eprintln!("tillyos-settings: animations: {error}");
-                    }
+        apply_in_background(&weak, move || power::choose(profile), show_power);
+    });
+    connect_battery_indicator(window);
+}
+
+/// The "Battery Time" switch: the GNOME top-bar extension, per user.
+fn connect_battery_indicator(window: &AppWindow) {
+    if !top_bar::POWER.is_available() {
+        return;
+    }
+    window.global::<PowerState>().set_top_bar_available(true);
+    battery_indicator_in_background(window, None);
+    let weak = window.as_weak();
+    window
+        .global::<PowerState>()
+        .on_top_bar_requested(move |on| {
+            if let Some(window) = weak.upgrade() {
+                let state = window.global::<PowerState>();
+                if state.get_top_bar_state() != ApplyState::Applying {
+                    battery_indicator_in_background(&window, Some(on));
                 }
-                Ok(())
-            },
-            show_power,
+            }
+        });
+}
+
+fn battery_indicator_in_background(window: &AppWindow, requested: Option<bool>) {
+    // The switch waits for the first reading too.
+    window
+        .global::<PowerState>()
+        .set_top_bar_state(ApplyState::Applying);
+    let weak = window.as_weak();
+    thread::spawn(move || {
+        let (value, outcome, detail) = desktop_value(
+            requested,
+            |on| top_bar::POWER.set_enabled(on),
+            || top_bar::POWER.is_enabled(),
         );
+        let _closed = weak.upgrade_in_event_loop(move |window| {
+            let state = window.global::<PowerState>();
+            if let Some(on) = value {
+                state.set_top_bar_enabled(on);
+            }
+            state.set_top_bar_state(outcome);
+            state.set_top_bar_error(detail.into());
+        });
     });
 }
 
@@ -609,7 +637,7 @@ fn keyboard_in_background(
 /// The "Keyboard Menu" switch: the GNOME top-bar extension, per user. No
 /// root needed; the change runs off the UI thread like the others.
 fn connect_top_bar(window: &AppWindow) {
-    if !top_bar::is_available() {
+    if !top_bar::KEYBOARD.is_available() {
         return;
     }
     top_bar_in_background(window, None);
@@ -634,8 +662,11 @@ fn top_bar_in_background(window: &AppWindow, requested: Option<bool>) {
     window.global::<KeyboardState>().set_top_bar_available(true);
     let weak = window.as_weak();
     thread::spawn(move || {
-        let (value, outcome, detail) =
-            desktop_value(requested, top_bar::set_enabled, top_bar::is_enabled);
+        let (value, outcome, detail) = desktop_value(
+            requested,
+            |on| top_bar::KEYBOARD.set_enabled(on),
+            || top_bar::KEYBOARD.is_enabled(),
+        );
         let _closed = weak.upgrade_in_event_loop(move |window| {
             let state = window.global::<KeyboardState>();
             if let Some(on) = value {

@@ -1,6 +1,6 @@
 # Installs TillyOS Settings: the program, its polkit actions, the power
 # profile units and udev rule, its menu entry and icon, the first-run
-# wizard's autostart entry, and the GNOME Shell extension for the top bar.
+# wizard's autostart entry, and the GNOME Shell extensions for the top bar.
 # Debian packaging calls this with DESTDIR; `sudo make install` installs it
 # on a development machine (polkit's password rules apply only to the installed /usr/bin path,
 # and GNOME on Wayland finds a new extension only after the next login).
@@ -10,6 +10,7 @@ DESTDIR ?=
 BINARY ?= ../../target/release/tillyos-settings
 ICON = data/org.tillyos.Settings.svg
 EXTENSION = tillyos-settings@tillyos.org
+POWER_EXTENSION = tillyos-power@tillyos.org
 EXTENSIONS = $(DESTDIR)$(PREFIX)/share/gnome-shell/extensions
 PLASMOID = org.tillyos.keyboard
 PLASMOIDS = $(DESTDIR)$(PREFIX)/share/plasma/plasmoids
@@ -40,6 +41,7 @@ install:
 	install -D -m0644 data/Xsession.d/55tillyos-autostart $(XSESSION)
 	install -D -m0644 $(ICON) $(DESTDIR)$(PREFIX)/share/icons/hicolor/scalable/apps/org.tillyos.Settings.svg
 	install -D -m0644 -t $(EXTENSIONS)/$(EXTENSION) gnome-shell/$(EXTENSION)/metadata.json gnome-shell/$(EXTENSION)/extension.js
+	install -D -m0644 -t $(EXTENSIONS)/$(POWER_EXTENSION) gnome-shell/$(POWER_EXTENSION)/metadata.json gnome-shell/$(POWER_EXTENSION)/extension.js
 	install -D -m0644 plasma/$(PLASMOID)/metadata.json $(PLASMOIDS)/$(PLASMOID)/metadata.json
 	install -D -m0644 plasma/$(PLASMOID)/contents/ui/main.qml $(PLASMOIDS)/$(PLASMOID)/contents/ui/main.qml
 	install -D -m0644 data/20_tillyos-settings.gschema.override $(DESTDIR)$(PREFIX)/share/glib-2.0/schemas/20_tillyos-settings.gschema.override
@@ -61,7 +63,7 @@ uninstall:
 	  $(DESTDIR)$(PREFIX)/share/icons/hicolor/scalable/apps/org.tillyos.Settings.svg \
 	  $(SYSTEMD)/upower.service.d/tillyos-critical.conf \
 	  $(addprefix $(SYSTEMD)/,$(POWER_UNITS)) $(UDEV)/90-tillyos-power.rules
-	rm -rf $(EXTENSIONS)/$(EXTENSION)
+	rm -rf $(EXTENSIONS)/$(EXTENSION) $(EXTENSIONS)/$(POWER_EXTENSION)
 	rm -rf $(PLASMOIDS)/$(PLASMOID)
 	if [ -z "$(DESTDIR)" ]; then rm -rf /var/lib/tillyos/xdg; fi
 	rm -f $(DESTDIR)$(PREFIX)/share/glib-2.0/schemas/20_tillyos-settings.gschema.override
@@ -85,5 +87,7 @@ check:
 	cp /usr/share/glib-2.0/schemas/*.xml data/20_tillyos-settings.gschema.override $(SCHEMA_CHECK)/
 	glib-compile-schemas --strict --dry-run $(SCHEMA_CHECK)
 	gjs -c 'JSON.parse(new TextDecoder().decode(imports.gi.GLib.file_get_contents("gnome-shell/$(EXTENSION)/metadata.json")[1]))'
+	gjs -c 'JSON.parse(new TextDecoder().decode(imports.gi.GLib.file_get_contents("gnome-shell/$(POWER_EXTENSION)/metadata.json")[1]))'
 	# Outside GNOME Shell its imports cannot resolve; only a syntax error fails.
 	! gjs -m gnome-shell/$(EXTENSION)/extension.js 2>&1 | grep SyntaxError
+	! gjs -m gnome-shell/$(POWER_EXTENSION)/extension.js 2>&1 | grep SyntaxError

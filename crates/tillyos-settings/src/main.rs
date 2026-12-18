@@ -7,6 +7,8 @@
 //!   the GNOME Shell extension, as the user.
 //! - `power status` and `power measure`: power profile diagnostics, as the
 //!   user (see [`power`]).
+//! - `power watch` and `power choose`: the battery and power mode for desktop
+//!   indicators, and changing the mode from one, as the user.
 //! - `autostart update`: KDE-only copies of KDE's background services'
 //!   autostart entries, from the package's dpkg trigger as root (see
 //!   [`autostart`]).
@@ -50,6 +52,14 @@ fn main() -> ExitCode {
         [area, command] if area == "power" && command == "status" => {
             print!("{}", power::status_report());
             Ok(())
+        }
+        #[cfg(target_os = "linux")]
+        [area, command] if area == "power" && command == "watch" => {
+            power::watch::run();
+            Ok(())
+        }
+        [area, command, mode] if area == "power" && command == "choose" => {
+            power::choose_named(mode).map_err(|error| error.to_string())
         }
         [area, command, options @ ..] if area == "power" && command == "measure" => {
             power::measure::Options::parse(options)

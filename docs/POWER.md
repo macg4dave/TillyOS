@@ -58,6 +58,20 @@ your choice.
 The power modes never touch thermal protection, security mitigations,
 networking, audio or input devices, and never stop applications.
 
+## Battery time in the top bar
+
+In GNOME, the top bar shows how long the battery should last, such as
+**4h 25m**. Click it to see the charge and change the power mode. A tick marks
+your mode, and Automatic also names the profile in use.
+
+The estimate is the same one as on the Power page and updates every ten
+seconds. For a minute after you unplug or wake the computer, the top bar shows
+the charge while the battery measures its new power use. Plugged in, it shows
+whether the battery is charging or full.
+
+To hide it, turn off **TillyOS Settings → Power → Battery Time**. If you have
+changed which GNOME extensions are on, turn it on there.
+
 ## Battery health and charge limit
 
 **TillyOS Settings → Power → Battery** shows the charge, the power the
@@ -84,6 +98,12 @@ defaults. Extreme also turns off GNOME animations when chosen in Settings.
 - The window runs as the user. Applying a mode runs
   `tillyos-settings power set <mode>` as root through pkexec (polkit action
   `org.tillyos.settings.power`: no password for the user at the machine).
+- The GNOME top-bar menu changes the mode with
+  `tillyos-settings power choose <mode>`, which does the same as the window.
+  It shows the output of one `tillyos-settings power watch` process. That
+  process reads the battery every ten seconds on battery and every minute
+  when plugged in. It sleeps in between, and wakes at once when the charger or
+  mode changes. GNOME stops it while the screen is locked.
 - `tillyos-power.service` applies the saved mode at boot;
   `tillyos-power-resume.service` applies it again after resume;
   `tillyos-power-sync.path` follows power-profiles-daemon's state file when

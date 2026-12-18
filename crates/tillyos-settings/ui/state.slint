@@ -124,4 +124,11 @@ export global PowerState {
     in property <ApplyState> charge-limit-state;
     in property <string> charge-limit-error;
     callback charge-limit-requested(enabled: bool);
+
+    // The GNOME top-bar battery time: installed in a GNOME session, and on for this user.
+    in property <bool> top-bar-available;
+    in-out property <bool> top-bar-enabled;
+    in property <ApplyState> top-bar-state;
+    in property <string> top-bar-error;
+    callback top-bar-requested(enabled: bool);
 }

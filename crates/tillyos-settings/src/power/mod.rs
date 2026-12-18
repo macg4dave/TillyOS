@@ -13,7 +13,8 @@
 //! - [`ppd`] keeps power-profiles-daemon in step;
 //! - [`session`] makes the per-user changes (brightness, animations);
 //! - [`measure`] records power use, for choosing the settings;
-//! - [`battery`] reads the battery's health and UPower's charge limit.
+//! - [`battery`] reads the battery's health and UPower's charge limit;
+//! - [`watch`] reports the battery and mode to a desktop's indicator.
 
 pub(crate) mod automatic;
 pub(crate) mod battery;
@@ -28,6 +29,8 @@ pub(crate) mod measure;
 pub(crate) mod plan;
 pub(crate) mod ppd;
 pub(crate) mod session;
+#[cfg(any(target_os = "linux", test))]
+pub(crate) mod watch;
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -35,6 +38,7 @@ use std::path::{Path, PathBuf};
 use tillyos::error::{Error, Result};
 use tillyos::fsutil;
 
+use crate::privileged::Change;
 use caps::Capabilities;
 use config::Config;
 use engine::{Kernel, Outcome, Saved, Store, SystemKernel, Verdict};
@@ -312,10 +316,37 @@ pub(crate) fn current() -> Current {
     }
 }
 
-/// The per-user part of a switch from `before` to `after`, made by the
-/// window as the user once the root helper has applied `after`. Failures
+/// Switch to `mode` as the user: the root helper applies it, then this
+/// makes the mode's per-user changes. `None` is Automatic. The window and
+/// the desktop indicators (`power choose`) both come through here.
+pub(crate) fn choose(mode: Option<Profile>) -> Result<()> {
+    let Some(profile) = mode else {
+        crate::privileged::request(Change::Automatic)?;
+        if let Err(error) = session::animations_restore() {
+            eprintln!("tillyos-settings: animations: {error}");
+        }
+        return Ok(());
+    };
+    let before = current().profile;
+    crate::privileged::request(Change::Power(profile))?;
+    session_changes(before, profile);
+    Ok(())
+}
+
+/// `tillyos-settings power choose <mode>`.
+pub(crate) fn choose_named(mode: &str) -> Result<()> {
+    if mode == "automatic" {
+        return choose(None);
+    }
+    choose(Some(Profile::parse(mode).ok_or_else(|| {
+        Error::invalid("usage: tillyos-settings power choose automatic|normal|balanced|extreme")
+    })?))
+}
+
+/// The per-user part of a switch from `before` to `after`, made
+/// as the user once the root helper has applied `after`. Failures
 /// are logged: the profile itself is already in force.
-pub(crate) fn session_changes(before: Profile, after: Profile) {
+fn session_changes(before: Profile, after: Profile) {
     let context = Context::system();
     let wanted = context.config.profile(after).cloned().unwrap_or_default();
     if before != after

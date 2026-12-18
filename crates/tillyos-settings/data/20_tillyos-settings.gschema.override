@@ -1,10 +1,10 @@
-# TillyOS Settings: the GNOME top-bar Keyboard menu is on by default. This
-# changes only the default; a user who turns it off (in TillyOS Settings or
+# TillyOS Settings: the GNOME top-bar Keyboard and battery menus are on by
+# default. This changes only the default; a user who turns one off (in TillyOS Settings or
 # GNOME Extensions) keeps that choice, and removing tillyos-settings restores
 # GNOME's default.
 
 [org.gnome.shell]
-enabled-extensions=['tillyos-settings@tillyos.org']
+enabled-extensions=['tillyos-settings@tillyos.org', 'tillyos-power@tillyos.org']
 
 [org.gnome.settings-daemon.plugins.power]
 idle-dim=false

@@ -1,0 +1,7 @@
+{
+  "uuid": "tillyos-power@tillyos.org",
+  "name": "TillyOS Battery Time",
+  "description": "Battery time remaining in the top bar, with a menu to change the TillyOS power mode. Part of TillyOS Settings.",
+  "shell-version": ["48"],
+  "url": "https://github.com/macg4dave/TillyOS"
+}
