@@ -4,7 +4,7 @@
 
 ## Desktop environments
 
-Every installation includes GNOME and Xfce; choose either at the login screen. Install KDE Plasma in TillyOS Software Centre. Standard Debian settings and repositories are unchanged.
+GNOME and Xfce are included. Choose either at login, or add KDE Plasma in Software Centre. Standard Debian settings and repositories remain unchanged.
 
 ## TillyOS Settings
 
@@ -12,7 +12,7 @@ Configure the top row as media or function keys, use the Search key as Caps Lock
 
 ## Application collections
 
-Available during installation or through APT.
+Add apps in Software Centre after installation, or use APT.
 
 | Collection | Examples |
 | --- | --- |

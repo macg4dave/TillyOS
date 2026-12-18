@@ -1,6 +1,6 @@
 # Support
 
-TillyOS is a volunteer project in beta.
+TillyOS is a volunteer project.
 
 | You want to… | Go to |
 | --- | --- |
