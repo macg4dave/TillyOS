@@ -14,6 +14,9 @@ installation. Holding Enter or Space can no longer confirm removal.
 The status bar shows when package lists are refreshing and when Software
 Centre checks the result.
 
+Software Centre refreshes missing APT package indexes even after a recent
+cache clean. It also preserves packages that dpkg marks as protected.
+
 ## 1.1.0
 
 TillyOS 1.1.0 installs offline on the Magneton Chromebook. The installer

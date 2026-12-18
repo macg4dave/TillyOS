@@ -41,11 +41,11 @@ pub(crate) fn installed_packages() -> Result<BTreeSet<String>> {
         .collect())
 }
 
-/// Whether APT's package lists in `lists` (`/var/lib/apt/lists`) changed
-/// within `age`. APT dates each list file as the server does, so the
-/// directories it writes them into say when it last did.
+/// APT dates each index as the server does. Use directory timestamps
+/// for age, but don't mistake a cache clean or partial download for a
+/// successful refresh.
 pub(crate) fn lists_are_fresh(lists: &Path, age: Duration) -> bool {
-    [lists.to_owned(), lists.join("partial")]
+    let recent = [lists.to_owned(), lists.join("partial")]
         .iter()
         .filter_map(|dir| std::fs::metadata(dir).ok()?.modified().ok())
         .max()
@@ -53,6 +53,19 @@ pub(crate) fn lists_are_fresh(lists: &Path, age: Duration) -> bool {
             SystemTime::now()
                 .duration_since(time)
                 .is_ok_and(|elapsed| elapsed < age)
+        });
+    recent
+        && std::fs::read_dir(lists).is_ok_and(|mut entries| {
+            entries.any(|entry| {
+                let Ok(entry) = entry else { return false };
+                let name = entry.file_name();
+                let name = name.to_string_lossy();
+                // Debian stores Packages uncompressed or with a compression suffix.
+                matches!(
+                    name.rsplit_once("_Packages"),
+                    Some((_, "" | ".lz4" | ".gz" | ".xz" | ".bz2" | ".zst" | ".lzma"))
+                ) && entry.metadata().is_ok_and(|m| m.is_file() && m.len() > 0)
+            })
         })
 }
 
@@ -68,15 +81,15 @@ pub(crate) fn simulated_removals(plan: &str) -> BTreeSet<String> {
         .collect()
 }
 
-/// Packages from `dpkg-query -W -f='${Package}\t${Essential}\t${Priority}\n'`
-/// that belong to the base system.
+/// Protect Debian's base system and packages marked Protected by dpkg.
 pub(crate) fn base_from_query(list: &str) -> BTreeSet<String> {
     list.lines()
         .filter_map(|line| {
             let mut fields = line.split('\t');
             let (package, essential, priority) = (fields.next()?, fields.next()?, fields.next()?);
-            let base =
-                essential == "yes" || matches!(priority, "required" | "important" | "standard");
+            let base = essential == "yes"
+                || fields.next() == Some("yes")
+                || matches!(priority, "required" | "important" | "standard");
             base.then(|| package.to_owned())
         })
         .collect()
@@ -94,7 +107,10 @@ impl System for Host {
         // Candidates come from installed packages. A partial answer cannot
         // establish that the missing packages are safe to remove.
         let list = Cmd::new("dpkg-query")
-            .args(["-W", "-f=${Package}\\t${Essential}\\t${Priority}\\n"])
+            .args([
+                "-W",
+                "-f=${Package}\\t${Essential}\\t${Priority}\\t${Protected}\\n",
+            ])
             .args(packages)
             .text()?;
         Ok(base_from_query(&list))
@@ -253,10 +269,22 @@ mod tests {
     }
 
     #[test]
-    fn fresh_lists_need_no_refresh() -> Result<()> {
+    fn only_recent_nonempty_package_indexes_skip_refresh() -> Result<()> {
         let dir = TempDir::new("tillyos-software-lists-")?;
         let hour = Duration::from_secs(3600);
+        let lists = dir.path();
+        assert!(!lists_are_fresh(lists, hour));
+        let partial = lists.join("partial");
+        std::fs::create_dir(&partial).at(&partial)?;
+        let name = "debian_dists_trixie_main_binary-arm64_Packages";
+        std::fs::write(partial.join(name), "incomplete").at(&partial)?;
+        std::fs::write(lists.join("debian_dists_trixie_InRelease"), "release").at(lists)?;
+        std::fs::write(lists.join(name), "").at(lists)?;
+        assert!(!lists_are_fresh(lists, hour));
+        std::fs::write(lists.join(name), "Package: vlc\n").at(lists)?;
         assert!(lists_are_fresh(dir.path(), hour));
+        std::fs::rename(lists.join(name), lists.join(format!("{name}.lz4"))).at(lists)?;
+        assert!(lists_are_fresh(lists, hour));
         assert!(!lists_are_fresh(dir.path(), Duration::ZERO));
         assert!(!lists_are_fresh(&dir.path().join("missing"), hour));
         Ok(())
@@ -264,21 +292,31 @@ mod tests {
 
     #[test]
     #[cfg(target_os = "linux")]
-    fn partial_base_query_is_an_error() {
+    fn partial_base_query_is_an_error() -> Result<()> {
         let mut host = Host::new(false);
+        assert!(host.base_packages(&["dpkg".into()])?.contains("dpkg"));
         assert!(
             host.base_packages(&["dpkg".into(), "tillyos-missing-test-package".into()])
                 .is_err()
         );
+        Ok(())
     }
 
     #[test]
-    fn base_packages_are_essential_or_prioritised() {
-        let list =
-            "wget\t\tstandard\ncurl\t\toptional\ne2fsprogs\tyes\trequired\nkmod\t\timportant\n";
+    fn base_packages_are_essential_protected_or_prioritised() {
+        let list = "wget\tno\tstandard\tno\n\
+                    curl\tno\toptional\tno\n\
+                    e2fsprogs\tyes\toptional\tno\n\
+                    kmod\tno\timportant\tno\n\
+                    boot-helper\tno\toptional\tyes\n";
         assert_eq!(
             base_from_query(list),
-            BTreeSet::from(["e2fsprogs".into(), "kmod".into(), "wget".into()])
+            BTreeSet::from([
+                "boot-helper".into(),
+                "e2fsprogs".into(),
+                "kmod".into(),
+                "wget".into()
+            ])
         );
     }
 }

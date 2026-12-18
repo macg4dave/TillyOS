@@ -88,7 +88,7 @@ impl Command {
 /// real one; the tests record what would happen.
 pub(crate) trait System {
     fn installed(&mut self) -> Result<BTreeSet<String>>;
-    /// Which of `packages` belong to Debian's base system: essential, or of
+    /// Which of `packages` belong to Debian's base system: essential, protected or of
     /// required, important or standard priority.
     fn base_packages(&mut self, packages: &[String]) -> Result<BTreeSet<String>>;
     /// Every package APT would remove to remove `packages`.
