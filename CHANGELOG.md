@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Fix a Magneton kernel setup error that left the base system unconfigured
+  and caused subsequent APT and Software Centre installs to fail
+  ([#115](https://github.com/macg4dave/TillyOS/issues/115)).
+
 - Software Centre downloads up to two upstream release files at once.
   Each download shows the percentage, size, speed and estimated time left.
 

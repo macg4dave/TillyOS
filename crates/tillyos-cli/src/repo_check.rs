@@ -237,6 +237,32 @@ mod tests {
     use super::*;
     use tillyos::fsutil::TempDir;
 
+    // dh_installdeb expands the marker even inside shell comments. Any
+    // trailing prose then becomes a command after the generated snippet.
+    #[test]
+    fn debhelper_marker_appears_once_on_its_own_line() -> Result<()> {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        for dir in ["debian", "apps/debian", "shellmate/debian"] {
+            let dir = root.join(dir);
+            for entry in fs::read_dir(&dir).at(&dir)? {
+                let path = entry.at(&dir)?.path();
+                if !matches!(
+                    path.extension().and_then(|ext| ext.to_str()),
+                    Some("preinst" | "postinst" | "prerm" | "postrm")
+                ) {
+                    continue;
+                }
+                let script = fs::read_to_string(&path).at(&path)?;
+                let markers: Vec<_> = script
+                    .lines()
+                    .filter(|line| line.contains("#DEBHELPER#"))
+                    .collect();
+                assert_eq!(markers, ["#DEBHELPER#"], "{}", path.display());
+            }
+        }
+        Ok(())
+    }
+
     #[test]
     fn checks_reference_links_and_images_but_skips_code_and_remote_urls() -> Result<()> {
         let work = TempDir::new("repo-check-")?;
