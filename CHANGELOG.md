@@ -10,7 +10,8 @@
 - Download estimates include pinned releases and apps removed in the
   current session. The progress bar tracks the app separately from setup
   of its software source.
-- Cancel is available while an app is still in the local queue. Holding
+- Install clicks within half a second share one authorisation request.
+  Cancel is available while an app is still in the local queue. Holding
   Enter or Space no longer confirms removal. Confirmation stays with the
   selected app.
 - Removal uses the same desktop variant as installation, preserves

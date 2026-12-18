@@ -45,6 +45,7 @@ export enum Problem {
 // What the window is doing.
 export enum Activity {
     idle,
+    queued,
     // Waiting for the password prompt.
     authorising,
     refreshing,
@@ -135,6 +136,7 @@ export global Store {
     callback toggle(string);
     callback batch(bool);
     callback install(string);
+    callback start-queued();
     callback remove(string);
     // Take a waiting app out of the queue.
     callback cancel(string);

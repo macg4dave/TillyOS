@@ -5,8 +5,22 @@ use slint::{
 };
 use std::{cell::Cell, rc::Rc};
 
-struct Headless;
+#[derive(Clone, Default)]
+pub(crate) struct Headless(Rc<Cell<std::time::Duration>>);
+
+impl Headless {
+    pub(crate) fn advance(&self, ms: u64) {
+        self.0
+            .set(self.0.get() + std::time::Duration::from_millis(ms));
+        platform::update_timers_and_animations();
+    }
+}
+
 impl platform::Platform for Headless {
+    fn duration_since_start(&self) -> std::time::Duration {
+        self.0.get()
+    }
+
     fn create_window_adapter(
         &self,
     ) -> Result<Rc<dyn platform::WindowAdapter>, slint::PlatformError> {
@@ -16,7 +30,7 @@ impl platform::Platform for Headless {
 
 #[test]
 fn key_repeat_cannot_confirm_removal() -> Result<(), Box<dyn std::error::Error>> {
-    platform::set_platform(Box::new(Headless))?;
+    platform::set_platform(Box::new(Headless::default()))?;
     for key in ["\n", " "] {
         check_removal(key)?;
     }

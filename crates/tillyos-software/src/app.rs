@@ -1,8 +1,8 @@
 //! The window: shows the catalogue through [`Browser`], and installs and
 //! removes apps one [`Job`] at a time.
 //!
-//! Each Install or Remove click queues the app. When nothing is running, the
-//! queue's first action starts a job with every app queued for that action,
+//! Each Install or Remove click queues the app. Single installs wait briefly
+//! for more clicks. A job takes every app queued for the first action,
 //! so one password prompt covers them all: `pkexec tillyos-software
 //! install|remove --report APP...` on a worker thread. The worker follows
 //! the installer's events into the shared [`Job`] and asks the window to
@@ -54,6 +54,7 @@ struct Controller {
     icons: Icons,
     /// Apps waiting for a job, in the order they were asked for.
     queue: Vec<(Action, String)>,
+    queue_timer: slint::Timer,
     running: Option<Shared>,
     /// The running job as last shown.
     job: Option<Job>,
@@ -295,7 +296,10 @@ fn connect(window: &ui::AppWindow, controller: &Rc<RefCell<Controller>>) {
         c.browser.toggle(&id)
     }));
     state.on_batch(handler(window, controller, |c, w, all| {
-        if c.running.is_some() || c.watcher.status != ui::PackageStatus::Ready {
+        if c.running.is_some()
+            || !c.queue.is_empty()
+            || c.watcher.status != ui::PackageStatus::Ready
+        {
             return;
         }
         for app in c.browser.missing(all) {
@@ -304,13 +308,35 @@ fn connect(window: &ui::AppWindow, controller: &Rc<RefCell<Controller>>) {
         c.start_next(w);
     }));
     state.on_install(handler(window, controller, |c, w, id: SharedString| {
-        c.enqueue(w, Action::Install, &id);
+        c.enqueue(Action::Install, &id);
+        // Give quick Install clicks one authorisation. A fixed window
+        // from the first click bounds the delay even if more keep coming.
+        if c.running.is_none() && !c.queue.is_empty() && !c.queue_timer.running() {
+            let weak = w.as_weak();
+            c.queue_timer.start(
+                slint::TimerMode::SingleShot,
+                Duration::from_millis(500),
+                move || {
+                    if let Some(window) = weak.upgrade() {
+                        window.global::<ui::Store>().invoke_start_queued();
+                    }
+                },
+            );
+        }
     }));
     state.on_remove(handler(window, controller, |c, w, id: SharedString| {
-        c.enqueue(w, Action::Remove, &id);
+        c.enqueue(Action::Remove, &id);
+        c.start_next(w);
     }));
+    state.on_start_queued({
+        let start = handler(window, controller, |c, w, ()| c.start_next(w));
+        move || start(())
+    });
     state.on_cancel(handler(window, controller, |c, _, id: SharedString| {
         c.queue.retain(|(_, queued)| queued != id.as_str());
+        if c.queue.is_empty() {
+            c.queue_timer.stop();
+        }
     }));
     state.on_dismiss({
         let dismiss = handler(window, controller, |c, w, ()| {
@@ -335,6 +361,7 @@ impl Controller {
             sizes: BTreeMap::new(),
             icons: Icons::new(Path::new("/")),
             queue: Vec::new(),
+            queue_timer: slint::Timer::default(),
             running: None,
             job: None,
             problems: BTreeMap::new(),
@@ -343,7 +370,7 @@ impl Controller {
         }
     }
 
-    fn enqueue(&mut self, window: &ui::AppWindow, action: Action, id: &str) {
+    fn enqueue(&mut self, action: Action, id: &str) {
         // An app the running job has not finished yet.
         let busy = self
             .job
@@ -358,13 +385,13 @@ impl Controller {
             return;
         }
         self.queue.push((action, id.to_owned()));
-        self.start_next(window);
     }
 
     // Only local queue entries can still be cancelled. Once handed to
     // pkexec the entire batch belongs to the helper.
     fn take_batch(&mut self) -> Option<Job> {
         let action = self.queue.first()?.0;
+        self.queue_timer.stop();
         let (now, later): (Vec<_>, Vec<_>) = self
             .queue
             .drain(..)
@@ -547,6 +574,7 @@ impl Controller {
 
     fn render_activity(&self, store: &ui::Store<'_>) {
         let activity = match &self.job {
+            None if !self.queue.is_empty() => ui::Activity::Queued,
             None => ui::Activity::Idle,
             Some(job) if !job.started => ui::Activity::Authorising,
             Some(job) if job.step == Some(Step::RefreshLists) => ui::Activity::Refreshing,
@@ -870,6 +898,55 @@ fn test_controller() -> tillyos::error::Result<Controller> {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../apps/catalogue.toml");
     let browser = Browser::new(Catalogue::load(&path)?, "arm64", BTreeSet::new());
     Ok(Controller::new(browser))
+}
+
+#[test]
+fn quick_installs_share_a_handoff_and_cancel_can_prevent_it()
+-> Result<(), Box<dyn std::error::Error>> {
+    let clock = crate::ui_tests::Headless::default();
+    slint::platform::set_platform(Box::new(clock.clone()))?;
+    let window = ui::AppWindow::new()?;
+    let mut c = test_controller()?;
+    c.watcher.status = ui::PackageStatus::Ready;
+    let controller = Rc::new(RefCell::new(c));
+    connect(&window, &controller);
+    let store = window.global::<ui::Store>();
+    let batches = Rc::new(RefCell::new(Vec::new()));
+    // Intercept the handoff so the real controls and timer run without pkexec.
+    store.on_start_queued({
+        let batches = batches.clone();
+        let start = handler(&window, &controller, move |c, _, ()| {
+            batches.borrow_mut().push(c.take_batch());
+        });
+        move || start(())
+    });
+    window.show()?;
+    store.invoke_install("media".into());
+    clock.advance(100);
+    store.invoke_cancel("media".into());
+    clock.advance(600);
+    assert!(batches.borrow().is_empty());
+    store.invoke_install("media".into());
+    clock.advance(150);
+    store.invoke_install("editor".into());
+    assert_eq!(store.get_activity(), ui::Activity::Queued);
+    assert!(batches.borrow().is_empty());
+    clock.advance(400);
+    assert_eq!(batches.borrow().len(), 1);
+    clock.advance(600);
+    assert_eq!(batches.borrow().len(), 1);
+    let batch = batches.borrow_mut().pop().flatten().ok_or("no job")?;
+    assert_eq!(batch.action, Action::Install);
+    assert_eq!(
+        batch
+            .items
+            .iter()
+            .map(|item| item.id.as_str())
+            .collect::<Vec<_>>(),
+        ["media", "editor"]
+    );
+    window.hide()?;
+    Ok(())
 }
 
 #[test]
