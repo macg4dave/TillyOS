@@ -8,8 +8,9 @@
 //! battery, and wakes at once when UPower reports a charger change or the
 //! power mode changes.
 //!
-//! - `state`: `discharging`, `charging`, `full`, `holding`, `unknown`, or
-//!   `none` without a battery;
+//! - `state`: `discharging`, `draining` (plugged in, but the charger supplies
+//!   too little), `charging`, `full`, `holding`, `unknown`, or `none` without
+//!   a battery;
 //! - `percent`: the charge, if known;
 //! - `time`: the time left, such as `4h 25m`, if it can be estimated: until
 //!   empty or, while charging, until charging stops;
@@ -77,8 +78,10 @@ impl Estimate {
     /// Note the state. True if an estimate has to start again: the charger
     /// was plugged in or unplugged, or the computer slept.
     fn restarts(&mut self, now: Instant, state: State, slept: bool) -> bool {
-        let turned = matches!(state, State::Discharging | State::Charging)
-            && self.state.is_some_and(|before| before != state);
+        let turned = matches!(
+            state,
+            State::Discharging | State::Draining | State::Charging
+        ) && self.state.is_some_and(|before| before != state);
         self.state = Some(state);
         if !(turned || slept) {
             return false;
@@ -124,6 +127,7 @@ fn line(
     line.push_str(match battery.map(|battery| battery.state) {
         None => "none",
         Some(State::Discharging) => "discharging",
+        Some(State::Draining) => "draining",
         Some(State::Charging) => "charging",
         Some(State::Full) => "full",
         Some(State::Holding) => "holding",
@@ -319,6 +323,15 @@ mod tests {
                 None
             ),
             "state=charging\tpercent=69\ttime=1h 30m\tlimit=80\tslow_charger=7.5"
+        );
+        assert_eq!(
+            line(
+                Some(&battery(State::Draining, None)),
+                Some(7.0),
+                Some(2.5),
+                None
+            ),
+            "state=draining\tpercent=69\ttime=7h 00m\tslow_charger=2.5"
         );
         assert_eq!(line(None, None, None, None), "state=none");
     }

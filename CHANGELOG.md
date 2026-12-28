@@ -12,7 +12,8 @@
   GNOME extensions are on.
 - The battery indicator warns when the charger or cable supplies less than
   10 W: an icon beside the arrow, a line in its menu and one notification
-  each time it is plugged in.
+  each time it is plugged in. If the battery still drains while plugged in,
+  the indicator and the Power page say so instead of "not charging".
 - Pages scroll when the window is too short for them, so no setting is cut
   off. The Power page is shorter and its descriptions match what each setting
   does.

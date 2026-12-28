@@ -84,6 +84,9 @@ beside the arrow and a line at the bottom of the menu shows its power. A
 notification appears once each time you plug it in. The warning comes a few
 seconds after plugging in, because a good charger also starts slowly.
 
+If the charger supplies less than the computer uses, the arrow points down and
+the menu says **Plugged in, but still draining**.
+
 Choose what it shows in **TillyOS Settings → Power → Top Bar**. Changes apply at
 once and are kept for each user:
 

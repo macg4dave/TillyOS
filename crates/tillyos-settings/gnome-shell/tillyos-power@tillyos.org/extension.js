@@ -77,6 +77,12 @@ function describe({state, percent, time, limit}) {
         return time
             ? [time, withCharge(_('%s remaining').format(time))]
             : ['', withCharge(_('Estimating time remaining…'))];
+    case 'draining': {
+        const text = _('Plugged in, but still draining');
+        return time
+            ? [time, withCharge(`${text} · ${_('%s remaining').format(time)}`)]
+            : ['', withCharge(text)];
+    }
     case 'charging':
         if (time) {
             return [time, withCharge(limit
@@ -93,7 +99,7 @@ function describe({state, percent, time, limit}) {
     }
 }
 
-const ARROWS = {charging: 'up', discharging: 'down'};
+const ARROWS = {charging: 'up', discharging: 'down', draining: 'down'};
 // As tall as GNOME's own panel icons, in em so that it follows the text size.
 const ICON_HEIGHT = 1.091;
 

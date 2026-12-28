@@ -34,12 +34,17 @@ pub(crate) struct Summary {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum State {
     Discharging,
+    /// Plugged in to a charger that supplies less than the computer uses.
+    Draining,
     Charging,
     Full,
     /// Plugged in and not charging, such as at a charge limit.
     Holding,
     Unknown,
 }
+
+/// Plugged in, a smaller draw than this is an idle battery.
+const DRAINING_WATTS: f64 = 1.0;
 
 impl Summary {
     pub(crate) fn read(root: &Path) -> Option<Self> {
@@ -63,13 +68,18 @@ impl Summary {
             Some("Charging") => State::Charging,
             Some("Full") => State::Full,
             Some("Not charging") => State::Holding,
+            // Now, not on average: that still includes the time before the
+            // charger was plugged in.
+            Some("Discharging") if battery.watts().is_some_and(|w| w >= DRAINING_WATTS) => {
+                State::Draining
+            }
             // An idle battery with the charger plugged in.
             Some("Discharging") => State::Holding,
             _ => State::Unknown,
         };
         let limit = battery.end_threshold().filter(|limit| *limit < 100);
         let energy_left = match state {
-            State::Discharging => battery.remaining_wh(),
+            State::Discharging | State::Draining => battery.remaining_wh(),
             State::Charging => match battery.energy() {
                 (Some(now), Some(full)) => {
                     Some(full * f64::from(limit.unwrap_or(100)) / 100.0 - now)
@@ -79,7 +89,10 @@ impl Summary {
             },
             _ => None,
         };
-        let watts = if matches!(state, State::Discharging | State::Charging) {
+        let watts = if matches!(
+            state,
+            State::Discharging | State::Draining | State::Charging
+        ) {
             battery.average_watts().filter(|w| *w > 0.05)
         } else {
             None
@@ -122,6 +135,13 @@ impl Summary {
                 }
                 (Some(w), None) => format!("using {w:.1} W"),
                 _ => "on battery".to_owned(),
+            },
+            State::Draining => match self.hours_left {
+                Some(h) => format!(
+                    "plugged in, but still draining · about {} left",
+                    duration(h)
+                ),
+                None => "plugged in, but still draining".to_owned(),
             },
             State::Charging => match (self.hours_left, self.limit) {
                 (Some(h), Some(limit)) => {
@@ -419,6 +439,32 @@ mod tests {
         assert_eq!(summary.use_text(), "76% · plugged in, not charging");
         assert_eq!(kernel_limit(dir.path()), Some(80));
         assert!(summary.report(Some(80)).contains("charge limit: 80%"));
+        Ok(())
+    }
+
+    #[test]
+    fn a_weak_charger_shows_that_the_battery_still_drains() -> Result<()> {
+        let dir = TempDir::new("tillyos-battery-")?;
+        smart_battery(dir.path(), "Discharging")?;
+        fake::file(
+            dir.path(),
+            "sys/class/power_supply/CROS_USBPD_CHARGER0/online",
+            "1",
+        )?;
+        let summary = Summary::read(dir.path()).ok_or_else(|| tillyos::Error::invalid("none"))?;
+        assert_eq!(summary.state, State::Draining);
+        assert_eq!(
+            summary.use_text(),
+            "76% · plugged in, but still draining · about 15 h 20 min left"
+        );
+        // A few milliwatts are an idle battery.
+        fake::file(
+            dir.path(),
+            "sys/class/power_supply/sbs-6-000b/current_now",
+            "-5000",
+        )?;
+        let summary = Summary::read(dir.path()).ok_or_else(|| tillyos::Error::invalid("none"))?;
+        assert_eq!(summary.state, State::Holding);
         Ok(())
     }
 
