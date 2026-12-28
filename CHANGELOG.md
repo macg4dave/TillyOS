@@ -26,6 +26,8 @@
   Extreme.
 - Automatic power mode no longer wakes the processor twice a second while
   nothing changes.
+- A malformed D-Bus message can no longer cut TillyOS Settings or Automatic
+  power mode off from the system (RUSTSEC-2026-0724).
 
 ### Package downloads
 
