@@ -1482,7 +1482,7 @@ fn basesystem_zram_settings_are_a_drop_in() -> Result<()> {
     let conf = read_text(&systemd.join("zram-generator.conf.d/50-tillyos-magneton.conf"))?;
     for line in [
         "[zram0]",
-        "zram-size = min(ram / 2, 4096)",
+        "zram-size = min(ram * 3 / 4, 6144)",
         "compression-algorithm = zstd",
         "swap-priority = 100",
     ] {

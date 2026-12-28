@@ -29,6 +29,12 @@
 - A malformed D-Bus message can no longer cut TillyOS Settings or Automatic
   power mode off from the system (RUSTSEC-2026-0724).
 
+### Memory
+
+- Compressed swap in RAM can hold more: three quarters of RAM up to 6 GiB,
+  instead of half up to 4 GiB. Heavy use writes less swap to the eMMC. It
+  takes effect after a restart.
+
 ### Package downloads
 
 - Debian packages download over HTTP, which is much faster than a single
