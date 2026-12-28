@@ -314,14 +314,16 @@ class PowerIndicator extends PanelMenu.Button {
             item.setSensitive(!busy);
     }
 
-    destroy() {
+    // Not destroy(): at logout GNOME Shell destroys the panel without calling
+    // it, and the next line from the program would update destroyed widgets.
+    _onDestroy() {
         this._cancellable.cancel();
         if (this._restartId)
             GLib.source_remove(this._restartId);
         this._restartId = 0;
         this._process?.force_exit();
         this._process = null;
-        super.destroy();
+        super._onDestroy();
     }
 });
 
