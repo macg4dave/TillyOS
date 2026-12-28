@@ -24,6 +24,11 @@ const PROGRAM = '/usr/bin/tillyos-settings';
 const DESKTOP_ID = 'org.tillyos.Settings.desktop';
 const RESTART_DELAY_S = 30;
 
+// Whether the user has been told about the slow charger now plugged in. Kept
+// here because GNOME Shell disables the extension while the screen is locked,
+// and unlocking must not tell them again.
+let slowChargerNotified = false;
+
 // A function, because an extension's gettext works only once GNOME Shell has
 // loaded the extension.
 const getModes = () => ({
@@ -136,7 +141,17 @@ class PowerIndicator extends PanelMenu.Button {
 
         this._label = new St.Label({y_align: Clutter.ActorAlign.CENTER});
         this._icon = new BatteryIcon();
+        this._warning = new St.Icon({
+            icon_name: 'dialog-warning-symbolic',
+            style_class: 'system-status-icon',
+            // Without the space GNOME puts around its panel icons.
+            style: 'margin: 0; padding: 0;',
+            y_align: Clutter.ActorAlign.CENTER,
+            visible: false,
+        });
         const box = new St.BoxLayout({style: 'spacing: 0.4em;'});
+        // Before the battery, whose drawing starts with the arrow.
+        box.add_child(this._warning);
         box.add_child(this._icon);
         box.add_child(this._label);
         this.add_child(box);
@@ -155,6 +170,13 @@ class PowerIndicator extends PanelMenu.Button {
         this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
         this.menu.addAction(_('TillyOS Settings'), () =>
             Shell.AppSystem.get_default().lookup_app(DESKTOP_ID)?.activate());
+
+        this._slowCharger = new PopupMenu.PopupImageMenuItem('',
+            'dialog-warning-symbolic', {activate: false, hover: false, can_focus: false});
+        // Clicking it does nothing, but it must not be dimmed like the summary.
+        this._slowCharger.remove_style_class_name('popup-inactive-menu-item');
+        this._slowCharger.visible = false;
+        this.menu.addMenuItem(this._slowCharger);
 
         this.visible = false;
         this._settings.connectObject('changed', () => this._layout(), this);
@@ -211,7 +233,30 @@ class PowerIndicator extends PanelMenu.Button {
         // As on the Power page: Automatic also names the mode in use.
         this._items.automatic.label.text = mode === 'automatic' && active
             ? `${this._modeNames.automatic} · ${active}` : this._modeNames.automatic;
-        this.accessible_name = active ? `${full}, ${active}` : full;
+        const slow = this._updateSlowCharger(status);
+        this.accessible_name = [full, active, slow].filter(Boolean).join(', ');
+    }
+
+    /** Warn about a slow charger. Returns the warning, or null. */
+    _updateSlowCharger({state, slow_charger: watts}) {
+        const slow = watts !== undefined;
+        this._warning.visible = slow;
+        this._slowCharger.visible = slow;
+        if (!slow) {
+            // Only unplugging allows another notification. The warning also
+            // goes away for a moment when the helper restarts.
+            if (state === 'discharging')
+                slowChargerNotified = false;
+            return null;
+        }
+        const text = _('Slow charger (%s W). Try another cable or charger.').format(watts);
+        this._slowCharger.label.text = text;
+        if (!slowChargerNotified) {
+            slowChargerNotified = true;
+            Main.notify(_('Slow charger'),
+                _('Only %s W. Try another cable or charger.').format(watts));
+        }
+        return text;
     }
 
     /**

@@ -15,6 +15,7 @@
 //!   empty or, while charging, until charging stops;
 //! - `limit`: the percentage where charging stops, with the `time` to it, if
 //!   that is below full;
+//! - `slow_charger`: the watts the charger can supply, if that is too few;
 //! - `mode`: the chosen mode, and `profile`, the one in force. Both are left
 //!   out on a computer without power modes.
 #![cfg_attr(not(target_os = "linux"), allow(dead_code))]
@@ -37,6 +38,30 @@ const RECHECKS: u8 = 5;
 /// The battery reports its current averaged over a minute. Until that minute
 /// has passed, the average still includes charging or sleep.
 const SETTLE: Duration = Duration::from_secs(60);
+
+/// A charger that can supply less than this is slow.
+const SLOW_WATTS: f64 = 10.0;
+/// Every charger starts at a few watts and agrees on more within a second or
+/// two.
+const CHARGER_SETTLE: Duration = Duration::from_secs(4);
+
+/// Tells a slow charger from one that has only just been plugged in.
+#[derive(Default)]
+struct SlowCharger {
+    since: Option<Instant>,
+}
+
+impl SlowCharger {
+    /// The charger's watts, once they have stayed too low for long enough.
+    fn update(&mut self, now: Instant, watts: Option<f64>) -> Option<f64> {
+        let Some(watts) = watts.filter(|watts| *watts < SLOW_WATTS) else {
+            self.since = None;
+            return None;
+        };
+        let since = *self.since.get_or_insert(now);
+        (now.duration_since(since) >= CHARGER_SETTLE).then_some(watts)
+    }
+}
 
 /// The time until empty or charged. While the battery's own average is out of date, it comes
 /// from the mean of the momentary draws read since the change.
@@ -92,6 +117,7 @@ fn short(hours: f64) -> String {
 fn line(
     battery: Option<&Summary>,
     hours_left: Option<f64>,
+    slow_charger: Option<f64>,
     mode: Option<(bool, Profile)>,
 ) -> String {
     let mut line = String::from("state=");
@@ -114,6 +140,9 @@ fn line(
         {
             let _ = write!(line, "\tlimit={limit}");
         }
+    }
+    if let Some(watts) = slow_charger {
+        let _ = write!(line, "\tslow_charger={}", (watts * 10.0).round() / 10.0);
     }
     if let Some((automatic, profile)) = mode {
         let profile = profile.as_str();
@@ -159,6 +188,8 @@ pub(crate) fn run() {
     let mut printed = String::new();
     let mut battery = None;
     let mut hours_left = None;
+    let mut charger = SlowCharger::default();
+    let mut slow_charger = None;
     let mut rechecks = 0u8;
     let mut due = Instant::now();
     let mut last = (due, SystemTime::now());
@@ -179,6 +210,7 @@ pub(crate) fn run() {
             hours_left = battery.as_ref().and_then(|battery| {
                 estimate.hours_left(now, battery, || super::battery::watts_now(root))
             });
+            slow_charger = charger.update(now, super::battery::charger_watts(root));
             due = now
                 + if rechecks > 0 {
                     rechecks -= 1;
@@ -197,7 +229,7 @@ pub(crate) fn run() {
             } = super::current();
             (automatic, profile)
         });
-        let next = line(battery.as_ref(), hours_left, mode);
+        let next = line(battery.as_ref(), hours_left, slow_charger, mode);
         if next != printed {
             let mut out = std::io::stdout().lock();
             if writeln!(out, "{next}").and_then(|()| out.flush()).is_err() {
@@ -263,22 +295,53 @@ mod tests {
     fn lines_name_the_time_and_the_chosen_and_active_modes() {
         let draining = battery(State::Discharging, None);
         assert_eq!(
-            line(Some(&draining), Some(4.41), Some((true, Profile::Balanced))),
+            line(
+                Some(&draining),
+                Some(4.41),
+                None,
+                Some((true, Profile::Balanced))
+            ),
             "state=discharging\tpercent=69\ttime=4h 25m\tmode=automatic\tprofile=balanced"
         );
         assert_eq!(
-            line(Some(&draining), None, Some((false, Profile::Extreme))),
+            line(Some(&draining), None, None, Some((false, Profile::Extreme))),
             "state=discharging\tpercent=69\tmode=extreme\tprofile=extreme"
         );
         assert_eq!(
-            line(Some(&battery(State::Full, None)), None, None),
+            line(Some(&battery(State::Full, None)), None, None, None),
             "state=full\tpercent=69"
         );
         assert_eq!(
-            line(Some(&battery(State::Charging, None)), Some(1.5), None),
-            "state=charging\tpercent=69\ttime=1h 30m\tlimit=80"
+            line(
+                Some(&battery(State::Charging, None)),
+                Some(1.5),
+                Some(7.5),
+                None
+            ),
+            "state=charging\tpercent=69\ttime=1h 30m\tlimit=80\tslow_charger=7.5"
         );
-        assert_eq!(line(None, None, None), "state=none");
+        assert_eq!(line(None, None, None, None), "state=none");
+    }
+
+    #[test]
+    fn a_charger_is_slow_only_once_its_low_power_has_lasted() {
+        let start = Instant::now();
+        let after = |seconds| start + Duration::from_secs(seconds);
+        let mut charger = SlowCharger::default();
+        // A good charger starts low, then agrees on more.
+        assert_eq!(charger.update(start, Some(2.5)), None);
+        assert_eq!(charger.update(after(2), Some(60.0)), None);
+        assert_eq!(charger.update(after(8), Some(60.0)), None);
+        // A weak one stays low.
+        assert_eq!(charger.update(after(10), Some(2.5)), None);
+        assert_eq!(charger.update(after(12), Some(7.5)), None);
+        assert_eq!(charger.update(after(14), Some(7.5)), Some(7.5));
+        // Unplugged, it starts again.
+        assert_eq!(charger.update(after(16), None), None);
+        assert_eq!(charger.update(after(18), Some(7.5)), None);
+        // 10 W is enough.
+        assert_eq!(charger.update(after(20), Some(10.0)), None);
+        assert_eq!(charger.update(after(30), Some(10.0)), None);
     }
 
     #[test]

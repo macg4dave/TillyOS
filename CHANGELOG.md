@@ -10,6 +10,9 @@
   Settings, turn it off or choose whether it shows the battery icon, the time
   or both. It appears after the next login, unless you have changed which
   GNOME extensions are on.
+- The battery indicator warns when the charger or cable supplies less than
+  10 W: an icon beside the arrow, a line in its menu and one notification
+  each time it is plugged in.
 - Pages scroll when the window is too short for them, so no setting is cut
   off. The Power page is shorter and its descriptions match what each setting
   does.

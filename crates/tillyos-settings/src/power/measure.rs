@@ -366,6 +366,27 @@ impl Battery {
             .all(|c| read_trim(&c.join("online")).as_deref() == Some("0"))
     }
 
+    /// The most watts the connected chargers can supply, by the voltage and
+    /// current agreed with each. None if unplugged or if one does not say.
+    pub(super) fn charger_watts(&self) -> Option<f64> {
+        let mut total = None;
+        for charger in &self.chargers {
+            if read_trim(&charger.join("online")).as_deref() != Some("1") {
+                continue;
+            }
+            let number = |name: &str| {
+                read_trim(&charger.join(name))?
+                    .parse::<f64>()
+                    .ok()
+                    .filter(|n| *n > 0.0)
+            };
+            // Not `voltage_now`, which sags under load.
+            let watts = number("voltage_max_design")? / 1e6 * number("current_max")? / 1e6;
+            total = Some(total.unwrap_or(0.0) + watts);
+        }
+        total
+    }
+
     /// The kernel's charge limit (`charge_control_end_threshold`), if the
     /// driver has one.
     pub(super) fn end_threshold(&self) -> Option<u8> {

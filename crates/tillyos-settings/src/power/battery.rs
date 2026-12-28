@@ -163,6 +163,11 @@ pub(super) fn watts_now(root: &Path) -> Option<f64> {
     Battery::find(root)?.watts()
 }
 
+/// The most watts the connected charger can supply, if it says.
+pub(super) fn charger_watts(root: &Path) -> Option<f64> {
+    Battery::find(root)?.charger_watts()
+}
+
 /// Hours that `watt_hours` last at `watts`, unless the draw is too small to
 /// project from.
 pub(super) fn hours(watt_hours: f64, watts: f64) -> Option<f64> {
@@ -439,6 +444,30 @@ mod tests {
             summary.use_text(),
             "76% · charging · about 10 min until 80%"
         );
+        Ok(())
+    }
+
+    #[test]
+    fn the_charger_rating_is_its_voltage_times_its_current() -> Result<()> {
+        let dir = TempDir::new("tillyos-battery-")?;
+        smart_battery(dir.path(), "Charging")?;
+        let set = |name: &str, value: &str| {
+            fake::file(
+                dir.path(),
+                &format!("sys/class/power_supply/CROS_USBPD_CHARGER0/{name}"),
+                value,
+            )
+        };
+        set("voltage_max_design", "5000000")?;
+        set("current_max", "1500000")?;
+        assert_eq!(charger_watts(dir.path()), None, "unplugged");
+        set("online", "1")?;
+        assert_eq!(charger_watts(dir.path()), Some(7.5));
+        set("voltage_max_design", "20000000")?;
+        set("current_max", "3000000")?;
+        assert_eq!(charger_watts(dir.path()), Some(60.0));
+        set("current_max", "0")?;
+        assert_eq!(charger_watts(dir.path()), None, "not reported");
         Ok(())
     }
 

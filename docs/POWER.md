@@ -79,6 +79,11 @@ While charging, it shows the time until the battery is full or reaches your
 charge limit. Click it to see which. Charging slows down as the battery fills,
 so the last part can take longer than shown.
 
+If the charger or cable can supply less than 10 W, a warning icon appears
+beside the arrow and a line at the bottom of the menu shows its power. A
+notification appears once each time you plug it in. The warning comes a few
+seconds after plugging in, because a good charger also starts slowly.
+
 Choose what it shows in **TillyOS Settings → Power → Top Bar**. Changes apply at
 once and are kept for each user:
 
