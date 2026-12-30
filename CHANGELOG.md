@@ -4,6 +4,13 @@
 
 ### TillyOS Settings
 
+- Swiping up with three fingers shows GNOME's overview: the dock and all open
+  windows. GNOME reversed this swipe because TillyOS uses traditional
+  scrolling. It works after the next login. If you have changed which GNOME
+  extensions are on, turn it on under Mouse & Touchpad in TillyOS Settings.
+- A new Mouse & Touchpad page in GNOME chooses whether a three-finger tap is a
+  middle click or a right click, and turns the three-finger swipe up on or
+  off.
 - A new battery indicator in the GNOME top bar replaces GNOME's own. It shows
   the charge inside the battery, an arrow for charging or discharging, and the
   time remaining. Click it to change the power mode. Under Power in TillyOS

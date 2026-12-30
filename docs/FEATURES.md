@@ -8,7 +8,7 @@ GNOME and Xfce are included. Choose either at login, or add KDE Plasma in Softwa
 
 ## TillyOS Settings
 
-Configure the top row as media or function keys, use the Search key as Caps Lock and choose a light or dark desktop style. [Automatic power mode](POWER.md) adjusts to what you’re doing. You can also choose Normal, Balanced or Extreme. Startup options depend on the firmware. See [hardware status](../HARDWARE.md).
+Configure the top row as media or function keys, use the Search key as Caps Lock and choose a light or dark desktop style. In GNOME, choose what a three-finger tap does, and swipe up with three fingers for the overview. [Automatic power mode](POWER.md) adjusts to what you’re doing. You can also choose Normal, Balanced or Extreme. Startup options depend on the firmware. See [hardware status](../HARDWARE.md).
 
 ## Application collections
 

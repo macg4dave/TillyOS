@@ -1,4 +1,4 @@
-//! The GNOME top-bar integration: whether this user has each TillyOS GNOME
+//! The GNOME Shell integration: whether this user has each TillyOS GNOME
 //! Shell extension on. Each has its own switch, so they are separate.
 //!
 //! The extensions (`gnome-shell/`, installed with this program) are GJS, as
@@ -27,6 +27,10 @@ pub(crate) const KEYBOARD: Extension = Extension {
 pub(crate) const POWER: Extension = Extension {
     uuid: "tillyos-power@tillyos.org",
 };
+/// Swiping up with three fingers to show the overview.
+pub(crate) const TOUCHPAD: Extension = Extension {
+    uuid: "tillyos-touchpad@tillyos.org",
+};
 
 const EXTENSIONS_DIR: &str = "/usr/share/gnome-shell/extensions";
 const SCHEMA: &str = "org.gnome.shell";
@@ -38,8 +42,7 @@ const DISABLED: &str = "disabled-extensions";
 impl Extension {
     /// True when this is a GNOME session and the extension is installed.
     pub(crate) fn is_available(&self) -> bool {
-        desktop_session::current().is_some_and(|session| is_gnome(&session))
-            && Path::new(EXTENSIONS_DIR).join(self.uuid).is_dir()
+        is_gnome_session() && Path::new(EXTENSIONS_DIR).join(self.uuid).is_dir()
     }
 
     /// True when the extension is on for this user. GNOME runs an extension
@@ -97,6 +100,11 @@ impl PowerPart {
             None => POWER.set_enabled(on),
         }
     }
+}
+
+/// True when the user is logged in to GNOME.
+pub(crate) fn is_gnome_session() -> bool {
+    desktop_session::current().is_some_and(|session| is_gnome(&session))
 }
 
 fn is_gnome(session: &str) -> bool {

@@ -18,9 +18,10 @@ use crate::keyboard::{ChromebookKeyboard, KeyboardChange, SearchKeyMode, TopRowM
 use crate::power::{self, Profile};
 use crate::privileged::{self, Change};
 use crate::top_bar::{self, PowerPart};
+use crate::touchpad::{self, ThreeFingerTap};
 use crate::ui::{
     AppWindow, AppearanceState, ApplyState, FirmwareState, KeyboardState, Navigation, PowerProfile,
-    PowerState, SettingsPage,
+    PowerState, SettingsPage, TouchpadState,
 };
 
 /// The app ID: the desktop file's name, so GNOME matches the window to it.
@@ -30,9 +31,10 @@ const APP_ID: &str = "org.tillyos.Settings";
 /// `SettingsPage` enum (ui/state.slint) goes here too, and `is_available`,
 /// `in_settings` and `in_first_run` will not compile until they say when it
 /// applies.
-const ALL_PAGES: [SettingsPage; 4] = [
+const ALL_PAGES: [SettingsPage; 5] = [
     SettingsPage::Appearance,
     SettingsPage::Keyboard,
+    SettingsPage::Touchpad,
     SettingsPage::Power,
     SettingsPage::Advanced,
 ];
@@ -109,6 +111,9 @@ fn open(mode: Mode) -> Result<AppWindow, String> {
     if includes(mode, SettingsPage::Power) {
         connect_power(&window);
     }
+    if includes(mode, SettingsPage::Touchpad) && top_bar::is_gnome_session() {
+        connect_touchpad(&window);
+    }
     if let Some(keyboard) = keyboard {
         connect_keyboard(&window, keyboard);
         connect_top_bar(&window);
@@ -152,7 +157,8 @@ fn is_available(page: SettingsPage, available: Available) -> bool {
     match page {
         SettingsPage::Appearance => available.appearance,
         SettingsPage::Keyboard => available.keyboard,
-        SettingsPage::Power => false, // Discovered on page open, outside the wizard.
+        SettingsPage::Touchpad => false, // Never in the wizard.
+        SettingsPage::Power => false,    // Discovered on page open, outside the wizard.
         SettingsPage::Advanced => available.firmware,
     }
 }
@@ -162,16 +168,19 @@ fn is_available(page: SettingsPage, available: Available) -> bool {
 fn in_settings(page: SettingsPage) -> bool {
     match page {
         SettingsPage::Appearance => false,
-        SettingsPage::Keyboard | SettingsPage::Power | SettingsPage::Advanced => true,
+        SettingsPage::Keyboard
+        | SettingsPage::Touchpad
+        | SettingsPage::Power
+        | SettingsPage::Advanced => true,
     }
 }
 
-/// Whether the first-run wizard offers the page. Power modes and advanced
-/// settings are for people who go looking for them.
+/// Whether the first-run wizard offers the page. Touchpad, power modes and
+/// advanced settings are for people who go looking for them.
 fn in_first_run(page: SettingsPage) -> bool {
     match page {
         SettingsPage::Appearance | SettingsPage::Keyboard => true,
-        SettingsPage::Power | SettingsPage::Advanced => false,
+        SettingsPage::Touchpad | SettingsPage::Power | SettingsPage::Advanced => false,
     }
 }
 
@@ -696,6 +705,75 @@ fn top_bar_in_background(window: &AppWindow, requested: Option<bool>) {
     });
 }
 
+#[derive(Debug, Clone, Copy)]
+enum TouchpadChange {
+    Tap(ThreeFingerTap),
+    SwipeUp(bool),
+}
+
+/// Touchpad taps and swipes: this user's GNOME settings, so no root needed.
+fn connect_touchpad(window: &AppWindow) {
+    let state = window.global::<TouchpadState>();
+    state.set_available(true);
+    state.set_swipe_available(top_bar::TOUCHPAD.is_available());
+    touchpad_in_background(window, None);
+
+    let weak = window.as_weak();
+    state.on_tap_requested(move |right_click| {
+        let tap = if right_click {
+            ThreeFingerTap::RightClick
+        } else {
+            ThreeFingerTap::MiddleClick
+        };
+        request_touchpad(&weak, TouchpadChange::Tap(tap));
+    });
+    let weak = window.as_weak();
+    state.on_swipe_requested(move |up| request_touchpad(&weak, TouchpadChange::SwipeUp(up)));
+}
+
+fn request_touchpad(weak: &slint::Weak<AppWindow>, change: TouchpadChange) {
+    if let Some(window) = weak.upgrade()
+        && window.global::<TouchpadState>().get_apply_state() != ApplyState::Applying
+    {
+        touchpad_in_background(&window, Some(change));
+    }
+}
+
+fn touchpad_in_background(window: &AppWindow, requested: Option<TouchpadChange>) {
+    // The controls wait for the first reading too.
+    window
+        .global::<TouchpadState>()
+        .set_apply_state(ApplyState::Applying);
+    let weak = window.as_weak();
+    thread::spawn(move || {
+        let (value, outcome, detail) = desktop_value(
+            requested,
+            |change| match change {
+                TouchpadChange::Tap(tap) => tap.apply(),
+                TouchpadChange::SwipeUp(on) => top_bar::TOUCHPAD.set_enabled(on),
+            },
+            || {
+                Ok((
+                    touchpad::taps_click()?,
+                    ThreeFingerTap::current()?,
+                    top_bar::TOUCHPAD.is_enabled()?,
+                ))
+            },
+        );
+        let _closed = weak.upgrade_in_event_loop(move |window| {
+            let state = window.global::<TouchpadState>();
+            if let Some((taps_click, tap, swipe_up)) = value {
+                state.set_taps_click(taps_click);
+                state.set_tap_right_click(tap == ThreeFingerTap::RightClick);
+                state.set_swipe_up(swipe_up);
+                state.set_loaded(true);
+            }
+            state.set_apply_state(outcome);
+            state.set_error_detail(detail.into());
+        });
+    });
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -719,6 +797,7 @@ mod tests {
     #[test]
     fn startup_skips_hidden_pages() {
         assert!(!includes(Mode::Settings, SettingsPage::Appearance));
+        assert!(!includes(Mode::FirstRun, SettingsPage::Touchpad));
         assert!(!includes(Mode::FirstRun, SettingsPage::Power));
         assert!(!includes(Mode::FirstRun, SettingsPage::Advanced));
         assert!(includes(Mode::Settings, SettingsPage::Power));
@@ -736,6 +815,7 @@ mod tests {
             pages(Mode::Settings, none),
             vec![
                 SettingsPage::Keyboard,
+                SettingsPage::Touchpad,
                 SettingsPage::Power,
                 SettingsPage::Advanced
             ]

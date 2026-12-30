@@ -16,6 +16,7 @@ export enum ApplyState {
 export enum SettingsPage {
     appearance,
     keyboard,
+    touchpad,
     power,
     advanced,
 }
@@ -63,6 +64,24 @@ export global KeyboardState {
     in property <bool> top-bar-loaded;
     in-out property <bool> top-bar-enabled;
     callback top-bar-requested(enabled: bool);
+}
+
+// Touchpad taps and swipes in GNOME, for this user.
+export global TouchpadState {
+    // True in a GNOME session.
+    in property <bool> available;
+    in property <bool> loaded;
+    // GNOME's Tap to Click is on.
+    in property <bool> taps-click;
+    // A three-finger tap is a right click, not a middle click.
+    in property <bool> tap-right-click;
+    // The GNOME Shell extension for the swipe: installed, and on for this user.
+    in property <bool> swipe-available;
+    in-out property <bool> swipe-up;
+    in property <ApplyState> apply-state;
+    in property <string> error-detail;
+    callback tap-requested(right-click: bool);
+    callback swipe-requested(up: bool);
 }
 
 // Startup settings in the Chromebook's firmware. Reading them runs a root

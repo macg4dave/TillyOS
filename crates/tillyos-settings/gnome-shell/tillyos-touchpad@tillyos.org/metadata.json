@@ -1,0 +1,7 @@
+{
+  "uuid": "tillyos-touchpad@tillyos.org",
+  "name": "TillyOS Touchpad",
+  "description": "Swipe up with three fingers to show the overview, whichever way the touchpad scrolls. Part of TillyOS Settings.",
+  "shell-version": ["48"],
+  "url": "https://github.com/macg4dave/TillyOS"
+}

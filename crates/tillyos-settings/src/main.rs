@@ -26,6 +26,7 @@ mod keyboard;
 mod power;
 mod privileged;
 mod top_bar;
+mod touchpad;
 mod ui;
 
 use std::path::Path;

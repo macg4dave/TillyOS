@@ -1,0 +1,65 @@
+import { TouchpadState, ApplyState } from "../state.slint";
+import { PageClamp } from "../components/page-clamp.slint";
+import { PreferencesGroup } from "../components/preferences-group.slint";
+import { BoxedList } from "../components/boxed-list.slint";
+import { ChoiceRow } from "../components/choice-row.slint";
+import { SwitchRow } from "../components/switch-row.slint";
+import { ApplyStatus } from "../components/apply-status.slint";
+
+export component TouchpadPage inherits PageClamp {
+    property <bool> ready: TouchpadState.loaded && TouchpadState.apply-state != ApplyState.applying;
+
+    if !TouchpadState.available: PreferencesGroup {
+        title: @tr("Mouse & Touchpad");
+        description: @tr("These settings need the GNOME desktop.");
+    }
+
+    if TouchpadState.available: PreferencesGroup {
+        title: @tr("Three-Finger Tap");
+        description: TouchpadState.loaded && !TouchpadState.taps-click
+            ? @tr("Taps do nothing while Tap to Click is off in GNOME Settings.")
+            : "";
+
+        BoxedList {
+            ChoiceRow {
+                title: @tr("Middle Click");
+                subtitle: @tr("Opens links in a new tab and pastes selected text. Tap with two fingers to right-click.");
+                selected: TouchpadState.loaded && !TouchpadState.tap-right-click;
+                enabled: root.ready && TouchpadState.taps-click;
+                separator: true;
+                chosen => { TouchpadState.tap-requested(false); }
+            }
+
+            ChoiceRow {
+                title: @tr("Right Click");
+                subtitle: @tr("Opens the context menu. Tap with two fingers to middle-click.");
+                selected: TouchpadState.loaded && TouchpadState.tap-right-click;
+                enabled: root.ready && TouchpadState.taps-click;
+                chosen => { TouchpadState.tap-requested(true); }
+            }
+        }
+    }
+
+    if TouchpadState.available && TouchpadState.swipe-available: PreferencesGroup {
+        title: @tr("Three-Finger Swipe");
+
+        BoxedList {
+            SwitchRow {
+                title: @tr("Swipe Up for Overview");
+                subtitle: TouchpadState.swipe-up
+                    ? @tr("Swipe up to show the dock and all open windows, and down to go back.")
+                    : @tr("The swipe follows the scrolling direction: down shows the overview unless natural scrolling is on.");
+                enabled: root.ready;
+                checked <=> TouchpadState.swipe-up;
+                toggled(checked) => {
+                    TouchpadState.swipe-requested(checked);
+                }
+            }
+        }
+    }
+
+    ApplyStatus {
+        state: TouchpadState.apply-state;
+        detail: TouchpadState.error-detail;
+    }
+}
