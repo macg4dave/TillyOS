@@ -36,6 +36,13 @@
 - A malformed D-Bus message can no longer cut TillyOS Settings or Automatic
   power mode off from the system (RUSTSEC-2026-0724).
 
+### Games
+
+- New installations include the
+  [TillyOS Game Pack](https://github.com/macg4dave/TillyOS_Games), also without
+  a network. On an existing installation, run `sudo apt install tillyos-games`.
+  New versions arrive with ordinary updates.
+
 ### Memory
 
 - Compressed swap in RAM can hold more: three quarters of RAM up to 6 GiB,

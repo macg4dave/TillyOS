@@ -204,11 +204,11 @@ does not rebuild the installer image.
 | [Security checks](../.github/workflows/security.yml) | anything, and weekly: workflow audit with zizmor (findings in the Security tab), RustSec advisories for `Cargo.lock` with cargo-deny, and dependency review of new dependencies | 2 min |
 | [Development checks](../.github/workflows/magneton-checks.yml) | anything but documentation: shell lint and settings data first, then Rust tests on x86-64 and ARM64, hook tests, Debian package build, install, upgrade and removal | 15 min |
 | [Kernel](../.github/workflows/magneton-kernel.yml) | the kernel package, its APT policy, the kernel or DVD lock, or a DKMS tree: APT policy test, then build the packages and compile every DKMS tree against the pinned kernel | 20 min |
-| [Application collections](../.github/workflows/apps.yml), [ShellMate](../.github/workflows/shellmate.yml) | their own package sources | 5 min |
+| [Application collections](../.github/workflows/apps.yml), [ShellMate](../.github/workflows/shellmate.yml), [TillyOS Game Pack](../.github/workflows/games.yml) | their own package sources or workflow | 5 min |
 | [DVD installer candidate](../.github/workflows/magneton-installer.yml) | the installer itself (hooks, preseed, partitioning, installer and DVD locks, image builder, emulated test, build container) and the kernel package's boot hooks and APT pinning. Three jobs: `checks` (`make test`) beside `build` (packages with `nocheck`, image, smoke test; the text medium only outside pull requests), then `install` (emulated installation, target inspection, kernel update) on the image `build` produced once both pass | 1 h + 1.5 h, install up to 6 h |
 
 On `main`, [core packages](../.github/workflows/core-packages.yml), the kernel,
-application and ShellMate workflows publish to the APT archive when their
+application, ShellMate and game pack workflows publish to the APT archive when their
 version is new, one publish at a time. The [Release](../.github/workflows/release.yml)
 workflow rebuilds and tests the image from everything and creates a draft
 release, which [Publish release](../.github/workflows/release-publish.yml)

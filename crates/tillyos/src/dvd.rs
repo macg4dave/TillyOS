@@ -351,9 +351,10 @@ impl Apt {
 
 /// Every TillyOS package the medium carries, all of which every installation
 /// gets: the packages of `make packages`, Software Centre
-/// (`tillyos-apps-common` from `make apps-packages`) and ShellMate (`make
-/// shellmate-package`). The optional app collections are not on the medium:
-/// Software Centre installs them from the TillyOS archive.
+/// (`tillyos-apps-common` from `make apps-packages`), ShellMate (`make
+/// shellmate-package`) and the game pack (`make games-package`). The optional
+/// app collections are not on the medium: Software Centre installs them from
+/// the TillyOS archive.
 pub fn local_packages(repo: &Repo) -> Result<Vec<PathBuf>> {
     let mut debs = crate::packages::built(repo)?;
     for (dir, target, prefix) in [
@@ -363,6 +364,7 @@ pub fn local_packages(repo: &Repo) -> Result<Vec<PathBuf>> {
             "tillyos-apps-common_",
         ),
         ("build/shellmate-package", "shellmate-package", ""),
+        ("build/games-package", "games-package", ""),
     ] {
         let dir = repo.root.join(dir);
         let mut found = Vec::new();

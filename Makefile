@@ -1,10 +1,10 @@
-.PHONY: help build check rust-check test packages apps-packages shellmate-package docker-build docker-test hardware-report candidate-download images image-verify image-decompress installer-download installer-build test-image release
+.PHONY: help build check rust-check test packages apps-packages shellmate-package games-package docker-build docker-test hardware-report candidate-download images image-verify image-decompress installer-download installer-build test-image release
 .DEFAULT_GOAL := help
 TILLYOS = cargo run --locked --release --bin tillyos --
 
 help:
 	@printf '%s\n' 'make build           Build the release CLI and Settings app' 'make check           Check required files, shell syntax and documentation links' 'make test            Run static checks and the regression suites' 'make docker-build    Build the Debian development container' 'make docker-test     Run the safe checks in the development container' 'make hardware-report Read-only hardware summary (review before sharing)'
-	@printf '%s\n' 'make packages      Build the TillyOS .deb files the installer puts on every install' 'make apps-packages Build the optional application collection packages' 'make shellmate-package Build shellmate from the latest ShellMate release' 'make installer-download  Acquire pinned official Debian d-i input' 'make installer-build OUTPUT=build/images/tillyos-installer  Build and validate installer media'
+	@printf '%s\n' 'make packages      Build the TillyOS .deb files the installer puts on every install' 'make apps-packages Build the optional application collection packages' 'make shellmate-package Build shellmate from the latest ShellMate release' 'make games-package Download the latest TillyOS Game Pack release' 'make installer-download  Acquire pinned official Debian d-i input' 'make installer-build OUTPUT=build/images/tillyos-installer  Build and validate installer media'
 	@printf '%s\n' 'make candidate-download / images' 'make image-verify / image-decompress DIRECTORY=build/images/<candidate>' 'Windows: cargo run --locked --bin tillyos -- image --help'
 	@printf '%s\n' 'make test-image    Incremental test image from this checkout (build/images/tillyos-test)'
 	@printf '%s\n' 'make release VERSION=X.Y.Z  Local fallback; releases normally use the GitHub Release workflow (docs/RELEASING.md)'
@@ -85,6 +85,12 @@ SHELLMATE_PACKAGE_DIR = build/shellmate-package
 shellmate-package:
 	rm -rf $(SHELLMATE_PACKAGE_DIR)
 	$(TILLYOS) package shellmate build $(SHELLMATE_PACKAGE_DIR)
+
+# TillyOS Game Pack: the latest stable release, as its own workflow built it.
+GAMES_PACKAGE_DIR = build/games-package
+games-package:
+	rm -rf $(GAMES_PACKAGE_DIR)
+	$(TILLYOS) package games download $(GAMES_PACKAGE_DIR)
 
 # Official Debian Depthcharge installer input; no device writes.
 installer-download:

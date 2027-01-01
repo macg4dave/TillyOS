@@ -4,8 +4,8 @@ TillyOS recommends a curated set of applications, described in one
 [catalogue](../apps/catalogue.toml). TillyOS Software Centre offers them.
 
 The installer installs no optional software and asks no software
-questions: every installation gets the GNOME and Xfce desktops, ShellMate
-and Software Centre from the installation medium. Install everything else,
+questions: every installation gets the GNOME and Xfce desktops, ShellMate,
+the TillyOS Game Pack and Software Centre from the installation medium. Install everything else,
 such as Google Chrome, LibreOffice, Visual Studio Code or the KDE Plasma
 desktop, in Software Centre once the computer is online.
 
@@ -139,6 +139,10 @@ The workflow publishes new versions to GitHub Pages through the shared
 `https://macg4dave.github.io/TillyOS`, suite `trixie`, component `main`.
 The [ShellMate workflow](../.github/workflows/shellmate.yml) publishes
 `shellmate` to the same archive ([ShellMate](SHELLMATE.md)). The
+[game pack workflow](../.github/workflows/games.yml) looks daily for a new
+release of the [TillyOS Game Pack](https://github.com/macg4dave/TillyOS_Games),
+tests its `tillyos-games` package and publishes it there unchanged. To get a
+release out sooner, run that workflow by hand. The
 [core packages workflow](../.github/workflows/core-packages.yml) publishes
 the packages built from `debian/` (`tillyos-basesystem`, `-settings`,
 `-tools`, `-branding`, `-wallpapers`, `-plymouth-theme`, `-archive`), so

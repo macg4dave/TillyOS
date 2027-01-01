@@ -23,6 +23,8 @@ use tillyos::{
 mod apps;
 mod artifact;
 mod docker;
+#[cfg(target_os = "linux")]
+mod games;
 mod images;
 #[cfg(target_os = "linux")]
 mod kernel_release;
@@ -74,8 +76,8 @@ Usage:
   tillyos installer pin-dvd
       Regenerate dvd-packages.lock.json: resolve what a default installation and
       every TillyOS package need with APT against the signed trixie and
-      trixie-backports indexes (needs make packages, apps-packages and
-      shellmate-package first).
+      trixie-backports indexes (needs make packages, apps-packages,
+      shellmate-package and games-package first).
   tillyos installer build [--diagnostic | [--text] [--debugvol]] <new-output-dir>
       Build and validate the TillyOS DVD installer image from regular files only:
       the installer plus every package a default installation needs, so it

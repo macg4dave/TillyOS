@@ -50,8 +50,8 @@ const DEGRADED: [&str; 3] = [
     "Could not restore Debian's task list",
 ];
 /// What every installation gets without a question: both desktops with
-/// their login screens, the SSH server and ShellMate.
-const STANDARD_INSTALLATION: [&str; 9] = [
+/// their login screens, the SSH server, ShellMate and the game pack.
+const STANDARD_INSTALLATION: [&str; 10] = [
     "tasksel",
     "task-desktop",
     "task-gnome-desktop",
@@ -60,6 +60,7 @@ const STANDARD_INSTALLATION: [&str; 9] = [
     "gdm3",
     "lightdm",
     "shellmate",
+    "tillyos-games",
     "tillyos-apps-common",
 ];
 /// Written by apt-cdrom-setup's finish-install.d/10apt-cdrom-setup when the

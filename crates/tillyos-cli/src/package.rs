@@ -16,6 +16,7 @@ pub(crate) const HELP: &str = "Usage:
   tillyos package kernel-check-release
   tillyos package kernel-check-dkms <bundle> <abi>
   tillyos package shellmate <resolve | build OUTPUT>
+  tillyos package games download OUTPUT
   tillyos package test <kernel-apt | <apps | branding | shellmate> PACKAGES>";
 
 pub(crate) fn dispatch(args: &[&str], root: impl FnOnce() -> Result<PathBuf>) -> Result<String> {
@@ -39,6 +40,7 @@ pub(crate) fn dispatch(args: &[&str], root: impl FnOnce() -> Result<PathBuf>) ->
             crate::kernel_release::check_dkms(Path::new(bundle), abi)
         }
         ["shellmate", rest @ ..] => crate::shellmate::run(&root()?, rest),
+        ["games", rest @ ..] => crate::games::run(rest),
         _ => Err(Error::invalid(HELP)),
     }
 }
@@ -125,7 +127,7 @@ fn build(root: &Path, core: bool) -> Result<String> {
     Cmd::new("make").arg("packages").cwd(&source).stream()?;
     if !core {
         Cmd::new("make")
-            .args(["apps-packages", "shellmate-package"])
+            .args(["apps-packages", "shellmate-package", "games-package"])
             .cwd(&source)
             .stream()?;
     }

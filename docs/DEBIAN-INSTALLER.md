@@ -21,7 +21,7 @@ installation and recovery media until it passes.
 | Firmware | Debian backports `firmware-mediatek 20260916-1~bpo13+1` | SHA256-pinned in [firmware.lock.json](../systems/chromebook_corsola/installer/firmware.lock.json); copied into the installer initrd and installed in the target |
 | Installer cursor | Debian `adwaita-icon-theme 48.1-1` | SHA256-pinned in [cursor.lock.json](../systems/chromebook_corsola/installer/cursor.lock.json); only its cursors are copied into the initrd, and the graphical frontend uses them at 48 px instead of X's 16 px core cursor |
 | Installer banner | TillyOS [banner masters](../images/banners/) | Rendered at build time over Debian's `logo_debian.png` and `logo_debian_dark.png` ([BRANDING.md](BRANDING.md#decisions)) |
-| Package archive (DVD) | Debian trixie and trixie-backports, every TillyOS package | Partition 2 is an ISO 9660 Debian archive with the base system, standard utilities, GNOME and Xfce, the SSH server and client, laptop and English tasks, backports kernel, headers and DKMS toolchain, firmware, all installer components, every TillyOS package, the app collections and ShellMate. Debian packages are SHA256-pinned in [dvd-packages.lock.json](../systems/chromebook_corsola/installer/dvd-packages.lock.json) by `tillyos installer pin-dvd` ([dvd.rs](../crates/tillyos/src/dvd.rs)) |
+| Package archive (DVD) | Debian trixie and trixie-backports, every TillyOS package | Partition 2 is an ISO 9660 Debian archive with the base system, standard utilities, GNOME and Xfce, the SSH server and client, laptop and English tasks, backports kernel, headers and DKMS toolchain, firmware, all installer components, every TillyOS package, Software Centre, ShellMate and the game pack. Debian packages are SHA256-pinned in [dvd-packages.lock.json](../systems/chromebook_corsola/installer/dvd-packages.lock.json) by `tillyos installer pin-dvd` ([dvd.rs](../crates/tillyos/src/dvd.rs)) |
 | ChromeOS partitioning | Debian `partman-cros` (from the medium) | Overlay offers a `tillyos` recipe: two 512 MB kernel slots, an ext4 root and swap of up to 8 GiB (at least 1 GB on small disks) |
 | Target boot and kernel updates | Debian `depthcharge-tools-installer` / `depthcharge-tools` | Signed with the public ChromeOS developer keys, as Debian does |
 | Audio UCM | TillyOS overlay | Installs the MT8186 SOF profile from alsa-ucm-conf PR #814 with the Magneton digital mic receiver setting |
@@ -159,17 +159,18 @@ index offers each package at that version.
 installs them by name with `apt-install` at the end of the installation,
 after tasksel has installed the desktop, from the DVD medium with their Debian
 dependencies. TillyOS Software Centre (`tillyos-apps-common` from `make
-apps-packages`) and ShellMate (`make shellmate-package`) are also on the
-medium and installed on every installation. The optional app collections are
+apps-packages`), ShellMate (`make shellmate-package`) and the
+[TillyOS Game Pack](https://github.com/macg4dave/TillyOS_Games)
+(`make games-package`, its latest release) are also on the medium and installed on every installation. The optional app collections are
 not: Software Centre installs them from the TillyOS archive.
 The GNOME Keyboard menu is enabled at first login.
 The Plymouth theme is installed but not selected (its own gate is in the
 [roadmap](../ROADMAP.md)).
 
 `tillyos-archive` adds the signed [TillyOS archive](APPS.md#the-tillyos-apt-archive)
-to the target's APT sources, so [ShellMate](SHELLMATE.md), Software Centre
+to the target's APT sources, so [ShellMate](SHELLMATE.md), the game pack, Software Centre
 and the other TillyOS packages update with APT once the system is online.
-Target inspection requires `shellmate` and its `/etc/bash.bashrc` diversion.
+Target inspection requires `tillyos-games`, and `shellmate` with its `/etc/bash.bashrc` diversion.
 
 There is no Software selection screen. The
 [pre-pkgsel hook](../systems/chromebook_corsola/installer/overlay/usr/lib/pre-pkgsel.d/10tillyos-apps.sh)
@@ -180,7 +181,8 @@ install without being shown, so tasksel asks nothing. Every installation gets:
 - GNOME and Xfce, with both login managers: GDM, the default
   (`shared/default-x-display-manager` in the preseed), and LightDM;
 - the SSH server;
-- ShellMate.
+- ShellMate;
+- the TillyOS Game Pack.
 
 Laptop support and the language tasks keep Debian's own automatic tests.
 

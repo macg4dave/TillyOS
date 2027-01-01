@@ -31,6 +31,12 @@ Bash helpers for system and network information, archive extraction and navigati
 
 [Using ShellMate](SHELLMATE.md) · [ShellMate project](https://github.com/macg4dave/ShellMate)
 
+## Games
+
+The TillyOS Game Pack: three small games for the keyboard and touchpad. Included by default; remove it with `sudo apt remove tillyos-games`.
+
+[TillyOS Game Pack](https://github.com/macg4dave/TillyOS_Games)
+
 ## Wallpapers
 
 | Light | Dark |

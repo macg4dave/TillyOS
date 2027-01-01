@@ -61,7 +61,7 @@ CI runs the same test target.
     `usr/lib` has no test that names it. Add the test with the script.
   - The pre-pkgsel hook runs against Debian's real `tasksel-data` task list
     (`crates/tillyos/tests/fixtures`). It must mark GNOME, Xfce, the common
-    desktop, standard, SSH server and ShellMate to install without being
+    desktop, standard, SSH server, ShellMate and the game pack to install without being
     shown (so tasksel asks nothing), keep laptop and language support
     automatic, survive a rerun, and name only packages on the DVD or built by
     TillyOS. The preseed must turn off network setup, NTP and the network
@@ -190,7 +190,7 @@ of each previous package outside the update.
   diagnostic log volume, and that `apt-cdrom-setup` set up the medium in
   the target's `sources.list` and disabled it again at the end, that
   tasksel ran, that the standard installation (GNOME and Xfce, GDM and
-  LightDM, SSH server, ShellMate and Software Centre) is installed, that no
+  LightDM, SSH server, ShellMate, the game pack and Software Centre) is installed, that no
   package is half-installed and that no TillyOS hook logged that it skipped
   its work. Wi-Fi is covered only by the physical test plan.
   A failure lists every problem found.

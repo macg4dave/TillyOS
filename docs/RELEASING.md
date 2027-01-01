@@ -95,7 +95,8 @@ It takes from about an hour to several hours. It:
 1. Refuses a version whose tag or release already exists, then checks the
    installer version against `CHANGELOG.md`
    (`tillyos release check X.Y.Z`).
-2. Builds the TillyOS, application and ShellMate packages and the installer
+2. Builds the TillyOS, application and ShellMate packages, downloads the
+   latest game pack release, and builds the installer
    image with its structural validation: the same steps as the
    [installer candidate workflow](../.github/workflows/magneton-installer.yml),
    using freshly fetched build inputs and no GitHub Actions caches. A beta

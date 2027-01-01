@@ -2081,7 +2081,7 @@ fn finish_hooks_install_packages_only_while_the_medium_is_a_source() -> Result<(
 #[test]
 fn hook_packages_are_guaranteed_on_the_medium() -> Result<()> {
     let lib = repo().overlay().join("usr/lib");
-    let medium_tillyos = ["tillyos-apps-common", "shellmate"];
+    let medium_tillyos = ["tillyos-apps-common", "shellmate", "tillyos-games"];
     let mut named = Vec::new();
     for relative in tillyos::fsutil::walk(&lib)? {
         let path = lib.join(&relative);
@@ -2280,13 +2280,14 @@ fn task_stanzas(desc: &str) -> Vec<(String, String, Vec<String>, Vec<String>)> {
 
 #[test]
 fn tasksel_installs_the_standard_desktop_without_a_question() -> Result<()> {
-    const KEPT: [&str; 7] = [
+    const KEPT: [&str; 8] = [
         "desktop",
         "gnome-desktop",
         "laptop",
         "shellmate",
         "ssh-server",
         "standard",
+        "tillyos-games",
         "xfce-desktop",
     ];
     let debian = fixture("debian-tasks.desc")?;
@@ -2353,6 +2354,7 @@ fn tasksel_installs_the_standard_desktop_without_a_question() -> Result<()> {
             "xfce-desktop",
             "ssh-server",
             "shellmate",
+            "tillyos-games",
         ] {
             assert_eq!(tests_of(task), ["Test-new-install: install skip"], "{task}");
         }
@@ -2381,7 +2383,9 @@ fn tasksel_installs_the_standard_desktop_without_a_question() -> Result<()> {
             }
             for key in keys {
                 let on_medium = lock.packages.iter().any(|entry| &entry.package == key)
-                    || apps.lines().any(|line| line == format!("Package: {key}"));
+                    || apps.lines().any(|line| line == format!("Package: {key}"))
+                    // Packaged in its own repository (`make games-package`).
+                    || key == "tillyos-games";
                 assert!(on_medium, "{task}: {key} is not on the DVD");
             }
         }

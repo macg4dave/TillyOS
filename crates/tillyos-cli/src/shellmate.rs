@@ -8,11 +8,11 @@ use tillyos::fsutil::{TempDir, copy_tree, read, read_text, sha256_file, walk, wr
 use tillyos::process::Cmd;
 
 #[derive(Deserialize)]
-struct GitHubRelease {
-    tag_name: String,
-    draft: bool,
-    prerelease: bool,
-    published_at: String,
+pub(crate) struct GitHubRelease {
+    pub(crate) tag_name: String,
+    pub(crate) draft: bool,
+    pub(crate) prerelease: bool,
+    pub(crate) published_at: String,
 }
 
 #[derive(Deserialize)]
@@ -59,7 +59,7 @@ pub(crate) fn run(root: &Path, args: &[&str]) -> Result<String> {
     }
 }
 
-fn curl(url: &str) -> Cmd {
+pub(crate) fn curl(url: &str) -> Cmd {
     Cmd::new("curl").args([
         "--disable",
         "--proto",
@@ -77,7 +77,10 @@ fn curl(url: &str) -> Cmd {
     ])
 }
 
-fn github<T: serde::de::DeserializeOwned>(repository: &str, endpoint: &str) -> Result<T> {
+pub(crate) fn github<T: serde::de::DeserializeOwned>(
+    repository: &str,
+    endpoint: &str,
+) -> Result<T> {
     let url = format!("https://api.github.com/repos/{repository}/{endpoint}");
     let mut command = curl(&url).args(["--header", "Accept: application/vnd.github+json"]);
     if let Some(token) = std::env::var("GITHUB_TOKEN")
@@ -93,7 +96,7 @@ fn github<T: serde::de::DeserializeOwned>(repository: &str, endpoint: &str) -> R
         .map_err(|error| Error::invalid(format!("Invalid GitHub response for {endpoint}: {error}")))
 }
 
-fn valid_tag(tag: &str) -> bool {
+pub(crate) fn valid_tag(tag: &str) -> bool {
     tag.strip_prefix('v').is_some_and(|version| {
         let segments: Vec<_> = version.split('.').collect();
         segments.len() == 3
@@ -101,6 +104,15 @@ fn valid_tag(tag: &str) -> bool {
                 .iter()
                 .all(|part| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit()))
     })
+}
+
+/// The checksum a `sha256sum` manifest gives for `file`, if it lists it once.
+pub(crate) fn listed_checksum<'a>(sums: &'a str, file: &str) -> Option<&'a str> {
+    let mut hashes = sums.lines().filter_map(|line| {
+        let (hash, name) = line.split_once("  ").or_else(|| line.split_once(" *"))?;
+        (name.trim_start_matches('*') == file).then_some(hash)
+    });
+    hashes.next().filter(|_| hashes.next().is_none())
 }
 
 fn resolve(root: &Path, repository: &str) -> Result<Release> {
@@ -177,12 +189,8 @@ fn build(root: &Path, repository: &str, release: &Release, output: &Path) -> Res
     }
     let actual = sha256_file(&archive)?;
     let sums = read_text(&manifest)?;
-    let mut hashes = sums.lines().filter_map(|line| {
-        let (hash, file) = line.split_once("  ")?;
-        (file.trim_start_matches('*') == tarball).then_some(hash)
-    });
     ensure(
-        hashes.next() == Some(actual.as_str()) && hashes.next().is_none(),
+        listed_checksum(&sums, &tarball) == Some(actual.as_str()),
         || format!("{tarball} differs from its release manifest"),
     )?;
     if let Ok(expected) = std::env::var("SHELLMATE_SHA256") {

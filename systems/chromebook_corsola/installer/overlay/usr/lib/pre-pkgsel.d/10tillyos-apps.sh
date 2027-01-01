@@ -15,7 +15,7 @@ original=$tasks.tillyos-original
 # Keep only tasks whose packages are on the medium. tasksel asks nothing when
 # it has no task to show, and installs every task marked "install skip":
 # - the standard system, the common desktop, GNOME and Xfce (with GDM and
-#   LightDM), the SSH server and ShellMate are always installed;
+#   LightDM), the SSH server, ShellMate and the game pack are always installed;
 # - laptop support and the language tasks keep Debian's own tests, which
 #   install them without a question where they apply. The desktops lose
 #   Parent, so no task depends on a choice.
@@ -77,6 +77,15 @@ Key:
 Section: user
 Test-new-install: install skip
 
+Task: tillyos-games
+Relevance: 9
+Description: TillyOS Game Pack
+ Small, friendly games starring Ruby and her cats.
+Key:
+  tillyos-games
+Section: user
+Test-new-install: install skip
+
 EOF
 # The installer's BusyBox grep has no whole-line or context options. Every
 # task is installed or hidden by its own test: none may be shown or depend on
@@ -89,7 +98,8 @@ awk '
     END {
         exit !(!bad && installed["standard"] && installed["desktop"] &&
                installed["gnome-desktop"] && installed["xfce-desktop"] &&
-               installed["ssh-server"] && installed["shellmate"])
+               installed["ssh-server"] && installed["shellmate"] &&
+               installed["tillyos-games"])
     }
 ' "$filtered"
 # pkgsel continues to tasksel even if a hook fails. Publish the task list

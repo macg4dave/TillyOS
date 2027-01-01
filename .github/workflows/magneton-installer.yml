@@ -104,7 +104,8 @@ jobs:
         with:
           path: build/downloads
           key: installer-inputs-${{ hashFiles('systems/chromebook_corsola/installer.lock.json', 'systems/chromebook_corsola/installer/firmware.lock.json', 'systems/chromebook_corsola/installer/cursor.lock.json', 'systems/chromebook_corsola/installer/kernel.lock.json', 'systems/chromebook_corsola/installer/dvd-packages.lock.json') }}
-      # The DVD image carries every TillyOS package: core, app collections and
+      # The DVD image carries every TillyOS package: core, app collections, the
+      # game pack (its latest release, from GitHub) and
       # ShellMate (its build asks the GitHub API for the latest release).
       # nocheck: the checks job runs the same workspace tests (make test), so
       # dh_auto_test does not compile and run them a second time here.

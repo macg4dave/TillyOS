@@ -262,13 +262,14 @@ pub fn inspect(repo: &Repo, test_dir: &Path, reports: &Path) -> Result<()> {
         })?;
     }
     // The standard installation: both desktops with both login screens, GDM
-    // the default, and Software Centre for everything optional.
+    // the default, the game pack, and Software Centre for everything optional.
     for name in [
         "task-gnome-desktop",
         "task-xfce-desktop",
         "gdm3",
         "lightdm",
         "tillyos-apps-common",
+        "tillyos-games",
     ] {
         ensure(packages.contains_key(name), || {
             format!("{name} was not installed; every installation includes it")

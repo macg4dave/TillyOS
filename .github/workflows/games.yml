@@ -1,0 +1,98 @@
+name: TillyOS Game Pack
+# Publishes the latest stable TillyOS Game Pack release
+# (github.com/macg4dave/TillyOS_Games) as tillyos-games in the TillyOS APT
+# archive. Its own release workflow builds and tests the package, so nothing is
+# built here. Daily, this looks for a new release and stops when that version is
+# already published. A failed check publishes nothing, so users keep the last
+# good package.
+on:
+  schedule:
+    - cron: '11 5 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [.github/workflows/games.yml]
+  pull_request:
+    paths: [.github/workflows/games.yml]
+permissions:
+  contents: read
+concurrency:
+  # A new push to a pull request replaces its older run; runs on main always finish.
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  test:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    outputs:
+      new: ${{ steps.published.outputs.new }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      # Only a package built by the upstream release workflow from this tag is used.
+      - name: Download the latest release and verify its provenance
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          repo=macg4dave/TillyOS_Games
+          tag=$(gh release view --repo "$repo" --json tagName --jq .tagName)
+          mkdir -p build/games
+          gh release download "$tag" --repo "$repo" --pattern 'tillyos-games_*_arm64.deb' --dir build/games
+          gh attestation verify build/games/*.deb --repo "$repo" \
+            --source-ref "refs/tags/$tag" --signer-workflow "$repo/.github/workflows/release.yml"
+      - name: Already published?
+        id: published
+        run: |
+          version=$(dpkg-deb -f build/games/*.deb Version)
+          index=https://macg4dave.github.io/TillyOS/dists/trixie/main/binary-arm64/Packages
+          status=$(curl -sS -o Packages -w '%{http_code}' -H 'Cache-Control: no-cache' "$index?$(date +%s)")
+          if [ "$status" != 200 ] || [ ! -s Packages ]; then
+            echo "::error::Could not read the published APT index at $index (HTTP $status)"
+            exit 1
+          fi
+          if awk -v v="$version" '$1 == "Package:" { p = $2 } $1 == "Version:" && p == "tillyos-games" && $2 == v { found = 1 } END { exit !found }' Packages; then
+            echo "::notice::tillyos-games $version is already published."
+            echo "new=false" >>"$GITHUB_OUTPUT"
+          else
+            echo "new=true" >>"$GITHUB_OUTPUT"
+          fi
+      # Pull requests and changes to this file are always tested.
+      - name: Install, play and remove
+        if: steps.published.outputs.new == 'true' || github.event_name == 'push' || github.event_name == 'pull_request'
+        run: |
+          image=$(awk '/^FROM/ { print $2; exit }' docker/Dockerfile)
+          docker run --rm --security-opt no-new-privileges -v "$PWD/build/games:/packages:ro" "$image" sh -ec '
+              export DEBIAN_FRONTEND=noninteractive
+              apt-get update -qq
+              apt-get install -y -qq --no-install-recommends xauth xvfb /packages/*.deb >/dev/null
+              /usr/games/tillyos-games --version
+              # Without a sound device, the same warning comes thousands of times.
+              if ! timeout 120 xvfb-run -a -s "-screen 0 1920x1080x24" \
+                /usr/games/tillyos-games --demo 5 --shot /tmp/launcher.png >/tmp/log 2>&1; then
+                uniq /tmp/log
+                exit 1
+              fi
+              test -s /tmp/launcher.png
+              apt-get purge -y -qq tillyos-games >/dev/null
+              test ! -e /usr/games/tillyos-games'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: steps.published.outputs.new == 'true'
+        with:
+          name: tillyos-games-package
+          path: build/games/*.deb
+          if-no-files-found: error
+          retention-days: 7
+  # Only from main, and only a version the archive does not have.
+  publish:
+    needs: test
+    if: needs.test.outputs.new == 'true' && github.ref == 'refs/heads/main' && github.repository == 'macg4dave/TillyOS'
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/apt-publish.yml
+    with:
+      artifact: tillyos-games-package
+    secrets:
+      TILLYOS_APT_SIGNING_KEY: ${{ secrets.TILLYOS_APT_SIGNING_KEY }}
